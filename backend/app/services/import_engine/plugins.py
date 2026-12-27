@@ -400,7 +400,7 @@ async def _apply_values(
     from app.services.export.backup_extras import parse
     from app.services.import_engine.common import load_guild_member_handles
     from app.services.import_engine.people import initiative_member_id
-    from app.services.tenant import metadata as metadata_service
+    from app.services.tenant import properties as properties_service
 
     carried = [each for each in restored if each.values]
     if not carried:
@@ -417,7 +417,7 @@ async def _apply_values(
         await set_rls_context(system, SystemGuild(guild_id))
         for each in carried:
             install_id = int(each.install_id or 0)
-            fields = await metadata_service.pinned_fields(system, install_id)
+            fields = await properties_service.pinned_fields(system, install_id)
             for ref, held in each.values.items():
                 parsed = parse(ref)
                 endpoint = context.links.lookup(ref) if parsed else None
@@ -427,7 +427,7 @@ async def _apply_values(
                     or getattr(endpoint.kind, "value", endpoint.kind) != parsed[0]
                 ):
                     continue
-                written = await metadata_service.restore_kept(
+                written = await properties_service.restore_kept(
                     system,
                     install_id,
                     parsed[0],

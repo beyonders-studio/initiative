@@ -84,7 +84,7 @@ from app.services import ai_generation
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import content_references
 from app.services.tenant import folders as folders_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import relationships as relationships_service
 from app.services.tenant import share_requests as share_requests_service
 from app.services.tenant import soft_delete as soft_delete_service
@@ -117,7 +117,7 @@ async def _serialized_page(
     """A page as every page route answers with it: its tags and properties,
     and the body it reads as now with that body's version."""
     await tags_service.annotate_tags(session, [page])
-    await metadata_service.annotate_properties(session, [page])
+    await properties_service.annotate_properties(session, [page])
     return await versioned(
         serialize_wiki_page(page, context=guild_context),
         guild_context.guild_id,
@@ -344,7 +344,7 @@ async def list_wiki_pages(
     rows = await wikis_service.load_list(session, wiki)
     pages = [row for row, _ in rows if isinstance(row, WikiPage)]
     await tags_service.annotate_tags(session, pages)
-    await metadata_service.annotate_properties(session, pages)
+    await properties_service.annotate_properties(session, pages)
     # The position a borrowed row is SERVED with is its place in the list as
     # drawn: what the wiki keeps of it is not what a client counts with.
     known = {page.id for page in pages if page.wiki_id == wiki.id}
@@ -613,7 +613,7 @@ async def create_wiki_page(
         author_id=guild_context.user_id,
     )
     await attachments_service.claim_uploads(session, page)
-    await metadata_service.write_on_create(session, page, page_in.properties)
+    await properties_service.write_on_create(session, page, page_in.properties)
     await session.commit()
     hydrated = await resource_access.reload_child(session, WikiPage, page.id)
     return await _serialized_page(session, hydrated, guild_context)

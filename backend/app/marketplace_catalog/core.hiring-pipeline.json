@@ -9,7 +9,7 @@
   "avatar_url": "/marketplace/core-hiring-pipeline.svg",
   "images": [],
   "version": "1.2.0",
-  "release_notes": "Candidates and volunteers are each their own type, with a page of their own, and each starts with a checklist of its steps. The project's fields are its own properties rather than the initiative's metadata.",
+  "release_notes": "Candidates and volunteers are each their own type, with a page of their own, and each starts with a checklist of its steps. The project's fields are its own properties rather than the initiative's tags.",
   "definition": {
     "type": "initiative-project",
     "schema_version": 1,

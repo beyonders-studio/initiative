@@ -22,7 +22,7 @@ from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, RSVPStatus
-from app.models.tenant.metadata import MetadataValue
+from app.models.tenant.property import PropertyValue
 from app.schemas.recurrence import OccurrenceScope
 from app.schemas.tenant.calendar_event import CalendarEventUpdate
 from app.services import notifications as notifications_service
@@ -30,8 +30,8 @@ from app.services.permissions import Action
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import calendar_events as events_service
 from app.services.tenant import calendar_occurrences as occurrences_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import overwrites, required_fields
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.soft_delete import trash
 
@@ -253,7 +253,7 @@ async def _apply_update(
     leaving: list[int] = []
     # Their values of the destination calendar's properties, put back once
     # they are in it.
-    carried: list[MetadataValue] = []
+    carried: list[PropertyValue] = []
 
     if "calendar_id" in update_data and update_data["calendar_id"] != event.calendar_id:
         # Moving between calendars needs write on the destination too.
@@ -277,7 +277,7 @@ async def _apply_update(
         # while the values still resolve.
         overrides = await occurrences_service.overrides(session, event)
         moving = [int(e.id or 0) for e in (event, *overrides)]
-        carried = await metadata_service.lift_values(
+        carried = await properties_service.lift_values(
             session, "calendar_event", moving, Tool.calendar.value, destination.id
         )
         if destination.initiative_id != event.calendar.initiative_id:
@@ -349,7 +349,7 @@ async def _apply_update(
             if "properties" in override.overridden_fields
         }
         carried = [value for value in carried if value.entity_id in own]
-        await metadata_service.write_on_update(session, event, event_in.properties)
+        await properties_service.write_on_update(session, event, event_in.properties)
         await session.flush()
         # The same for its properties.
         await followed(session, event, "properties")

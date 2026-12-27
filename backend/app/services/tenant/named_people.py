@@ -62,7 +62,7 @@ from app.models.tenant.initiative import (
     InitiativeRoleModel,
     InitiativeRule,
 )
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.resource_grant import ResourceGrant
 from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import Task, TaskApproval, TaskAssignee
@@ -390,18 +390,18 @@ PERSON_REFS: dict[str, tuple[PersonRef, ...]] = {
 
 
 #: Where people are named in a value: a property's, and a tag's.
-_VALUES: tuple[type[MetadataValue | TagValue], ...] = (MetadataValue, TagValue)
+_VALUES: tuple[type[PropertyValue | TagValue], ...] = (PropertyValue, TagValue)
 
 #: A value that names a person, rather than a signature, which records who
 #: signed and keeps them, in each of :data:`_VALUES`.
 _NAMING: dict[Any, ColumnElement[bool]] = {
-    MetadataValue: MetadataValue.property_id.not_in(
-        sa_select(MetadataDefinition.id).where(
-            MetadataDefinition.type == MetadataType.signature
+    PropertyValue: PropertyValue.property_id.not_in(
+        sa_select(PropertyDefinition.id).where(
+            PropertyDefinition.type == PropertyType.signature
         )
     ),
     TagValue: TagValue.tag_id.not_in(
-        sa_select(Tag.id).where(Tag.type == MetadataType.signature)
+        sa_select(Tag.id).where(Tag.type == PropertyType.signature)
     ),
 }
 
@@ -461,7 +461,7 @@ def _value_refs(tool: Tool | ToolRecord) -> tuple[PersonRef, ...]:
     """A person-valued property or tag on anything ``tool`` governs: the tool
     row itself and every sub-tool row inside it, read from the properties
     seam. A collection is governed by no one row, so it is not among them."""
-    from app.services.tenant.metadata import PROPERTY_LINKS
+    from app.services.tenant.properties import PROPERTY_LINKS
 
     specs = [
         spec
@@ -526,7 +526,7 @@ async def sweep_collections(
     properties' and its tags', and answer who that was. A collection is governed by its files rather than one
     row (:meth:`Governing.of_collection`), so the whole set is read at once."""
     from app.models.tenant.collection import Collection
-    from app.services.tenant.metadata import link_for
+    from app.services.tenant.properties import link_for
 
     rows = list(collections)
     if not rows:

@@ -35,8 +35,8 @@ from app.core.tools import TYPED_DETAILS, Tool
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyType
 from app.models.tenant.task import (
     Task,
     TaskApproval,
@@ -257,7 +257,7 @@ async def import_project(
             people=frozenset(
                 place
                 for place, declared in enumerate(envelope.property_definitions, start=1)
-                if declared.type == MetadataType.user_reference
+                if declared.type == PropertyType.user_reference
             ),
             types=type_by_place.get,
             # The tags, people and plug-ins it names, by name, as they are

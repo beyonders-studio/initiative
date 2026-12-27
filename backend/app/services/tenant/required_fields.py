@@ -4,7 +4,7 @@ the check that holds them to it.
 A detail layout marks fields required (``tool_layouts.required_keys``): a
 project's task page per task type, the calendar's event page and the posts page
 of an initiative, and a collection's file page for the collection's own
-metadata. A person adding an item fills each in, and cannot empty one once it
+properties. A person adding an item fills each in, and cannot empty one once it
 is filled. An item that lacks one already, made before it was required or by a
 path that is not held to it, keeps it until a person fills it.
 
@@ -34,18 +34,18 @@ from app.db.query import ids_in
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
 from app.models.tenant.file import File
-from app.models.tenant.metadata import (
-    VALUE_COLUMNS,
-    MetadataDefinition,
-    MetadataType,
-    MetadataValue,
-)
 from app.models.tenant.post import Post
+from app.models.tenant.property import (
+    VALUE_COLUMNS,
+    PropertyDefinition,
+    PropertyType,
+    PropertyValue,
+)
 from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import Task, TaskApproval, TaskAssignee
 from app.models.tenant.tool_layout import ToolLayout
 from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.tool_layouts import required_keys
 
@@ -180,11 +180,12 @@ async def _filled(
     if ids:
         valued = (
             await session.exec(
-                select(MetadataValue.property_id).where(
-                    MetadataValue.entity_type == metadata_service.link_for(row).target,
-                    MetadataValue.entity_id == row.id,
-                    ids_in(col(MetadataValue.property_id), ids),
-                    _has_value(MetadataValue),
+                select(PropertyValue.property_id).where(
+                    PropertyValue.entity_type
+                    == properties_service.link_for(row).target,
+                    PropertyValue.entity_id == row.id,
+                    ids_in(col(PropertyValue.property_id), ids),
+                    _has_value(PropertyValue),
                 )
             )
         ).all()
@@ -245,20 +246,20 @@ async def required_of(
                     col(Tag.initiative_id).is_(None), Tag.initiative_id == initiative_id
                 ),
                 col(Tag.type).is_not(None),
-                Tag.type != MetadataType.checkbox,
+                Tag.type != PropertyType.checkbox,
             )
         )
         names = {f"{TAG_FIELD_PREFIX}{tag_id}": name for tag_id, name in tagged.all()}
     if ids:
         found = await session.exec(
-            select(MetadataDefinition.id, MetadataDefinition.name).where(
-                ids_in(col(MetadataDefinition.id), ids),
-                MetadataDefinition.initiative_id == initiative_id,
-                (col(MetadataDefinition.owner) == "collection")
-                & (MetadataDefinition.owner_id == collection_id)
+            select(PropertyDefinition.id, PropertyDefinition.name).where(
+                ids_in(col(PropertyDefinition.id), ids),
+                PropertyDefinition.initiative_id == initiative_id,
+                (col(PropertyDefinition.owner) == "collection")
+                & (PropertyDefinition.owner_id == collection_id)
                 if collection_id is not None
-                else col(MetadataDefinition.owner) != "collection",
-                MetadataDefinition.type != MetadataType.checkbox,
+                else col(PropertyDefinition.owner) != "collection",
+                PropertyDefinition.type != PropertyType.checkbox,
             )
         )
         names |= {

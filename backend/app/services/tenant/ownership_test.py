@@ -9,7 +9,7 @@ from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db.tool_rows import load_row, locate
 from app.models.platform.guild import CommunityRole, GuildMembership
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.schemas.tenant.resource_grant import ResourceGrantSchema
 from app.services import permissions as permissions_service
@@ -86,7 +86,7 @@ async def test_departure_releases_ownership_and_keeps_authorship(session):
             value_text="L.",
             value_datetime=datetime.now(UTC),
         )
-        for kind in (MetadataType.signature, MetadataType.user_reference)
+        for kind in (PropertyType.signature, PropertyType.user_reference)
     ]
 
     await initiatives_service.remove_user_from_guild_initiatives(

@@ -103,7 +103,7 @@ from app.services.tenant import (
     task_series,
 )
 from app.services.tenant import comments as comments_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_creation as task_creation_service
@@ -923,9 +923,9 @@ async def move_task(
     )
     now = datetime.now(UTC)
     source_project = task.project
-    # Its project's metadata goes onto the destination's of the same name and
+    # Its project's properties go onto the destination's of the same name and
     # type, and the rest is dropped.
-    carried = await metadata_service.lift_values(
+    carried = await properties_service.lift_values(
         session, "task", [task.id], Tool.project.value, target_project.id
     )
     task.project_id = target_project.id
@@ -946,7 +946,7 @@ async def move_task(
     # their definitions belong to the old initiative and can't resolve in
     # the new one.
     if source_project.initiative_id != target_project.initiative_id:
-        await metadata_service.drop_values(session, "task", [task.id], moved=True)
+        await properties_service.drop_values(session, "task", [task.id], moved=True)
         await tags_service.moved(session, "task", [task.id])
     await session.flush()
     session.add_all(carried)

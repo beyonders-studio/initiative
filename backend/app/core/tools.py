@@ -488,17 +488,17 @@ ARCHIVE_TARGETS: tuple[str, ...] = (
 
 # Where a property's value may sit: every tool, plus every sub-tool — the rows
 # inside a tool that are things in their own right. The properties seam
-# (app.services.tenant.metadata.PROPERTY_LINKS), the value table's CHECK, its
+# (app.services.tenant.properties.PROPERTY_LINKS), the value table's CHECK, its
 # policies and the property route's kinds all derive from PROPERTY_TARGETS, so
 # a new Tool needs no per-surface edit.
 PROPERTY_TARGETS: tuple[str, ...] = CONTENT_KINDS
 
 # Properties: a tool's own fields, on the items inside it, as
-# ``MetadataDefinition`` names its owner. Each kind that takes them
+# ``PropertyDefinition`` names its owner. Each kind that takes them
 # (``Kind.properties``) carries its tool's — a task its project's, an event its
 # calendar's — and a file each collection's it is in. A tool plug-in's rows
 # carry its tool's too (``ToolSet.property_items``). What an installed plug-in
-# keeps is METADATA_TARGETS'.
+# keeps is PLUGIN_VALUE_TARGETS'.
 PROPERTY_ITEM_KINDS: tuple[str, ...] = tuple(
     k for k in CHILD_KINDS if KINDS[k].properties
 )
@@ -506,7 +506,7 @@ PROPERTY_OWNERS: tuple[str, ...] = (
     *(KINDS[k].tool.value for k in PROPERTY_ITEM_KINDS),
     "collection",
 )
-OWNED_METADATA_TARGETS: tuple[str, ...] = (*PROPERTY_ITEM_KINDS, Tool.file.value)
+OWNED_PROPERTY_TARGETS: tuple[str, ...] = (*PROPERTY_ITEM_KINDS, Tool.file.value)
 
 # Items: the rows a tool lists one by one — every kind that lives inside a tool
 # but the wiki page, which is a document, the collection, which groups files,
@@ -517,12 +517,12 @@ ITEM_KINDS: tuple[str, ...] = tuple(
     k for k in CHILD_KINDS if k not in ("wiki_page", "collection", "form_response")
 ) + (Tool.post.value,)
 
-# Metadata surfaces: what an installed plug-in keeps its own values on. Every
+# Plug-in value surfaces: what an installed plug-in keeps its own values on. Every
 # item, and the install itself, whose values are on ``(plugin, <install id>)``.
 # The value table's CHECK, its policies and the installation routes derive
-# from METADATA_TARGETS.
-INSTALL_METADATA_KIND = "plugin"
-METADATA_TARGETS: tuple[str, ...] = ITEM_KINDS + (INSTALL_METADATA_KIND,)
+# from PLUGIN_VALUE_TARGETS.
+INSTALL_PROPERTY_KIND = "plugin"
+PLUGIN_VALUE_TARGETS: tuple[str, ...] = ITEM_KINDS + (INSTALL_PROPERTY_KIND,)
 
 # Layouts (``tool_layouts``): how an instance of a tool draws its items, and
 # one of them, as each tool's record says (:class:`Layouts`). The table's

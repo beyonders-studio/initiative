@@ -602,6 +602,25 @@ column in a tag.
 - DELETE /api/v1/c/{community_id}/layouts/{kind} removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/property_id` from the response with the `200` status
 - DELETE /api/v1/c/{community_id}/layouts/{kind} removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/property_id` from the response with the `200` status
 
+### A collection's properties are named properties
+
+A collection's own properties are `file_properties` on the collection, in place
+of `metadata`, and a file's values of them `collection_properties` on the file,
+also in place of `metadata`; a shape's entry names them `properties`. They are
+read and set at `/files/{file_id}/properties` and `/files/properties`, in place
+of `/metadata`.
+
+- GET /api/v1/c/{community_id}/collections removed the required property `items/items/metadata` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/shapes removed the required property `items/items/entries/items/metadata` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id} removed the required property `metadata` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `items/items/metadata` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata api path removed without deprecation
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} removed the required property `metadata` from the response with the `200` status
+- POST /api/v1/c/{community_id}/collections removed the required property `metadata` from the response with the `201` status
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `metadata` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/collections/{collection_id}/files/metadata api path removed without deprecation
+- PUT /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata api path removed without deprecation
+
 ### The token endpoint documents its own 429
 
 A plug-in asking for tokens too often was always answered in RFC 6749's shape,

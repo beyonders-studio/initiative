@@ -58,8 +58,8 @@ from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment, CommentAudience
 from app.models.tenant.intake import DEDUPE_KEY_LENGTH, IntakeBinding, IntakeCase
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyType
 from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import (
     Task,
@@ -416,7 +416,7 @@ async def _ensure_case_tags(
     resolved: dict[CaseField, Tag] = {}
     for field in wanted:
         tag = existing.get(field.value)
-        expected = MetadataType(CASE_FIELD_TYPES[field])
+        expected = PropertyType(CASE_FIELD_TYPES[field])
         if tag is None:
             tag = Tag(initiative_id=initiative_id, name=field.value, type=expected)
             session.add(tag)

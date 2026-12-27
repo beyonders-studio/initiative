@@ -68,7 +68,7 @@ from app.services.import_engine.mentions import (
 )
 from app.services.import_engine.references import detach_markdown_references
 from app.services.marketplace.widget_meta import in_language
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.archive import archive_filter_clause
 from app.services.tenant.project_export import load_links
@@ -153,7 +153,7 @@ async def _carried(
     carried: dict[tuple[str, int], dict[str, Any]] = {}
     for kind, entity_ids in ids.items():
         tags = await tags_service.tags_for(session, taggable[kind], entity_ids)
-        summaries = await metadata_service.summaries_by_id(session, kind, entity_ids)
+        summaries = await properties_service.summaries_by_id(session, kind, entity_ids)
         links = await load_links(session, kind, entity_ids)
         for entity_id in entity_ids:
             row = SimpleNamespace(

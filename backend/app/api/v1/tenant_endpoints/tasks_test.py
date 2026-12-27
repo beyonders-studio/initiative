@@ -33,7 +33,7 @@ from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import Notification, NotificationType
 from app.models.tenant.batched_notice import BatchedNotice
 from app.models.tenant.comment import Comment, said_on
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task, TaskAssignee, TaskStatusCategory
 from app.schemas.tenant.task import MAX_CHECKLIST_ITEMS, TaskReorderItem
@@ -443,7 +443,7 @@ async def test_conditions_reach_linked_and_naming_items(
         owner.guild,
         initiative=engineering,
         name="Idea",
-        type=MetadataType.number,
+        type=PropertyType.number,
     )
     build_it = await create_task(session, building, title="build it")
     await assign_tag(session, build_it, idea, commit=True, value_number=related.id)
@@ -475,7 +475,7 @@ async def test_conditions_reach_linked_and_naming_items(
         owner.guild,
         initiative=owner.initiative,
         name="Started",
-        type=MetadataType.date,
+        type=PropertyType.date,
     )
     await assign_tag(
         session,
@@ -1998,7 +1998,7 @@ async def test_a_task_changes_alone_or_with_its_series(
     # Tags edited on all reach the series, but a task's signature is its own:
     # one that lacks it is given it unsigned, and one not named stays.
     approved = await create_tag(
-        session, a.guild, name="Approved", type=MetadataType.signature
+        session, a.guild, name="Approved", type=PropertyType.signature
     )
     signed = await client.put(
         a.g(f"/tags/values/task/{second_id}"),

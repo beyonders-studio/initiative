@@ -53,7 +53,7 @@ from app.services.permissions import with_tool
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import body_states, content_references
 from app.services.tenant import comments as comments_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.collaboration import (
     collaboration_manager,
@@ -105,7 +105,7 @@ async def get_wiki_hydrated(
     wiki = await get_wiki(session, wiki_id, populate_existing=populate_existing)
     if wiki is not None:
         await tags_service.annotate_tags(session, [wiki])
-        await metadata_service.annotate_properties(session, [wiki])
+        await properties_service.annotate_properties(session, [wiki])
         await comments_service.annotate_comment_counts(session, [wiki], kind="wiki")
     return wiki
 
@@ -801,7 +801,7 @@ async def update_page(
             entity_id=page.id,
             tags=changes.tags,
         )
-    await metadata_service.write_on_update(session, page, changes.properties)
+    await properties_service.write_on_update(session, page, changes.properties)
     if "content" in data:
         await content_references.sync_for_entity(
             session,

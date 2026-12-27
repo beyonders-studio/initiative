@@ -21,7 +21,7 @@ from sqlmodel import Field, Relationship, SQLModel
 from app.core.tools import TAG_TARGETS
 from app.db.registry_checks import FROM_REGISTRY, listed
 from app.models.tenant._mixins import CreatedByMixin, HoldMixin, SoftDeleteMixin
-from app.models.tenant.metadata import PLUGIN_ONLY_TYPES, MetadataType, TypedValues
+from app.models.tenant.property import PLUGIN_ONLY_TYPES, PropertyType, TypedValues
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.models.platform.user_profile_view import MemberProfile
@@ -82,12 +82,12 @@ class Tag(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
         sa_column=Column(String(length=9), nullable=False, server_default="#6366F1"),
     )
     #: What its value is; none for a tag that holds no value.
-    type: MetadataType | None = Field(
+    type: PropertyType | None = Field(
         default=None,
         sa_column=Column(
             SQLEnum(
-                MetadataType,
-                name="metadata_type",
+                PropertyType,
+                name="property_type",
                 create_type=False,
                 values_callable=lambda e: [item.value for item in e],
             ),

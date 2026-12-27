@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Enum as SQLEnum
 from sqlmodel import Field, Relationship, SQLModel
 
-from app.core.tools import INSTALL_METADATA_KIND, PROPERTY_OWNERS, PROPERTY_TARGETS
+from app.core.tools import INSTALL_PROPERTY_KIND, PROPERTY_OWNERS, PROPERTY_TARGETS
 from app.db.registry_checks import FROM_REGISTRY, listed
 from app.models.tenant._mixins import CreatedByMixin
 
@@ -34,8 +34,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from app.models.tenant.initiative import Initiative
 
 
-class MetadataType(str, Enum):
-    """What a metadata definition's values are.
+class PropertyType(str, Enum):
+    """What a property's values are.
 
     The property types, which every owner may define, and beside them the
     kinds only a plug-in's definitions take: ``link`` and ``badge``, and
@@ -74,18 +74,18 @@ class MetadataType(str, Enum):
 
 #: The types whose value names a person, by ``value_user_id``, which a filter
 #: compares.
-PERSON_TYPES: frozenset[MetadataType] = frozenset(
-    {MetadataType.user_reference, MetadataType.signature}
+PERSON_TYPES: frozenset[PropertyType] = frozenset(
+    {PropertyType.user_reference, PropertyType.signature}
 )
 
 #: The types whose definitions hold options a value picks from.
-CHOICE_TYPES: frozenset[MetadataType] = frozenset(
-    {MetadataType.select, MetadataType.multi_select}
+CHOICE_TYPES: frozenset[PropertyType] = frozenset(
+    {PropertyType.select, PropertyType.multi_select}
 )
 
 #: The types only a plug-in's definitions take.
-PLUGIN_ONLY_TYPES: frozenset[MetadataType] = frozenset(
-    {MetadataType.link, MetadataType.badge, MetadataType.json}
+PLUGIN_ONLY_TYPES: frozenset[PropertyType] = frozenset(
+    {PropertyType.link, PropertyType.badge, PropertyType.json}
 )
 _PLUGIN_ONLY = ", ".join(f"'{kind.value}'" for kind in sorted(PLUGIN_ONLY_TYPES))
 
@@ -95,7 +95,7 @@ def _owner_check(owners: Iterable[str]) -> str:
     return f"owner IS NULL OR owner IN ({listed(owners)})"
 
 
-class MetadataDefinition(CreatedByMixin, table=True):
+class PropertyDefinition(CreatedByMixin, table=True):
     """A typed custom value's definition, and who owns it.
 
     A definition has one owner, which says who may define it, who writes its
@@ -108,7 +108,7 @@ class MetadataDefinition(CreatedByMixin, table=True):
       on the files in it. No key ties the pair to its tool: the definition's
       policy asks that the tool is in its initiative, and purging the tool
       removes it (``soft_delete``);
-    * ``install_id`` — an installed plug-in's metadata, declared by its
+    * ``install_id`` — an installed plug-in's properties, declared by its
       manifest rather than typed in, one per ``key`` the install keeps. It
       belongs to no initiative, and goes when the plug-in is uninstalled.
     * ``form_version_id`` — a question of that version of a form, its values
@@ -119,31 +119,31 @@ class MetadataDefinition(CreatedByMixin, table=True):
     a tool that is the community's own, a plug-in or a form version.
     """
 
-    __tablename__ = "metadata_definitions"
+    __tablename__ = "properties"
     __allow_unmapped__ = True
     model_config = ConfigDict(arbitrary_types_allowed=True)
     __table_args__ = (
         CheckConstraint(
             "(type = 'currency') = (currency IS NOT NULL)",
-            name="ck_metadata_definitions_currency",
+            name="ck_properties_currency",
         ),
         CheckConstraint(
             "(type = 'counter') = (counter IS NOT NULL)",
-            name="ck_metadata_definitions_counter",
+            name="ck_properties_counter",
         ),
         CheckConstraint(
             "num_nonnulls(owner_id, install_id, form_version_id) = 1"
             " AND (owner IS NULL) = (owner_id IS NULL)",
-            name="ck_metadata_definitions_one_owner",
+            name="ck_properties_one_owner",
         ),
         CheckConstraint(
             _owner_check(PROPERTY_OWNERS),
-            name="ck_metadata_definitions_owner",
+            name="ck_properties_owner",
             info={FROM_REGISTRY: lambda tools: _owner_check(tools.property_owners)},
         ),
         # One name once in each tool or collection.
         Index(
-            "ix_metadata_definitions_owner_lower_name",
+            "ix_properties_owner_lower_name",
             "owner",
             "owner_id",
             text("lower(name)"),
@@ -156,11 +156,11 @@ class MetadataDefinition(CreatedByMixin, table=True):
             "(install_id IS NULL AND form_version_id IS NULL)"
             " = (initiative_id IS NOT NULL)"
             " AND (install_id IS NULL) = (key IS NULL)",
-            name="ck_metadata_definitions_plugin",
+            name="ck_properties_plugin",
         ),
         CheckConstraint(
             f"install_id IS NOT NULL OR type::text NOT IN ({_PLUGIN_ONLY})",
-            name="ck_metadata_definitions_plugin_types",
+            name="ck_properties_plugin_types",
         ),
     )
 
@@ -197,7 +197,7 @@ class MetadataDefinition(CreatedByMixin, table=True):
             index=True,
         ),
     )
-    #: A plug-in's metadata key, unique per install.
+    #: A plug-in's property key, unique per install.
     key: str | None = Field(
         default=None, sa_column=Column(String(length=64), nullable=True)
     )
@@ -217,11 +217,11 @@ class MetadataDefinition(CreatedByMixin, table=True):
     name: str = Field(
         sa_column=Column(String(length=100), nullable=False),
     )
-    type: MetadataType = Field(
+    type: PropertyType = Field(
         sa_column=Column(
             SQLEnum(
-                MetadataType,
-                name="metadata_type",
+                PropertyType,
+                name="property_type",
                 create_type=False,
                 values_callable=lambda e: [item.value for item in e],
             ),
@@ -270,7 +270,7 @@ class MetadataDefinition(CreatedByMixin, table=True):
 
 def _target_check(kinds: Iterable[str]) -> str:
     """A value is on a tool, a kind inside one, or an install."""
-    return f"entity_type IN ({listed((*kinds, INSTALL_METADATA_KIND))})"
+    return f"entity_type IN ({listed((*kinds, INSTALL_PROPERTY_KIND))})"
 
 
 #: The longest ``ref`` a plug-in list's element is named by.
@@ -316,7 +316,7 @@ class TypedValues(SQLModel):
     value_json: Any | None = Field(default=None, sa_type=JSONB, nullable=True)
 
 
-class MetadataValue(TypedValues, table=True):
+class PropertyValue(TypedValues, table=True):
     """One definition's value on one thing.
 
     The thing is named by ``(entity_type, entity_id)``, where ``entity_type`` is
@@ -343,18 +343,18 @@ class MetadataValue(TypedValues, table=True):
     shows them (``app.db.initiative_rls``).
     """
 
-    __tablename__ = "metadata_values"
+    __tablename__ = "property_values"
     __allow_unmapped__ = True
     model_config = ConfigDict(arbitrary_types_allowed=True)
     __table_args__ = (
         CheckConstraint(
             _target_check(PROPERTY_TARGETS),
-            name="ck_metadata_values_entity_type",
+            name="ck_property_values_entity_type",
             info={FROM_REGISTRY: lambda tools: _target_check(tools.content_kinds)},
         ),
         *(
             Index(
-                f"ix_metadata_values_{column}",
+                f"ix_property_values_{column}",
                 "property_id",
                 column,
                 postgresql_where=text(f"{column} IS NOT NULL"),
@@ -362,19 +362,19 @@ class MetadataValue(TypedValues, table=True):
             for column in _FILTERED_COLUMNS
         ),
         Index(
-            "ix_metadata_values_value_json",
+            "ix_property_values_value_json",
             "value_json",
             postgresql_using="gin",
             postgresql_ops={"value_json": "jsonb_path_ops"},
             postgresql_where=text("value_json IS NOT NULL"),
         ),
         Index(
-            "ix_metadata_values_value_file_id",
+            "ix_property_values_value_file_id",
             "value_file_id",
             postgresql_where=text("value_file_id IS NOT NULL"),
         ),
         Index(
-            "ix_metadata_values_ref",
+            "ix_property_values_ref",
             "property_id",
             "ref",
             postgresql_where=text("ref <> ''"),
@@ -386,7 +386,7 @@ class MetadataValue(TypedValues, table=True):
     property_id: int = Field(
         sa_column=Column(
             Integer,
-            ForeignKey("metadata_definitions.id", ondelete="CASCADE"),
+            ForeignKey("properties.id", ondelete="CASCADE"),
             primary_key=True,
             index=True,
         ),
@@ -407,7 +407,7 @@ class MetadataValue(TypedValues, table=True):
             ForeignKey(
                 "files.id",
                 ondelete="SET NULL",
-                name="fk_metadata_values_value_file_id",
+                name="fk_property_values_value_file_id",
             ),
             nullable=True,
         ),
@@ -424,13 +424,13 @@ class MetadataValue(TypedValues, table=True):
         nullable=False,
     )
 
-    definition: MetadataDefinition | None = Relationship()
+    definition: PropertyDefinition | None = Relationship()
     value_file: Optional["File"] = Relationship(
         sa_relationship_kwargs={"viewonly": True},
     )
     value_user: Optional["MemberProfile"] = Relationship(
         sa_relationship_kwargs={
-            "primaryjoin": "foreign(MetadataValue.value_user_id) == MemberProfile.id",
+            "primaryjoin": "foreign(PropertyValue.value_user_id) == MemberProfile.id",
             "viewonly": True,
         },
     )

@@ -25,12 +25,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.file import File
-from app.models.tenant.metadata import (
-    MetadataDefinition,
-    MetadataType,
-    MetadataValue,
-)
 from app.models.tenant.post import Post
+from app.models.tenant.property import (
+    PropertyDefinition,
+    PropertyType,
+    PropertyValue,
+)
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.tag import TagValue
 from app.models.tenant.tool_layout import ToolLayout
@@ -147,7 +147,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         (1234.56, "EUR")
     ]
     stored = await session.exec(
-        select(MetadataValue.value_number).where(MetadataValue.property_id == deal_id)
+        select(PropertyValue.value_number).where(PropertyValue.property_id == deal_id)
     )
     assert stored.one() == Decimal("1234.56")
 
@@ -213,7 +213,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
 
     # The Update schema has no `type` field, so sending one is ignored.
     defn = await create_property_definition(
-        session, a.initiative, name="Immutable", type=MetadataType.text, project=project
+        session, a.initiative, name="Immutable", type=PropertyType.text, project=project
     )
     response = await client.patch(
         a.g(f"/property-definitions/{defn.id}"),
@@ -228,7 +228,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         session,
         a.initiative,
         name="Stage",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[
             {"value": "draft", "label": "Draft"},
             {"value": "live", "label": "Live"},
@@ -245,10 +245,10 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     assert response.status_code == 200
     assert response.json()["orphaned_value_count"] >= 1
     orphan = await session.exec(
-        select(MetadataValue).where(
-            MetadataValue.property_id == stage.id,
-            MetadataValue.entity_type == "task",
-            MetadataValue.entity_id == staged.id,
+        select(PropertyValue).where(
+            PropertyValue.property_id == stage.id,
+            PropertyValue.entity_type == "task",
+            PropertyValue.entity_id == staged.id,
         )
     )
     assert orphan.one_or_none() is not None
@@ -263,11 +263,11 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     )
     assert response.status_code == 204
     values = await session.exec(
-        select(MetadataValue).where(MetadataValue.property_id == meta.id)
+        select(PropertyValue).where(PropertyValue.property_id == meta.id)
     )
     assert values.all() == []
     defn_row = await session.exec(
-        select(MetadataDefinition).where(MetadataDefinition.id == meta.id)
+        select(PropertyDefinition).where(PropertyDefinition.id == meta.id)
     )
     assert defn_row.one_or_none() is None
 
@@ -314,7 +314,7 @@ async def test_who_may_make_and_reshape_a_definition(
         creator.guild,
         initiative=initiative,
         name="Points",
-        type=MetadataType.number,
+        type=PropertyType.number,
     )
     payload = {
         "name": "Points",
@@ -357,7 +357,7 @@ async def test_who_may_make_and_reshape_a_definition(
     await hard_purge_entity(session, project)
     await session.commit()
     gone = await session.exec(
-        select(MetadataDefinition).where(MetadataDefinition.id == metadata_id)
+        select(PropertyDefinition).where(PropertyDefinition.id == metadata_id)
     )
     assert gone.one_or_none() is None
 
@@ -453,10 +453,10 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     )
     await create_resource_grant(session, readable, all_initiative_members=True)
     alpha = await create_property_definition(
-        session, initiative, name="Points", type=MetadataType.number, project=editable
+        session, initiative, name="Points", type=PropertyType.number, project=editable
     )
     beta = await create_property_definition(
-        session, initiative, name="Effort", type=MetadataType.number, project=readable
+        session, initiative, name="Effort", type=PropertyType.number, project=readable
     )
 
     async def groups(actor) -> list[tuple]:
@@ -500,40 +500,40 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     )
     assert promoted.status_code == 403, promoted.text
     kept = await session.exec(
-        select(MetadataDefinition.id).where(
-            col(MetadataDefinition.id).in_([alpha.id, beta.id])
+        select(PropertyDefinition.id).where(
+            col(PropertyDefinition.id).in_([alpha.id, beta.id])
         )
     )
     assert sorted(kept.all()) == sorted([alpha.id, beta.id])
 
     writer = await reading_as(member.user.id, owner.guild.id)
     seen = await writer.exec(
-        select(MetadataDefinition.id).where(
-            col(MetadataDefinition.id).in_([alpha.id, beta.id])
+        select(PropertyDefinition.id).where(
+            col(PropertyDefinition.id).in_([alpha.id, beta.id])
         )
     )
     assert sorted(seen.all()) == sorted([alpha.id, beta.id])
 
-    def renamed(definition: MetadataDefinition):
+    def renamed(definition: PropertyDefinition):
         return (
-            update(MetadataDefinition)
-            .where(col(MetadataDefinition.id) == definition.id)
+            update(PropertyDefinition)
+            .where(col(PropertyDefinition.id) == definition.id)
             .values(name="Renamed")
         )
 
     assert (await writer.exec(renamed(beta))).rowcount == 0
-    removed = delete(MetadataDefinition).where(col(MetadataDefinition.id) == beta.id)
+    removed = delete(PropertyDefinition).where(col(PropertyDefinition.id) == beta.id)
     assert (await writer.exec(removed)).rowcount == 0
     assert (await writer.exec(renamed(alpha))).rowcount == 1
     await writer.commit()
     for project, refused_insert in ((editable, False), (readable, True)):
         writer.add(
-            MetadataDefinition(
+            PropertyDefinition(
                 initiative_id=initiative.id,
                 owner="project",
                 owner_id=project.id,
                 name=f"Made in {project.name}",
-                type=MetadataType.text,
+                type=PropertyType.text,
             )
         )
         if refused_insert:
@@ -589,7 +589,7 @@ async def test_promote_merges_properties_into_one_tag(
             session,
             initiative,
             name="Size",
-            type=MetadataType.select,
+            type=PropertyType.select,
             options=options(*values),
             **owner,
         )
@@ -619,7 +619,7 @@ async def test_promote_merges_properties_into_one_tag(
         a.guild,
         initiative=initiative,
         name="size",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=options("medium"),
     )
     laid_out = await client.put(
@@ -642,10 +642,10 @@ async def test_promote_merges_properties_into_one_tag(
     every = [size.id for size in sizes]
 
     number = await create_property_definition(
-        session, initiative, type=MetadataType.number, project=second
+        session, initiative, type=PropertyType.number, project=second
     )
     await create_tag(
-        session, a.guild, initiative=initiative, name="Count", type=MetadataType.number
+        session, a.guild, initiative=initiative, name="Count", type=PropertyType.number
     )
     for ids, name, status_code, detail in (
         ([sizes[0].id, number.id], "Size", 400, "PROPERTY_PROMOTE_TYPES_DIFFER"),
@@ -688,7 +688,7 @@ async def test_promote_merges_properties_into_one_tag(
         ("task", "small"),
     ]
     gone = await session.exec(
-        select(MetadataDefinition.id).where(col(MetadataDefinition.id).in_(every))
+        select(PropertyDefinition.id).where(col(PropertyDefinition.id).in_(every))
     )
     assert gone.all() == []
     layout = await session.exec(
@@ -728,10 +728,10 @@ async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
         session, owner.initiative, owner.user, files=[shared, hidden]
     )
     read_rating = await create_property_definition(
-        session, owner.initiative, type=MetadataType.scale, collection=read_wall
+        session, owner.initiative, type=PropertyType.scale, collection=read_wall
     )
     rating = await create_property_definition(
-        session, owner.initiative, type=MetadataType.scale, collection=wall
+        session, owner.initiative, type=PropertyType.scale, collection=wall
     )
     await create_property_value(
         session, readonly, read_rating, value_number=Decimal(50)
@@ -753,10 +753,10 @@ async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
         assert refused.json()["code"] == "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
     kept = await session.exec(
         select(
-            MetadataValue.property_id,
-            MetadataValue.entity_id,
-            MetadataValue.value_number,
-        ).where(col(MetadataValue.property_id).in_([read_rating.id, rating.id]))
+            PropertyValue.property_id,
+            PropertyValue.entity_id,
+            PropertyValue.value_number,
+        ).where(col(PropertyValue.property_id).in_([read_rating.id, rating.id]))
     )
     assert sorted(kept.all()) == sorted(
         [
@@ -766,8 +766,8 @@ async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
         ]
     )
     definitions = await session.exec(
-        select(MetadataDefinition.id).where(
-            MetadataDefinition.initiative_id == owner.initiative.id
+        select(PropertyDefinition.id).where(
+            PropertyDefinition.initiative_id == owner.initiative.id
         )
     )
     assert sorted(definitions.all()) == sorted([read_rating.id, rating.id])
@@ -841,7 +841,7 @@ async def _lasers(
         session,
         initiative,
         name="Device type",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[{"value": "laser", "label": "Laser"}],
         project=project,
     )
@@ -849,7 +849,7 @@ async def _lasers(
         session,
         initiative,
         name="Next service",
-        type=MetadataType.date,
+        type=PropertyType.date,
         project=project,
     )
     laser = {"property_id": device.id, "op": "eq", "value": "laser"}
@@ -1073,7 +1073,7 @@ async def test_deleting_several_properties_is_previewed_then_takes_each_out(
 
     big = await create_project(session, initiative, m.user)
     size = await create_property_definition(
-        session, initiative, name="Size", type=MetadataType.number, project=big
+        session, initiative, name="Size", type=PropertyType.number, project=big
     )
     large = {"property_id": size.id, "op": "gt", "value": 10}
     await _lay_out(

@@ -11,7 +11,7 @@ from sqlmodel import select
 from app.core.messages import TaskMessages
 from app.core.user_display import handle_of
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.task import Task, TaskStatusCategory
 from app.schemas.tenant.task import TaskListRead
 from app.services.tenant import (
@@ -111,7 +111,7 @@ async def test_the_next_task_carries_its_values(client, session, acting_user):
         a.guild,
         initiative=a.initiative,
         name="Estimate",
-        type=MetadataType.text,
+        type=PropertyType.text,
     )
     area = await create_property_definition(
         session, a.initiative, project=project, name="Area"

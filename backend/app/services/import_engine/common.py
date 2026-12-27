@@ -25,7 +25,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.user_display import handle_of
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.initiative import InitiativeMember
-from app.models.tenant.metadata import CHOICE_TYPES, MetadataType
+from app.models.tenant.property import CHOICE_TYPES, PropertyType
 from app.models.tenant.tag import Tag
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -41,7 +41,7 @@ class TagResolved:
 
 
 def options_compatible(
-    prop_type: MetadataType,
+    prop_type: PropertyType,
     target_options: list[dict] | None,
     source_options: list[dict] | None,
 ) -> bool:
@@ -192,7 +192,7 @@ async def load_tags_reaching(
 
 
 class _EnvelopePropertyValue(Protocol):
-    property_type: MetadataType
+    property_type: PropertyType
     value_text: str | None
     value_number: float | None
     value_boolean: bool | None
@@ -219,24 +219,24 @@ def decode_property_value(
     the property reads as empty.
     """
     t = pv.property_type
-    if t in (MetadataType.text, MetadataType.url, MetadataType.select):
+    if t in (PropertyType.text, PropertyType.url, PropertyType.select):
         return {"value_text": pv.value_text}
     if t in (
-        MetadataType.number,
-        MetadataType.currency,
-        MetadataType.scale,
-        MetadataType.counter,
+        PropertyType.number,
+        PropertyType.currency,
+        PropertyType.scale,
+        PropertyType.counter,
     ):
         return {"value_number": pv.value_number}
-    if t == MetadataType.checkbox:
+    if t == PropertyType.checkbox:
         return {"value_boolean": pv.value_boolean}
-    if t == MetadataType.date:
+    if t == PropertyType.date:
         return {"value_date": parse_date(pv.value_text)}
-    if t == MetadataType.datetime:
+    if t == PropertyType.datetime:
         return {"value_datetime": parse_datetime(pv.value_text)}
-    if t == MetadataType.multi_select:
+    if t == PropertyType.multi_select:
         return {"value_json": pv.value_json}
-    if t == MetadataType.user_reference:
+    if t == PropertyType.user_reference:
         if not pv.value_handle:
             return {"value_user_id": None}
         from app.services.import_engine.people import PeopleMap, initiative_member_id

@@ -19,7 +19,7 @@ enforce that nothing drifts.
 
 A tool's item tables are named in its record (``ToolSpec.item_tables``), and
 their paths come from that name and the table's foreign key to its parent in
-the tool (:func:`item_paths`), read off the model metadata.
+the tool (:func:`item_paths`), read off the models' tables.
 """
 
 from __future__ import annotations
@@ -44,11 +44,11 @@ from app.core.rules import SURFACE_PLUGINS
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolRecord, ToolSet
 from app.core.tools import (
     FOLDER_TOOLS,
-    INSTALL_METADATA_KIND,
+    INSTALL_PROPERTY_KIND,
     ITEM_KINDS,
     KIND_BY_TABLE,
     LAYOUT_INSTANCE_TABLES,
-    OWNED_METADATA_TARGETS,
+    OWNED_PROPERTY_TARGETS,
     PROPERTY_TARGETS,
     TAG_TARGETS,
     Tool,
@@ -1171,7 +1171,7 @@ CREATE OR REPLACE FUNCTION {PLUGIN_FIELD_SHOWN_ON_FN}(p_property_id integer)
     LANGUAGE plpgsql STABLE
     AS $plugin_field_shown_on$
 BEGIN
-    RETURN (SELECT md.shown_on FROM metadata_definitions md
+    RETURN (SELECT md.shown_on FROM properties md
             WHERE md.id = p_property_id AND md.install_id IS NOT NULL);
 END;
 $plugin_field_shown_on$;
@@ -1189,7 +1189,7 @@ DEFINITION_VALUES_FIRST_FN = "fn_definition_values_first"
 def render_value_facet_fn() -> str:
     """The label a change to a value of definition ``p_property_id`` reports
     under: ``plugin_values`` for one an installed plug-in keeps and shows, and
-    ``metadata`` for a tool's or a form version's, as for one the reader
+    ``properties`` for a tool's or a form version's, as for one the reader
     cannot see. A value's change capture asks it of every value written, so
     it is a
     ``plpgsql`` function, which keeps its plan for the session, run as the
@@ -1208,23 +1208,23 @@ CREATE OR REPLACE FUNCTION {VALUE_FACET_FN}(p_property_id integer)
 BEGIN
     RETURN COALESCE((
         SELECT 'plugin_values'
-        FROM metadata_definitions md
+        FROM properties md
         WHERE md.id = p_property_id
             AND md.install_id IS NOT NULL AND md.shown_on IS NOT NULL
-    ), 'metadata');
+    ), 'properties');
 END;
 $value_facet$;
 
 CREATE OR REPLACE FUNCTION {DEFINITION_VALUES_FIRST_FN}() RETURNS trigger
     LANGUAGE plpgsql AS $values_first$
 BEGIN
-    DELETE FROM metadata_values WHERE property_id = OLD.id;
+    DELETE FROM property_values WHERE property_id = OLD.id;
     RETURN OLD;
 END;
 $values_first$;
 
-CREATE OR REPLACE TRIGGER tr_metadata_definitions_values_first
-    BEFORE DELETE ON metadata_definitions FOR EACH ROW
+CREATE OR REPLACE TRIGGER tr_properties_values_first
+    BEFORE DELETE ON properties FOR EACH ROW
     EXECUTE FUNCTION {DEFINITION_VALUES_FIRST_FN}();
 """
 
@@ -1371,8 +1371,8 @@ $revision_readable$;
 """
 
 
-def metadata_values_path(tools: ToolSet) -> InitiativePath:
-    """A metadata value is reached through the thing it is on and what its
+def property_values_path(tools: ToolSet) -> InitiativePath:
+    """A property's value is reached through the thing it is on and what its
     definition's owner adds, read off the definition in one ``EXISTS``.
 
     Polymorphic over ``(entity_type, entity_id)``. Reading asks that the thing
@@ -1405,7 +1405,7 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
 
     def build(t: str, w: bool) -> str:
         own = f"(md.install_id = {_P.install_id} AND {_P.this_guild} AND {_P.auth_ok})"
-        on_install = f"{t}.entity_type = '{INSTALL_METADATA_KIND}'"
+        on_install = f"{t}.entity_type = '{INSTALL_PROPERTY_KIND}'"
         if not w:
             # The thing a value is on is read once, whoever owns the value: a
             # plug-in's is on an item, or on the install itself, which only
@@ -1413,7 +1413,7 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             # admin, and whoever reads it where the definition is shown.
             items = ", ".join(f"'{kind}'" for kind in ITEM_KINDS)
             return (
-                f"({_P.system} OR EXISTS (SELECT 1 FROM metadata_definitions md "
+                f"({_P.system} OR EXISTS (SELECT 1 FROM properties md "
                 f"WHERE md.id = {t}.property_id AND (CASE WHEN {on_install}"
                 f" THEN md.install_id IS NOT NULL AND {t}.entity_id = md.install_id"
                 f" ELSE (md.install_id IS NULL OR {t}.entity_type IN ({items}))"
@@ -1448,7 +1448,7 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f"{need}, {STANDING})"
         )
         return (
-            f"({_P.system} OR EXISTS (SELECT 1 FROM metadata_definitions md "
+            f"({_P.system} OR EXISTS (SELECT 1 FROM properties md "
             f"WHERE md.id = {t}.property_id AND ({unowned} OR {own}"
             f" OR ({_P.admin} AND NOT {on_install})) AND (CASE"
             f" WHEN md.owner = 'collection' THEN ({field})"
@@ -2121,8 +2121,8 @@ def _collection_writer(initiative: str) -> str:
     )
 
 
-def metadata_definitions_path() -> InitiativePath:
-    """Who may read and define metadata, by the definition's owner.
+def properties_path() -> InitiativePath:
+    """Who may read and define properties, by the definition's owner.
 
     * A tool's property: read by whoever reads the tool, and written, as the
       items inside it are, by whoever may write the tool: one
@@ -2327,7 +2327,7 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
             )
             for tool in tools
         },
-        "metadata_definitions": metadata_definitions_path(),
+        "properties": properties_path(),
         # Sharing itself. It carries no sharing leg of its own: resource_access
         # reads this table, so a policy here that called it would not resolve.
         # ``direct()`` derives none, because the table is no tool's own.
@@ -2395,9 +2395,9 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         # A vote's poll_id is keyed with its option to the option, not to the poll,
         # so no key leads to the poll: the vote walks to its post by the id alone.
         "post_poll_votes": via_item(_POSTS, "post_polls", "poll_id"),
-        # Every metadata value, properties included, on any tool and sub-tool and
+        # Every property's value, on any tool and sub-tool and
         # on an install, by (entity_type, entity_id).
-        "metadata_values": metadata_values_path(tools),
+        "property_values": property_values_path(tools),
         # A tag on any tool and sub-tool, by (entity_type, entity_id).
         "tag_values": tag_values_path(tools),
         # An initiative's views of one tool instance, or of a shared page.
@@ -2453,10 +2453,10 @@ NAMED_PEOPLE: tuple[NamedPerson, ...] = (
     NamedPerson("calendar_event_answers", "user_id"),
     # A signature says who signed, so it keeps them.
     NamedPerson(
-        "metadata_values",
+        "property_values",
         "value_user_id",
         clear=True,
-        kept="t.property_id IN (SELECT d.id FROM %1$I.metadata_definitions d"
+        kept="t.property_id IN (SELECT d.id FROM %1$I.properties d"
         " WHERE d.type::text = 'signature')",
         subscribes=False,
     ),
@@ -2662,8 +2662,8 @@ class ReportsAs:
     #: evaluating anything. Empty where ``facet`` is the whole answer.
     facet_values: frozenset[str] = frozenset()
     #: The resource types a label of ``facet_values`` can name, where that is
-    #: fewer than ``resource_types``: a value's ``metadata`` is on only the
-    #: kinds that carry an owner's metadata. A label not here names them all.
+    #: fewer than ``resource_types``: a value's ``properties`` is on only the
+    #: kinds that carry an owner's properties. A label not here names them all.
     facet_resources: Mapping[str, frozenset[str]] = field(
         default_factory=dict, compare=False
     )
@@ -3063,17 +3063,17 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     ),
     # A tool's or a collection's properties are read with their owner, not at
     # an address of their own, and a change to one reports as its
-    # ``metadata``. A plug-in's is its manifest's, a form version's is its
+    # ``properties``. A plug-in's is its manifest's, a form version's is its
     # form's questions, and a tool plug-in's tool is no built-in resource:
     # each reports as nothing.
-    "metadata_definitions": Emit(
+    "properties": Emit(
         reports_as=ReportsAs(
             resource_types=frozenset(_PROPERTY_OWNER_TABLES.values()),
             id_expr=lambda r: (
                 f"(CASE WHEN {r}.owner IN ({listed(_PROPERTY_OWNER_TABLES)})"
                 f" THEN {r}.owner_id END)"
             ),
-            facet="metadata",
+            facet="properties",
             type_expr=lambda r: (
                 f"(CASE {r}.owner "
                 + " ".join(
@@ -3190,26 +3190,26 @@ EVENT_SOURCES["relationships"] = Emit(
     reports_as=relationships_report_on_both_ends(),
     history=lambda r: f"{r}.provenance <> {_FROM_CONTENT}",
 )
-# The same, for whatever a metadata value is on; an install's values on itself
+# The same, for whatever a property's value is on; an install's values on itself
 # name no item, and are skipped. A value reports by who owns its definition
 # (:func:`render_value_facet_fn`): a tool's or a form version's as
-# ``metadata``, on the kinds that carry those, and a plug-in's as
+# ``properties``, on the kinds that carry those, and a plug-in's as
 # ``plugin_values``, which is no news about the item
 # (``activity_feed.QUIET_FACETS``); one no reader is shown is the plug-in's
 # own and changes nothing a reader sees.
-EVENT_SOURCES["metadata_values"] = Emit(
+EVENT_SOURCES["property_values"] = Emit(
     quiet_when=lambda r: (
         f"COALESCE(NOT {r}.entity_type = ANY "
         f"({PLUGIN_FIELD_SHOWN_ON_FN}({r}.property_id)), false)"
     ),
     reports_as=replace(
-        values_report_on_their_target(PROPERTY_TARGETS, "metadata"),
+        values_report_on_their_target(PROPERTY_TARGETS, "properties"),
         facet_expr=lambda r: f"{VALUE_FACET_FN}({r}.property_id)",
-        facet_values=frozenset({"metadata", "plugin_values"}),
+        facet_values=frozenset({"properties", "plugin_values"}),
         facet_resources={
-            "metadata": frozenset(
+            "properties": frozenset(
                 entity_tables(BUILTIN_TOOLS)[target]
-                for target in OWNED_METADATA_TARGETS
+                for target in OWNED_PROPERTY_TARGETS
             )
         },
     ),

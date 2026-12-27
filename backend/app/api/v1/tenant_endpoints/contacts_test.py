@@ -28,8 +28,8 @@ from app.models.platform.guild import AdminSurface, CommunityRole
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.contact import Contact
 from app.models.tenant.custom_role import CustomRole, CustomRoleMember
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.plugin_member_consent import ConsentAccess, PluginMemberConsent
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.models.tenant.tag import TagValue
 from app.services.platform import app_settings as app_settings_service
@@ -244,7 +244,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
         a.guild,
         initiative=a.initiative,
         name="Name",
-        type=MetadataType.multi_select,
+        type=PropertyType.multi_select,
         options=meals,
     )
     await create_tag(
@@ -252,7 +252,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
         a.guild,
         initiative=other,
         name="Name",
-        type=MetadataType.multi_select,
+        type=PropertyType.multi_select,
         options=meals,
     )
     lodge = await client.post(
@@ -502,7 +502,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
         admin.guild,
         initiative=admin.initiative,
         name="Order",
-        type=MetadataType.text,
+        type=PropertyType.text,
     )
     florist = await create_tag(session, admin.guild, name="Florist")
     await assign_tag(session, moving, order, value_text="Peonies")
@@ -653,7 +653,7 @@ async def test_a_community_contacts_person_is_one_of_its_members(
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     await _install(session, admin)
     owner = await create_tag(
-        session, admin.guild, name="Owner", type=MetadataType.user_reference
+        session, admin.guild, name="Owner", type=PropertyType.user_reference
     )
     rows = io.StringIO()
     csv.writer(rows).writerows(

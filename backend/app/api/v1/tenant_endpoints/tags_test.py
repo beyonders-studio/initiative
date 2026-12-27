@@ -8,7 +8,7 @@ from httpx2 import AsyncClient
 from sqlmodel import select
 
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.tag import Tag, TagValue
 from app.testing import (
     add_counter,
@@ -232,8 +232,8 @@ async def test_a_bulk_edit_steps_counters_and_changes_options_from_what_each_hol
     without a value goes where it is not and leaves one held as it is; a tag
     is changed or stepped once, and alone."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    counter = await create_tag(session, a.guild, type=MetadataType.counter)
-    picks = await create_tag(session, a.guild, type=MetadataType.multi_select)
+    counter = await create_tag(session, a.guild, type=PropertyType.counter)
+    picks = await create_tag(session, a.guild, type=PropertyType.multi_select)
     plain = await create_tag(session, a.guild)
     tasks = [await create_task(session, a.project) for _ in range(2)]
     seeded = await client.patch(
@@ -520,7 +520,7 @@ async def test_a_tag_merges_into_another_with_its_values_options_and_filters(
     once, and a preset's filters follow; it goes to the trash. Merging into
     itself or across types is refused, and so is a member's merge."""
     from app.db.soft_delete_filter import select_including_deleted
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.models.tenant.tool_layout import ToolLayout
 
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
@@ -532,14 +532,14 @@ async def test_a_tag_merges_into_another_with_its_values_options_and_filters(
         session,
         a.guild,
         name="Stage",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=options("draft", "review"),
     )
     status = await create_tag(
         session,
         a.guild,
         name="Status",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=options("draft", "done"),
     )
     plain = await create_tag(session, a.guild)
@@ -767,7 +767,7 @@ async def test_a_tag_only_on_what_someone_cannot_see_is_hidden_from_them(
     one only on things they cannot see is not listed, and its page is not
     found. An admin sees it, and how many things carry each. A dropdown tag
     counts each choice apart."""
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.testing import assign_tag
 
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
@@ -780,7 +780,7 @@ async def test_a_tag_only_on_what_someone_cannot_see_is_hidden_from_them(
         session,
         a.guild,
         name="Stage",
-        type=MetadataType.multi_select,
+        type=PropertyType.multi_select,
         options=[
             {"value": "draft", "label": "Draft"},
             {"value": "done", "label": "Done"},

@@ -34,7 +34,7 @@ async def test_bulk_applies_each_item_on_its_own(
     and a kind the community lacks, are not things sharing is set on. Unshared
     from the row, a person is let go from the people inside it: a declared
     person field on its item, and a person tag on the row and its item."""
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.models.tenant.tag import TagValue
     from app.testing import counters_tool_manifest
     from app.testing.factories import create_tag
@@ -165,7 +165,7 @@ async def test_bulk_applies_each_item_on_its_own(
         session,
         owner.guild,
         initiative=owner.initiative,
-        type=MetadataType.user_reference,
+        type=PropertyType.user_reference,
     )
     await route_session_to_guild(session, owner.guild.id)
     for entity_type, entity_id in ((kind, group), (item_kind, counter)):

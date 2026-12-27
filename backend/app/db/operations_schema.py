@@ -209,8 +209,8 @@ IDEAS_TABLE_ACCESS: dict[str, tuple[str, ...]] = {
         "shipped_status_id",
     ),
     "idea_votes": ("task_id", "user_id"),
-    "metadata_definitions": ("id", "options"),
-    "metadata_values": ("entity_type", "entity_id", "property_id", "value_text"),
+    "properties": ("id", "options"),
+    "property_values": ("entity_type", "entity_id", "property_id", "value_text"),
 }
 
 #: Columns the community's own policies on the metadata tables read while
@@ -219,7 +219,7 @@ IDEAS_TABLE_ACCESS: dict[str, tuple[str, ...]] = {
 #: :data:`POLICY_READS` are, so those policies can be evaluated; the role's
 #: own policies on each admit no row of it.
 IDEAS_POLICY_READS: dict[str, tuple[str, ...]] = {
-    "metadata_definitions": ("install_id", "shown_on"),
+    "properties": ("install_id", "shown_on"),
     "initiative_members": ("initiative_id", "user_id"),
     "collection_files": ("collection_id", "file_id"),
     "initiative_join_requests": ("response_id",),
@@ -260,18 +260,18 @@ IDEAS_ROWS: dict[str, str] = {
         'EXISTS (SELECT 1 FROM "{s}".tasks t WHERE t.id = idea_votes.task_id)'
     ),
     # The category field, whose options name each idea's category.
-    "metadata_definitions": (
+    "properties": (
         'id IN (SELECT b.category_field_id FROM "{s}".intake_bindings b'
         " WHERE b.stream = 'ideas')"
     ),
     # A published idea's category, and the release it shipped in once it is
     # in the shipped status.
-    "metadata_values": (
+    "property_values": (
         "entity_type = 'task' AND EXISTS (SELECT 1"
         ' FROM "{s}".tasks t, "{s}".intake_bindings b'
-        " WHERE t.id = metadata_values.entity_id AND b.stream = 'ideas'"
-        " AND (metadata_values.property_id = b.category_field_id"
-        " OR (metadata_values.property_id = b.release_field_id"
+        " WHERE t.id = property_values.entity_id AND b.stream = 'ideas'"
+        " AND (property_values.property_id = b.category_field_id"
+        " OR (property_values.property_id = b.release_field_id"
         " AND t.task_status_id = b.shipped_status_id)))"
     ),
     # Read only for the community's own policies to be evaluated.

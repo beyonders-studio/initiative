@@ -35,11 +35,11 @@ from app.db.session import routed_guild_id
 from app.models.platform.user import User
 from app.models.tenant.form import Form, FormAnswersPer, FormResponse, FormVersion
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import (
+from app.models.tenant.property import (
     CHOICE_TYPES,
-    MetadataDefinition,
-    MetadataType,
-    MetadataValue,
+    PropertyDefinition,
+    PropertyType,
+    PropertyValue,
 )
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.resource_grant import ResourceGrant
@@ -62,7 +62,7 @@ from app.schemas.tenant.property import PropertyValueInput
 from app.schemas.tenant.tag import annotated_tags
 from app.services.permissions import with_tool
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 
 #: What a response is never about: a form, or another response.
@@ -71,10 +71,10 @@ _NOT_SUBJECTS = frozenset({Tool.form.value, "form_response"})
 #: The question types the summary counts per option.
 _COUNTED = frozenset(
     {
-        MetadataType.select,
-        MetadataType.multi_select,
-        MetadataType.checkbox,
-        MetadataType.scale,
+        PropertyType.select,
+        PropertyType.multi_select,
+        PropertyType.checkbox,
+        PropertyType.scale,
     }
 )
 
@@ -122,7 +122,7 @@ async def get_form_hydrated(
     form = await get_form(session, form_id, populate_existing=populate_existing)
     if form is not None:
         await tags_service.annotate_tags(session, [form])
-        await metadata_service.annotate_properties(session, [form])
+        await properties_service.annotate_properties(session, [form])
     return form
 
 
@@ -314,13 +314,13 @@ async def current_version(session: AsyncSession, form: Form) -> FormVersion:
 
 async def _definitions(
     session: AsyncSession, version_ids: Iterable[int]
-) -> dict[int, MetadataDefinition]:
+) -> dict[int, PropertyDefinition]:
     ids = sorted(set(version_ids))
     if not ids:
         return {}
     rows = await session.exec(
-        select(MetadataDefinition).where(
-            ids_in(col(MetadataDefinition.form_version_id), ids)
+        select(PropertyDefinition).where(
+            ids_in(col(PropertyDefinition.form_version_id), ids)
         )
     )
     return {defn.id: defn for defn in rows.all() if defn.id is not None}
@@ -450,7 +450,7 @@ async def start_draft(
     assert from_version.id is not None
     definitions = await _definitions(session, [from_version.id])
     sections = sections_of(from_version)
-    copies: dict[int, MetadataDefinition] = {}
+    copies: dict[int, PropertyDefinition] = {}
     for section in sections:
         for question in section.questions:
             source = definitions.get(question.property_id)
@@ -485,8 +485,8 @@ async def start_draft(
     return draft
 
 
-def _question_definition(draft: FormVersion, **fields: Any) -> MetadataDefinition:
-    return MetadataDefinition(form_version_id=draft.id, initiative_id=None, **fields)
+def _question_definition(draft: FormVersion, **fields: Any) -> PropertyDefinition:
+    return PropertyDefinition(form_version_id=draft.id, initiative_id=None, **fields)
 
 
 async def save_draft(
@@ -504,14 +504,14 @@ async def save_draft(
         for question in section.questions
     }
     definitions = await _definitions(session, [draft.id])
-    asked: dict[str, MetadataDefinition] = {}
+    asked: dict[str, PropertyDefinition] = {}
     position = 0.0
     for section in update.sections:
         for question in section.questions:
             spec = question.definition
             # A file answer is one of the form's initiative's files, and a
             # community form has no initiative to keep one in.
-            if spec.type is MetadataType.file and form.initiative_id is None:
+            if spec.type is PropertyType.file and form.initiative_id is None:
                 raise refusal(FormMessages.QUESTION_TYPE_INVALID)
             fields = spec.model_dump(exclude={"position"}, mode="json")
             defn = definitions.get(held.get(question.key, -1))
@@ -533,7 +533,7 @@ async def save_draft(
     ]
     if gone:
         await session.exec(
-            delete(MetadataDefinition).where(ids_in(col(MetadataDefinition.id), gone))
+            delete(PropertyDefinition).where(ids_in(col(PropertyDefinition.id), gone))
         )
     await session.flush()
     draft.questions = [
@@ -560,7 +560,7 @@ async def save_draft(
 
 
 def _check_shown_on(
-    update: FormDraftUpdate, asked: dict[str, MetadataDefinition]
+    update: FormDraftUpdate, asked: dict[str, PropertyDefinition]
 ) -> None:
     """A section shown on an answer names a choice question, and options it
     offers."""
@@ -676,7 +676,7 @@ async def settle_answers(
     A section shown on an answer in a hidden section is hidden with it."""
     assert response.id is not None
     summaries = (
-        await metadata_service.summaries_by_id(
+        await properties_service.summaries_by_id(
             session, "form_response", [response.id], answers=True
         )
     ).get(response.id, [])
@@ -693,7 +693,7 @@ async def settle_answers(
                 continue
             answers[question.key] = value
             if question.required and (
-                metadata_service.is_empty_value(value) or value is False
+                properties_service.is_empty_value(value) or value is False
             ):
                 raise refusal(FormMessages.REQUIRED_UNANSWERED)
     await write_answers(session, response, form, [], hidden)
@@ -937,7 +937,7 @@ async def write_answers(
     leaving the rest: each held to the response's own version."""
     if not answers and not removed:
         return
-    await metadata_service.write_values(
+    await properties_service.write_values(
         session,
         response,
         answers,
@@ -1000,10 +1000,10 @@ async def read_responses(
     """Responses with their answers and properties, and whether each still
     counts."""
     ids = [r.id for r in responses if r.id is not None]
-    answers = await metadata_service.summaries_by_id(
+    answers = await properties_service.summaries_by_id(
         session, "form_response", ids, answers=True
     )
-    properties = await metadata_service.summaries_by_id(session, "form_response", ids)
+    properties = await properties_service.summaries_by_id(session, "form_response", ids)
     await tags_service.annotate_tags(session, responses)
     versions = {
         version_id: (number, counts_from)
@@ -1045,9 +1045,9 @@ async def read_responses(
 #: How the summary names an option a question of each counted type was
 #: answered with; a multi-select's are its picks, one by one.
 _OPTION = {
-    MetadataType.select: MetadataValue.value_text,
-    MetadataType.checkbox: func.cast(MetadataValue.value_boolean, Text),
-    MetadataType.scale: func.cast(func.cast(MetadataValue.value_number, Integer), Text),
+    PropertyType.select: PropertyValue.value_text,
+    PropertyType.checkbox: func.cast(PropertyValue.value_boolean, Text),
+    PropertyType.scale: func.cast(func.cast(PropertyValue.value_number, Integer), Text),
 }
 
 
@@ -1067,7 +1067,7 @@ async def summarize(
         await session.exec(select(func.count()).select_from(submitted.subquery()))
     ).one()
     definitions = await _definitions(session, [version.id])
-    value = MetadataValue
+    value = PropertyValue
     on = (
         value.entity_type == "form_response",
         col(value.entity_id).in_(submitted),
@@ -1084,7 +1084,7 @@ async def summarize(
                             *(
                                 and_(
                                     value.property_id == defn.id,
-                                    metadata_service.value_present(defn.type),
+                                    properties_service.value_present(defn.type),
                                 )
                                 for defn in definitions.values()
                             )
@@ -1094,7 +1094,7 @@ async def summarize(
                 )
             ).all()
         )
-    by_type: dict[MetadataType, list[int]] = defaultdict(list)
+    by_type: dict[PropertyType, list[int]] = defaultdict(list)
     for defn in definitions.values():
         by_type[defn.type].append(defn.id)  # type: ignore[arg-type]
     picks = [
@@ -1104,13 +1104,13 @@ async def summarize(
         for kind, column in _OPTION.items()
         if by_type[kind]
     ]
-    if by_type[MetadataType.multi_select]:
+    if by_type[PropertyType.multi_select]:
         picks.append(
             select(
                 value.property_id,
                 func.jsonb_array_elements_text(value.value_json).label("option"),
             ).where(
-                *on, ids_in(col(value.property_id), by_type[MetadataType.multi_select])
+                *on, ids_in(col(value.property_id), by_type[PropertyType.multi_select])
             )
         )
     options: dict[int, dict[str, int]] = defaultdict(dict)

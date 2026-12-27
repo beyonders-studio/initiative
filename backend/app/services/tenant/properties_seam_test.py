@@ -14,7 +14,7 @@ from app.core.tool_set import BUILTIN_TOOLS
 from app.db.frozen import render_resource_frozen_fn
 from app.db.initiative_rls import entity_tables, render_entity_initiative_fn
 from app.schemas.tenant.property import PropertiesOnCreate, PropertiesOnUpdate
-from app.services.tenant.metadata import PROPERTY_LINKS
+from app.services.tenant.properties import PROPERTY_LINKS
 
 pytestmark = pytest.mark.always
 

@@ -3,7 +3,7 @@
 Every target in ``PROPERTY_TARGETS``, and every kind of the community's tool
 plug-ins, is written here and nowhere else; each target's read carries its
 values as ``properties``. Which tool governs a built-in target and how a row
-reaches it come from the properties seam (``metadata_service.PROPERTY_LINKS``),
+reaches it come from the properties seam (``properties_service.PROPERTY_LINKS``),
 so a new tool is writable here the moment it exists; a tool plug-in's row is
 loaded as its own routes load it (``resource_access.load_kind``).
 """
@@ -44,7 +44,7 @@ from app.schemas.tenant.property import (
     PropertyValuesSetRequest,
 )
 from app.services.tenant import calendar_event_changes, required_fields
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 
 router = APIRouter(route_class=ActorRoute)
 
@@ -57,7 +57,7 @@ PropertiesWrite = Annotated[
             "target",
             {
                 target: f"{tool_resource(spec.tool).value}:write"
-                for target, spec in metadata_service.PROPERTY_LINKS.items()
+                for target, spec in properties_service.PROPERTY_LINKS.items()
             },
         )
     ),
@@ -73,7 +73,7 @@ async def _load(
 ) -> tuple[Any, int | None]:
     """The row whose values are written, once the request may write them, and
     the initiative its values' definitions belong to."""
-    spec = metadata_service.PROPERTY_LINKS.get(target)
+    spec = properties_service.PROPERTY_LINKS.get(target)
     row: Any
     if spec is None:
         row = await resource_access.load_kind(
@@ -125,7 +125,7 @@ async def _write(
                 session, target, entity_id, current_user, guild_context
             )
             required = await required_fields.required_of(session, guild_context, row)
-            await metadata_service.set_values(
+            await properties_service.set_values(
                 session,
                 row,
                 payload.values,
@@ -233,5 +233,5 @@ async def set_properties(
     property holds by its reference for them. An empty list clears them all.
     """
     await _write(session, target, [entity_id], payload, current_user, guild_context)
-    summaries = await metadata_service.summaries_by_id(session, target, [entity_id])
+    summaries = await properties_service.summaries_by_id(session, target, [entity_id])
     return ItemList(items=summaries.get(entity_id, []))

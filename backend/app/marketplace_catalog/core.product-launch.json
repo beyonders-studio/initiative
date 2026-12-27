@@ -9,7 +9,7 @@
   "avatar_url": "/marketplace/core-product-launch.svg",
   "images": [],
   "version": "1.2.0",
-  "release_notes": "Tasks, milestones and meetings are each their own type, with a page of their own that shows the workstream. A new meeting starts with room for what was decided. The project's fields are its own properties rather than the initiative's metadata.",
+  "release_notes": "Tasks, milestones and meetings are each their own type, with a page of their own that shows the workstream. A new meeting starts with room for what was decided. The project's fields are its own properties rather than the initiative's tags.",
   "definition": {
     "type": "initiative-project",
     "schema_version": 1,

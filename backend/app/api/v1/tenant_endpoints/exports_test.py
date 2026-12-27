@@ -44,7 +44,7 @@ from app.models.platform.guild_image import GuildImage, GuildImageVariant
 from app.models.platform.notification import Notification, NotificationType
 from app.models.tenant.data_job import DataJob, DataJobStatus
 from app.models.tenant.initiative import Initiative, InitiativeMember
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.models.tenant.task import TaskPriority, TaskStatusCategory
 from app.services import data_jobs
@@ -569,7 +569,7 @@ async def test_a_task_export_carries_what_its_view_shows(
         a.guild,
         initiative=a.initiative,
         name="Region",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[
             {"value": "north", "label": "North"},
             {"value": "south", "label": "South"},
@@ -628,7 +628,7 @@ async def test_a_task_export_carries_what_its_view_shows(
         a.guild,
         initiative=a.initiative,
         name="Weight",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[{"value": "big", "label": "Big"}],
     )
     mapped = await create_task(
@@ -661,7 +661,7 @@ async def test_a_task_export_carries_what_its_view_shows(
     )
 
     effort = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Effort", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Effort", type=PropertyType.text
     )
     paired = await create_task(
         session,
@@ -1280,7 +1280,7 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
     rather than failing the render. One tree walk feeds md, pdf and docx, and
     a referenced same-guild image rides along — bundled beside the markdown,
     embedded in the others; with nothing to bundle the markdown downloads as
-    itself. Backups must not shed metadata: the envelope carries tags by name
+    itself. Backups must not shed tags or properties: the envelope carries tags by name
     and custom properties in the shared flat encoding."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -1396,7 +1396,7 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
     await assign_tag(session, files["lexical"], tag)
     await session.commit()
     status = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Status", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Status", type=PropertyType.text
     )
     await assign_tag(session, files["lexical"], status, commit=True, value_text="Draft")
     resp = await _export(client, a, "file", ids=[files["lexical"].id], format="json")
@@ -2215,7 +2215,7 @@ async def test_calendar_export_ics_and_json(client: AsyncClient, acting_user, se
         recurrence=monthly,
     )
     table = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Table", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Table", type=PropertyType.text
     )
     await assign_tag(session, recurring_event, table, commit=True, value_text="Table 3")
     await create_calendar_event(session, calendar, a.user, title="One-shot night")
@@ -2752,7 +2752,7 @@ async def test_an_initiative_backup_is_one_importable_zip(
         a.guild,
         initiative=a.initiative,
         name="Region",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[
             {"value": "n", "label": "North", "color": "#112233"},
             {"value": "s", "label": "South", "color": "#445566"},
@@ -2766,7 +2766,7 @@ async def test_an_initiative_backup_is_one_importable_zip(
         a.guild,
         initiative=a.initiative,
         name="Reporter",
-        type=MetadataType.user_reference,
+        type=PropertyType.user_reference,
     )
     await assign_tag(session, task, reporter, commit=True, value_user_id=other.user.id)
     resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
@@ -2778,7 +2778,7 @@ async def test_an_initiative_backup_is_one_importable_zip(
     region = next(
         p for p in json.loads(archive.read(path))["properties"] if p["name"] == "Region"
     )
-    assert region["type"] == MetadataType.select.value
+    assert region["type"] == PropertyType.select.value
     assert [o["label"] for o in region["options"]] == ["North", "South"]
     people = manifest["people"]
     assert {

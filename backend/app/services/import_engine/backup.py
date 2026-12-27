@@ -1663,8 +1663,8 @@ async def _apply_property_definitions(
 
 class _CollectionRecord(SanitizedBaseModel):
     """One collection as a backup carries it: its files and cover by the ids
-    they had where it was exported, its metadata, each file's values of it by
-    the file's id there, and its layouts, naming its metadata by place and
+    they had where it was exported, its properties, each file's values of them by
+    the file's id there, and its layouts, naming its properties by place and
     then the initiative's properties they name (``layout_properties``)."""
 
     model_config = ConfigDict(extra="ignore")
@@ -1700,17 +1700,17 @@ async def _apply_collections(
     value names is placed as any property's is, and a value placing nobody is
     left out."""
     from app.models.tenant.collection import Collection
-    from app.models.tenant.metadata import (
-        MetadataDefinition,
-        MetadataType,
-        MetadataValue,
+    from app.models.tenant.property import (
+        PropertyDefinition,
+        PropertyType,
+        PropertyValue,
     )
     from app.services.import_engine.importers._base import (
         PropertyRestore,
         TagRestore,
     )
     from app.services.tenant import collections as collections_service
-    from app.services.tenant import metadata as metadata_service
+    from app.services.tenant import properties as properties_service
     from app.services.tenant import tool_layouts as tool_layouts_service
     from app.services.tenant.layout_community import CommunityNames, placed_community
 
@@ -1740,10 +1740,10 @@ async def _apply_collections(
         await collections_service.add_files(
             session, collection, reversed(files.values()), added_by=user.id
         )
-        made_ids = await metadata_service.copy_definitions(
+        made_ids = await properties_service.copy_definitions(
             session,
             [
-                MetadataDefinition(id=place, **field.model_dump(exclude={"project"}))
+                PropertyDefinition(id=place, **field.model_dump(exclude={"project"}))
                 for place, field in enumerate(record.fields, start=1)
             ],
             initiative_id=initiative.id,
@@ -1764,7 +1764,7 @@ async def _apply_collections(
                 )
                 if columns is not None:
                     session.add(
-                        MetadataValue(
+                        PropertyValue(
                             entity_type=Tool.file.value,
                             entity_id=files[source_id],
                             property_id=field_id,
@@ -1788,7 +1788,7 @@ async def _apply_collections(
                 for place, declared in enumerate(
                     (*record.fields, *record.layout_properties), start=1
                 )
-                if declared.type == MetadataType.user_reference
+                if declared.type == PropertyType.user_reference
             ),
             **await placed_community(
                 session,

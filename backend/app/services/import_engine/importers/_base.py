@@ -18,7 +18,7 @@ from app.core.tools import Tool
 from app.db.session import routed_tools
 from app.models.platform.user import User
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.models.tenant.tag import Tag, TagValue
 from app.schemas.tenant.import_envelopes import (
@@ -41,10 +41,10 @@ from app.services.import_engine.common import (
 )
 from app.services.import_engine.contract import ImportEngineError
 from app.services.import_engine.people import bring_in_named
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
-from app.services.tenant.metadata import link_for
+from app.services.tenant.properties import link_for
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from app.schemas.tenant.backup_export import ManifestPerson
@@ -206,9 +206,9 @@ def _options_for_value(pv: EnvelopePropertyValue) -> list[dict] | None:
     """Synthesize a minimal option set for a select/multi_select definition
     reconstructed from values alone (the flat by-name encoding carries no
     definition), so the stored value is a valid option on the target side."""
-    if pv.property_type == MetadataType.select and pv.value_text:
+    if pv.property_type == PropertyType.select and pv.value_text:
         return [{"value": pv.value_text, "label": pv.value_text}]
-    if pv.property_type == MetadataType.multi_select and isinstance(
+    if pv.property_type == PropertyType.multi_select and isinstance(
         pv.value_json, list
     ):
         return [{"value": v, "label": v} for v in pv.value_json if isinstance(v, str)]
@@ -271,9 +271,9 @@ class PropertyRestore:
         self._existing: dict[str, Tag] | None = None
         #: What each envelope property became in the target, so every row
         #: naming it shares one tag — a renamed one included.
-        self._resolved: dict[tuple[str, MetadataType], Tag] = {}
+        self._resolved: dict[tuple[str, PropertyType], Tag] = {}
         #: The project's properties made, by name and type.
-        self._project: dict[tuple[str, MetadataType], int] = {}
+        self._project: dict[tuple[str, PropertyType], int] = {}
         #: The target tags already standing for one envelope property. One tag
         #: holds one value a row, so no second property may bind to it — a
         #: ``Priority`` renamed onto ``Priority_select`` beside a
@@ -291,10 +291,10 @@ class PropertyRestore:
         ``project_id``, make the project's own properties on it."""
         own = [declared for declared in definitions if declared.project]
         if own and project_id is not None:
-            made = await metadata_service.copy_definitions(
+            made = await properties_service.copy_definitions(
                 self._session,
                 [
-                    MetadataDefinition(
+                    PropertyDefinition(
                         id=place, **declared.model_dump(exclude={"project"})
                     )
                     for place, declared in enumerate(own, start=1)
@@ -333,7 +333,7 @@ class PropertyRestore:
     async def _tag(
         self,
         name: str,
-        prop_type: MetadataType,
+        prop_type: PropertyType,
         *,
         declared: ProjectExportPropertyDefinition | None = None,
         value: EnvelopePropertyValue | None = None,
@@ -352,7 +352,7 @@ class PropertyRestore:
         )
         counter = (
             (declared.counter if declared is not None else None) or CounterSettings()
-            if prop_type is MetadataType.counter
+            if prop_type is PropertyType.counter
             else None
         )
         for candidate in (name, f"{name}_{prop_type.value}"):
@@ -450,7 +450,7 @@ class PropertyRestore:
             column_kwargs_by_id[(pv.project, int(property_id or 0))] = column_kwargs
         target = link_for(row, routed_tools(self._session)).target
         self._session.add_all(
-            MetadataValue(
+            PropertyValue(
                 entity_type=target,
                 entity_id=row.id,
                 property_id=named,

@@ -37,7 +37,7 @@ from app.core.rules import SURFACE_CUSTOM_ROLES, SetBy
 from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.core.tools import (
-    INSTALL_METADATA_KIND,
+    INSTALL_PROPERTY_KIND,
     Tool,
 )
 from app.db import gucs
@@ -1691,8 +1691,8 @@ def _entity_tool_scope(table: str, tools: ToolSet, column: str = "entity_type") 
     return f"(CAST('{resources}' AS jsonb) ->> {table}.{column}::text)"
 
 
-def _metadata_values_scope(write: bool, tools: ToolSet) -> str:
-    """What an installed plug-in reaches of a metadata value, by its
+def _property_values_scope(write: bool, tools: ToolSet) -> str:
+    """What an installed plug-in reaches of a property's value, by its
     definition's owner. A value no plug-in owns takes the scope of the tool
     that governs the row it is on, a task's ``projects``. A plug-in's own
     values it reaches on an item with that tool's read scope, for writing
@@ -1701,17 +1701,17 @@ def _metadata_values_scope(write: bool, tools: ToolSet) -> str:
     reaches."""
     held = IN_POLICY.field("install_write" if write else "install_read")
     read = IN_POLICY.field("install_read")
-    scope = _entity_tool_scope("metadata_values", tools)
+    scope = _entity_tool_scope("property_values", tools)
     hold = f" AND NOT {IN_POLICY.content_hold}" if write else ""
     # The tool's scope is named once: the one a value no plug-in owns is
     # written with, or the read scope an install keeps its own with.
     return (
         f"({_IID} IS NULL OR COALESCE((SELECT (md.install_id IS NULL"
         f" OR md.install_id = {_IID}{hold}) AND ((md.install_id IS NOT NULL"
-        f" AND metadata_values.entity_type = '{INSTALL_METADATA_KIND}')"
+        f" AND property_values.entity_type = '{INSTALL_PROPERTY_KIND}')"
         f" OR COALESCE({scope} = ANY (CASE WHEN md.install_id IS NULL THEN {held}"
         f" ELSE {read} END), false))"
-        " FROM metadata_definitions md WHERE md.id = metadata_values.property_id),"
+        " FROM properties md WHERE md.id = property_values.property_id),"
         " false))"
     )
 
@@ -1730,6 +1730,36 @@ def _tag_values_scope(write: bool, tools: ToolSet) -> str:
     )
 
 
+def _properties_scope(tools: ToolSet) -> dict[str, str]:
+    """What an installed plug-in reaches of the properties. Any tool's read
+    scope reads one no plug-in owns, since a value is set with the scope of
+    the tool its item belongs to; the tool that owns one writes it with its
+    write scope, a collection's with Files' and a form's questions with
+    Forms'. An install keeps its own while the community's content is not on
+    hold, and never reaches another install's."""
+    scopes = ", ".join(f"'{tool.scope}'" for tool in tools)
+    read = (
+        f"({_IID} IS NULL OR CASE WHEN properties.install_id IS NULL"
+        f" THEN {IN_POLICY.field('install_read')} && ARRAY[{scopes}]::text[]"
+        f" ELSE properties.install_id = {_IID} END)"
+    )
+    owners = " ".join(
+        f"WHEN properties.owner = '{owner}' THEN {plugin_scope(tool.scope, True, IN_POLICY)}"
+        for owner, tool in (
+            (owner, tools.by_kind[Tool.file.value if owner == "collection" else owner])
+            for owner in tools.property_owners
+        )
+    )
+    forms = plugin_scope(tools.by_kind[Tool.form.value].scope, True, IN_POLICY)
+    write = (
+        f"(CASE WHEN properties.install_id IS NOT NULL"
+        f" THEN ({_IID} IS NULL OR (properties.install_id = {_IID}"
+        f" AND NOT {IN_POLICY.content_hold}))"
+        f" {owners} ELSE {forms} END)"
+    )
+    return {"SELECT": read, "INSERT": write, "UPDATE": write, "DELETE": write}
+
+
 def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
     """What each command asks of an installed plug-in on ``table``, beside what
     the table's own policies ask. Empty where a tool's gate already asks it."""
@@ -1745,14 +1775,16 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
         }
     if table in PLUGIN_REFUSED_TABLES:
         return dict.fromkeys(("SELECT", "INSERT", "UPDATE", "DELETE"), refused)
-    if table == "metadata_values":
-        write = _metadata_values_scope(True, tools)
+    if table == "property_values":
+        write = _property_values_scope(True, tools)
         return {
-            "SELECT": _metadata_values_scope(False, tools),
+            "SELECT": _property_values_scope(False, tools),
             "INSERT": write,
             "UPDATE": write,
             "DELETE": write,
         }
+    if table == "properties":
+        return _properties_scope(tools)
     if table == "tag_values":
         write = _tag_values_scope(True, tools)
         return {
@@ -1817,41 +1849,11 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
     read = plugin_scope(access.resource, False, IN_POLICY)
     if table == "initiatives":
         read = f"({read} OR initiatives.id IN {_plugin_placed_initiatives()})"
-    elif table == "metadata_definitions":
-        # A value is set with the scope of the tool its item belongs to, and
-        # any item in the initiative may carry any of its definitions. An
-        # install reads its own definitions and no other install's.
-        scopes = ", ".join(f"'{tool.scope}'" for tool in tools)
-        held = IN_POLICY.field("install_read")
-        read = (
-            f"(CASE WHEN metadata_definitions.install_id IS NULL"
-            f" THEN ({read} OR {held} && ARRAY[{scopes}]::text[])"
-            f" ELSE ({_IID} IS NULL OR metadata_definitions.install_id = {_IID}) END)"
-        )
     elif table in _PLUGIN_MEMBER_OWN_READ:
         read = f"({read} OR {_PLUGIN_MEMBER_OWN_READ[table]})"
     write = (
         plugin_scope(access.resource, True, IN_POLICY) if access.writable else refused
     )
-    if table == "metadata_definitions":
-        # A tool's properties are part of the tool and a collection's of
-        # Files, each written with that tool's scope; an install keeps its
-        # own while the community's content is not on hold.
-        scopes = {
-            owner: tools.by_kind[Tool.file.value if owner == "collection" else owner]
-            for owner in tools.property_owners
-        }
-        owners = " ".join(
-            f"WHEN metadata_definitions.owner = '{owner}'"
-            f" THEN {plugin_scope(tool.scope, True, IN_POLICY)}"
-            for owner, tool in scopes.items()
-        )
-        write = (
-            f"(CASE WHEN metadata_definitions.install_id IS NOT NULL"
-            f" THEN ({_IID} IS NULL OR (metadata_definitions.install_id = {_IID}"
-            f" AND NOT {IN_POLICY.content_hold}))"
-            f" {owners} ELSE {write} END)"
-        )
     return {"SELECT": read, "INSERT": write, "UPDATE": write, "DELETE": write}
 
 
@@ -2108,7 +2110,7 @@ _FORMS_SECTION = """\
 --   it or bin it.
 -- published_read: a form's draft, and so its questions, is read by the
 --   form's writers alone.
--- tr_form_versions_published / tr_metadata_definitions_published: a
+-- tr_form_versions_published / tr_properties_published: a
 --   published version, and the questions it owns, never change again.
 -- ==========================================================================="""
 
@@ -2297,15 +2299,15 @@ def _forms_block() -> str:
             ),
             # Only a question a version owns, before or after, is checked.
             (
-                "CREATE OR REPLACE TRIGGER tr_metadata_definitions_published"
-                " BEFORE UPDATE ON metadata_definitions FOR EACH ROW"
+                "CREATE OR REPLACE TRIGGER tr_properties_published"
+                " BEFORE UPDATE ON properties FOR EACH ROW"
                 " WHEN (OLD.form_version_id IS NOT NULL"
                 " OR NEW.form_version_id IS NOT NULL)"
                 " EXECUTE FUNCTION public.fn_form_question_published();"
             ),
             (
-                "CREATE OR REPLACE TRIGGER tr_metadata_definitions_published_insert"
-                " BEFORE INSERT ON metadata_definitions FOR EACH ROW"
+                "CREATE OR REPLACE TRIGGER tr_properties_published_insert"
+                " BEFORE INSERT ON properties FOR EACH ROW"
                 " WHEN (NEW.form_version_id IS NOT NULL)"
                 " EXECUTE FUNCTION public.fn_form_question_published();"
             ),
@@ -2315,7 +2317,7 @@ def _forms_block() -> str:
 
 _DEFINITIONS_SECTION = """\
 -- ===========================================================================
--- A form version's questions (metadata_definitions naming a form version).
+-- A form version's questions (properties naming a form version).
 --
 -- definition_removal: RESTRICTIVE on DELETE: a question of a published
 --   version stays, but for the system engine or an import.
@@ -2343,9 +2345,9 @@ def _options(row: str) -> str:
 def _definitions_block() -> str:
     return "\n".join(
         [
-            "DROP POLICY IF EXISTS definition_removal ON metadata_definitions;",
+            "DROP POLICY IF EXISTS definition_removal ON properties;",
             (
-                "CREATE POLICY definition_removal ON metadata_definitions AS RESTRICTIVE"
+                "CREATE POLICY definition_removal ON properties AS RESTRICTIVE"
                 " FOR DELETE USING (form_version_id IS NULL"
                 f" OR NOT {_published('form_version_id')} OR {_PUBLISHED_EXEMPT});"
             ),

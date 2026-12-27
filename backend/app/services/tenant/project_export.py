@@ -42,8 +42,8 @@ from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.comment import Comment, in_thread, said_on
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyDefinition, PropertyType
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.tag import Tag
 from app.models.tenant.task import Task, TaskApproval, TaskStatus
@@ -72,7 +72,7 @@ from app.services.import_engine.mentions import (
     markdown_mention_ids,
 )
 from app.services.import_engine.references import detach_markdown_references
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_types as task_types_service
 from app.services.tenant import tool_layouts as tool_layouts_service
@@ -105,9 +105,9 @@ async def build_project_export(
         )
     )
     await tags_service.annotate_tags(session, [project])
-    await metadata_service.annotate_properties(session, [project])
+    await properties_service.annotate_properties(session, [project])
     await tags_service.annotate_tags(session, project_tasks)
-    await metadata_service.annotate_properties(session, project_tasks)
+    await properties_service.annotate_properties(session, project_tasks)
 
     task_ids = [task.id for task in project_tasks if task.id is not None]
     comments_by_task = await _load_comments(session, "task", task_ids)
@@ -248,12 +248,12 @@ async def build_project_export(
         **{
             definition.id: definition
             for definition in await session.exec(
-                select(MetadataDefinition)
-                .where(metadata_service.owned_by(Tool.project.value, project.id))
-                .order_by(MetadataDefinition.position, MetadataDefinition.id)
+                select(PropertyDefinition)
+                .where(properties_service.owned_by(Tool.project.value, project.id))
+                .order_by(PropertyDefinition.position, PropertyDefinition.id)
             )
         },
-        **await metadata_service.load_definitions_by_ids(
+        **await properties_service.load_definitions_by_ids(
             session, referenced_property_ids
         ),
     }
@@ -266,7 +266,7 @@ async def build_project_export(
 
     for property_id in sorted(referenced_property_ids):
         property_place(property_id)
-    # The project's metadata goes with it whether or not anything holds it.
+    # The project's properties go with it whether or not anything holds it.
     for property_id, definition in definitions.items():
         if definition.owner == Tool.project.value:
             property_place(property_id)
@@ -275,7 +275,7 @@ async def build_project_export(
     people = frozenset(
         property_id
         for property_id, definition in definitions.items()
-        if definition.type == MetadataType.user_reference
+        if definition.type == PropertyType.user_reference
     )
     layout_rows = await tool_layouts_service.list_rows(
         session,

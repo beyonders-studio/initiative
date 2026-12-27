@@ -17,7 +17,7 @@ from app.core.messages import CalendarEventMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.testing import (
     assign_tag,
     create_calendar,
@@ -58,7 +58,7 @@ async def test_a_group_on_tags_narrows_the_events_too(
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     calendar = await _enable_events(session, a.initiative, a.user)
     table = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Table", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Table", type=PropertyType.text
     )
     events = {}
     for value in ("3", "4", "5"):

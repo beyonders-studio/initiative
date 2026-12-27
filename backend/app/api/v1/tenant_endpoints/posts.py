@@ -100,9 +100,9 @@ from app.services.tenant import (
     required_fields,
     tool_listing,
 )
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import post_polls as post_polls_service
 from app.services.tenant import posts as posts_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import timeline as timeline_service
 from app.services.tenant.list_conditions import (
@@ -183,7 +183,7 @@ async def annotate_post_rows(
     the rest stay at their empty defaults.
     """
     await tags_service.annotate_tags(session, rows)
-    await metadata_service.annotate_properties(session, rows)
+    await properties_service.annotate_properties(session, rows)
     await comments_service.annotate_comment_counts(session, rows, kind="post")
     if user_id is None:
         return

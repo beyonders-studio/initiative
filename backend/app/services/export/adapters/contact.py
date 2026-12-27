@@ -9,8 +9,8 @@ The spreadsheet is one row per contact, in the columns the CSV import reads
 back (``import_engine.contacts_csv``), so an export comes back in unchanged:
 each value of a field and its label are a pair of columns, as many pairs as
 the contact with the most of them needs, then the organization a person is
-part of, the tags, and one column per initiative property the contacts hold,
-headed as metadata so its name never reads as another column's. Several tags,
+part of, the tags, and one column per tag the contacts hold a value of,
+headed as a tag so its name never reads as another column's. Several tags,
 or choices, in one cell go one a line.
 
 Access rule: READ on the contact (exporting is a formatted read), enforced by
@@ -26,7 +26,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
 from app.models.tenant.contact import DETAILS, Contact
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.schemas.tenant.tag import annotated_tags
 from app.services.export import values
 from app.services.export.adapters._common import (
@@ -77,10 +77,10 @@ def _property_cell(summary: Any, locale: str) -> Any:
     each of several choices on a line of its own."""
     if summary is None:
         return None
-    if summary.type in (MetadataType.datetime, MetadataType.user_reference):
+    if summary.type in (PropertyType.datetime, PropertyType.user_reference):
         record = property_export_dict(summary)
         return record.get("value_text") or record.get("value_handle")
-    if summary.type is MetadataType.multi_select and summary.value is not None:
+    if summary.type is PropertyType.multi_select and summary.value is not None:
         labels = {o.value: o.label for o in summary.options or ()}
         return "\n".join(labels.get(each, each) for each in summary.value)
     return values.property_value(summary, locale, None)

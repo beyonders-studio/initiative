@@ -2066,24 +2066,24 @@ class PluginChannelMessages:
     #: A config state outside what a plug-in may report.
     INVALID_CONFIG_STATE = "PLUGIN_CHANNEL_INVALID_CONFIG_STATE"
 
-    # --- metadata ---
-    #: A metadata key that is not a lowercase letter followed by lowercase
+    # --- properties ---
+    #: A property key that is not a lowercase letter followed by lowercase
     #: letters, digits, ``_`` and ``.``, or is longer than the cap.
-    METADATA_KEY_INVALID = "PLUGIN_CHANNEL_METADATA_KEY_INVALID"
+    PROPERTY_KEY_INVALID = "PLUGIN_CHANNEL_PROPERTY_KEY_INVALID"
     #: One value is larger, as JSON, than a value may be.
-    METADATA_VALUE_TOO_LARGE = "PLUGIN_CHANNEL_METADATA_VALUE_TOO_LARGE"
+    PROPERTY_VALUE_TOO_LARGE = "PLUGIN_CHANNEL_PROPERTY_VALUE_TOO_LARGE"
     #: The write would leave more keys, or more bytes, on the item or the
     #: install than it may hold.
-    METADATA_LIMIT_REACHED = "PLUGIN_CHANNEL_METADATA_LIMIT_REACHED"
+    PROPERTY_LIMIT_REACHED = "PLUGIN_CHANNEL_PROPERTY_LIMIT_REACHED"
     #: No item of that kind and id that the install can read.
-    METADATA_ITEM_NOT_FOUND = "PLUGIN_CHANNEL_METADATA_ITEM_NOT_FOUND"
+    PROPERTY_ITEM_NOT_FOUND = "PLUGIN_CHANNEL_PROPERTY_ITEM_NOT_FOUND"
     #: A change upserts or removes elements of a key that is not a list field
     #: on the item's kind, or sets a list field to what is not a list of
     #: elements.
-    METADATA_LIST_MISMATCH = "PLUGIN_CHANNEL_METADATA_LIST_MISMATCH"
+    PROPERTY_LIST_MISMATCH = "PLUGIN_CHANNEL_PROPERTY_LIST_MISMATCH"
     #: A value that is not one of its key's kind: a field's, as the pinned
     #: version declares it.
-    METADATA_VALUE_INVALID = "PLUGIN_CHANNEL_METADATA_VALUE_INVALID"
+    PROPERTY_VALUE_INVALID = "PLUGIN_CHANNEL_PROPERTY_VALUE_INVALID"
 
 
 class WebhookSubscriptionMessages:

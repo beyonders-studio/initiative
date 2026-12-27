@@ -88,7 +88,7 @@ from app.services.tenant import (
     personal_items,
     required_fields,
 )
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 
 router = APIRouter(route_class=ActorRoute)
@@ -506,7 +506,7 @@ async def create_calendar_event(
     )
 
     await attachments_service.claim_uploads(session, event)
-    await metadata_service.write_on_create(session, event, event_in.properties)
+    await properties_service.write_on_create(session, event, event_in.properties)
     await required_fields.refuse_missing(session, guild_context, event)
     return await _event_committed(session, event.id, context=guild_context)
 

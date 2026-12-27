@@ -10,7 +10,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import text
 
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.testing import (
     create_calendar,
     create_calendar_event,
@@ -24,9 +24,16 @@ from app.testing import (
     create_user,
 )
 from app.testing.factories import assign_tag
-from app.testing.later_revisions import load_revision
+from app.testing.later_revisions import load_revision, step_newest
 
 _REVISION = load_revision("20261226_0677_tags_take_the_initiatives_fields")
+
+
+def _later(forward: bool):
+    """The revisions after this one, which rename its tables, off or back on."""
+    return lambda: step_newest(forward=forward, after=_REVISION.revision)
+
+
 #: Field 5 became tag 105; field 6 is a project's, and stays.
 _MOVED = {5: 105}
 
@@ -73,6 +80,19 @@ def test_a_layout_and_a_view_name_the_tag_where_they_named_the_field():
         {"tag_id": 3, "op": "eq", "value": "c"}
     )
     assert _REVISION._moved(up, {105: 5}, _REVISION._DOWN) == layout
+
+
+def test_a_plugins_definition_asks_for_no_properties_scope():
+    definition = {
+        "service": {"scopes": ["projects:read", "properties:read", "tags:write"]},
+        "access_hint": {"scopes": ["properties:write"]},
+        "name": "properties:read",
+    }
+    assert _REVISION._without_scopes(definition) == {
+        "service": {"scopes": ["projects:read", "tags:write"]},
+        "access_hint": {"scopes": []},
+        "name": "properties:read",
+    }
 
 
 def test_only_a_documents_embedded_task_lists_change():
@@ -145,9 +165,9 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
         session, calendar, user, overridden_fields=["tags", "title"]
     )
     urgent = await create_tag(session, guild, name="Urgent")
-    budget = await create_tag(session, guild, name="Budget", type=MetadataType.number)
+    budget = await create_tag(session, guild, name="Budget", type=PropertyType.number)
     stage = await create_tag(
-        session, guild, name="Stage", initiative=initiative, type=MetadataType.text
+        session, guild, name="Stage", initiative=initiative, type=PropertyType.text
     )
     flagged = await create_tag(session, guild, name="Flagged", initiative=initiative)
     old = await create_tag(
@@ -163,6 +183,7 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
         result = await (await session.connection()).execute(text(sql))
         return sorted(tuple(row) for row in result.all())
 
+    await session.run_sync(_in(schema, _later(False)))
     await session.run_sync(_in(schema, _REVISION._downgrade))
     await session.commit()
 
@@ -194,6 +215,7 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
     assert await rows(overridden) == [(["properties", "tags", "title"],)]
 
     await session.run_sync(_in(schema, _REVISION._upgrade))
+    await session.run_sync(_in(schema, _later(True)))
     await session.commit()
 
     assert await rows(f"SELECT name, initiative_id, type::text FROM {schema}.tags") == [
@@ -207,7 +229,7 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
         f" JOIN {schema}.tags t ON t.id = tv.tag_id"
         f" WHERE tv.entity_type = 'task' AND tv.entity_id = {task.id}"
     ) == [("Budget",), ("Flagged",), ("Stage",), ("Urgent",)]
-    assert await rows(
-        f"SELECT name, owner, owner_id FROM {schema}.metadata_definitions"
-    ) == [("Sprint", "project", project.id)]
+    assert await rows(f"SELECT name, owner, owner_id FROM {schema}.properties") == [
+        ("Sprint", "project", project.id)
+    ]
     assert await rows(overridden) == [(["tags", "title"],)]

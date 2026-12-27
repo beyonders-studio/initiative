@@ -20,7 +20,7 @@ from app.core.rules import SURFACE_PLUGINS, SetBy
 from app.db.plugin_tools import provisioned_tools
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.data_job import DataJobStatus
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.resource_grant import ResourceGrant
 from app.models.tenant.tool_layout import ToolLayout
@@ -102,7 +102,7 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
     ]
     loot = await create_tag(session, a.guild, name="Loot")
     note = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Note", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Note", type=PropertyType.text
     )
     await call(
         "PUT",

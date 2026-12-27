@@ -48,7 +48,7 @@ from app.db.tool_rows import joined_up, locate
 from app.models.platform.user import User
 from app.models.tenant._mixins import ArchiveMixin
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import CHOICE_TYPES
+from app.models.tenant.property import CHOICE_TYPES
 from app.models.tenant.tag import Tag, TagUse
 from app.schemas.kinds import require_kind
 from app.schemas.query import ItemList

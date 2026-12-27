@@ -1,5 +1,5 @@
-"""Pydantic schemas for metadata definitions and values: a project's or a
-collection's properties, and a plug-in's metadata."""
+"""Pydantic schemas for property definitions and values: a tool's or a
+collection's properties, and a plug-in's."""
 
 from datetime import datetime
 from enum import Enum, StrEnum
@@ -16,7 +16,7 @@ from pydantic import (
 from app.core.currencies import CURRENCY_CODES
 from app.core.identity_boundary import names_withheld, responding_to_install
 from app.core.messages import PropertyMessages
-from app.models.tenant.metadata import CHOICE_TYPES, PLUGIN_ONLY_TYPES, MetadataType
+from app.models.tenant.property import CHOICE_TYPES, PLUGIN_ONLY_TYPES, PropertyType
 from app.schemas.base import SanitizedBaseModel
 from app.schemas.color import ColorStr
 from app.schemas.kinds import BULK_IDS_MAX
@@ -93,7 +93,7 @@ def shaped[T: Any](made: T) -> T:
     value."""
     kind = made.type
     if kind in PLUGIN_ONLY_TYPES:
-        raise ValueError("only a plug-in's metadata is of this type")
+        raise ValueError("only a plug-in's properties are of this type")
     if kind in CHOICE_TYPES:
         if not made.options:
             raise ValueError(PropertyMessages.OPTIONS_REQUIRED)
@@ -104,11 +104,11 @@ def shaped[T: Any](made: T) -> T:
         # Silently coerce away options on non-select types so create
         # calls from the client don't trip confusing errors.
         made.options = None
-    if kind is not MetadataType.currency:
+    if kind is not PropertyType.currency:
         made.currency = None
     elif made.currency is None:
         raise ValueError(PropertyMessages.CURRENCY_REQUIRED)
-    if kind is not MetadataType.counter:
+    if kind is not PropertyType.counter:
         made.counter = None
     elif made.counter is None:
         made.counter = CounterSettings()
@@ -117,7 +117,7 @@ def shaped[T: Any](made: T) -> T:
 
 class PropertyDefinitionBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    type: MetadataType
+    type: PropertyType
     """What it holds."""
     position: float = 0.0
     color: ColorStr = None
@@ -376,7 +376,7 @@ class PropertySummary(SanitizedBaseModel):
     property_id: int
     """The property."""
     name: str
-    type: MetadataType
+    type: PropertyType
     """What it holds."""
     owner: str | None = None
     """Whose property it is, where it is a tool's or a collection's: a tool's kind, or
@@ -416,9 +416,9 @@ class PropertySummary(SanitizedBaseModel):
         :class:`PluginPerson`."""
         if not isinstance(value, dict) or not responding_to_install():
             return value
-        if self.type is MetadataType.user_reference:
+        if self.type is PropertyType.user_reference:
             return PluginPerson.model_validate(value).for_install()
-        if self.type is MetadataType.signature:
+        if self.type is PropertyType.signature:
             # The typed name is a name, so it goes where names do.
             signer = value["user"]
             return {
@@ -430,7 +430,7 @@ class PropertySummary(SanitizedBaseModel):
 
 
 def annotated_properties(entity: Any) -> list[PropertySummary]:
-    """The summaries ``metadata_service.annotate_properties`` put on this
+    """The summaries ``properties_service.annotate_properties`` put on this
     entity — read rather than recomputed, since a page's values are fetched for
     the whole page at once."""
     return list(getattr(entity, "properties", None) or [])

@@ -23,7 +23,7 @@ from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.collection import CollectionFile
 from app.models.tenant.event_outbox import EventOutbox
-from app.models.tenant.metadata import MetadataDefinition
+from app.models.tenant.property import PropertyDefinition
 from app.schemas.tenant.tag import TagValueInput
 from app.testing import (
     create_collection,
@@ -286,7 +286,7 @@ async def test_a_change_is_read_only_where_its_tool_can_be_opened(
 async def test_values_definitions_and_collection_files_report_by_who_owns_them(
     session, acting_user
 ):
-    """A project's or a collection's are its ``metadata``, on the task or the
+    """A project's or a collection's are its ``properties``, on the task or the
     file a value is on, and on the project or the collection a definition
     belongs to. A file going into a
     collection and out is reported as added to or removed from it, the
@@ -312,18 +312,18 @@ async def test_values_definitions_and_collection_files_report_by_who_owns_them(
         for r in (await _outbox(session, a.guild.id))[before:]
     ]
     assert reported == [
-        ("projects", a.project.id, ["metadata"]),
-        ("collections", collection.id, ["metadata"]),
-        ("tasks", task.id, ["metadata"]),
-        ("files", file.id, ["metadata"]),
+        ("projects", a.project.id, ["properties"]),
+        ("collections", collection.id, ["properties"]),
+        ("tasks", task.id, ["properties"]),
+        ("files", file.id, ["properties"]),
     ]
 
     # Deleting a definition takes its values, which still report as its owner's.
     before = len(await _outbox(session, a.guild.id))
     for definition in (release, caption):
         await session.exec(
-            delete(MetadataDefinition).where(
-                col(MetadataDefinition.id) == definition.id
+            delete(PropertyDefinition).where(
+                col(PropertyDefinition.id) == definition.id
             )
         )
     await session.commit()
@@ -333,10 +333,10 @@ async def test_values_definitions_and_collection_files_report_by_who_owns_them(
         for r in (await _outbox(session, a.guild.id))[before:]
     ]
     assert reported == [
-        ("tasks", task.id, ["metadata"]),
-        ("projects", a.project.id, ["metadata"]),
-        ("files", file.id, ["metadata"]),
-        ("collections", collection.id, ["metadata"]),
+        ("tasks", task.id, ["properties"]),
+        ("projects", a.project.id, ["properties"]),
+        ("files", file.id, ["properties"]),
+        ("collections", collection.id, ["properties"]),
     ]
 
     before = len(await _outbox(session, a.guild.id))

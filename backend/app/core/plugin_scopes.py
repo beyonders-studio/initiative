@@ -5,11 +5,10 @@ resources are derived from the registries that already define the things they
 name, so a new tool is a new scope the moment it joins ``Tool``:
 
 - one resource per tool, spelled as the tool's plural;
-- ``comments``, ``relationships`` and ``tags``, the surfaces that span tools;
-- ``properties``, an initiative's custom property definitions. A project's or
-  a collection's metadata is defined with the scope of its tool (``projects``,
-  ``files``), and a value set on an item answers to the scope of the tool
-  that governs the item instead;
+- ``comments``, ``relationships`` and ``tags``, the surfaces that span tools.
+  A tool's properties have none of their own: they are defined with the scope
+  of their tool (``projects``, ``files``), and a value set on an item answers
+  to the scope of the tool that governs the item;
 - ``sharing``, a resource's grants: reading who has access, and changing it
   where the plug-in's own rung on the resource would let a person;
 - ``members`` and ``initiatives``, which are read-only.
@@ -53,7 +52,6 @@ _SHARED_RESOURCES: tuple[str, ...] = (
     "comments",
     "relationships",
     "tags",
-    "properties",
     "sharing",
 )
 _READ_ONLY_RESOURCES: tuple[str, ...] = ("members", "initiatives")

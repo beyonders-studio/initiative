@@ -189,7 +189,7 @@ async def test_a_plugins_values_move_into_the_metadata_store(
         await _rows(
             session,
             "SELECT key, CAST(type AS text), list, shown_on, initiative_id "
-            f"FROM {s}.metadata_definitions WHERE install_id = :i",
+            f"FROM {s}.properties WHERE install_id = :i",
             i=plugin.id,
         )
     ) == [
@@ -204,8 +204,8 @@ async def test_a_plugins_values_move_into_the_metadata_store(
         await _rows(
             session,
             "SELECT md.key, mv.entity_type, mv.ref, mv.value_number, mv.value_text, "
-            f"mv.value_json, mv.state FROM {s}.metadata_values mv "
-            f"JOIN {s}.metadata_definitions md ON md.id = mv.property_id",
+            f"mv.value_json, mv.state FROM {s}.property_values mv "
+            f"JOIN {s}.properties md ON md.id = mv.property_id",
         )
     ) == [
         ("done", "task", "", 75, None, None, None),
@@ -233,4 +233,4 @@ async def test_a_plugins_values_move_into_the_metadata_store(
         session,
         f"SELECT definition FROM {s}.dashboards WHERE id = :id",
         id=dashboard.id,
-    ) == [({"sql": "SELECT name FROM metadata_definitions"},)]
+    ) == [({"sql": "SELECT name FROM properties"},)]

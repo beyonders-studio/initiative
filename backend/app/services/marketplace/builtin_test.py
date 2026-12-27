@@ -25,10 +25,10 @@ from sqlmodel import col, select
 from app.models.platform.guild import CommunityRole
 from app.models.platform.marketplace import MarketplaceListing
 from app.models.tenant.calendar_event import CalendarEvent
-from app.models.tenant.metadata import (
-    MetadataDefinition,
-    MetadataType,
-    MetadataValue,
+from app.models.tenant.property import (
+    PropertyDefinition,
+    PropertyType,
+    PropertyValue,
 )
 from app.models.tenant.tag import Tag
 from app.models.tenant.task import Task, TaskType
@@ -99,9 +99,9 @@ async def _installed_tasks(session, guild_id: int, project_id: int):
     ).all()
     valued = (
         await session.exec(
-            select(MetadataValue.entity_id).where(
-                MetadataValue.entity_type == "task",
-                col(MetadataValue.entity_id).in_([task.id for task in tasks]),
+            select(PropertyValue.entity_id).where(
+                PropertyValue.entity_type == "task",
+                col(PropertyValue.entity_id).in_([task.id for task in tasks]),
             )
         )
     ).all()
@@ -168,7 +168,7 @@ async def _installed_events(session, guild_id: int, calendar_id: int):
     )
 
 
-async def _initiative_metadata(session, initiative_id: int) -> list[str]:
+async def _initiative_tags(session, initiative_id: int) -> list[str]:
     """The names of the initiative's own tags, which its fields became."""
     rows = await session.exec(
         select(Tag.name).where(Tag.initiative_id == initiative_id)
@@ -357,11 +357,11 @@ class TestShippedManifests:
                         session, actor.guild.id, calendar_id
                     ) == _listed_events(manifest["definition"]), manifest["public_id"]
         # A ready-made project's fields are its own properties: installing
-        # every one adds nothing to the initiative's metadata.
-        assert await _initiative_metadata(session, actor.initiative.id) == []
+        # every one adds nothing to the initiative's tags.
+        assert await _initiative_tags(session, actor.initiative.id) == []
 
         # Installing a ready-made project makes its fields on the project, none
-        # among the initiative's metadata, with the example's values on its
+        # among the initiative's tags, with the example's values on its
         # tasks, money in its currency, and its layouts naming them.
         manifest = next(
             m
@@ -380,16 +380,16 @@ class TestShippedManifests:
         made = {
             defn.name: defn
             for defn in await session.exec(
-                select(MetadataDefinition).where(
-                    MetadataDefinition.owner == "project",
-                    MetadataDefinition.owner_id == project_id,
+                select(PropertyDefinition).where(
+                    PropertyDefinition.owner == "project",
+                    PropertyDefinition.owner_id == project_id,
                 )
             )
         }
         assert set(made) == {"Company", "Contact", "Value", "Next step", "Source"}
-        assert await _initiative_metadata(session, actor.initiative.id) == []
+        assert await _initiative_tags(session, actor.initiative.id) == []
         value = made["Value"]
-        assert (value.type, value.currency) == (MetadataType.currency, "USD")
+        assert (value.type, value.currency) == (PropertyType.currency, "USD")
         deal = (
             await session.exec(
                 select(Task.id).where(
@@ -398,10 +398,10 @@ class TestShippedManifests:
             )
         ).one()
         amounts = await session.exec(
-            select(MetadataValue.value_number).where(
-                MetadataValue.entity_type == "task",
-                MetadataValue.entity_id == deal,
-                MetadataValue.property_id == value.id,
+            select(PropertyValue.value_number).where(
+                PropertyValue.entity_type == "task",
+                PropertyValue.entity_id == deal,
+                PropertyValue.property_id == value.id,
             )
         )
         assert amounts.all() == [1200]

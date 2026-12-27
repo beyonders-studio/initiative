@@ -9,7 +9,7 @@ from pydantic import AliasChoices, ConfigDict, Field, model_validator
 from app.core.collection_shapes import SHAPES, FieldDisplay
 from app.core.file_types import FileType
 from app.core.identity_boundary import UPLOAD_PATH, GuildId
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.schemas.base import MentionStr, SanitizedBaseModel, TitleStr
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ContentCan
@@ -46,9 +46,9 @@ class CollectionFiles(SanitizedBaseModel):
 
 class CollectionFilesAdd(CollectionFiles):
     """Files to put in a collection, and the values of the collection's
-    metadata each one it takes starts with: what its file page requires."""
+    properties each one it takes starts with: what its file page requires."""
 
-    metadata: list[PropertyValueInput] = Field(default_factory=list)
+    properties: list[PropertyValueInput] = Field(default_factory=list)
     """The values each file starts with."""
 
 
@@ -68,9 +68,9 @@ class CollectionFileMove(SanitizedBaseModel):
         return self
 
 
-class CollectionMetadataBulkSetRequest(PropertyValuesSetRequest):
-    """Payload for ``PUT /collections/{collection_id}/files/metadata``: what
-    one file's metadata write takes, written to every one of many files in
+class CollectionPropertiesBulkSetRequest(PropertyValuesSetRequest):
+    """Payload for ``PUT /collections/{collection_id}/files/properties``: what
+    one file's properties write takes, written to every one of many files in
     the collection, or to none of them."""
 
     file_ids: list[int] = Field(min_length=1, max_length=MAX_FILES_PER_CHANGE)
@@ -86,8 +86,8 @@ CollectionShapeKey.__doc__ = "A ready-made shape a collection can start as."
 
 class CollectionCreate(CollectionFiles):
     """A new collection, made with the files it starts with: a collection is
-    never empty. It starts blank (its grid and table, and no metadata of its
-    own), as a ready-made ``shape``, or with the metadata and lists of another
+    never empty. It starts blank (its grid and table, and no properties of its
+    own), as a ready-made ``shape``, or with the properties and lists of another
     collection in the initiative (``shape_from``), none of its values."""
 
     initiative_id: int
@@ -160,12 +160,12 @@ def collection_cover(file: File | None) -> CollectionCover | None:
 
 class CollectionFileSummary(FileSummary):
     """A file as its collection lists it: with when it was added there, and
-    its values of the collection's metadata."""
+    its values of the collection's properties."""
 
     added_at: datetime
     """When it was added to the collection."""
-    metadata: list[PropertySummary] = Field(default_factory=list)
-    """Its values of the collection's metadata."""
+    collection_properties: list[PropertySummary] = Field(default_factory=list)
+    """Its values of the collection's properties."""
 
 
 class CollectionFileListResponse(PageMeta):
@@ -211,19 +211,19 @@ class CollectionRead(CreatedByRead):
     comment_count: int = 0
     tags: list[TagSummary] = Field(default_factory=list)
     properties: list[PropertySummary] = Field(default_factory=list)
-    metadata: list[PropertyDefinitionRead] = Field(default_factory=list)
-    """Its metadata, in order, whose values its files carry here."""
+    file_properties: list[PropertyDefinitionRead] = Field(default_factory=list)
+    """Its own properties, in order, whose values its files carry here."""
     can: CollectionCan = Field(default_factory=CollectionCan)
     """What the reader may do to it."""
 
 
-class CollectionShapeMetadata(SanitizedBaseModel):
-    """Metadata a ready-made shape brings, in the reader's language."""
+class CollectionShapeProperty(SanitizedBaseModel):
+    """A property a ready-made shape brings, in the reader's language."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     name: str
-    type: MetadataType
+    type: PropertyType
     """What it holds."""
     display: FieldDisplay | None = None
     """For a scale, how the shape's lists show it."""
@@ -241,8 +241,8 @@ class CollectionShapeEntry(SanitizedBaseModel):
     """What it is for."""
     lists: list[ListLayoutKind]
     """The lists it shows, in order; it opens on the first."""
-    metadata: list[CollectionShapeMetadata]
-    """The metadata it brings."""
+    properties: list[CollectionShapeProperty]
+    """The properties it brings."""
 
 
 class CollectionShapeGroup(SanitizedBaseModel):

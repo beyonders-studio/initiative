@@ -23,7 +23,7 @@ binds to a tag of that name and type, as it bound the initiative's fields
 before they were tags; a tag with no value goes by name in ``tags``.
 
 Reads the ``PropertySummary`` and ``TagSummary`` lists every row carries once
-``metadata_service.annotate_properties`` and ``tags_service.annotate_tags``
+``properties_service.annotate_properties`` and ``tags_service.annotate_tags``
 have run — the same values its read shows, but a collection's properties,
 which its collection's own record carries, and a plug-in's, which only the
 plug-in writes.

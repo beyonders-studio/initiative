@@ -269,9 +269,9 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
 
     from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
     from app.core.config import settings
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.models.tenant.tag import Tag, TagValue
-    from app.services.tenant.metadata import PROPERTY_LINKS, link_for
+    from app.services.tenant.properties import PROPERTY_LINKS, link_for
 
     monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
@@ -279,14 +279,14 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
     target = await _second_initiative(session, a)
     await _all_tools_enabled(session, target)
     stage = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Stage", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Stage", type=PropertyType.text
     )
     owner = await create_tag(
         session,
         a.guild,
         initiative=a.initiative,
         name="Owner",
-        type=MetadataType.user_reference,
+        type=PropertyType.user_reference,
     )
     flagship = await create_tag(session, a.guild, name="Flagship")
     inner_tag = await create_tag(session, a.guild, name="Inner")
@@ -369,7 +369,7 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     from sqlmodel import select
 
     from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.models.tenant.tag import Tag, TagValue
     from app.models.tenant.task import Task
 
@@ -380,10 +380,10 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     target = await _second_initiative(session, a)
     await _all_tools_enabled(session, target)
     status = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Status", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Status", type=PropertyType.text
     )
     await create_tag(
-        session, a.guild, initiative=target, name="Status", type=MetadataType.number
+        session, a.guild, initiative=target, name="Status", type=PropertyType.number
     )
     for name in ("First", "Second"):
         task = await create_task(session, a.project, title=name)
@@ -417,14 +417,14 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
         a.guild,
         initiative=a.initiative,
         name="Priority",
-        type=MetadataType.number,
+        type=PropertyType.number,
     )
     await create_tag(
         session,
         a.guild,
         initiative=a.initiative,
         name="Priority_select",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=high,
     )
     envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
@@ -3230,7 +3230,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     restored anywhere else, it is its title again. The restored bodies'
     references are edges from the start, as a save's are. A collection comes
     back by the id it had, so two of one name come back as two, each with its
-    own files, description, cover, metadata, values and layouts."""
+    own files, description, cover, properties, values and layouts."""
     from decimal import Decimal
 
     from sqlmodel import select
@@ -3240,10 +3240,10 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     from app.core.search import SearchEntityType
     from app.models.tenant.collection import Collection, CollectionFile
     from app.models.tenant.file import File
-    from app.models.tenant.metadata import (
-        MetadataDefinition,
-        MetadataType,
-        MetadataValue,
+    from app.models.tenant.property import (
+        PropertyDefinition,
+        PropertyType,
+        PropertyValue,
     )
     from app.models.tenant.relationship import EntityRelationship
     from app.models.tenant.tag import Tag
@@ -3281,13 +3281,13 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
         cover_file_id=sunset.id,
         shape="catalog",
     )
-    price, _rating = (await collections_service.metadata_of(session, [shop.id]))[
+    price, _rating = (await collections_service.properties_of(session, [shop.id]))[
         shop.id
     ]
     await create_property_value(session, sunset, price, value_number=Decimal("12.50"))
     # Its table shows one of the initiative's tags too.
     shelf = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Shelf", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Shelf", type=PropertyType.text
     )
     table = (
         await session.exec(
@@ -3405,24 +3405,24 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     values = (
         await session.exec(
             select(
-                MetadataDefinition.name,
-                MetadataDefinition.currency,
-                MetadataValue.entity_id,
-                MetadataValue.value_number,
+                PropertyDefinition.name,
+                PropertyDefinition.currency,
+                PropertyValue.entity_id,
+                PropertyValue.value_number,
             )
-            .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
-            .where(MetadataDefinition.owner == "collection")
-            .where(MetadataDefinition.owner_id == collections[0].id)
+            .join(PropertyValue, PropertyValue.property_id == PropertyDefinition.id)
+            .where(PropertyDefinition.owner == "collection")
+            .where(PropertyDefinition.owner_id == collections[0].id)
         )
     ).all()
     assert [(n, c, names[f], v) for n, c, f, v in values] == [
         ("Price", "USD", "Sunset", Decimal("12.50"))
     ]
-    # Its layouts come back naming its own metadata there.
+    # Its layouts come back naming its own properties there.
     restored = {
         defn.name: defn.id
         for defn in (
-            await collections_service.metadata_of(session, [collections[0].id])
+            await collections_service.properties_of(session, [collections[0].id])
         )[collections[0].id]
     }
     tables = (
@@ -5192,7 +5192,7 @@ async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became
     its link to Jira, and a status lozenge is a status in its colour."""
     from sqlmodel import select
 
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.models.tenant.wiki import Wiki, WikiPage
     from app.services.import_engine import atlassian as atlassian_service
 
@@ -5204,7 +5204,7 @@ async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became
         a.guild,
         initiative=a.initiative,
         name="Jira key",
-        type=MetadataType.text,
+        type=PropertyType.text,
     )
     task = await create_task(session, a.project, title="Task 1")
     await assign_tag(session, task, key_tag, commit=True, value_text="SCRUM-1")

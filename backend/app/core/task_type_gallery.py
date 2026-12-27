@@ -28,7 +28,7 @@ class GalleryField:
 
     #: Its name's key (``taskTypes.gallery.fields.<key>``).
     key: str
-    #: A ``MetadataType`` value.
+    #: A ``PropertyType`` value.
     type: str
 
 

@@ -33,9 +33,9 @@ from app.models.platform.user import UserRole
 from app.models.tenant.calendar_event import CalendarEventAttendee
 from app.models.tenant.file import File
 from app.models.tenant.initiative import InitiativeMember
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.models.tenant.tag import TagValue
 from app.models.tenant.task import Task, TaskAssignee
@@ -689,7 +689,7 @@ async def _named_on(session, initiative, owner, person, **calendar) -> dict:
         session,
         await session.get(Guild, guild_of(initiative)),
         initiative=initiative,
-        type=MetadataType.user_reference,
+        type=PropertyType.user_reference,
     )
     await assign_tag(session, file, tag, value_user_id=person.id)
     await session.commit()

@@ -14,7 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.testing import (
     assign_tag,
     create_post,
@@ -124,7 +124,7 @@ async def test_the_rail_and_the_anchored_feed_agree(
     await assign_tag(session, made["feb"], tag, commit=True)
     assert await periods(tag_ids=[tag.id]) == ["2026-02"]
     stage = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Stage", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Stage", type=PropertyType.text
     )
     await assign_tag(session, made["jan"], stage, commit=True, value_text="live")
     live = {"tag_id": stage.id, "value": "live"}

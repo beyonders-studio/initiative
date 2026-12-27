@@ -33,7 +33,7 @@ from app.models.tenant.calendar_event import (
     CalendarEventAttendee,
     RSVPStatus,
 )
-from app.models.tenant.metadata import MetadataType, MetadataValue
+from app.models.tenant.property import PropertyType, PropertyValue
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.models.tenant.tag import TagValue
 from app.testing import (
@@ -948,7 +948,7 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
         overridden_fields=["tags"],
     )
     table = await create_tag(
-        session, guild, initiative=initiative, name="Table", type=MetadataType.text
+        session, guild, initiative=initiative, name="Table", type=PropertyType.text
     )
     for occurrence in (series, override):
         await assign_tag(session, occurrence, table, commit=True, value_text="3")
@@ -956,7 +956,7 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
     other = await create_initiative(session, guild, a.user)
     elsewhere = await _enable_calendars(session, other, a.user)
     seat = await create_tag(
-        session, guild, initiative=other, name="Seat", type=MetadataType.text
+        session, guild, initiative=other, name="Seat", type=PropertyType.text
     )
 
     async def holding_values(tag_id: int | None) -> list[int]:
@@ -993,13 +993,13 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
     await route_session_to_guild(session, guild.id)
     values = await session.exec(
         select(
-            MetadataValue.entity_id, MetadataValue.property_id, MetadataValue.value_text
+            PropertyValue.entity_id, PropertyValue.property_id, PropertyValue.value_text
         )
         .where(
-            MetadataValue.entity_type == "calendar_event",
-            col(MetadataValue.entity_id).in_([series.id, override.id]),
+            PropertyValue.entity_type == "calendar_event",
+            col(PropertyValue.entity_id).in_([series.id, override.id]),
         )
-        .order_by(col(MetadataValue.entity_id))
+        .order_by(col(PropertyValue.entity_id))
     )
     assert values.all() == [
         (series.id, there.id, "Hall"),
@@ -1017,12 +1017,12 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
         await route_session_to_guild(session, guild.id)
         assert (
             await session.exec(
-                select(MetadataValue.entity_id, MetadataValue.value_text)
+                select(PropertyValue.entity_id, PropertyValue.value_text)
                 .where(
-                    MetadataValue.entity_type == "calendar_event",
-                    col(MetadataValue.entity_id).in_([series.id, override.id]),
+                    PropertyValue.entity_type == "calendar_event",
+                    col(PropertyValue.entity_id).in_([series.id, override.id]),
                 )
-                .order_by(col(MetadataValue.entity_id))
+                .order_by(col(PropertyValue.entity_id))
             )
         ).all() == ([(series.id, "Annex"), (override.id, "Annex")] if sent else [])
 
@@ -1323,7 +1323,7 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
     assert response.json()["code"] == CommonMessages.PERSON_CANNOT_READ
 
     theirs = await create_tag(
-        session, a.guild, initiative=a.initiative, type=MetadataType.text
+        session, a.guild, initiative=a.initiative, type=PropertyType.text
     )
     route = a.g(f"/tags/values/calendar_event/{guild_event.id}")
     response = await client.put(

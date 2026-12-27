@@ -35,7 +35,7 @@ from app.db import post_commit
 from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import Notification, NotificationType
 from app.models.tenant.initiative import InitiativeRoleModel
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.tag import TagValue
 from app.services.tenant import named_people
@@ -68,7 +68,7 @@ async def _person_field(session: AsyncSession, actor, entity, person) -> None:
         session,
         actor.guild,
         initiative=actor.initiative,
-        type=MetadataType.user_reference,
+        type=PropertyType.user_reference,
     )
     await assign_tag(session, entity, tag, value_user_id=person.id, commit=True)
 

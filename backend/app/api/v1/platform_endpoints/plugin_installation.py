@@ -16,7 +16,7 @@ and is refused.
   configuration it was handed.
 * ``POST /installation/events`` — an event the plug-in emits, kept for the outbox
   poller to deliver to the community's subscriptions.
-* ``GET`` / ``PUT /installation/metadata`` and ``GET /installation/metadata/lookup``
+* ``GET`` / ``PUT /installation/properties`` and ``GET /installation/properties/lookup``
   — the values the plug-in keeps on items and on its install.
 * ``GET /installation/entitlement`` — the entitlement statement held for the
   install's community and listing (404 ``NO_ENTITLEMENT`` without one).
@@ -31,9 +31,9 @@ community is in use, the install is on, and its registration is live. The
 configuration, event and credit work runs on the system engine, routed into
 the community one install at a time (:mod:`app.services.tenant.plugin_channels`,
 :mod:`app.services.tenant.credits`).
-The metadata routes run as the install itself, on the session the seam routed,
+The properties routes run as the install itself, on the session the seam routed,
 so the table's policies decide which rows it reaches
-(:mod:`app.services.tenant.metadata`).
+(:mod:`app.services.tenant.properties`).
 """
 
 from __future__ import annotations
@@ -66,26 +66,26 @@ from app.schemas.tenant.plugin_channel import (
     CreditSpendRead,
     CreditSpendRequest,
     InstallationCreditsRead,
-    MetadataTarget,
     PluginConnectionRead,
     PluginConnectionsResponse,
     PluginConnectionToken,
     PluginEntitlementRead,
     PluginInstallationEvent,
     PluginInstallConfigRead,
-    PluginMetadataItem,
-    PluginMetadataItems,
-    PluginMetadataValues,
-    PluginMetadataWrite,
+    PluginPropertyItem,
+    PluginPropertyItems,
+    PluginPropertyValues,
+    PluginPropertyWrite,
     PluginStatusRead,
     PluginStatusReport,
+    PluginValueTarget,
 )
 from app.services.marketplace import plugin_entitlements, registration_lookup
 from app.services.marketplace.package_terms import ListingTerms
 from app.services.marketplace.registration_lookup import RegistrationSnapshot
 from app.services.tenant import credits as credits_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import plugin_channels as channels_service
+from app.services.tenant import properties as properties_service
 
 # Not part of the OpenAPI document: only plug-in containers call these, never the
 # SPA, so the generated frontend client carries none of them.
@@ -98,11 +98,11 @@ MAX_REQUEST_BYTES = channels_service.MAX_EVENT_PAYLOAD_BYTES + 8 * 1024
 
 _bounded = max_body(lambda: MAX_REQUEST_BYTES, PluginChannelMessages.EVENT_TOO_LARGE)
 
-#: The most one metadata write may carry: everything an install may keep on
+#: The most one properties write may carry: everything an install may keep on
 #: itself, and its envelope. The per-value and per-item caps still apply after.
-_metadata_bounded = max_body(
-    lambda: metadata_service.INSTALL_BYTES + 64 * 1024,
-    PluginChannelMessages.METADATA_LIMIT_REACHED,
+_properties_bounded = max_body(
+    lambda: properties_service.INSTALL_BYTES + 64 * 1024,
+    PluginChannelMessages.PROPERTY_LIMIT_REACHED,
 )
 
 
@@ -454,22 +454,22 @@ async def spend_installation_credits(
 
 def _items(
     found: list[tuple[str, int, dict]],
-) -> PluginMetadataItems:
-    return PluginMetadataItems(
+) -> PluginPropertyItems:
+    return PluginPropertyItems(
         items=[
-            PluginMetadataItem(entity_type=kind, entity_id=entity_id, values=values)
+            PluginPropertyItem(entity_type=kind, entity_id=entity_id, values=values)
             for kind, entity_id, values in found
         ]
     )
 
 
-@router.get("/metadata", response_model=PluginMetadataItems)
-async def read_installation_metadata(
+@router.get("/properties", response_model=PluginPropertyItems)
+async def read_installation_properties(
     installation: RoutedInstallationDep,
     session: SessionDep,
-    entity_type: MetadataTarget,
+    entity_type: PluginValueTarget,
     entity_ids: Annotated[list[int], Query()] = [],  # noqa: B006
-) -> PluginMetadataItems:
+) -> PluginPropertyItems:
     """The values this install keeps on each named item, or on itself with
     ``entity_type=plugin`` (``entity_ids`` is then not read), a list field's
     as an array of its elements, newest first.
@@ -477,19 +477,19 @@ async def read_installation_metadata(
     An item holding none, one the install cannot read, and an id that names
     nothing are all left out.
     """
-    found = await metadata_service.read(
+    found = await properties_service.read(
         session, installation.context, entity_type.value, entity_ids
     )
     return _items(found)
 
 
-@router.put("/metadata", response_model=PluginMetadataValues)
-@_metadata_bounded
-async def write_installation_metadata(
-    payload: PluginMetadataWrite,
+@router.put("/properties", response_model=PluginPropertyValues)
+@_properties_bounded
+async def write_installation_properties(
+    payload: PluginPropertyWrite,
     installation: RoutedInstallationDep,
     session: SessionDep,
-) -> PluginMetadataValues:
+) -> PluginPropertyValues:
     """Change this install's values on one item, or on itself: ``values``
     sets them by key, a ``null`` removing its key; ``upsert`` adds a list
     field's elements, or merges each into the element with its ``ref``; and
@@ -509,33 +509,33 @@ async def write_installation_metadata(
     """
 
     async def pinned() -> Any:
-        return await metadata_service.pinned_fields(session, installation.install_id)
+        return await properties_service.pinned_fields(session, installation.install_id)
 
-    values = await metadata_service.write(
+    values = await properties_service.write(
         session,
         installation.context,
         payload.entity_type.value,
         payload.entity_id,
         [
-            metadata_service.change(
+            properties_service.change(
                 values=payload.values, upsert=payload.upsert, remove=payload.remove
             )
         ],
         pinned,
     )
-    return PluginMetadataValues(values=values)
+    return PluginPropertyValues(values=values)
 
 
-@router.get("/metadata/lookup", response_model=PluginMetadataItems)
-async def find_installation_metadata(
+@router.get("/properties/lookup", response_model=PluginPropertyItems)
+async def find_installation_properties(
     installation: RoutedInstallationDep,
     session: SessionDep,
     key: str,
     value: str,
-) -> PluginMetadataItems:
+) -> PluginPropertyItems:
     """The items this install can read that hold ``value`` under ``key``, with
     every value it keeps on each: at most 100, in kind and id order. A value
     is found by its text, a number or a boolean as JSON writes it, and a list
     field's element by its ``ref``."""
-    found = await metadata_service.find(session, installation.context, key, value)
+    found = await properties_service.find(session, installation.context, key, value)
     return _items(found)

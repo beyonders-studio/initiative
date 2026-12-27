@@ -418,14 +418,14 @@ async def test_a_gallery_becomes_a_collection_of_files(session) -> None:
     # caption that says something, which its lists show as the gallery did.
     ((caption, name, kind),) = await _rows(
         session,
-        f"SELECT id, name, CAST(type AS text) FROM {s}.metadata_definitions "
+        f"SELECT id, name, CAST(type AS text) FROM {s}.properties "
         "WHERE owner = 'collection' AND owner_id = :g",
         g=gallery,
     )
     assert (name, kind) == ("Caption", "text")
     assert await _rows(
         session,
-        f"SELECT entity_type, entity_id, value_text FROM {s}.metadata_values "
+        f"SELECT entity_type, entity_id, value_text FROM {s}.property_values "
         "WHERE property_id = :p",
         p=caption,
     ) == [("file", sunset_file, "Golden hour")]

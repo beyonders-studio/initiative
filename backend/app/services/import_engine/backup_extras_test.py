@@ -42,9 +42,9 @@ from app.models.tenant.initiative import (
     InitiativeRoleModel,
     InitiativeRule,
 )
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.post import Post
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyType
 from app.models.tenant.reaction import Reaction
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
@@ -55,8 +55,8 @@ from app.models.tenant.wiki import Wiki, WikiPage
 from app.services.export import worker as export_worker
 from app.services.import_engine import worker as import_worker
 from app.services.import_engine.backup import stage_backup_job
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people
+from app.services.tenant import properties as properties_service
 from app.services.tenant.dashboard_definition import normalize_dashboard_definition
 from app.testing import route_session_to_guild, route_system, switch_tools
 from app.testing.factories import (
@@ -237,7 +237,7 @@ async def kitchen(client, acting_user, session, tmp_path):
     # The initiative's calendar, laid out once for it, with a saved filter on
     # the value of one of its tags.
     station = await create_tag(
-        session, guild, initiative=initiative, name="Station", type=MetadataType.text
+        session, guild, initiative=initiative, name="Station", type=PropertyType.text
     )
     await route_session_to_guild(session, guild.id)
     session.add(
@@ -1085,7 +1085,7 @@ async def test_the_communitys_own_calendar_and_contacts_come_back(
     assert [
         (summary.name, summary.value)
         for summary in (
-            await metadata_service.summaries_by_id(
+            await properties_service.summaries_by_id(
                 session, "form_response", [answered.id], answers=True
             )
         )[answered.id]

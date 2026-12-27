@@ -16,7 +16,7 @@ from app.api.v1.tenant_endpoints.query_test import WORKBOOK
 from app.core.file_types import FileType
 from app.core.messages import QueryMessages
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatusCategory
 from app.services.query import executor
@@ -216,7 +216,7 @@ async def test_the_canvas_answers_what_each_widget_answers(
         author.guild,
         initiative=author.initiative,
         name="Points",
-        type=MetadataType.number,
+        type=PropertyType.number,
     )
     task = await create_task(session, project, title="Pointed")
     wiki = await create_wiki(session, author.initiative, author.user)
@@ -229,7 +229,7 @@ async def test_the_canvas_answers_what_each_widget_answers(
         author.guild,
         initiative=elsewhere,
         name="Points",
-        type=MetadataType.number,
+        type=PropertyType.number,
     )
     elsewhere_project = await create_project(session, elsewhere, author.user)
     elsewhere_task = await create_task(session, elsewhere_project)
@@ -250,7 +250,7 @@ async def test_the_canvas_answers_what_each_widget_answers(
         author.guild,
         initiative=author.initiative,
         name="Releases",
-        type=MetadataType.multi_select,
+        type=PropertyType.multi_select,
     )
     await assign_tag(session, task, releases, value_json=["a", "b"], commit=True)
     choices = await _one(

@@ -28,12 +28,12 @@ from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import NotificationType
 from app.models.tenant.comment import Comment, in_thread, said_on
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.task import Task
 from app.schemas.query import FilterOp
 from app.services.platform import user_notifications
 from app.services.tenant import activity_feed, task_queries
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.testing import (
     create_calendar,
@@ -64,8 +64,8 @@ pytestmark = pytest.mark.budget
 #: trash.
 POLICY_MEMORY_PER_COMMUNITY = 6_656 * 1024
 
-#: The same for one table. 272 KB (``metadata_values``, ``task_assignees``) on
-#: 2026-12-01; 264 KB (``metadata_values``) on 2026-12-04.
+#: The same for one table. 272 KB (``property_values``, ``task_assignees``) on
+#: 2026-12-01; 264 KB (``property_values``) on 2026-12-04.
 POLICY_MEMORY_PER_TABLE = 272 * 1024
 
 _POLICY_MEMORY = (
@@ -217,7 +217,7 @@ async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
     assert all(n < rows for n in ran.values()), f"reading {rows} projects ran {ran}"
 
 
-#: Plan nodes a metadata value's change capture plans for every value an
+#: Plan nodes a property value's change capture plans for every value an
 #: update writes: its trigger's lookups, which ``EXECUTE`` plans again each
 #: time. 330 on 2026-11-30; 366 on 2026-12-04, when the trash's read policy
 #: let a content grant in, two more sub-selects in each table's read.
@@ -247,7 +247,7 @@ async def test_a_values_capture_plans_little_per_value(session: AsyncSession):
                 "SELECT t.tgargs FROM pg_trigger t"
                 " JOIN pg_class c ON c.oid = t.tgrelid"
                 " WHERE c.relnamespace = CAST(:s AS regnamespace)"
-                " AND t.tgname = 'capture_metadata_values'"
+                " AND t.tgname = 'capture_property_values'"
             ).bindparams(s=schema)
         )
     ).one()
@@ -265,7 +265,7 @@ async def test_a_values_capture_plans_little_per_value(session: AsyncSession):
         if not args[position]:
             continue
         await conn.exec_driver_sql(
-            "PREPARE capture_arg(metadata_values, text)"
+            "PREPARE capture_arg(property_values, text)"
             f" AS SELECT ({args[position]})::text"
         )
         (plan,) = (
@@ -307,7 +307,7 @@ TABLE_READ_NODES = 120
 #: whether one thing the reader can read carries it, an ``EXISTS`` into
 #: ``tag_values`` with that table's own policies (``guild_ddl._tags_seen``):
 #: 130 on 2026-12-24.
-TABLE_READ_NODES_OVER = {"metadata_values": 475, "tags": 130}
+TABLE_READ_NODES_OVER = {"property_values": 475, "tags": 130}
 
 #: Plan nodes one read of the edge table plans: 20 while every end was a
 #: function call; 40 on 2026-12-17, once an end that is a task, an event or a
@@ -468,7 +468,7 @@ async def test_a_property_filter_reads_only_the_listed_rows_values(
     )
     small = await create_project(session, a.initiative, a.user)
     stage = await create_tag(
-        session, a.guild, name="Stage", initiative=a.initiative, type=MetadataType.text
+        session, a.guild, name="Stage", initiative=a.initiative, type=PropertyType.text
     )
     await route_session_to_guild(session, a.guild.id)
     await _many_tasks(session, a.project, 2000)
@@ -489,7 +489,7 @@ async def test_a_property_filter_reads_only_the_listed_rows_values(
     member = await role_session("app_user")
     await establish_guild_access(member, a.user, a.guild.id)
     for op, value in ((FilterOp.eq, "live"), (FilterOp.is_null, True)):
-        clause = metadata_service.build_single_property_clause(
+        clause = properties_service.build_single_property_clause(
             "task", stage.id, op, value, stage, values=tags_service.TAG_VALUES
         )
         query = (

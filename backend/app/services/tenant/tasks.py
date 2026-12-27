@@ -32,7 +32,7 @@ from app.services.tenant import (
     task_series,
 )
 from app.services.tenant import descriptions as descriptions_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_creation as task_creation_service
@@ -318,7 +318,7 @@ async def apply_update(
                 entity_id=task.id,
                 tags=changes.tags,
             )
-        await metadata_service.write_on_update(
+        await properties_service.write_on_update(
             session, task, changes.properties, merge=changes.merge_properties
         )
         if parent_sent:

@@ -58,8 +58,8 @@ from app.schemas.tenant.tool import serialize_tool
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import folders as folders_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 
 router = APIRouter(route_class=ActorRoute)
@@ -301,7 +301,7 @@ async def move_contact(
     holder = await contacts_service.community_holder(session, guild_context)
     await resource_access.require_stays_in(session, contact.initiative_id, None)
 
-    await metadata_service.drop_values(
+    await properties_service.drop_values(
         session, Tool.contact.value, [contact.id], moved=True
     )
     # The community's contacts are in no folder.

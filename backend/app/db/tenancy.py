@@ -401,7 +401,7 @@ CREATED_BY_EXEMPT_TABLES: frozenset[str] = frozenset(
         # that pins a new tool: what it holds is which tools, in what order.
         "initiative_pins",
         # A value belongs to its definition's owner, not to whoever set it.
-        "metadata_values",
+        "property_values",
         # A tag on a thing, which the thing's history says who put there.
         "tag_values",
         # A count the trigger on tag_values keeps.

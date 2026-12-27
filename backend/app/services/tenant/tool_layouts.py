@@ -46,7 +46,7 @@ from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.query import ids_in
 from app.db.session import require_guild_context, routed_tools
 from app.db.tool_rows import locate
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
+from app.models.tenant.property import PropertyDefinition, PropertyType
 from app.models.tenant.tag import Tag
 from app.models.tenant.task import TaskType
 from app.models.tenant.tool_layout import ToolLayout
@@ -166,7 +166,7 @@ REQUIREABLE: dict[str, frozenset[str]] = {
         {"description", "location", "recurrence", "attendees", "tags"}
     ),
     "post": frozenset({"tags"}),
-    #: A collection's file page requires the collection's own metadata alone.
+    #: A collection's file page requires the collection's own properties alone.
     "file": frozenset(),
 }
 
@@ -754,7 +754,7 @@ async def _require_requireable_properties(
 ) -> None:
     """A 400 unless each property or tag the layout requires is one its items
     carry and a person fills in: on a task its project's, on a file the
-    collection's own metadata, and a tag of the community's or the
+    collection's own properties, and a tag of the community's or the
     initiative's that holds a value. A checkbox is never empty, so it is
     never required. One the initiative no longer has requires nothing, as at
     enforcement, so a page that places it still saves."""
@@ -770,7 +770,7 @@ async def _require_requireable_properties(
         )
         if any(
             place not in (None, target.initiative_id)
-            or kind_of in (None, MetadataType.checkbox)
+            or kind_of in (None, PropertyType.checkbox)
             for place, kind_of in tags.all()
         ):
             raise _bad_request(ToolLayoutMessages.KIND_NOT_ALLOWED)
@@ -785,13 +785,13 @@ async def _require_requireable_properties(
     owner = ("collection" if kind == "file" else target.tool, target.tool_id)
     held = await session.exec(
         select(
-            MetadataDefinition.owner,
-            MetadataDefinition.owner_id,
-            MetadataDefinition.type,
-        ).where(ids_in(col(MetadataDefinition.id), ids))
+            PropertyDefinition.owner,
+            PropertyDefinition.owner_id,
+            PropertyDefinition.type,
+        ).where(ids_in(col(PropertyDefinition.id), ids))
     )
     if any(
-        (kind_owner, owner_id) != owner or kind_of is MetadataType.checkbox
+        (kind_owner, owner_id) != owner or kind_of is PropertyType.checkbox
         for kind_owner, owner_id, kind_of in held.all()
     ):
         raise _bad_request(ToolLayoutMessages.KIND_NOT_ALLOWED)
@@ -1551,7 +1551,7 @@ class Followed:
     naming: Callable[..., ColumnElement[bool]]
 
 
-PROPERTIES = Followed(MetadataDefinition, property_remap, naming_properties)
+PROPERTIES = Followed(PropertyDefinition, property_remap, naming_properties)
 TAGS = Followed(Tag, tag_remap, naming_tags)
 
 

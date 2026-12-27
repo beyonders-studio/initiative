@@ -24,6 +24,11 @@ In ``guild_template`` and every ``guild_<id>`` (see ``app.models.tenant.tag``):
   or a collection's names it as ``owner`` and ``owner_id``, as any tool's
   property does, in place of ``project_id`` and ``collection_id`` and their
   keys.
+- ``properties:read`` and ``properties:write`` go, from what each install was
+  granted and from what its definition asks for: a tool's properties take its
+  tool's scopes, and an initiative's fields, now its tags, the tags'.
+
+In ``public``, a plug-in service's scope ceiling drops them too.
 
 Row security binds this revision's own role and no policy admits it, so each
 table it reads or writes is unforced while it does, and the change capture and
@@ -36,7 +41,7 @@ The downgrade puts each live tag of an initiative back as one of its fields
 link, and repoints what names them. What the old shape has no place for goes:
 a community tag's value, a trashed tag of an initiative, a filter's condition
 on a community tag's value, and any tool's properties but a project's and a
-collection's.
+collection's. No install gets the properties scopes back.
 
 Revision ID: 20261226_0677
 Revises: 20261226_0676
@@ -86,6 +91,9 @@ _TAG_NAMES = ("tag:", "tag_id")
 _UP = (_FIELD_NAMES, _TAG_NAMES)
 _DOWN = (_TAG_NAMES, _FIELD_NAMES)
 
+#: The scopes that go: no table is read or written with them any more.
+_SCOPES = ("properties:read", "properties:write")
+
 #: What a tag takes besides what it had.
 _TAG_COLUMNS = ("initiative_id", "type", "position", "options", "currency", "counter")
 
@@ -134,6 +142,9 @@ def _every_table(bind: sa.engine.Connection) -> list[str]:
 def upgrade() -> None:
     run_for_each_guild_schema(op.get_bind(), _upgrade, commit_each=op.get_context())
     op.execute("DROP FUNCTION IF EXISTS public.fn_metadata_definition_reshape()")
+    ceilings = "public.plugin_service_registrations"
+    with _unforced(ceilings) as bind:
+        _scopes_out(bind, ceilings, "scope_ceiling")
 
 
 def _upgrade() -> None:
@@ -157,6 +168,50 @@ def _upgrade() -> None:
         "DROP TRIGGER IF EXISTS tr_metadata_definitions_reshape ON metadata_definitions"
     )
     _owner_pair(bind)
+    _plugin_scopes()
+
+
+def _scopes_out(bind: sa.engine.Connection, table: str, column: str) -> None:
+    """The scopes that go, out of the array ``column``, the rest kept in order."""
+    listed = ", ".join(f"'{scope}'" for scope in _SCOPES)
+    bind.execute(
+        sa.text(
+            f"UPDATE {table} SET {column} = ARRAY(SELECT v FROM unnest({column})"
+            f" WITH ORDINALITY AS u(v, i) WHERE v NOT IN ({listed}) ORDER BY i)"
+            f" WHERE EXISTS (SELECT 1 FROM unnest({column}) v WHERE v IN ({listed}))"
+        )
+    )
+
+
+def _without_scopes(value: Any) -> Any:
+    """A plug-in's definition with none of the scopes that go in any list."""
+    if isinstance(value, list):
+        return [_without_scopes(v) for v in value if v not in _SCOPES]
+    if isinstance(value, dict):
+        return {k: _without_scopes(v) for k, v in value.items()}
+    return value
+
+
+def _plugin_scopes() -> None:
+    """No install holds or asks for the scopes that go."""
+    with _unforced("guild_plugins") as bind:
+        _scopes_out(bind, "guild_plugins", "granted_scopes")
+        rows = bind.execute(
+            sa.text(
+                "SELECT id, definition FROM guild_plugins"
+                " WHERE strpos(CAST(definition AS text), '\"properties:') > 0"
+            )
+        ).all()
+        for row_id, definition in rows:
+            cleaned = _without_scopes(definition)
+            if cleaned != definition:
+                bind.execute(
+                    sa.text(
+                        "UPDATE guild_plugins SET definition = CAST(:d AS jsonb)"
+                        " WHERE id = :id"
+                    ),
+                    {"d": json.dumps(cleaned), "id": row_id},
+                )
 
 
 #: The policies that read a column of a table.

@@ -3,7 +3,7 @@ follow it when a property is made a tag or deleted, or a tag is merged into
 another.
 
 A filter names a property or a tag by its id, and a condition on one that no
-longer exists matches nothing (``metadata.unknown_property_clause``), so a
+longer exists matches nothing (``properties.unknown_property_clause``), so a
 view that kept one would show an empty list. When properties go, every
 condition naming one is pointed at the tag it became or, for one deleted, left
 out; when a tag is merged, at the tag it was merged into. The rest of each

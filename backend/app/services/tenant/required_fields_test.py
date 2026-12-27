@@ -14,7 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.messages import ToolLayoutMessages
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.services.tenant import task_types as task_types_service
 from app.testing import (
     create_calendar,
@@ -95,14 +95,14 @@ async def test_only_what_a_person_fills_in_and_items_carry_can_be_required(
 ):
     """A title, a type, a plug-in's field, a status or a checkbox are never
     asked of a person, and a property only of the items that carry it: a
-    collection's metadata is what its file page requires. A file joins the collection with
+    collection's properties are what its file page requires. A file joins the collection with
     it and cannot empty it; the file already in it lacks it, and may still be
     changed."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     first = await create_file(session, a.initiative, a.user)
     second = await create_file(session, a.initiative, a.user)
     checkbox = await create_tag(
-        session, a.guild, initiative=a.initiative, type=MetadataType.checkbox
+        session, a.guild, initiative=a.initiative, type=PropertyType.checkbox
     )
     collection = await create_collection(session, a.initiative, a.user, files=[first])
     credit = await create_property_definition(
@@ -117,7 +117,7 @@ async def test_only_what_a_person_fills_in_and_items_carry_can_be_required(
         "a plug-in's field": (_required("plugin:3:ci.state"), not_allowed),
         "a status": ({"type": "status", "props": {"required": True}}, not_allowed),
         "a checkbox": (_required(f"tag:{checkbox.id}"), None),
-        "a collection's metadata": (_required(f"property:{credit.id}"), None),
+        "a collection's properties": (_required(f"property:{credit.id}"), None),
     }
     saved: dict[str, tuple[int, Any]] = {}
     for case, (part, detail) in cases.items():
@@ -153,18 +153,18 @@ async def test_only_what_a_person_fills_in_and_items_carry_can_be_required(
         url,
         json={
             "file_ids": [second.id],
-            "metadata": [{"property_id": credit.id, "value": "Ada"}],
+            "properties": [{"property_id": credit.id, "value": "Ada"}],
         },
         headers=a.headers,
     )
     assert added.status_code == 200, added.text
 
     cleared = await client.put(
-        f"{url}/{second.id}/metadata", json={"values": []}, headers=a.headers
+        f"{url}/{second.id}/properties", json={"values": []}, headers=a.headers
     )
     _refused(cleared, "Credit")
     kept = await client.put(
-        f"{url}/{first.id}/metadata", json={"values": []}, headers=a.headers
+        f"{url}/{first.id}/properties", json={"values": []}, headers=a.headers
     )
     assert kept.status_code == 200, kept.text
 
@@ -182,7 +182,7 @@ async def test_a_task_is_held_to_what_its_type_requires(
     trash requires nothing."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     size = await create_tag(
-        session, a.guild, initiative=a.initiative, name="Size", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Size", type=PropertyType.text
     )
     recurring = (
         await client.post(

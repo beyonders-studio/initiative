@@ -48,8 +48,8 @@ from app.models.tenant.task import (
 )
 from app.schemas.recurrence import OccurrenceScope
 from app.services.tenant import descriptions as descriptions_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import personal_items, task_approvals
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_statuses as task_statuses_service
@@ -496,7 +496,7 @@ async def advance_recurrence_if_needed(
         .execution_options(populate_existing=True)
     )
     await tags_service.annotate_tags(session, [new_task])
-    await metadata_service.annotate_properties(session, [new_task])
+    await properties_service.annotate_properties(session, [new_task])
 
     task.recurrence = None
     task.recurrence_strategy = RecurrenceStrategy.fixed
@@ -619,10 +619,10 @@ async def _next_task(
     elif not in_place:
         await tags_service.copy_entity_tags(session, _TAGS, {task.id: following.id})
     if not in_place:
-        # Its property and project metadata values too, as a duplicate takes
+        # Its tag and project property values too, as a duplicate takes
         # them, and the approvals it asks for, unanswered and asked by whoever
         # asked them before; a skipped task already holds its own.
-        await metadata_service.copy_values(session, Task, {task.id: following.id})
+        await properties_service.copy_values(session, Task, {task.id: following.id})
         await task_approvals.copy(session, {task.id: following.id}, keep_asker=True)
     if "description" in values or (not in_place and following.description):
         await descriptions_service.record_references(

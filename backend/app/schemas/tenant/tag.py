@@ -5,7 +5,7 @@ from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_val
 
 from app.core.identity_boundary import GuildId
 from app.core.messages import PropertyMessages
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.schemas.base import SanitizedBaseModel, TitleStr
 from app.schemas.color import RequiredColorStr
 from app.schemas.kinds import BULK_IDS_MAX
@@ -38,7 +38,7 @@ class TagCreate(TagBase):
     name: TitleStr = Field(..., min_length=1, max_length=100)
     initiative_id: int | None = None
     """The initiative whose tag it is; none for the community's."""
-    type: MetadataType | None = None
+    type: PropertyType | None = None
     """What value it holds on each thing; none for a tag that holds none."""
     position: float = 0.0
     options: list[PropertyOption] | None = None
@@ -109,7 +109,7 @@ class TagSummary(SanitizedBaseModel):
     color: str
     initiative_id: int | None = None
     """The initiative whose tag it is; none for the community's."""
-    type: MetadataType | None = None
+    type: PropertyType | None = None
     """What value it holds; none for a tag that holds none."""
     options: list[PropertyOption] | None = None
     """For a select or multi-select, its options."""
@@ -195,7 +195,7 @@ class TagRead(TagBase):
     )
     initiative_id: int | None = None
     """The initiative whose tag it is; none for the community's."""
-    type: MetadataType | None = None
+    type: PropertyType | None = None
     """What value it holds on each thing; none for a tag that holds none."""
     position: float = 0.0
     options: list[PropertyOption] | None = None

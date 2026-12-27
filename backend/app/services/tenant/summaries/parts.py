@@ -22,7 +22,7 @@ from app.core.references import (
 )
 from app.db.session import GuildContext
 from app.models.platform.user import User
-from app.models.tenant.metadata import PLUGIN_ONLY_TYPES, MetadataType
+from app.models.tenant.property import PLUGIN_ONLY_TYPES, PropertyType
 from app.schemas.tenant.summary import (
     SummaryField,
     SummaryTable,
@@ -127,11 +127,11 @@ def _property(prop: Any, locale: str) -> list[SummaryField]:
     if prop.value is None or prop.value == []:
         return []
     kind = prop.type
-    if kind in (MetadataType.date, MetadataType.datetime):
-        type_, value = ("day" if kind is MetadataType.date else "date"), ms(prop.value)
-    elif kind is MetadataType.checkbox:
+    if kind in (PropertyType.date, PropertyType.datetime):
+        type_, value = ("day" if kind is PropertyType.date else "date"), ms(prop.value)
+    elif kind is PropertyType.checkbox:
         type_, value = "boolean", bool(prop.value)
-    elif kind is MetadataType.multi_select:
+    elif kind is PropertyType.multi_select:
         labels = {option.value: option.label for option in prop.options or ()}
         type_, value = "names", [labels.get(each, each) for each in prop.value]
     else:

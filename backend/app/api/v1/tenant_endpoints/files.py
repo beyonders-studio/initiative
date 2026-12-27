@@ -115,8 +115,8 @@ from app.services.tenant import (
 )
 from app.services.tenant import files as files_service
 from app.services.tenant import folders as folders_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.collaboration import (
     current_content,
@@ -270,7 +270,7 @@ async def serialize_file_page(
     ``me_tools.MY_TOOL_LISTS``; a collection's, in its own ``schema``.
     """
     await tags_service.annotate_tags(session, files)
-    await metadata_service.annotate_properties(session, files)
+    await properties_service.annotate_properties(session, files)
     await comments_service.annotate_comment_counts(session, files, kind="file")
     await ownership_service.annotate_owner_plugins(session, files)
     context = require_actor_context(session)
@@ -943,7 +943,7 @@ async def read_file(
         bool,
         Query(
             description=(
-                "Include the file body. Pass false for the metadata alone —"
+                "Include the file body. Pass false to leave it out —"
                 " a file's body is the largest thing this API returns, and a"
                 " caller reacting to a change (a name, a tag, a property) does"
                 " not need it. Everything else is unchanged."

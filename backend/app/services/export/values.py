@@ -24,7 +24,7 @@ from typing import Any
 
 from app.core.user_display import display_name
 from app.core.user_input_validators import resolve_zone
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.services.export.i18n import et
 
 
@@ -108,11 +108,11 @@ def property_value(summary: Any, locale: str, tz: str | None) -> Any:
     value = summary.value
     labels = {o.value: o.label for o in summary.options or ()}
     kind = summary.type
-    if kind is MetadataType.select:
+    if kind is PropertyType.select:
         return labels.get(value, value)
-    if kind is MetadataType.multi_select:
+    if kind is PropertyType.multi_select:
         return ", ".join(labels.get(each, each) for each in value)
-    if kind is MetadataType.user_reference:
+    if kind is PropertyType.user_reference:
         if not isinstance(value, dict):
             return None
         return display_name(
@@ -122,26 +122,26 @@ def property_value(summary: Any, locale: str, tz: str | None) -> Any:
                 display_name=value.get("display_name"),
             )
         )
-    if kind is MetadataType.file:
+    if kind is PropertyType.file:
         return value.get("name") if isinstance(value, dict) else None
-    if kind is MetadataType.signature:
+    if kind is PropertyType.signature:
         return et(
             "values.signed",
             locale,
             name=value["name"],
             date=moment(value["signed_at"], tz),
         )
-    if kind is MetadataType.checkbox:
+    if kind is PropertyType.checkbox:
         return yes_no(value, locale)
-    if kind is MetadataType.date:
+    if kind is PropertyType.date:
         return date(value)
-    if kind is MetadataType.datetime:
+    if kind is PropertyType.datetime:
         return moment(value, tz)
     if kind in (
-        MetadataType.number,
-        MetadataType.currency,
-        MetadataType.scale,
-        MetadataType.counter,
+        PropertyType.number,
+        PropertyType.currency,
+        PropertyType.scale,
+        PropertyType.counter,
     ):
         # An amount stays a number a sheet can add up; its currency is the
         # property's.

@@ -12,8 +12,8 @@ import json
 from typing import Any
 
 from app.core.messages import PluginMessages, PropertyMessages
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyType
 from app.services.marketplace import plugin_refs
 from app.testing import (
     create_guild_plugin,
@@ -84,9 +84,9 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             session, installed.placed, name=name, type=type_, project=project
         )
         for name, type_ in (
-            ("Note", MetadataType.text),
-            ("Owner", MetadataType.user_reference),
-            ("Approved", MetadataType.signature),
+            ("Note", PropertyType.text),
+            ("Owner", PropertyType.user_reference),
+            ("Approved", PropertyType.signature),
         )
     ]
     # What the install calls the seat, a member of the initiative it is
@@ -217,9 +217,9 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
 ):
     """Definitions are read with any tool's scope and written with their
     owner's: a collection's with the files scope, and a project's with the
-    projects scope, as are its values on the project's tasks;
-    ``properties:write`` writes neither."""
-    scopes = ["files:write", "projects:write", "properties:write"]
+    projects scope, as are its values on the project's tasks; neither
+    writes the other's."""
+    scopes = ["files:write", "projects:write"]
     installed = await install_plugin(session, acting_user, role_session, granted=scopes)
     guild_id = installed.guild.id
     url = guild_url(guild_id, "/property-definitions")
@@ -229,7 +229,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         session,
         installed.placed,
         name="Stage",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[{"value": "draft", "label": "Draft"}],
         project=made,
     )
@@ -246,7 +246,6 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         url, headers=install_headers(installed, ["members:read"]), params=placed
     )
     assert unrelated.status_code == 403, unrelated.text
-    properties = install_headers(installed, ["properties:write"])
 
     files = install_headers(installed, ["files:write"])
     file_id = await _file(client, session, installed, files)
@@ -267,13 +266,13 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         "name": "Score",
         "type": "scale",
     }
-    refused = await client.post(url, headers=properties, json=body)
+    refused = await client.post(url, headers=projects, json=body)
     assert refused.status_code == 403, refused.text
     assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     created = await client.post(url, headers=files, json=body)
     assert created.status_code == 201, created.text
     written = await client.put(
-        guild_url(guild_id, f"/collections/{collection_id}/files/{file_id}/metadata"),
+        guild_url(guild_id, f"/collections/{collection_id}/files/{file_id}/properties"),
         headers=files,
         json={"values": [{"property_id": created.json()["id"], "value": 42}]},
     )
@@ -287,7 +286,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         "name": "Points",
         "type": "number",
     }
-    refused = await client.post(url, headers=properties, json=body)
+    refused = await client.post(url, headers=files, json=body)
     assert refused.status_code == 403, refused.text
     assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     created = await client.post(url, headers=projects, json=body)

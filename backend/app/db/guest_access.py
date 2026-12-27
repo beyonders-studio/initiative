@@ -74,11 +74,11 @@ _NAMED: dict[str, GuestAccess] = {
     # How widely what they reach was engaged with, read beside it; the hourly
     # pass writes it.
     "engagement_levels": GuestAccess.read,
-    "metadata_values": GuestAccess.write,
+    "property_values": GuestAccess.write,
     "tag_values": GuestAccess.write,
     # Written by the trigger on tag_values, as a guest tags what it edits.
     "tag_uses": GuestAccess.write,
-    "metadata_definitions": GuestAccess.read,
+    "properties": GuestAccess.read,
     # Read beside a task, and refused to a guest row by row (guest_rows).
     "intake_cases": GuestAccess.read,
     # The files content shows, stored and claimed as a step of saving it.

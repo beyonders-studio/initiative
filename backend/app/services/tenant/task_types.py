@@ -22,7 +22,7 @@ from app.core.task_type_gallery import (
     GalleryType,
 )
 from app.core.task_types import DEFAULT_TASK_TYPES, MAX_TASK_TYPES
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.tag import Tag
 from app.models.tenant.task import TaskType
 from app.schemas.tenant.task_type import (
@@ -137,7 +137,7 @@ async def gallery_tags(
             found = Tag(
                 initiative_id=initiative_id,
                 name=name,
-                type=MetadataType(field.type),
+                type=PropertyType(field.type),
                 position=position,
             )
             session.add(found)
@@ -147,7 +147,7 @@ async def gallery_tags(
                 session.expunge(found)
                 continue
             by_name[name.lower()] = found
-        elif found.type != MetadataType(field.type):
+        elif found.type != PropertyType(field.type):
             continue
         assert found.id is not None
         ids.append(found.id)

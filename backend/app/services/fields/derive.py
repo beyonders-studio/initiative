@@ -67,7 +67,7 @@ FK_CONTROLS: dict[str, ControlKind] = {
     "tasks": ControlKind.task,
     "tags": ControlKind.tag,
     "calendars": ControlKind.calendar,
-    "metadata_definitions": ControlKind.property,
+    "properties": ControlKind.property,
 }
 
 #: Tables a query never names. The guild is settled by the routing, so a column
@@ -250,7 +250,7 @@ def _tag_value_field(link: Any) -> FieldSpec:
     tag and what to compare its value with, as ``property_values`` takes a
     property's. A condition naming no tag the reader is shown matches
     nothing."""
-    from app.services.tenant import metadata as metadata_service
+    from app.services.tenant import properties as properties_service
     from app.services.tenant.tags import TAG_VALUES as VALUES
 
     def resolve_tag_values(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
@@ -258,8 +258,8 @@ def _tag_value_field(link: Any) -> FieldSpec:
             tag_id = int(value["tag_id"])
             tag = ctx.tags[tag_id]
         except KeyError, TypeError, ValueError:
-            return metadata_service.unknown_property_clause()
-        return metadata_service.build_single_property_clause(
+            return properties_service.unknown_property_clause()
+        return properties_service.build_single_property_clause(
             link.kind,
             tag_id,
             op,
@@ -303,11 +303,11 @@ def _property_field(model: type[DeclarativeBase] | Table) -> FieldSpec | None:
     Its value names one property and what to compare it with:
     ``{"property_id": int, "value": <any>}``. A condition naming no property
     the reader is shown, whether it does not exist or they cannot see it,
-    matches nothing (``metadata.unknown_property_clause``).
+    matches nothing (``properties.unknown_property_clause``).
     """
-    from app.services.tenant import metadata as metadata_service
+    from app.services.tenant import properties as properties_service
 
-    link = metadata_service.PROPERTY_LINKS_BY_MODEL.get(model)
+    link = properties_service.PROPERTY_LINKS_BY_MODEL.get(model)
     if link is None:
         return None
 
@@ -316,8 +316,8 @@ def _property_field(model: type[DeclarativeBase] | Table) -> FieldSpec | None:
             property_id = int(value["property_id"])
             definition = ctx.property_definitions[property_id]
         except KeyError, TypeError, ValueError:
-            return metadata_service.unknown_property_clause()
-        return metadata_service.build_single_property_clause(
+            return properties_service.unknown_property_clause()
+        return properties_service.build_single_property_clause(
             link.target, property_id, op, value.get("value"), definition
         )
 

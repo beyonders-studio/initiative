@@ -11,7 +11,7 @@ per-entity endpoints are wiring only.
 
 A tag on a thing is one row of ``tag_values``: the thing by ``(entity_type,
 entity_id)``, the tag, and its value there in the typed column its type keeps
-it in, as a field's value is kept (``metadata_service.stored_columns`` holds
+it in, as a field's value is kept (``properties_service.stored_columns`` holds
 it to the type); a tag with no type is ``value_boolean = true``. A tag is the
 community's or one initiative's, and reaches only things of its place: the row
 carries its thing's initiative, which a trigger stamps from the thing, and the
@@ -50,7 +50,7 @@ from app.db.query import ids_in
 from app.db.session import raise_flag, routed_tools
 from app.db.tool_rows import load_row, locate
 from app.models.tenant.file import File
-from app.models.tenant.metadata import CHOICE_TYPES, VALUE_COLUMNS, MetadataType
+from app.models.tenant.property import CHOICE_TYPES, VALUE_COLUMNS, PropertyType
 from app.models.tenant.tag import Tag, TagValue
 from app.schemas.tenant.tag import (
     TagOptionsChange,
@@ -59,7 +59,7 @@ from app.schemas.tenant.tag import (
     TagUpdate,
     TagValueInput,
 )
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import saved_filters, tool_layouts
 from app.services.tenant.lifecycle_tree import set_columns
 
@@ -99,7 +99,7 @@ __all__ = [
 ]
 
 #: The tags' values, by tag, for the value machinery fields and tags share.
-TAG_VALUES = metadata_service.ValueTable(TagValue, "tag_id")
+TAG_VALUES = properties_service.ValueTable(TagValue, "tag_id")
 
 #: The index holding a tag's name unique in its place.
 _NAME_INDEX = "ix_tags_name_unique"
@@ -283,7 +283,7 @@ def tag_summary(tag: Tag, value: TagValue | None = None) -> TagSummary:
         counter=tag.counter,
         value=None
         if value is None
-        else metadata_service.rehydrate_value(tag, value, value.value_user),
+        else properties_service.rehydrate_value(tag, value, value.value_user),
     )
 
 
@@ -433,7 +433,7 @@ async def _values(
     )
     if any(tag.initiative_id not in (None, initiative_id) for tag in tags.values()):
         raise _invalid()
-    held = await metadata_service.in_turn(
+    held = await properties_service.in_turn(
         session,
         spec.kind,
         entity_id,
@@ -452,7 +452,7 @@ async def _values(
             entity_type=spec.kind,
             entity_id=entity_id,
             tag_id=tag_id,
-            **metadata_service.options_changed(
+            **properties_service.options_changed(
                 tags[tag_id],
                 list(stored.value_json or []) if (stored := held.get(tag_id)) else [],
                 change,
@@ -465,7 +465,7 @@ async def _values(
             entity_type=spec.kind,
             entity_id=entity_id,
             tag_id=tag_id,
-            **metadata_service.stepped(
+            **properties_service.stepped(
                 tags[tag_id],
                 stored.value_number if (stored := held.get(tag_id)) else None,
                 step,
@@ -477,7 +477,7 @@ async def _values(
         (tags[tag_id], value) for tag_id, value in given.items() if tags[tag_id].type
     ]
     if valued:
-        stored, wrote = await metadata_service.stored_columns(
+        stored, wrote = await properties_service.stored_columns(
             session,
             row if row is not None else await tagged_row(session, spec, entity_id),
             valued,
@@ -502,7 +502,7 @@ def tag_value(spec: TagLinkSpec, entity_id: int, tag_id: int) -> TagValue:
 
 
 #: The signature tags, whose values are their signer's alone to write.
-_SIGNATURES = select(Tag.id).where(Tag.type == MetadataType.signature)
+_SIGNATURES = select(Tag.id).where(Tag.type == PropertyType.signature)
 
 
 def _drop(spec: TagLinkSpec, entity_ids: Sequence[int], tag_ids: Sequence[int] | None):
@@ -577,7 +577,7 @@ async def copy_entity_tags(
             _joined(TagValue).where(
                 TagValue.entity_type == spec.kind,
                 ids_in(TagValue.entity_id, list(copies)),
-                col(Tag.type).is_distinct_from(MetadataType.signature),
+                col(Tag.type).is_distinct_from(PropertyType.signature),
                 *(() if beside else (col(Tag.initiative_id).is_(None),)),
             )
         )
@@ -655,7 +655,7 @@ async def carry_tags(
             ):
                 continue
             found = source.get(tag_id)
-            if found is not None and tag.type != MetadataType.signature:
+            if found is not None and tag.type != PropertyType.signature:
                 columns = found.model_dump(
                     exclude={"entity_id", "initiative_id", "created_at", "updated_at"}
                 )
@@ -811,9 +811,9 @@ async def update_tag(session: AsyncSession, tag: Tag, changes: TagUpdate) -> Tag
         tag.position = data["position"]
     if tag.type in CHOICE_TYPES and changes.options is not None:
         tag.options = [option.model_dump() for option in changes.options]
-    if tag.type is MetadataType.currency and changes.currency is not None:
+    if tag.type is PropertyType.currency and changes.currency is not None:
         tag.currency = changes.currency.value
-    if tag.type is MetadataType.counter and changes.counter is not None:
+    if tag.type is PropertyType.counter and changes.counter is not None:
         tag.counter = changes.counter.model_dump()
     place = place_of(tag, changes)
     if place != tag.initiative_id:
@@ -877,7 +877,7 @@ async def merge(session: AsyncSession, source: Tag, target: Tag) -> None:
             detail=TagMessages.MERGE_TYPES_DIFFER,
         )
     of_source = col(TagValue.tag_id) == source.id
-    if not await metadata_service.every_value_editable(session, TagValue, of_source):
+    if not await properties_service.every_value_editable(session, TagValue, of_source):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=TagMessages.MERGE_VALUE_NOT_EDITABLE,

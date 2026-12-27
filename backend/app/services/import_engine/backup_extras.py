@@ -450,7 +450,7 @@ async def restore_shared_layouts(
     plug-ins by theirs. A layout this community cannot draw, or of a tool it
     does not have, is drawn as shipped. Returns how many tools were laid
     out."""
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.services.import_engine.importers._base import PropertyRestore
     from app.services.tenant import tool_layouts
     from app.services.tenant.layout_community import CommunityNames, placed_community
@@ -475,7 +475,7 @@ async def restore_shared_layouts(
         people=frozenset(
             place
             for place, definition in enumerate(declared, start=1)
-            if definition.type == MetadataType.user_reference
+            if definition.type == PropertyType.user_reference
         ),
         **await placed_community(
             session,

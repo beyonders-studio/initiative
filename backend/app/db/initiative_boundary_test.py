@@ -85,8 +85,8 @@ from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.plugin_install import PluginInstall, PluginInstallStatus
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.initiative import InitiativeRule
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.personal_item import PersonalItem
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.services.tenant.initiative_tools import write_switches
 from app.testing import (
@@ -196,15 +196,13 @@ _SHAPES: dict[str, dict[str, Any]] = {
     "email_addresses": {"project_id": _Parent("projects")},
     # A property belongs to exactly one tool, collection, plug-in or form; a
     # project's value is on a task in that project.
-    "metadata_definitions": {
+    "properties": {
         "owner": Tool.project.value,
         "owner_id": _Parent("projects"),
     },
-    "metadata_values": {
+    "property_values": {
         "entity_type": "task",
-        "property_id": _Parent(
-            "metadata_definitions", takes=(("project_id", "owner_id"),)
-        ),
+        "property_id": _Parent("properties", takes=(("project_id", "owner_id"),)),
     },
 }
 
@@ -2121,7 +2119,7 @@ async def _notices_and_marks(
     ]
     text, person = [
         await create_tag(session, a.guild, initiative=a.admin.initiative, type=kind)
-        for kind in (MetadataType.text, MetadataType.user_reference)
+        for kind in (PropertyType.text, PropertyType.user_reference)
     ]
     # Subscribed before they were moved out of reach: kept, and not told.
     for actor in (a.moderator_b, a.outsider):

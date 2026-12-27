@@ -42,8 +42,8 @@ from app.schemas.tenant.calendar_event import (
 )
 from app.services import permissions as permissions_service
 from app.services.tenant import calendar_occurrences as occurrences_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people
+from app.services.tenant import properties as properties_service
 from app.services.tenant import relationships as relationships_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.list_conditions import condition_clauses, condition_fields
@@ -84,7 +84,7 @@ async def get_event(
     event = result.one_or_none()
     if event is not None:
         await tags_service.annotate_tags(session, [event])
-        await metadata_service.annotate_properties(session, [event])
+        await properties_service.annotate_properties(session, [event])
     return event
 
 
@@ -255,7 +255,7 @@ async def _exec_events(session, stmt, *, slim: bool = False) -> list[CalendarEve
     events = list(result.unique().all())
     if not slim:
         await tags_service.annotate_tags(session, events)
-        await metadata_service.annotate_properties(session, events)
+        await properties_service.annotate_properties(session, events)
         await _annotate_part_of_calendars(session, events)
     return events
 

@@ -211,7 +211,7 @@ async def _erase_in_guild(
     from app.models.platform.identity_ref import IdentityEntity
     from app.models.tenant.calendar_event import CalendarEventAttendee
     from app.models.tenant.custom_role import CustomRoleMember
-    from app.models.tenant.metadata import MetadataValue
+    from app.models.tenant.property import PropertyValue
     from app.models.tenant.view_preference import ViewPreference
     from app.models.tenant.webhook_ref import WebhookRef
     from app.services.tenant import departures
@@ -306,8 +306,8 @@ async def _erase_in_guild(
     # Person-valued properties: NULL the reference (a value belongs to the
     # initiative, not to the person it names).
     await guild_session.exec(
-        update(MetadataValue)
-        .where(MetadataValue.value_user_id == user_id)
+        update(PropertyValue)
+        .where(PropertyValue.value_user_id == user_id)
         .values(value_user_id=None)
     )
     # Every link with them on an end, from either side, tombstones included.

@@ -64,8 +64,8 @@ from app.db.session import require_guild_context, routed_guild_id, routed_tools
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment, in_thread, said_on
-from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyDefinition
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.tag import Tag
 from app.models.tenant.task import (
@@ -96,7 +96,7 @@ from app.services.cross_guild import (
 from app.services.export.markdown import blocks_from_markdown, runs_of
 from app.services.fields.spec import FieldContext, SortContext
 from app.services.permissions import with_tool
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 
@@ -624,7 +624,7 @@ async def list_reads(
     """List rows for the rows a :func:`list_row_statement` returned."""
     tasks = [row[0] for row in rows]
     await _annotate_tasks(session, tasks)
-    await metadata_service.annotate_properties(session, tasks)
+    await properties_service.annotate_properties(session, tasks)
     return [
         _task_to_list_read(task, head, has_description, guild_id=guild_id)
         for task, head, has_description in rows
@@ -694,7 +694,7 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
     await _annotate_tasks(
         session, tasks, comment_counts={row[0].id: row[1] for row in rows}
     )
-    await metadata_service.annotate_properties(session, tasks)
+    await properties_service.annotate_properties(session, tasks)
     await _annotate_series_sizes(session, tasks)
     return tasks
 
@@ -877,7 +877,7 @@ async def _global_list_reads(
         await _annotate_tasks(
             session, tasks, comment_counts={row[0].id: row[3] for row in rows}
         )
-        await metadata_service.annotate_properties(session, tasks)
+        await properties_service.annotate_properties(session, tasks)
     return [
         _task_to_list_read(
             row[0], row[1], row[2], guild_id=guild_id, guild_name=guild_name
@@ -1196,7 +1196,7 @@ class TaskListQuery:
     project_id: int | None
     guild_ids: list | None
     property_definitions: dict
-    #: The plug-in fields the reader may filter by (``metadata.filter_fields``).
+    #: The plug-in fields the reader may filter by (``properties.filter_fields``).
     plugin_fields: dict
     #: The tags ``tag_values`` conditions name (``tags.condition_tags``); none
     #: across communities, whose tag ids are each community's own.
@@ -1224,7 +1224,7 @@ def check_task_conditions(
     # Operators are checked here rather than at query-build time so an
     # unsupported one is refused like any other malformed filter.
     check_ops(user_conditions, _condition_ops())
-    metadata_service.condition_values(user_conditions)
+    properties_service.condition_values(user_conditions)
     return user_conditions
 
 
@@ -1265,7 +1265,7 @@ async def parse_task_list_query(
 
     tz = resolve_zone(tz).key if tz else None
 
-    property_ids_needed, plugin_field_ids = metadata_service.condition_values(
+    property_ids_needed, plugin_field_ids = properties_service.condition_values(
         user_conditions
     )
     guild_ids = extract_condition_value(user_conditions, "community_ids")
@@ -1275,7 +1275,7 @@ async def parse_task_list_query(
                 session,
                 across_guilds_for,
                 guild_ids,
-                lambda guild: metadata_service.load_definitions_by_ids(
+                lambda guild: properties_service.load_definitions_by_ids(
                     guild, property_ids_needed
                 ),
             )
@@ -1283,7 +1283,7 @@ async def parse_task_list_query(
             else {}
         )
     else:
-        property_definitions = await metadata_service.load_definitions_by_ids(
+        property_definitions = await properties_service.load_definitions_by_ids(
             session, property_ids_needed
         )
 
@@ -1291,7 +1291,7 @@ async def parse_task_list_query(
     plugin_fields = (
         {}
         if across_guilds_for is not None
-        else await metadata_service.filter_fields(session, plugin_field_ids)
+        else await properties_service.filter_fields(session, plugin_field_ids)
     )
     tags = (
         await tags_service.condition_tags(session, user_conditions)
@@ -1318,7 +1318,7 @@ async def parse_task_list_query(
     )
 
 
-async def _first_in_any_guild[Row: MetadataDefinition | Tag](
+async def _first_in_any_guild[Row: PropertyDefinition | Tag](
     session: AsyncSession,
     current_user: User,
     guild_ids: list | None,

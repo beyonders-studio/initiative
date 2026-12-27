@@ -76,10 +76,11 @@ from app.services.marketplace.tool_plugins import (
 )
 from app.services.platform import rules
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import metadata, plugin_schedules
 from app.services.tenant import plugin_config as plugin_config_service
 from app.services.tenant import plugin_connections as connections_service
 from app.services.tenant import plugin_revocation as revocation_service
+from app.services.tenant import plugin_schedules
+from app.services.tenant import properties as properties_service
 
 logger = logging.getLogger(__name__)
 
@@ -349,7 +350,7 @@ async def reconcile_repinned(
     await plugin_schedules.reconcile(
         guild_id, plugin.id, plugin.definition, session=session
     )
-    await metadata.sync_definitions(guild_id, plugin.id, session=session)
+    await properties_service.sync_definitions(guild_id, plugin.id, session=session)
 
 
 def decline_version(plugin: GuildPlugin, version: str) -> None:

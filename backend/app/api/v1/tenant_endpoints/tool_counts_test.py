@@ -14,7 +14,7 @@ from httpx2 import AsyncClient
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.schemas.tenant.tag import TagValueInput
 from app.services.tenant import tags as tags_service
 from app.testing import TOOL_FACTORIES, create_initiative, create_tag
@@ -42,7 +42,7 @@ async def _one_of_each(session, actor, tool: Tool):
     tag = await create_tag(
         session,
         actor.guild,
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[{"value": "draft", "label": "Draft"}],
     )
     await tags_service.set_entity_tags(

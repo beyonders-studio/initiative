@@ -28,7 +28,7 @@ from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.tenant.form import Form
 from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceGrant
 from app.services.tenant import entry_forms
 from app.services.tenant import initiatives as initiatives_service
@@ -197,7 +197,7 @@ async def test_a_form_is_built_in_its_draft_and_published_as_numbered_versions(
     for statement in (
         f"UPDATE form_versions SET questions = '[]' WHERE id = {version.id}",
         (
-            "UPDATE metadata_definitions SET name = 'Changed'"
+            "UPDATE properties SET name = 'Changed'"
             f" WHERE form_version_id = {version.id}"
         ),
     ):
@@ -206,13 +206,12 @@ async def test_a_form_is_built_in_its_draft_and_published_as_numbered_versions(
         await in_database.rollback()
     for statement in (
         f"DELETE FROM form_versions WHERE id = {version.id}",
-        f"DELETE FROM metadata_definitions WHERE form_version_id = {version.id}",
+        f"DELETE FROM properties WHERE form_version_id = {version.id}",
     ):
         assert (await in_database.exec(sa.text(statement))).rowcount == 0
     changed = await in_database.exec(
         sa.text(
-            "UPDATE metadata_definitions SET name = 'Changed'"
-            f" WHERE form_version_id = {draft.id}"
+            f"UPDATE properties SET name = 'Changed' WHERE form_version_id = {draft.id}"
         )
     )
     assert changed.rowcount == 1
@@ -252,8 +251,8 @@ async def test_a_form_is_built_in_its_draft_and_published_as_numbered_versions(
         counted,
         writer.user,
         questions=[
-            {"name": "Catering?", "type": MetadataType.select, "options": _CHOICES},
-            {"name": "Notes", "type": MetadataType.text},
+            {"name": "Catering?", "type": PropertyType.select, "options": _CHOICES},
+            {"name": "Notes", "type": PropertyType.text},
         ],
     )
     choice, notes = (
@@ -294,9 +293,9 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
         required,
         writer.user,
         questions=[
-            {"name": "Name", "type": MetadataType.text, "required": True},
-            {"name": "Catering?", "type": MetadataType.select, "options": _CHOICES},
-            {"name": "Guests", "type": MetadataType.number, "required": True},
+            {"name": "Name", "type": PropertyType.text, "required": True},
+            {"name": "Catering?", "type": PropertyType.select, "options": _CHOICES},
+            {"name": "Guests", "type": PropertyType.number, "required": True},
         ],
         show_when={"question": "q2", "options": ["yes"]},
     )
@@ -416,7 +415,7 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
         session,
         locking,
         writer.user,
-        questions=[{"name": "Name", "type": MetadataType.text, "required": True}],
+        questions=[{"name": "Name", "type": PropertyType.text, "required": True}],
     )
     (question,) = (
         q["property_id"] for s in locking_version.questions for q in s["questions"]
@@ -458,7 +457,7 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
     # The database holds both to it: the writer writes no answer, and the
     # respondent neither changes one nor sends it back themselves.
     change = sa.text(
-        "UPDATE metadata_values SET value_text = 'Theirs'"
+        "UPDATE property_values SET value_text = 'Theirs'"
         f" WHERE entity_type = 'form_response' AND entity_id = {response.id}"
     )
     as_writer = await reading_as(writer.user.id, writer.guild.id)

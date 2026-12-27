@@ -15,7 +15,11 @@ from app.core.tools import (
     Tool,
 )
 from app.db.guild_ddl import render_guild_rls_ddl
-from app.db.initiative_rls import metadata_values_path
+from app.db.initiative_rls import (
+    ITEM_INSIDE_FN,
+    property_values_path,
+    render_item_inside_fn,
+)
 from app.db.registry_checks import check_expression, registry_checks
 
 
@@ -104,6 +108,10 @@ def test_a_tools_properties_go_on_the_items_inside_it():
         "widget_id",
     )
     assert tools.property_owners[-2:] == ("widget", "collection")
-    assert "AND it.widget_id = md.owner_id" in metadata_values_path(tools).predicate(
+    assert f"{ITEM_INSIDE_FN}(md.owner," in property_values_path(tools).predicate(
         "mv", True
+    )
+    assert (
+        "FROM widget_parts it WHERE it.id = p_id AND it.widget_id = p_owner_id"
+        in render_item_inside_fn(tools)
     )

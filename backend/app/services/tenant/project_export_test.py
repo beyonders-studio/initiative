@@ -19,13 +19,13 @@ from app.core.user_display import handle_of
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.comment import Comment, said_on
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import (
-    MetadataDefinition,
-    MetadataType,
-    MetadataValue,
-)
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.project import Project
+from app.models.tenant.property import (
+    PropertyDefinition,
+    PropertyType,
+    PropertyValue,
+)
 from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import (
     Task,
@@ -108,7 +108,7 @@ async def _seed_populated_project(session: AsyncSession):
         guild,
         initiative=initiative,
         name="Severity",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[{"value": "low", "label": "Low"}, {"value": "high", "label": "High"}],
     )
 
@@ -357,14 +357,14 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
         guild,
         initiative=source_initiative,
         name="Stage",
-        type=MetadataType.text,
+        type=PropertyType.text,
     )
     lead = await create_property_definition(
         session,
         source_initiative,
         project=project,
         name="Lead",
-        type=MetadataType.user_reference,
+        type=PropertyType.user_reference,
     )
     tag = (await session.exec(select(Tag).where(Tag.name == "blocker"))).one()
     plugin = await create_guild_plugin(
@@ -570,8 +570,8 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
     assert imported["default"] == {"kind": "board"}
 
 
-async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSession):
-    """The project's metadata goes with it, held or not, marked as its own; a
+async def test_a_project_brings_its_properties_and_their_values(session: AsyncSession):
+    """The project's properties go with it, held or not, marked as its own; a
     task's value of it says so; and an import makes it again on the new
     project, with the values and the layouts that place it, beside the
     initiative's tags rather than among them.
@@ -583,10 +583,10 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
         session
     )
     points = await create_property_definition(
-        session, initiative, project=project, name="Points", type=MetadataType.number
+        session, initiative, project=project, name="Points", type=PropertyType.number
     )
     await create_property_definition(
-        session, initiative, project=project, name="Phase", type=MetadataType.text
+        session, initiative, project=project, name="Phase", type=PropertyType.text
     )
     task = (
         await session.exec(select(Task).where(Task.project_id == project.id))
@@ -626,7 +626,7 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
     }
 
     own = await create_property_definition(
-        session, initiative, project=project, name="Severity", type=MetadataType.number
+        session, initiative, project=project, name="Severity", type=PropertyType.number
     )
     await create_property_value(session, task, own, value_number=3)
     with_own = await export_service.build_project_export(
@@ -652,25 +652,25 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
     made = {
         defn.name: defn
         for defn in await session.exec(
-            select(MetadataDefinition).where(
-                MetadataDefinition.owner == "project",
-                MetadataDefinition.owner_id == result.entity_id,
+            select(PropertyDefinition).where(
+                PropertyDefinition.owner == "project",
+                PropertyDefinition.owner_id == result.entity_id,
             )
         )
     }
     assert {name: d.type for name, d in made.items()} == {
-        "Points": MetadataType.number,
-        "Phase": MetadataType.text,
+        "Points": PropertyType.number,
+        "Phase": PropertyType.text,
     }
     assert all(d.initiative_id == target.id for d in made.values())
     new_task = (
         await session.exec(select(Task).where(Task.project_id == result.entity_id))
     ).one()
     values = await session.exec(
-        select(MetadataValue.property_id, MetadataValue.value_number).where(
-            MetadataValue.entity_type == "task",
-            MetadataValue.entity_id == new_task.id,
-            MetadataValue.property_id == made["Points"].id,
+        select(PropertyValue.property_id, PropertyValue.value_number).where(
+            PropertyValue.entity_type == "task",
+            PropertyValue.entity_id == new_task.id,
+            PropertyValue.property_id == made["Points"].id,
         )
     )
     assert values.all() == [(made["Points"].id, 5)]
@@ -691,13 +691,13 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
         )
     ).one()
     kept = await session.exec(
-        select(MetadataDefinition.owner_id, MetadataValue.value_number)
-        .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
+        select(PropertyDefinition.owner_id, PropertyValue.value_number)
+        .join(PropertyValue, PropertyValue.property_id == PropertyDefinition.id)
         .where(
-            MetadataDefinition.owner == "project",
-            MetadataValue.entity_type == "task",
-            MetadataValue.entity_id == unticked_task.id,
-            MetadataDefinition.name == "Severity",
+            PropertyDefinition.owner == "project",
+            PropertyValue.entity_type == "task",
+            PropertyValue.entity_id == unticked_task.id,
+            PropertyDefinition.name == "Severity",
         )
     )
     assert kept.all() == [(without_severity.entity_id, 3)]
@@ -800,7 +800,7 @@ async def test_a_property_matches_only_one_of_its_type_options_and_settings(
         guild,
         initiative=source_initiative,
         name="Seats",
-        type=MetadataType.counter,
+        type=PropertyType.counter,
         counter=settings,
     )
     task = (
@@ -820,19 +820,19 @@ async def test_a_property_matches_only_one_of_its_type_options_and_settings(
         return initiative
 
     other_type = await initiative_with(
-        "Other type", Severity={"type": MetadataType.text}
+        "Other type", Severity={"type": PropertyType.text}
     )
     critical = [
         {"value": "critical", "label": "Critical"},
         {"value": "minor", "label": "Minor"},
     ]
     other_options = await initiative_with(
-        "Options", Severity={"type": MetadataType.select, "options": critical}
+        "Options", Severity={"type": PropertyType.select, "options": critical}
     )
     labels = await initiative_with(
         "Labels",
         Severity={
-            "type": MetadataType.select,
+            "type": PropertyType.select,
             "options": [
                 {"value": "low", "label": "LOW PRIORITY"},
                 {"value": "high", "label": "HIGH PRIORITY"},
@@ -841,11 +841,11 @@ async def test_a_property_matches_only_one_of_its_type_options_and_settings(
     )
     tight = await initiative_with(
         "Tight",
-        Seats={"type": MetadataType.counter, "counter": {**settings, "max": 5}},
+        Seats={"type": PropertyType.counter, "counter": {**settings, "max": 5}},
     )
     same = await initiative_with(
         "Same",
-        Seats={"type": MetadataType.counter, "counter": {**settings, "look": "clock"}},
+        Seats={"type": PropertyType.counter, "counter": {**settings, "look": "clock"}},
     )
 
     results = {
@@ -866,13 +866,13 @@ async def test_a_property_matches_only_one_of_its_type_options_and_settings(
         (tag.initiative_id, tag.name): tag
         for tag in (await session.exec(select(Tag))).all()
     }
-    assert standing[(other_type.id, "Severity")].type == MetadataType.text
+    assert standing[(other_type.id, "Severity")].type == PropertyType.text
     assert standing[(other_options.id, "Severity")].options == critical
     renamed = {
         target.name: standing[(target.id, "Severity_select")]
         for target in (other_type, other_options)
     }
-    assert renamed["Other type"].type == MetadataType.select
+    assert renamed["Other type"].type == PropertyType.select
     assert {o["value"] for o in (renamed["Options"].options or [])} == {"low", "high"}
 
     kept = await session.exec(

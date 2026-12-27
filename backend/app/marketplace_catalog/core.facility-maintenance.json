@@ -9,7 +9,7 @@
   "avatar_url": "/marketplace/core-facility-maintenance.svg",
   "images": [],
   "version": "1.2.0",
-  "release_notes": "Routines, service visits and repairs are each their own type, with a page of their own. A new task is a repair, and asks what is wrong and who has been called. The project's fields are its own properties rather than the initiative's metadata. Cost is money, in US dollars.",
+  "release_notes": "Routines, service visits and repairs are each their own type, with a page of their own. A new task is a repair, and asks what is wrong and who has been called. The project's fields are its own properties rather than the initiative's tags. Cost is money, in US dollars.",
   "definition": {
     "type": "initiative-project",
     "schema_version": 1,

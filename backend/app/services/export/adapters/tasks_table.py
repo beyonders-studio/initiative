@@ -51,7 +51,7 @@ from app.services.export.i18n import et, export_locale
 from app.services.export.markdown import blocks_from_markdown
 from app.services.import_engine.mentions import mention_namer
 from app.services.marketplace.widget_meta import in_language
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import task_queries
 
 # A person's mention reaches a report as ``@[Display Name](id)``, the name
@@ -391,7 +391,7 @@ async def task_columns(
         }
         for prefix in (PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX)
     )
-    definitions = await metadata_service.load_definitions_by_ids(
+    definitions = await properties_service.load_definitions_by_ids(
         session, list(property_ids.values())
     )
     tag_names = (

@@ -100,7 +100,7 @@ class LockNamespace(IntEnum):
     PLUGIN_TOKEN = _tag(b"PTOK")
     #: The values one install keeps on one item, keyed by guild, install and
     #: item, written under the per-item caps.
-    PLUGIN_METADATA = _tag(b"PMET")
+    PLUGIN_PROPERTIES = _tag(b"PMET")
     #: Changing one target's layouts, keyed by guild, tool and target.
     TOOL_LAYOUTS = _tag(b"LAYO")
     #: Changing one initiative's folders or what is in them, keyed by guild and

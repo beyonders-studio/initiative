@@ -25,7 +25,7 @@ from app.schemas.query import ConditionItem, FilterCondition, FilterGroup, Filte
 from app.services.fields import registry as fields_registry
 from app.services.fields.derive import PROPERTY_VALUES, TAG_VALUES
 from app.services.fields.spec import FieldContext, FieldSpec
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 
 
@@ -89,16 +89,16 @@ async def condition_clauses(
         return []
     try:
         check_ops(conditions, {name: field.ops for name, field in fields.items()})
-        property_ids, plugin_field_ids = metadata_service.condition_values(conditions)
+        property_ids, plugin_field_ids = properties_service.condition_values(conditions)
     except ValueError:
         raise CodedError(QueryMessages.INVALID_CONDITIONS)
     ctx = FieldContext(
         guild_id=context.guild_id,
         user_id=context.user_id,
-        property_definitions=await metadata_service.load_definitions_by_ids(
+        property_definitions=await properties_service.load_definitions_by_ids(
             session, property_ids
         ),
-        plugin_fields=await metadata_service.filter_fields(session, plugin_field_ids),
+        plugin_fields=await properties_service.filter_fields(session, plugin_field_ids),
         tags=await tags_service.condition_tags(session, conditions),
         tools=context.tools,
     )

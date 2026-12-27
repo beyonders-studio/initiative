@@ -47,7 +47,7 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.contact import DETAILS, Contact
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.tag import Tag
 from app.schemas.tenant.contact import ContactCreate
 from app.schemas.tenant.import_job import (
@@ -136,8 +136,8 @@ _NUMBERED_PARTS = {
     "type": "label",
 }
 
-#: Where the number goes in a numbered header, and the name in a metadata
-#: one, while it is read.
+#: Where the number goes in a numbered header, and the name in a tag's,
+#: while it is read.
 _SLOT = "\0"
 
 
@@ -168,11 +168,11 @@ def _export_headers() -> tuple[
     before tags held values headed an initiative's field."""
     fixed: dict[str, Target] = {}
     numbered: list[tuple[str, str, str, str]] = []
-    metadata: list[tuple[str, str]] = []
+    valued: list[tuple[str, str]] = []
     for locale in sorted(SUPPORTED_EMAIL_LOCALES):
         for heading in ("contacts.tag", "contacts.metadata"):
             before, _, after = _norm(et(heading, locale, name=_SLOT)).partition(_SLOT)
-            metadata.append((before, after))
+            valued.append((before, after))
         fixed[_norm(et("contacts.name", locale))] = Target.name
         fixed[_norm(et("contacts.type", locale))] = Target.type
         fixed[_norm(et("contacts.partOf", locale))] = Target.organization
@@ -182,7 +182,7 @@ def _export_headers() -> tuple[
                 text = _norm(et(f"contacts.{key}", locale, n=_SLOT))
                 before, _, after = text.partition(_SLOT)
                 numbered.append((before, after, detail, part))
-    return fixed, tuple(numbered), tuple(metadata)
+    return fixed, tuple(numbered), tuple(valued)
 
 
 @cache
@@ -208,8 +208,8 @@ def _reads_as(header: str, properties: dict[str, int]) -> tuple[Target, Any] | N
     export's own headers, then the address books', then a tag by its name
     alone."""
     key = _norm(header)
-    fixed, numbered, metadata = _export_headers()
-    for before, after in metadata:
+    fixed, numbered, valued = _export_headers()
+    for before, after in valued:
         name = key[len(before) : len(key) - len(after)]
         if key.startswith(before) and key.endswith(after) and name in properties:
             return Target.tag, properties[name]
@@ -371,7 +371,7 @@ async def _valued_tags(
     signature, which a column fills for nobody."""
     stmt = select(Tag).where(
         col(Tag.type).is_not(None),
-        col(Tag.type).is_distinct_from(MetadataType.signature),
+        col(Tag.type).is_distinct_from(PropertyType.signature),
         col(Tag.initiative_id).is_(None)
         if initiative_id is None
         else or_(col(Tag.initiative_id).is_(None), Tag.initiative_id == initiative_id),
@@ -385,22 +385,22 @@ def _property_value(definition: Tag, text: str, handles: dict[str, int]) -> Any:
     scale as a whole number, a person by handle. Anything else is the text,
     which the tag's own checks hold to its type."""
     kind = definition.type
-    if kind in (MetadataType.select, MetadataType.multi_select):
+    if kind in (PropertyType.select, PropertyType.multi_select):
         options: dict[str, Any] = {}
         for option in definition.options or ():
             options[_norm(str(option.get("value", "")))] = option.get("value")
             options.setdefault(_norm(str(option.get("label", ""))), option.get("value"))
-        many = kind is MetadataType.multi_select
+        many = kind is PropertyType.multi_select
         picked = [
             options.get(_norm(part), part.strip())
             for part in (_items(text) if many else [text])
         ]
         return picked if many else picked[0]
-    if kind is MetadataType.checkbox:
+    if kind is PropertyType.checkbox:
         return _words()[1].get(_norm(text), text)
-    if kind is MetadataType.scale:
+    if kind is PropertyType.scale:
         return int(text) if text.isdecimal() else text
-    if kind is MetadataType.user_reference:
+    if kind is PropertyType.user_reference:
         return handles.get(handle_key(text), text)
     return text
 
@@ -584,7 +584,7 @@ async def apply(
     handles = (
         {}
         if not any(
-            d.type is MetadataType.user_reference for d in place.properties.values()
+            d.type is PropertyType.user_reference for d in place.properties.values()
         )
         else await load_initiative_member_handles(session, initiative_id=initiative_id)
         if initiative_id is not None

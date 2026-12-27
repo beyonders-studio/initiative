@@ -32,9 +32,9 @@ __all__ = [
     "MAX_HINT_LENGTH",
     "MAX_IDENTIFIER_LENGTH",
     "MAX_LABEL_LENGTH",
-    "MAX_METADATA_KEY_LENGTH",
     "MAX_NAME_LENGTH",
     "MAX_PATH_LENGTH",
+    "MAX_PROPERTY_KEY_LENGTH",
     "MAX_PUBLIC_ID_LENGTH",
     "MAX_PUBLISHER_NAME_LENGTH",
     "MAX_UNIQUE_SETTING_VALUE_LENGTH",
@@ -46,8 +46,8 @@ __all__ = [
     "ListingDefinitionError",
     "check_identifier",
     "check_json_size",
-    "check_metadata_key",
     "check_path",
+    "check_property_key",
     "check_public_id",
     "check_single_line",
     "check_uid",
@@ -55,7 +55,7 @@ __all__ = [
     "clean_text",
     "fail",
     "is_identifier",
-    "is_metadata_key",
+    "is_property_key",
     "is_unique_setting_value",
     "publisher_of",
     "require_list",
@@ -99,10 +99,10 @@ MAX_HINT_LENGTH = contract.cap("hintLength")
 IDENTIFIER_CHARS = contract.charset("identifier")
 
 #: A key a plug-in keeps a value under, on an item or on its install: a
-#: lowercase letter, then any of the metadata key characters. The same rule
+#: lowercase letter, then any of the property key characters. The same rule
 #: holds a manifest's field and a value the install writes.
-METADATA_KEY_CHARS = contract.charset("metadataKey")
-MAX_METADATA_KEY_LENGTH = contract.cap("metadataKeyLength")
+PROPERTY_KEY_CHARS = contract.charset("propertyKey")
+MAX_PROPERTY_KEY_LENGTH = contract.cap("propertyKeyLength")
 
 #: A unique setting's value: a lowercase letter, then lowercase letters and
 #: digits, two to ``uniqueSettingValueLength`` characters. It holds no ``-``, so
@@ -211,13 +211,13 @@ def is_identifier(value: Any) -> bool:
     )
 
 
-def is_metadata_key(value: Any) -> bool:
+def is_property_key(value: Any) -> bool:
     """Whether ``value`` is a key a plug-in may keep a value under."""
     return (
         isinstance(value, str)
-        and 0 < len(value) <= MAX_METADATA_KEY_LENGTH
+        and 0 < len(value) <= MAX_PROPERTY_KEY_LENGTH
         and value[0] in string.ascii_lowercase
-        and all(character in METADATA_KEY_CHARS for character in value)
+        and all(character in PROPERTY_KEY_CHARS for character in value)
     )
 
 
@@ -233,12 +233,12 @@ def is_unique_setting_value(value: Any) -> bool:
     )
 
 
-def check_metadata_key(value: Any, *, what: str) -> str:
-    """A metadata key, named by a manifest."""
-    if not is_metadata_key(value):
+def check_property_key(value: Any, *, what: str) -> str:
+    """A property key, named by a manifest."""
+    if not is_property_key(value):
         fail(
             f"{what} must be a lowercase letter, then lowercase letters, digits, "
-            f"'_' and '.', at most {MAX_METADATA_KEY_LENGTH} characters"
+            f"'_' and '.', at most {MAX_PROPERTY_KEY_LENGTH} characters"
         )
     return value
 

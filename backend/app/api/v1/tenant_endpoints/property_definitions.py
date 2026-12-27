@@ -7,7 +7,7 @@ tool, and an installed plug-in does so with the tool's write scope. A
 collection's are by whoever may change the collection
 (``resource_access.require_may_change``), and an installed plug-in does so
 with the files scope, since a collection is part of Files. A plug-in's own
-metadata is declared by its manifest, and never made here. What applies to a
+properties are declared by its manifest, and never made here. What applies to a
 whole initiative is a tag (``tags``), which a property can be made."""
 
 from collections import defaultdict
@@ -52,7 +52,7 @@ from app.db.session import routed_tools
 from app.models.platform.user import User
 from app.models.tenant.collection import Collection
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import CHOICE_TYPES, MetadataDefinition, MetadataType
+from app.models.tenant.property import CHOICE_TYPES, PropertyDefinition, PropertyType
 from app.schemas.query import ItemList
 from app.schemas.tenant.property import (
     MAX_BULK_DEFINITIONS,
@@ -67,8 +67,8 @@ from app.schemas.tenant.property import (
     PropertyDeletePreview,
 )
 from app.schemas.tenant.tag import TagRead, serialize_tag
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import plugin_tool_rows as rows_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import saved_filters
 from app.services.tenant.names import ensure_name_free
 
@@ -160,7 +160,7 @@ async def _require_owner_writable(
 
 async def _require_removable(
     session: AsyncSession,
-    definitions: Sequence[MetadataDefinition],
+    definitions: Sequence[PropertyDefinition],
     user: User,
     guild_context: ActorContext,
 ) -> None:
@@ -225,16 +225,16 @@ async def _editable_collections(
 
 async def _definitions_or_404(
     session: AsyncSession, initiative_id: int, ids: Sequence[int]
-) -> list[MetadataDefinition]:
+) -> list[PropertyDefinition]:
     """``ids``, each a property of one of the initiative's projects or
     collections, in the order named. One that is not answers 404 for them all.
     Read, not locked: a definition the request may read but not change is
     refused by name once asked (:func:`_require_removable`), and then locked
     (:func:`_lock`)."""
-    stmt = select(MetadataDefinition).where(
-        ids_in(col(MetadataDefinition.id), ids),
-        MetadataDefinition.initiative_id == initiative_id,
-        col(MetadataDefinition.install_id).is_(None),
+    stmt = select(PropertyDefinition).where(
+        ids_in(col(PropertyDefinition.id), ids),
+        PropertyDefinition.initiative_id == initiative_id,
+        col(PropertyDefinition.install_id).is_(None),
     )
     found = {defn.id: defn for defn in (await session.exec(stmt)).all()}
     if set(found) != set(ids):
@@ -246,15 +246,15 @@ async def _definitions_or_404(
 
 
 async def _lock(
-    session: AsyncSession, definitions: Sequence[MetadataDefinition]
+    session: AsyncSession, definitions: Sequence[PropertyDefinition]
 ) -> None:
     """Lock ``definitions`` for the change, once the request may make it,
     reading each again as it now stands. Locking takes the write policy, so
     one gone or out of reach since it was read answers 404."""
     ids = [defn.id for defn in definitions]
     locked = await session.exec(
-        select(MetadataDefinition.id)
-        .where(ids_in(col(MetadataDefinition.id), ids))
+        select(PropertyDefinition.id)
+        .where(ids_in(col(PropertyDefinition.id), ids))
         .with_for_update()
     )
     if set(locked.all()) != set(ids):
@@ -266,14 +266,14 @@ async def _lock(
         await session.refresh(defn)
 
 
-def _same_scope(defn: MetadataDefinition | PropertyDefinitionCreate) -> list:
+def _same_scope(defn: PropertyDefinition | PropertyDefinitionCreate) -> list:
     """What a definition's name is unique among: its owner's properties."""
-    return [metadata_service.owned_by(defn.owner, defn.owner_id)]
+    return [properties_service.owned_by(defn.owner, defn.owner_id)]
 
 
 async def _get_definition_or_404(
     session: AsyncSession, definition_id: int
-) -> MetadataDefinition:
+) -> PropertyDefinition:
     """Fetch a definition by id, relying on RLS for scope enforcement.
 
     MUST be called with a routed session (``ActorSessionDep``). Under
@@ -281,10 +281,10 @@ async def _get_definition_or_404(
     guild's schema, and definition ids are unique per-guild — the routing is
     what decides which guild's row an id resolves to.
     """
-    stmt = select(MetadataDefinition).where(
-        MetadataDefinition.id == definition_id,
-        col(MetadataDefinition.install_id).is_(None),
-        col(MetadataDefinition.form_version_id).is_(None),
+    stmt = select(PropertyDefinition).where(
+        PropertyDefinition.id == definition_id,
+        col(PropertyDefinition.install_id).is_(None),
+        col(PropertyDefinition.form_version_id).is_(None),
     )
     result = await session.exec(stmt)
     defn = result.one_or_none()
@@ -357,16 +357,16 @@ async def list_property_definitions(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=PluginMessages.SCOPE_REQUIRED,
         )
-    stmt = select(MetadataDefinition).where(
-        col(MetadataDefinition.install_id).is_(None),
-        col(MetadataDefinition.form_version_id).is_(None),
+    stmt = select(PropertyDefinition).where(
+        col(PropertyDefinition.install_id).is_(None),
+        col(PropertyDefinition.form_version_id).is_(None),
     )
     if initiative_id is not None:
-        stmt = stmt.where(MetadataDefinition.initiative_id == initiative_id)
+        stmt = stmt.where(PropertyDefinition.initiative_id == initiative_id)
     if owner is not None or owner_id is not None:
-        stmt = stmt.where(metadata_service.owned_by(owner, owner_id))
+        stmt = stmt.where(properties_service.owned_by(owner, owner_id))
     stmt = stmt.order_by(
-        MetadataDefinition.position.asc(), MetadataDefinition.name.asc()
+        PropertyDefinition.position.asc(), PropertyDefinition.name.asc()
     )
     result = await session.exec(stmt)
     return ItemList(items=result.all())
@@ -399,12 +399,12 @@ async def list_property_definitions_by_owner(
     await _ensure_initiative_member(session, guild_context, initiative_id)
     definitions = (
         await session.exec(
-            select(MetadataDefinition)
+            select(PropertyDefinition)
             .where(
-                MetadataDefinition.initiative_id == initiative_id,
-                col(MetadataDefinition.install_id).is_(None),
+                PropertyDefinition.initiative_id == initiative_id,
+                col(PropertyDefinition.install_id).is_(None),
             )
-            .order_by(MetadataDefinition.position.asc(), MetadataDefinition.name.asc())
+            .order_by(PropertyDefinition.position.asc(), PropertyDefinition.name.asc())
         )
     ).all()
     owned: dict[str, set[int]] = defaultdict(set)
@@ -468,8 +468,8 @@ async def delete_property_definitions(
     await _require_removable(session, definitions, current_user, guild_context)
     await _lock(session, definitions)
     await session.exec(
-        delete(MetadataDefinition).where(
-            ids_in(col(MetadataDefinition.id), payload.ids)
+        delete(PropertyDefinition).where(
+            ids_in(col(PropertyDefinition.id), payload.ids)
         )
     )
     await saved_filters.follow(
@@ -556,7 +556,7 @@ async def promote_property_definitions(
     _require_scope(guild_context, _TAGS_WRITE)
     await _ensure_initiative_member(session, guild_context, payload.initiative_id)
     await _lock(session, sources)
-    target = await metadata_service.promote(session, sources, name=payload.name)
+    target = await properties_service.promote(session, sources, name=payload.name)
     await session.commit()
     await post_commit.settle(session)
     await session.refresh(target)
@@ -593,7 +593,7 @@ async def create_property_definition(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
-) -> MetadataDefinition:
+) -> PropertyDefinition:
     """Create a property of a tool, on the items inside it, or of a collection,
     on its files (``owner`` and ``owner_id``).
 
@@ -606,13 +606,13 @@ async def create_property_definition(
     )
     await ensure_name_free(
         session,
-        MetadataDefinition.name,
+        PropertyDefinition.name,
         payload.name,
         *_same_scope(payload),
         detail=PropertyMessages.NAME_ALREADY_EXISTS,
     )
 
-    defn = MetadataDefinition(
+    defn = PropertyDefinition(
         initiative_id=initiative_id,
         owner=payload.owner,
         owner_id=payload.owner_id,
@@ -676,10 +676,10 @@ async def update_property_definition(
     if "name" in data and data["name"] is not None:
         await ensure_name_free(
             session,
-            MetadataDefinition.name,
+            PropertyDefinition.name,
             data["name"],
             *_same_scope(defn),
-            MetadataDefinition.id != defn.id,
+            PropertyDefinition.id != defn.id,
             detail=PropertyMessages.NAME_ALREADY_EXISTS,
         )
         defn.name = data["name"].strip()
@@ -690,10 +690,10 @@ async def update_property_definition(
     if "color" in data:
         defn.color = data["color"]
 
-    if payload.currency is not None and defn.type is MetadataType.currency:
+    if payload.currency is not None and defn.type is PropertyType.currency:
         defn.currency = payload.currency.value
 
-    if payload.counter is not None and defn.type is MetadataType.counter:
+    if payload.counter is not None and defn.type is PropertyType.counter:
         defn.counter = payload.counter.model_dump(mode="json")
 
     orphaned_value_count = 0
@@ -710,7 +710,7 @@ async def update_property_definition(
                     detail=PropertyMessages.OPTIONS_REQUIRED,
                 )
             new_slugs = {opt.value for opt in options_payload}
-            orphaned_value_count = await metadata_service.count_orphaned_values(
+            orphaned_value_count = await properties_service.count_orphaned_values(
                 session, defn.id, new_slugs
             )
             defn.options = _serialize_options(options_payload)

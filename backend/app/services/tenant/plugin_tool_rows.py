@@ -90,7 +90,7 @@ from app.services.permissions import (
     serialize_grants,
 )
 from app.services.tenant import content_references, descriptions
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import search as search_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.descriptions import newly_mentioned
@@ -630,7 +630,7 @@ async def serialize(
     tags = await tags_service.tags_for(
         session, tags_service.tag_links(routed_tools(session))[located.kind], ids
     )
-    properties = await metadata_service.summaries_by_id(session, located.kind, ids)
+    properties = await properties_service.summaries_by_id(session, located.kind, ids)
     declared = declared_fields(located)
     read: list[PluginToolRowRead] = []
     for row in rows:

@@ -615,7 +615,7 @@ async def _tasks_by_jira_key(session: AsyncSession, keys: set[str]) -> dict[str,
         return {}
     from sqlalchemy import or_
 
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.models.tenant.tag import Tag, TagValue
     from app.models.tenant.task import Task
     from app.services.import_engine.jira_fields import JIRA_KEY_PROPERTY
@@ -633,7 +633,7 @@ async def _tasks_by_jira_key(session: AsyncSession, keys: set[str]) -> dict[str,
                 # when that name was already taken by a different kind.
                 or_(
                     Tag.name == JIRA_KEY_PROPERTY,
-                    Tag.name.like(f"{JIRA_KEY_PROPERTY}_{MetadataType.text.value}%"),
+                    Tag.name.like(f"{JIRA_KEY_PROPERTY}_{PropertyType.text.value}%"),
                 ),
                 ids_in(TagValue.value_text, keys),
                 Task.deleted_at.is_(None),

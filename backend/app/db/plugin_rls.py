@@ -126,14 +126,15 @@ _NAMED: dict[str, PluginTableAccess] = {
     "tags": _scoped("tags"),
     "initiatives": _scoped("initiatives"),
     "initiative_roles": _scoped("initiatives"),
-    # Also readable with any tool's scope, so a plug-in setting a value on an
-    # item can read the definitions it chooses from, and an install's own
-    # with none (``guild_ddl._plugin_predicates``).
-    "metadata_definitions": _scoped("properties"),
+    # No scope of its own: read with any tool's scope, so a plug-in setting a
+    # value on an item can read the definitions it chooses from, written with
+    # the scope of the tool that owns it, and an install's own with none
+    # (``guild_ddl._properties_scope``).
+    "properties": PluginTableAccess(PluginTableKind.scoped),
     # No scope of its own: a value takes the scope of the tool that governs the
     # row it is on, per row, and an install reaches its own on itself with
-    # none (``guild_ddl._metadata_values_scope``).
-    "metadata_values": PluginTableAccess(PluginTableKind.scoped),
+    # none (``guild_ddl._property_values_scope``).
+    "property_values": PluginTableAccess(PluginTableKind.scoped),
     # The tags' scope and the scope of the tool that governs the row a tag is
     # on, per row (``guild_ddl._tag_values_scope``).
     "tag_values": PluginTableAccess(PluginTableKind.scoped),

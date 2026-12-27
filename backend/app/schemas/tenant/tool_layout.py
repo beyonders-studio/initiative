@@ -14,7 +14,7 @@ plug-in's parts. A detail layout adds ``section`` and the detail's own parts
 and the built-in field ids are ``Literal``s or enums, so the generated client
 carries the same vocabulary the renderer keys by. A property's field is named
 ``property:<definition id>``, so renaming it keeps every layout that shows it;
-a plug-in's is ``plugin:<install id>:<metadata key>``.
+a plug-in's is ``plugin:<install id>:<property key>``.
 
 A tool plug-in declares its tables' layouts in this same grammar, which the
 plug-in contract mirrors (``toolLayouts``), and names its own fields by key.
@@ -59,8 +59,8 @@ from app.services.marketplace import contract
 from app.services.marketplace.manifest_values import (
     IDENTIFIER_CHARS,
     MAX_IDENTIFIER_LENGTH,
-    MAX_METADATA_KEY_LENGTH,
-    is_metadata_key,
+    MAX_PROPERTY_KEY_LENGTH,
+    is_property_key,
 )
 
 #: What one layout may hold. Every part of a tree counts as a
@@ -273,7 +273,7 @@ _DIGITS = frozenset("0123456789")
 _MAX_ID_DIGITS = 10
 #: The longest field id a layout names: a plug-in's, ``plugin:<install>:<key>``.
 MAX_FIELD_ID_LENGTH = (
-    len(PLUGIN_FIELD_PREFIX) + _MAX_ID_DIGITS + 1 + MAX_METADATA_KEY_LENGTH
+    len(PLUGIN_FIELD_PREFIX) + _MAX_ID_DIGITS + 1 + MAX_PROPERTY_KEY_LENGTH
 )
 
 
@@ -299,13 +299,13 @@ def valued_field_id(value: Any) -> int | None:
 
 def _named_field(value: str) -> str:
     """``property:<definition id>``, ``tag:<tag id>`` or ``plugin:<install
-    id>:<metadata key>``. By id rather than by name, so renaming a property
+    id>:<property key>``. By id rather than by name, so renaming a property
     or a tag keeps every layout that shows it."""
     if valued_field_id(value) is not None:
         return value
     if value.startswith(PLUGIN_FIELD_PREFIX):
         install, _, key = value.removeprefix(PLUGIN_FIELD_PREFIX).partition(":")
-        if _is_row_id(install) and is_metadata_key(key):
+        if _is_row_id(install) and is_property_key(key):
             return value
     raise ValueError(
         "a field is a built-in field id, 'property:<id>', 'tag:<id>' or"

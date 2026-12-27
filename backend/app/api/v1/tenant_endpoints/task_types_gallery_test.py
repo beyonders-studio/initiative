@@ -9,7 +9,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityRole
 from app.models.platform.user import User
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.tag import Tag
 from app.models.tenant.tool_layout import ToolLayout
 from app.services.tenant import task_types as task_types_service
@@ -102,10 +102,10 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     # One tag the initiative already has, one it has under another kind, and
     # one it lacks.
     cost = await create_tag(
-        session, a.guild, initiative=a.initiative, name="cost", type=MetadataType.number
+        session, a.guild, initiative=a.initiative, name="cost", type=PropertyType.number
     )
     await create_tag(
-        session, a.guild, initiative=a.initiative, name="Link", type=MetadataType.text
+        session, a.guild, initiative=a.initiative, name="Link", type=PropertyType.text
     )
     await session.commit()
     created = await client.post(
@@ -135,7 +135,7 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
             )
         )
     ).all()
-    assert location.type == MetadataType.text
+    assert location.type == PropertyType.text
     assert event.json()["tag_ids"] == [location.id]
 
     source = await create_project(session, a.initiative, a.user, name="Source")
@@ -150,7 +150,7 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
         a.guild,
         initiative=a.initiative,
         name="Effort",
-        type=MetadataType.number,
+        type=PropertyType.number,
     )
     chore = (
         await client.post(

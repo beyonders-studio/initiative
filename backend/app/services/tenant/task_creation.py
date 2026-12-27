@@ -48,13 +48,13 @@ from app.schemas.recurrence import validate_task_recurrence
 from app.schemas.tenant.task import ChecklistItemInput, TaskCreate
 from app.services import notifications as notifications_service
 from app.services.tenant import descriptions as descriptions_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import (
     named_people,
     relationships,
     task_approvals,
     task_completion,
 )
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_statuses as task_statuses_service
@@ -343,7 +343,7 @@ async def insert_task(
         )
 
     project.updated_at = datetime.now(UTC)
-    await metadata_service.write_on_create(session, task, task_in.properties)
+    await properties_service.write_on_create(session, task, task_in.properties)
     await ideas_service.fill_category(session, task)
     return task
 
@@ -639,7 +639,7 @@ async def copy_tasks(
         session, tags_service.TAG_LINKS["task"], copied_ids, beside=same_initiative
     )
     if same_initiative:
-        await metadata_service.copy_values(session, Task, copied_ids)
+        await properties_service.copy_values(session, Task, copied_ids)
     await relationships.copy_links(session, SearchEntityType.task, copied_ids)
     await task_approvals.copy(
         session,

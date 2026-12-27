@@ -187,7 +187,7 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "Move a task to another project (`target_project_id`), into that "
         "project's default column. It keeps a type of the same name there, or "
         "takes that project's default type, and its values of its project's "
-        "metadata where that project has metadata of the same name and type."
+        "properties where that project has properties of the same name and type."
     ),
     "toggle_checklist_item": (
         "Tick or untick one checklist item on a task, by the item's `id` from "
@@ -213,8 +213,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "read_file": (
         "Read one file by id, with its body. A body can be large: pass "
         "`include_content=false` for the name, tags and custom values alone. "
-        "`properties` lists the initiative's properties and the metadata of "
-        "each collection the file is in (`collection_id` set)."
+        "`properties` lists its values of the properties of each collection "
+        "it is in."
     ),
     "update_file": (
         "Change a file. Only the fields sent change. To change its body, send "
@@ -307,10 +307,10 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "list_collection_shapes": (
         "The ready-made shapes a new collection can start as, with the lists "
-        "each shows and the metadata it brings."
+        "each shows and the properties it brings."
     ),
-    "get_collection_file_metadata": (
-        "One file's values of a collection's metadata, for a file in the "
+    "get_collection_file_properties": (
+        "One file's values of a collection's properties, for a file in the "
         "collection the caller can open."
     ),
     "get_collection_files_timeline": (

@@ -280,7 +280,7 @@ async def _layout_remap(
     were carried, a property it names by its old id is left out."""
     from pydantic import ValidationError
 
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.schemas.tenant.project_export import ProjectExportPropertyDefinition
     from app.services.tenant.layout_community import CommunityNames, placed_community
 
@@ -300,7 +300,7 @@ async def _layout_remap(
         people=frozenset(
             place
             for place, definition in enumerate(declared, start=1)
-            if definition.type == MetadataType.user_reference
+            if definition.type == PropertyType.user_reference
         ),
         **await placed_community(
             session,

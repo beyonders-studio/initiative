@@ -9,7 +9,7 @@
   "avatar_url": "/marketplace/core-content-calendar.svg",
   "images": [],
   "version": "1.2.0",
-  "release_notes": "Posts, newsletters, videos and episodes are each their own type, with a page of their own. A new newsletter, video or episode starts with a checklist of its steps. The project's fields are its own properties rather than the initiative's metadata. The due date is the publish date, so the separate Publish date field is gone.",
+  "release_notes": "Posts, newsletters, videos and episodes are each their own type, with a page of their own. A new newsletter, video or episode starts with a checklist of its steps. The project's fields are its own properties rather than the initiative's tags. The due date is the publish date, so the separate Publish date field is gone.",
   "definition": {
     "type": "initiative-project",
     "schema_version": 1,

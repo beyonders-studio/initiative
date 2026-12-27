@@ -15,7 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityRole
 from app.models.tenant._mixins import ActorKind
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task, TaskAssignee, TaskPriority, TaskStatusCategory
 from app.services.tenant import task_statuses as task_statuses_service
@@ -155,10 +155,10 @@ async def test_my_tasks_span_guilds_with_their_filters_sorts_and_pages(
     )
 
     def1 = await create_tag(
-        session, guild1, initiative=initiative1, name="Note", type=MetadataType.text
+        session, guild1, initiative=initiative1, name="Note", type=PropertyType.text
     )
     def2 = await create_tag(
-        session, guild2, initiative=initiative2, name="Note", type=MetadataType.text
+        session, guild2, initiative=initiative2, name="Note", type=PropertyType.text
     )
     # Per-schema sequences: the first tag in each guild shares an id. The
     # filter carries one tag_id, so this collision is what makes a single

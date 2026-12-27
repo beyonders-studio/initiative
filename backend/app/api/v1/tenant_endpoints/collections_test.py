@@ -12,7 +12,7 @@ from app.db.soft_delete_filter import select_including_deleted
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.collection import Collection, CollectionFile
 from app.models.tenant.file import FileVersion
-from app.models.tenant.metadata import MetadataValue
+from app.models.tenant.property import PropertyValue
 from app.services.tenant import collections as collections_service
 from app.testing import (
     create_collection,
@@ -164,10 +164,10 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     catalog = await create_collection(
         session, owner.initiative, owner.user, files=[shared, private], shape="catalog"
     )
-    price, rating = (await collections_service.metadata_of(session, [catalog.id]))[
+    price, rating = (await collections_service.properties_of(session, [catalog.id]))[
         catalog.id
     ]
-    path = f"/collections/{catalog.id}/files/{shared.id}/metadata"
+    path = f"/collections/{catalog.id}/files/{shared.id}/properties"
     written = await client.put(
         maker.g(path),
         headers=maker.headers,
@@ -197,7 +197,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     listed = await client.get(
         maker.g(f"/collections/{catalog.id}/files"), headers=maker.headers
     )
-    assert {v["name"] for v in listed.json()["items"][0]["metadata"]} == {
+    assert {v["name"] for v in listed.json()["items"][0]["collection_properties"]} == {
         "Price",
         "Rating",
     }
@@ -218,7 +218,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
 
     # A file of the collection the maker cannot open is not one they fill.
     unopened = await client.put(
-        maker.g(f"/collections/{catalog.id}/files/{private.id}/metadata"),
+        maker.g(f"/collections/{catalog.id}/files/{private.id}/properties"),
         headers=maker.headers,
         json={"values": [{"property_id": rating.id, "value": 50}]},
     )
@@ -227,7 +227,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
 
     # Many files at once: every one, or none when one is refused; with
     # ``merge``, each keeps what the request does not name.
-    bulk = maker.g(f"/collections/{catalog.id}/files/metadata")
+    bulk = maker.g(f"/collections/{catalog.id}/files/properties")
     refused = await client.put(
         bulk,
         headers=maker.headers,
@@ -256,7 +256,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         "Rating": 75,
     }
     unseen = await client.get(
-        maker.g(f"/collections/{catalog.id}/files/{private.id}/metadata"),
+        maker.g(f"/collections/{catalog.id}/files/{private.id}/properties"),
         headers=maker.headers,
     )
     assert unseen.status_code == 404
@@ -273,7 +273,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         },
     )
     assert shop.status_code == 201, shop.text
-    fields = {field["name"]: field for field in shop.json()["metadata"]}
+    fields = {field["name"]: field for field in shop.json()["file_properties"]}
     assert {name: (f["type"], f["currency"]) for name, f in fields.items()} == {
         "Price": ("currency", "USD"),
         "Rating": ("scale", None),
@@ -311,7 +311,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     source = await create_collection(
         session, owner.initiative, owner.user, files=[shared], shape="gallery"
     )
-    (caption,) = (await collections_service.metadata_of(session, [source.id]))[
+    (caption,) = (await collections_service.properties_of(session, [source.id]))[
         source.id
     ]
     await create_property_value(session, shared, caption, value_text="Dusk")
@@ -326,7 +326,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         },
     )
     assert second_wall.status_code == 201, second_wall.text
-    (copied,) = second_wall.json()["metadata"]
+    (copied,) = second_wall.json()["file_properties"]
     assert (copied["name"], copied["type"]) == ("Caption", "text")
     assert copied["id"] != caption.id
     layouts = await client.get(
@@ -345,7 +345,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         maker.g(f"/collections/{second_wall.json()['id']}/files"),
         headers=maker.headers,
     )
-    assert copied_files.json()["items"][0]["metadata"] == []
+    assert copied_files.json()["items"][0]["collection_properties"] == []
 
     # A collection with no shape lays its files out in a grid and a table.
     plain = await create_collection(
@@ -595,7 +595,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     }
     assert list(entries) == ["gallery", "catalog", "log"]
     assert entries["catalog"]["name"] == "Katalog"
-    assert entries["catalog"]["metadata"][0] == {
+    assert entries["catalog"]["properties"][0] == {
         "name": "Preis",
         "type": "currency",
         "display": None,
@@ -704,7 +704,7 @@ async def test_changing_a_collection_takes_the_role_that_makes_files(
     log = await create_collection(
         session, owner.initiative, owner.user, files=[shared, private], shape="log"
     )
-    (day,) = (await collections_service.metadata_of(session, [log.id]))[log.id]
+    (day,) = (await collections_service.properties_of(session, [log.id]))[log.id]
     await create_property_value(session, shared, day, value_date=date(2026, 1, 2))
     removed = await client.delete(
         owner.g(f"/collections/{log.id}/files"),
@@ -714,7 +714,7 @@ async def test_changing_a_collection_takes_the_role_that_makes_files(
     assert removed.status_code == 204, removed.text
     await route_session_to_guild(session, owner.guild.id)
     left = await session.exec(
-        select(MetadataValue).where(MetadataValue.property_id == day.id)
+        select(PropertyValue).where(PropertyValue.property_id == day.id)
     )
     assert left.all() == []
 

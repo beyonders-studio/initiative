@@ -883,10 +883,10 @@ class _ScopeBuilder:
                 "uploads_excluded",
             )
             return True
-        self._add_uploaded_file(file, initiative, path_stem, _file_metadata(file))
+        self._add_uploaded_file(file, initiative, path_stem, _file_properties(file))
         return True
 
-    def _add_uploaded_file(self, file, initiative, path_stem: str, metadata) -> None:
+    def _add_uploaded_file(self, file, initiative, path_stem: str, values) -> None:
         from app.schemas.tenant.backup_export import ManifestEntry
 
         self._refs.setdefault(Tool.file.value, set()).add(file.id)
@@ -909,8 +909,8 @@ class _ScopeBuilder:
                     entity_id=file.id,
                     title=file.name,
                     initiative_id=initiative.id,
-                    tags=metadata["tags"],
-                    properties=metadata["properties"],
+                    tags=values["tags"],
+                    properties=values["properties"],
                     asset=asset_path,
                 )
             )
@@ -1405,8 +1405,8 @@ class _ScopeBuilder:
 
     async def _add_initiative_collections(self, initiative, folder: str) -> None:
         """The initiative's collections the creator can see, each under the id
-        it has here, holding its files by theirs, with its metadata, each
-        file's values of it and its layouts, which name its metadata by place:
+        it has here, holding its files by theirs, with its properties, each
+        file's values of them and its layouts, which name its properties by place:
         an import puts each one together from the files it made of them."""
         if self.mode != "backup" or not _included(self.params, Tool.file.value):
             return
@@ -1414,10 +1414,10 @@ class _ScopeBuilder:
 
         from app.models.tenant.collection import Collection, CollectionFile
         from app.models.tenant.file import File
-        from app.models.tenant.metadata import MetadataType
+        from app.models.tenant.property import PropertyType
         from app.services.export.property_values import property_export_dict
         from app.services.tenant import collections as collections_service
-        from app.services.tenant import metadata as metadata_service
+        from app.services.tenant import properties as properties_service
         from app.services.tenant import tags as tags_service
         from app.services.tenant import tool_layouts as tool_layouts_service
         from app.services.tenant.layout_community import carry_community
@@ -1445,12 +1445,12 @@ class _ScopeBuilder:
         ):
             held.setdefault(collection_id, []).append(file_id)
         await tags_service.annotate_tags(self.session, rows)
-        await metadata_service.annotate_properties(self.session, rows)
-        fields = await collections_service.metadata_of(
+        await properties_service.annotate_properties(self.session, rows)
+        fields = await collections_service.properties_of(
             self.session, [row.id for row in rows]
         )
         values = {
-            row.id: await metadata_service.summaries_by_id(
+            row.id: await properties_service.summaries_by_id(
                 self.session,
                 Tool.file.value,
                 held.get(row.id, []),
@@ -1470,7 +1470,7 @@ class _ScopeBuilder:
                 properties=places.get,
                 community=False,
                 people=frozenset(
-                    defn.id for defn in own if defn.type == MetadataType.user_reference
+                    defn.id for defn in own if defn.type == PropertyType.user_reference
                 ),
             )
             rows = await tool_layouts_service.list_rows(
@@ -1501,7 +1501,7 @@ class _ScopeBuilder:
                     if row.cover_file_id in held.get(row.id, [])
                     else None,
                     "file_ids": held.get(row.id, []),
-                    **_file_metadata(row),
+                    **_file_properties(row),
                     "fields": [
                         _definition_record(field) for field in fields.get(row.id, [])
                     ],
@@ -1972,7 +1972,7 @@ def _definition_record(definition) -> dict:
     }
 
 
-def _file_metadata(file) -> dict:
+def _file_properties(file) -> dict:
     from app.services.export.property_values import exported_properties, plain_tags
 
     return {
