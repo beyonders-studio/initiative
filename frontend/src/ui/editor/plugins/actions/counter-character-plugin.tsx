@@ -2,6 +2,8 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { $rootTextContent } from "@lexical/text";
 import { useEffect, useState } from "react";
 
+import { $bodyBlocks, $headersAndFooters } from "@/ui/editor/extensions/header-footer-extension";
+
 let textEncoderInstance: null | TextEncoder = null;
 
 function textEncoder(): null | TextEncoder {
@@ -44,10 +46,18 @@ const countWords = (text: string) => {
   return text.split(/\s+/).filter((word) => word.length > 0).length;
 };
 
+/** The text's own words, its headers and footers left out. */
+const $bodyText = (): string =>
+  $headersAndFooters().length
+    ? $bodyBlocks()
+        .map((block) => block.getTextContent())
+        .join("\n\n")
+    : $rootTextContent();
+
 export function CounterCharacterPlugin({ charset = "UTF-16" }: CounterCharacterPluginProps) {
   const [editor] = useLexicalComposerContext();
   const [stats, setStats] = useState(() => {
-    const initialText = editor.getEditorState().read($rootTextContent);
+    const initialText = editor.getEditorState().read($bodyText);
     return {
       characters: strlen(initialText, charset),
       words: countWords(initialText),
@@ -55,7 +65,8 @@ export function CounterCharacterPlugin({ charset = "UTF-16" }: CounterCharacterP
   });
 
   useEffect(() => {
-    return editor.registerTextContentListener((currentText: string) => {
+    return editor.registerTextContentListener(() => {
+      const currentText = editor.getEditorState().read($bodyText);
       setStats({
         characters: strlen(currentText, charset),
         words: countWords(currentText),

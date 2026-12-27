@@ -152,6 +152,43 @@ tr[data-page-push] > :is(td, th) {
   height: var(--page-cut-end);
   shape-outside: var(--page-cut);
 }
+/* A header or a footer is written in on the page it was opened on, over its
+   edge; its pages show copies of it, and any other layout leaves it out. It is
+   hidden rather than gone, so its height is known. */
+.ContentEditable__root > [data-header-footer] {
+  position: absolute;
+  top: var(--part-top, 0);
+  width: 100%;
+  &[data-header-footer="footer"] {
+    transform: translateY(-100%);
+    align-content: end;
+  }
+  visibility: hidden;
+  [data-pages] &[data-editing] {
+    visibility: visible;
+    z-index: 1;
+    /* Over a table's lines between its pages. */
+    min-height: var(--part-height);
+    background-color: var(--background);
+  }
+  /* The text starts at the top of the page, as it would without one. */
+  & + * {
+    margin-top: 0;
+  }
+}
+[data-editing-part] > .ContentEditable__root > :not([data-header-footer]) {
+  opacity: 0.5;
+}
+/* What a field says, which the page it is on knows. */
+[data-field]::before {
+  content: var(--field-page, "#");
+}
+[data-field="NUMPAGES"]::before {
+  content: var(--field-numpages, "#");
+}
+[data-field="FILENAME"]::before {
+  content: var(--field-filename, "#");
+}
 /* A table whose columns have been resized is as wide as they say. */
 .EditorTheme__table:has(> colgroup) {
   width: fit-content;

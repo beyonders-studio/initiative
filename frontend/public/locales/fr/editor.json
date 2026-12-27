@@ -489,7 +489,8 @@
     "rowsAndColumns": "Lignes et colonnes",
     "merge": "Fusionner",
     "cellSize": "Taille de la cellule",
-    "data": "Données"
+    "data": "Données",
+    "headerFooter": "En-tête et pied de page"
   },
   "largerText": "Texte plus grand",
   "smallerText": "Texte plus petit",
@@ -510,6 +511,11 @@
     "recent": "Récents",
     "address": "Adresse web",
     "addressNote": "Saisissez ou collez un lien"
+  },
+  "blocks": {
+    "label": "Blocs",
+    "textBox": "Zone de texte",
+    "today": "Date du jour"
   },
   "page": {
     "margins": "Marges",
@@ -549,6 +555,57 @@
     "after": "Après",
     "indentLeft": "Retrait à gauche",
     "indentRight": "Retrait à droite"
+  },
+  "headerFooter": {
+    "header": "En-tête",
+    "footer": "Pied de page",
+    "pageNumber": "Numéro de page",
+    "edit": {
+      "header": "Modifier l’en-tête",
+      "footer": "Modifier le pied de page"
+    },
+    "remove": {
+      "header": "Supprimer l’en-tête",
+      "footer": "Supprimer le pied de page"
+    },
+    "fileName": "Nom du fichier",
+    "pageOf": "Page {{page}} sur {{pages}}",
+    "numberAt": {
+      "header": {
+        "center": "En haut, au centre",
+        "right": "En haut, à droite"
+      },
+      "footer": {
+        "center": "En bas, au centre",
+        "right": "En bas, à droite"
+      }
+    },
+    "firstPage": "Première page différente",
+    "evenPages": "Pages paires et impaires différentes",
+    "startAt": "Commencer à",
+    "startAtName": "Numéro de la première page",
+    "close": "Fermer",
+    "headerOn": {
+      "default": "En-tête",
+      "first": "En-tête de la première page",
+      "even": "En-tête des pages paires"
+    },
+    "footerOn": {
+      "default": "Pied de page",
+      "first": "Pied de la première page",
+      "even": "Pied des pages paires"
+    },
+    "atCaret": {
+      "PAGE": "Numéro de page à l’emplacement du curseur",
+      "NUMPAGES": "Nombre de pages à l’emplacement du curseur"
+    },
+    "designs": {
+      "brand": "Nom et icône de la communauté",
+      "fileName": "Nom du fichier",
+      "fileNameAndPage": "Nom du fichier et numéro de page",
+      "page": "Numéro de page",
+      "pageOf": "Numéro et nombre de pages"
+    }
   },
   "autoFit": {
     "label": "Ajustement automatique",

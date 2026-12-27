@@ -386,6 +386,8 @@ export const RibbonButton = forwardRef<HTMLButtonElement, RibbonButtonProps>(
               : compact
                 ? "gap-1.5 px-2 has-[>svg]:px-2"
                 : "h-6 justify-start gap-1.5 px-1.5 text-xs has-[>svg]:px-1.5",
+          // Two words take a line each, which leaves room for more commands.
+          look === "big" && !compact && label.split(" ").length === 2 && "w-min",
           className
         )}
         {...props}
