@@ -153,7 +153,7 @@ describe("heldAt", () => {
     expect(held.fields).toEqual({});
   });
 
-  it("holds a tag at the value it had when its row was written again", () => {
+  it("holds and lists a tag's value when its row was written again", () => {
     const stage = (action: "created" | "deleted", text: string, minutes: number) =>
       buildRevision({
         occurred_at: at(minutes),
@@ -172,6 +172,10 @@ describe("heldAt", () => {
     const held = heldAt(revisions, oldest, TASK);
     expect(held.filed).toEqual([]);
     expect([...held.tags]).toEqual([[4, "Draft"]]);
+    // Listed as the value's change, not as the tag taken off and put back.
+    const changes = changesIn(revisions, TASK);
+    expect(changes.filed.size).toBe(0);
+    expect([...changes.tags]).toEqual([[4, { from: "Draft", to: "Done" }]]);
   });
 
   it("holds each property at what its value was, none for one set since", () => {
