@@ -194,6 +194,7 @@
     "maxRowsReached": "Hier einzufügen würde Zellen über die letzte mögliche Zeile hinausschieben.",
     "maxColumnsReached": "Hier einzufügen würde Zellen über die letzte mögliche Spalte hinausschieben.",
     "sortMergedBlocked": "Hebe vor dem Sortieren die Verbindung der Zellen auf, die mehr als eine Zeile umfassen.",
+    "savedValue": "Diese Formel nutzt eine Funktion, die es hier nicht gibt. Sie kann den Wert aus der Ursprungsdatei zeigen, der nicht aktualisiert wird.",
     "cutUnderWidget": "Verschiebe das Widget von diesen Zellen, bevor du sie verschiebst.",
     "widget": {
       "insert": "Widget"

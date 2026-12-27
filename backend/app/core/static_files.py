@@ -29,19 +29,20 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import settings
 
-# The three WebAssembly workers — the dashboard widget sandbox, the direct
-# message ratchet and the PDF viewer's pdf.js worker — and only they, are served
-# with a policy that admits WebAssembly. Vite emits worker bundles into
-# `assets/workers/` with a content hash (see `worker.rolldownOptions` in
-# frontend/vite.config.ts) and the pdfjs plugin there puts pdf.js beside them
+# The four WebAssembly workers — the dashboard widget sandbox, the direct
+# message ratchet, the spreadsheet formulas and the PDF viewer's pdf.js worker —
+# and only they, are served with a policy that admits WebAssembly. Vite emits
+# worker bundles into `assets/workers/` with a content hash (see
+# `worker.rolldownOptions` in frontend/vite.config.ts) and the pdfjs plugin there puts pdf.js beside them
 # under its version, so the match is by directory + stem; the literals are
 # pinned by tests on both sides.
 _WASM_WORKER_ASSET_PREFIXES = (
     "assets/workers/sandbox.worker-",
     "assets/workers/ratchet.worker-",
+    "assets/workers/formula.worker-",
     "assets/workers/pdf.worker-",
 )
-# The first two are bundled by Vite as classic `.js`; pdf.js ships an ES module
+# The first three are bundled by Vite as classic `.js`; pdf.js ships an ES module
 # and is emitted under its own name.
 _WASM_WORKER_ASSET_SUFFIXES = (".js", ".mjs")
 

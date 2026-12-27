@@ -68,6 +68,7 @@ assert sys.prefix == "/usr/lib/initiative/.venv", sys.prefix
 assert not Path(".venv/bin/pip").exists()
 assert Path("static/index.html").is_file()
 assert Path("editor/editor.js").is_file()
+assert Path("editor/formulas.wasm").is_file()
 assert Path("ota/statement.sig").is_file()
 assert typst.compile(b"Native package smoke test").startswith(b"%PDF")
 # Use the real editor service, which starts its own worker via sys.executable.

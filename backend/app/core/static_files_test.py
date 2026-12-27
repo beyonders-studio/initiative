@@ -19,9 +19,10 @@ def test_wasm_worker_match_names_only_those_files() -> None:
     # emitted under its own version rather than a content hash.
     assert match("assets/workers/sandbox.worker-DQURGIoN.js")
     assert match("assets/workers/ratchet.worker-DQURGIoN.js")
+    assert match("assets/workers/formula.worker-DQURGIoN.js")
     assert match("assets/workers/pdf.worker-6.3.289.mjs")
 
-    # Every other built file is an ordinary asset: a fourth worker, a worker
+    # Every other built file is an ordinary asset: another worker, a worker
     # whose name merely starts the same way, anything nested under a directory
     # that starts with the name, the sourcemap, and the app's own chunks.
     assert not match("assets/workers/other.worker-DQURGIoN.js")

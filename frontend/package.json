@@ -125,7 +125,7 @@
     "diff": "^9.0.0",
     "embla-carousel-react": "^8.6.0",
     "embla-carousel-wheel-gestures": "^8.1.0",
-    "fast-formula-parser": "^1.0.19",
+    "formualizer": "0.18.0",
     "frimousse": "^0.4.0",
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",

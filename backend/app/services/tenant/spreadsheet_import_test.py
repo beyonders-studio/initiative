@@ -215,7 +215,7 @@ def test_an_xlsx_keeps_what_another_app_wrote_into_it() -> None:
     book.create_sheet("A B")  # so this one has to give way
     ws["A1"] = 2
     ws["B1"] = '=_xlfn.CONCAT("_xlfn.",A1)'
-    ws["C1"] = ArrayFormula("C1:C2", "=A1:A2*2")
+    ws["C1"] = ArrayFormula("C1:C2", "=_xlfn.LET(_xlpm.x,A1:A2,_xlpm.x*2)")
     ws["D1"] = "='A B'!A1+'A  B'!A1+A1"
     ws["E1"] = datetime(2026, 1, 5)
     ws["E1"].number_format = "yyyy-mm-dd"
@@ -251,7 +251,7 @@ def test_an_xlsx_keeps_what_another_app_wrote_into_it() -> None:
     assert (first["name"], second["name"]) == ("A B", "A B 2")
     cells = first["cells"]
     assert cells["0:1"] == '=CONCAT("_xlfn.",A1)'
-    assert cells["0:2"] == "=A1:A2*2"
+    assert cells["0:2"] == "=LET(x,A1:A2,x*2)"
     assert cells["0:3"] == "='A B 2'!A1+'A B'!A1+A1"
     assert first["cached"] == {"0:1": "_xlfn.2", "0:2": 4}
     assert cells["0:4"] == (datetime(2026, 1, 5) - datetime(1899, 12, 30)).days
@@ -385,20 +385,22 @@ def test_what_cannot_be_read_or_carried_whole_is_refused(monkeypatch) -> None:
 def _ods(rows: list[list[str]], *, name: str = "Budget", repeat_last: int = 1) -> bytes:
     """An OpenDocument spreadsheet holding ``rows`` of text, numbers and
     formulas (``of:=…``, or ``of:=…@yyyy-mm-dd`` for one that showed that
-    date), its last row repeated ``repeat_last`` times."""
+    date, or ``of:=…|2`` for one that filled two rows), its last row repeated ``repeat_last`` times."""
     import io
     import zipfile
 
     def cell(value: str) -> str:
         if value.startswith("of:="):
             formula, _, day = value.partition("@")
+            formula, _, high = formula.partition("|")
             result = (
                 f'office:value-type="date" office:date-value="{day}"'
                 if day
                 else 'office:value-type="float" office:value="0"'
             )
             return (
-                f'<table:table-cell table:formula="{formula}" {result}>'
+                f'<table:table-cell table:number-matrix-rows-spanned="{high or 1}" '
+                f'table:formula="{formula}" {result}>'
                 f"<text:p>{day or 0}</text:p></table:table-cell>"
             )
         if value == "":
@@ -480,6 +482,12 @@ def test_an_ods_is_read_in_a_worker_as_its_values_and_formulas(monkeypatch) -> N
         "=A3*2",
     ]
 
+    # The values an array formula filled the cells below with are left to it.
+    rows = [["3", "of:=SORT([.A1:.A2])|2"], ["1", "3"], ["9", "8"]]
+    (sheet,) = parse_spreadsheet_file("budget.ods", _ods(rows))
+    assert (sheet["cells"]["0:1"], sheet["cells"]["2:1"]) == ("=SORT(A1:A2)", 8)
+    assert "1:1" not in sheet["cells"]
+
     # A formula that showed a date keeps the date format it showed it in.
     (sheet,) = parse_spreadsheet_file("budget.ods", _ods([["of:=TODAY()@2026-05-01"]]))
     assert sheet["cells"]["0:0"] == "=TODAY()"
@@ -492,6 +500,7 @@ def test_an_ods_is_read_in_a_worker_as_its_values_and_formulas(monkeypatch) -> N
     spreadsheet_import.shutdown()
     try:
         with pytest.raises(FileContentError) as refused:
+            rows = [["1", "of:=[.A1]*2"]]
             parse_spreadsheet_file("budget.ods", _ods(rows, repeat_last=5))
     finally:
         # The next test's worker starts with the real budget.
