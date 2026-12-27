@@ -95,15 +95,22 @@ export class FormulaSession {
   }
 
   private post(request: FormulaRequest): void {
-    if (!this.worker) {
-      this.worker = new Worker(new URL("./formula.worker.ts", import.meta.url), {
-        type: "module",
-      });
-      this.worker.onmessage = ({ data }: MessageEvent<FormulaReply>) => this.take(data);
-      this.worker.onerror = () => this.take(null);
+    try {
+      this.worker ??= this.start();
+    } catch {
+      // No worker to be had: an old browser, or a test.
+      this.take(null);
+      return;
     }
     this.timer = setTimeout(() => this.take(null), STUCK_MS);
     this.worker.postMessage(request);
+  }
+
+  private start(): Worker {
+    const worker = new Worker(new URL("./formula.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }: MessageEvent<FormulaReply>) => this.take(data);
+    worker.onerror = () => this.take(null);
+    return worker;
   }
 
   private take(changes: ResultChanges | null): void {

@@ -337,6 +337,10 @@ describe("dates and times", () => {
     expect(evalA1("=TIME(12,0,0)").value).toBe(0.5);
     expect(evalA1("=EDATE(DATE(2026,1,31),1)").value).toBe(46081);
     expect(evalA1('="12:00:00"').value).toBe("12:00:00");
+    // Worked out again with every edit, and so is what reads them.
+    expect(evalA1("=B1-B1", { "0:1": "=NOW()" }).value).toBe(0);
+    expect(evalA1("=YEAR(TODAY())").value).toBe(new Date().getFullYear());
+    expect(evalA1("=AND(RAND()>=0,RAND()<1)").value).toBe(true);
   });
 });
 

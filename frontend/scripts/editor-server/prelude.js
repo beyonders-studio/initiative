@@ -5,7 +5,7 @@
 // when the editor refuses a document: Lexical's error names its code and
 // values in a link, and these hold only what building that link reads.
 // `TextEncoder` and `TextDecoder` carry text to and from the formula engine, as
-// UTF-8.
+// UTF-8, and `performance` times it.
 const nothing = () => {};
 Object.assign(globalThis, {
   self: globalThis,
@@ -53,6 +53,7 @@ Object.assign(globalThis, {
       return this.pairs.join("&");
     }
   },
+  performance: { now: () => Date.now() },
   TextEncoder: class {
     encode(text) {
       // One character per byte of the text's UTF-8.

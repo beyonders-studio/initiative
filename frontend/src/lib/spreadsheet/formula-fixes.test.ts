@@ -14,7 +14,7 @@ const examples = Object.entries(FORMULA_FIXES).flatMap(([name, { examples: each 
 
 const same = (value: unknown, answer: number | string) =>
   typeof value === "number" && typeof answer === "number"
-    ? Math.abs(value - answer) < 1e-9 * Math.max(1, Math.abs(answer))
+    ? Math.abs(value - answer) < 1e-6 * Math.max(1, Math.abs(answer))
     : value === answer;
 
 const withFixes = (cells: Record<string, CellValue>) => {

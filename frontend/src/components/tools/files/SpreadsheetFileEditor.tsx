@@ -1029,7 +1029,7 @@ export const SpreadsheetFileEditor = ({
       const resolved = evaluated ? evaluated.value : (value ?? null);
       const display = isEditing
         ? ""
-        : formula && !evaluator.ready
+        : formula && !evaluator.results(activeSheetId ?? "").has(keyOf(r, c))
           ? "…"
           : error
             ? error
@@ -1122,6 +1122,7 @@ export const SpreadsheetFileEditor = ({
       marks,
       grid,
       blockSize,
+      t,
     ]
   );
 

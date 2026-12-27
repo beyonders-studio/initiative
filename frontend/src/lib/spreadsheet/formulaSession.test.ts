@@ -1,38 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CellValue } from "./coords";
-import { type EvaluatorWorkbook, FormulaBook } from "./formula";
-import type { FormulaReply, FormulaRequest } from "./formula.worker";
-import { startEngineForTests } from "./formula-engine.testing";
+import type { EvaluatorWorkbook } from "./formula";
+import { FakeWorker, startEngineForTests } from "./formula-engine.testing";
 import { FormulaSession, type SheetResults } from "./formulaSession";
-
-/** A worker that answers when told to, with the real engine. */
-class FakeWorker {
-  static started: FakeWorker[] = [];
-  onmessage: ((event: { data: FormulaReply }) => void) | null = null;
-  requests: FormulaRequest[] = [];
-  terminate = vi.fn();
-  private book: FormulaBook | null = null;
-
-  constructor() {
-    FakeWorker.started.push(this);
-  }
-  postMessage(request: FormulaRequest) {
-    this.requests.push(request);
-  }
-  answer() {
-    const request = this.requests.at(-1) as FormulaRequest;
-    if ("edits" in request) {
-      this.onmessage?.({ data: this.book?.change(request.edits) ?? null });
-      return;
-    }
-    this.book = new FormulaBook(request.workbook);
-    const { sheets } = request.workbook;
-    this.onmessage?.({
-      data: new Map(sheets.map(({ id }) => [id, new Map(this.book?.results(id))])),
-    });
-  }
-}
 
 const workbook = (cells: Record<string, CellValue>, name = "Sheet1"): EvaluatorWorkbook => ({
   sheets: [{ id: "s1", name, cells: new Map(Object.entries(cells)) }],

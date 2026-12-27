@@ -205,6 +205,8 @@ export class FormulaBook implements Evaluator {
   private readonly sheets = new Map<SheetId, BookSheet>();
   private readonly idByName = new Map<string, SheetId>();
   private readonly activeId: SheetId;
+  /** Whether the last evaluation reached every formula. */
+  private finished = true;
 
   constructor({ sheets, activeSheetId }: EvaluatorWorkbook, limits?: EngineLimits) {
     const { book, free } = newWorkbook({ limits });
@@ -251,9 +253,11 @@ export class FormulaBook implements Evaluator {
     let delta: { changed: Rect[]; overflowSheets: string[] } | null = null;
     try {
       delta = this.book.evaluateAllWithDelta();
-    } catch {
+    } catch (error) {
       // Out of time or work: the cells it did not reach say so.
+      if (!(error as { resource_reason?: string }).resource_reason) throw error;
     }
+    this.finished = delta !== null;
     if (delta && delta.overflowSheets.length === 0) {
       for (const rect of delta.changed) this.readRect(rect, changes);
     } else {
@@ -339,7 +343,9 @@ export class FormulaBook implements Evaluator {
       if (sheet.results.has(key)) this.record(id, sheet, key, null, changes);
       return;
     }
-    const result = cell.staleness === "current" ? toResult(cell.value) : failed(GENERIC_ERROR);
+    // `NOW()` and what reads it are due again as soon as they are worked out.
+    const reached = this.finished || cell.staleness === "current";
+    const result = reached ? toResult(cell.value) : failed(GENERIC_ERROR);
     const saved = sheet.formulas.get(key);
     if (saved !== undefined && (result.error ?? result.value) === saved) result.saved = true;
     if (cell.spill?.role === "anchor") {

@@ -479,12 +479,14 @@ function sheetRange(content: string, range: string | null): string {
 }
 
 /** Start the formula engine from its WebAssembly module, base64-encoded. The
- *  worker does this before the first spreadsheet it reads. */
-function startFormulas(wasm: string): void {
+ *  worker does this before the first spreadsheet it reads. It answers, as the server's engine
+ *  takes no call that gives nothing. */
+function startFormulas(wasm: string): boolean {
   const { fromBase64 } = Uint8Array as unknown as {
     fromBase64: (text: string) => Uint8Array<ArrayBuffer>;
   };
   startFormulaEngine(new WebAssembly.Module(fromBase64(wasm)));
+  return true;
 }
 
 /**

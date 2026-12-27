@@ -446,14 +446,12 @@ def test_a_workbooks_formulas_read_as_the_grid_shows_them():
     assert editor_engine.sheet_values(content, only=1) == [{}, {"1:0": {"value": 5}}]
 
 
-def test_a_formula_that_fills_the_memory_costs_one_answer():
-    """The engine is held to its share, and the next spreadsheet gets a fresh
-    one."""
-    greedy = '=REPT("x",32767)&SEQUENCE(100000)'
-    try:
-        editor_engine.sheet_values({"sheets": [{"cells": {"0:0": greedy}}]})
-    except editor_engine.EditorError:
-        pass
+def test_formulas_that_fill_the_memory_cost_one_answer():
+    """The engine is held to 512 MB and can't go on once it runs out, so the
+    next spreadsheet gets a fresh one."""
+    greedy = {f"{row}:0": f'=REPT("x",32000)&{row}' for row in range(25_000)}
+    with pytest.raises(editor_engine.EditorError):
+        editor_engine.sheet_values({"sheets": [{"cells": greedy}]})
     assert editor_engine.sheet_values({"sheets": [{"cells": {"0:0": "=1+1"}}]}) == [
         {"0:0": {"value": 2}}
     ]
