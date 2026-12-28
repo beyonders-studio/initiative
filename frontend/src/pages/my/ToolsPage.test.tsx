@@ -98,11 +98,23 @@ describe("ToolsPage", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("addresses each row in its own community", async () => {
+  it("addresses each row in its own community, naming no folders", async () => {
     stubMyTools({
       counts: { file: 2 },
-      files: [buildFileSummary({ id: 5, name: "Campaign notes", community_id: AWAY.id })],
+      files: [
+        buildFileSummary({ id: 5, name: "Campaign notes", community_id: AWAY.id, folder_id: 3 }),
+        buildFileSummary({ id: 6, name: "Maps", community_id: HOME.id, folder_id: 3 }),
+      ],
     });
+    // Folders are read from the community open, where another community's
+    // initiative ids name other folders, so a list across them asks for none.
+    let foldersAsked = 0;
+    server.use(
+      communityHttp.get("/folders", () => {
+        foldersAsked++;
+        return HttpResponse.json({ items: [] });
+      })
+    );
 
     render({ tool: "files" }, [HOME, AWAY]);
 
@@ -110,6 +122,8 @@ describe("ToolsPage", () => {
     // The reader is standing in community 1; the row lives in community 2 and says so.
     expect(link).toHaveAttribute("href", expect.stringContaining("/c/2/"));
     expect(screen.getByRole("link", { name: "Barovia" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Maps" })).toBeInTheDocument();
+    expect(foldersAsked).toBe(0);
   });
 
   it("switches the whole view to what the reader made", async () => {
