@@ -42,11 +42,22 @@ Any file goes except a program. Big ones are fine: a large file goes up in piece
 1. Open the initiative's **Files** tab.
 2. Select **New file**.
 3. Select the **Upload file** tab.
-4. Drop the file on the box, or select **Choose a file** and pick it.
+4. Drop the file on the box, or select **Choose files** and pick it.
 5. Change the **Title** if you like. It starts as the file's name.
-6. Select **Upload file**.
+6. Optional: under **Attached**, find anything in the initiative to attach the file to, a project or a task, say.
+7. Select **Upload file**.
 
-It's faster to drag the file from your desktop onto the **Files** page, anywhere at all: **New file** opens on the **Upload file** tab with the file already in it.
+It's faster to drag the file from your desktop onto the **Files** page, anywhere at all: **New file** opens on the **Upload file** tab with the file already in it. A name another file in the folder already has gets a number, **Minutes (1)**, so nothing is overwritten.
+
+## Upload many files or a whole folder
+
+Drag the whole stack of photos, or the **Trip** folder itself, onto the **Files** page. **New file** opens saying how many files are coming and from which folders. Pick who can open them and what they're attached to, then select **Upload**. Every file is named after itself.
+
+- Each folder you drop becomes a folder in Files, with its folders inside it, in the folder the list has open. Where one of that name is already there, the files go into it.
+- They go up three at a time, with a bar above the list. Any file that didn't make it is named there, with why.
+- Hidden files your computer leaves in folders, like **.DS_Store**, **Thumbs.db** and **desktop.ini**, stay behind.
+
+Nothing to drag, on a phone say? On the **Upload file** tab, select **Choose files** and pick several, or **Choose a folder** where your browser offers it.
 
 Each upload wears its category's icon and its format on a badge (**PSD**, **ZIP**, **TTF**), so the layered poster doesn't look like the minutes.
 
@@ -275,7 +286,7 @@ A collection gathers files that belong together, like the fall festival photos, 
 
 ## Attach a file to a project
 
-Attaching a file to a project puts it right beside the work it's for. Open the project's **Connections**, select **Add link**, find the file and pick **is attached to**. You can also drop a file from your computer onto the project's **Connections**, and the same dialog uploads and attaches it. See [Mentions & links](mentions-and-links.md#relations).
+Attaching a file to a project puts it right beside the work it's for. Open the project's **Connections**, select **Add link**, find the file and pick **is attached to**. You can also drop a file from your computer onto the project's **Connections**, and the same dialog uploads and attaches it. **New file** there makes one already attached. See [Mentions & links](mentions-and-links.md#relations).
 
 ## Download a copy in another format
 

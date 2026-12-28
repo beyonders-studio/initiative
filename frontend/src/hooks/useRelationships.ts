@@ -13,6 +13,7 @@
 import { useMemo } from "react";
 
 import {
+  type BulkResponse,
   type EndpointRef,
   type RelatedEnd,
   type RelationshipCreate,
@@ -25,10 +26,15 @@ import {
 } from "@/api/generated/relationships/relationships";
 import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
-import { createRelationship, removeRelationship, setRelated } from "@/api/relationships";
+import {
+  createRelationship,
+  relateMany,
+  removeRelationship,
+  setRelated,
+} from "@/api/relationships";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
-import { idsByKind, type LinkedRef, sameIds } from "@/lib/relationships";
+import { type EndpointKind, idsByKind, type LinkedRef, sameIds } from "@/lib/relationships";
 import { isBuiltInTool } from "@/lib/tools";
 import type { MutationOpts } from "@/types/mutation";
 
@@ -272,6 +278,25 @@ export const useSetItemLinks = (
         }
       },
       invalidate: () => invalidate(q.tool(tool, toolId)),
+      errorKey: "relations:addError",
+    },
+    options
+  );
+
+/** Things just made, of one kind, and what each is to be linked to. */
+interface LinksForMany {
+  type: EndpointKind;
+  ids: number[];
+  links: LinkedRef[];
+}
+
+/** Link things just made to what was picked for them, as attached: one
+ *  request for all of them, every link or none. */
+export const useRelateMany = (options?: MutationOpts<BulkResponse, LinksForMany>) =>
+  useCommunityMutation<BulkResponse, LinksForMany>(
+    {
+      mutationFn: (communityId, { type, ids, links }) => relateMany(communityId, type, ids, links),
+      invalidate: () => invalidate(q.relationships()),
       errorKey: "relations:addError",
     },
     options

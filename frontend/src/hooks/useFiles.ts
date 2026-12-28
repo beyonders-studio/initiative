@@ -32,10 +32,9 @@ import type {
   ListFilesParams,
   ResourceGrantSchema,
 } from "@/api/generated/initiativeAPI.schemas";
-import { SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
-import { relate } from "@/api/relationships";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -105,9 +104,8 @@ export const useSetFileCache = () => {
 
 // ── Mutations ───────────────────────────────────────────────────────────────
 
-// Helper: apply a file's full sharing state via a follow-up grants PUT (for
-// copy/upload paths where the create payload can't carry them). Returns 1 if the
-// call failed, else 0.
+// Helper: apply a file's full sharing state via a follow-up grants PUT, for a
+// copy, whose request can't carry them. Returns 1 if the call failed, else 0.
 const applyFileGrants = async (
   communityId: number,
   fileId: number,
@@ -127,7 +125,6 @@ type CreateFileInput = {
   initiative_id: number;
   is_template?: boolean;
   template_id?: number;
-  project_id?: number;
   /** Omit for a text file; uploads go through useUploadFile instead. */
   file_type?: EditorFileType;
   /** Required for a link ({ url: "..." }). Optional/unused for other types. */
@@ -148,7 +145,6 @@ export const useCreateFile = (options?: MutationOpts<FileRead, CreateFileInput>)
           initiative_id,
           is_template,
           template_id,
-          project_id,
           file_type,
           content,
           folder_id,
@@ -190,20 +186,11 @@ export const useCreateFile = (options?: MutationOpts<FileRead, CreateFileInput>)
           newFile = await createFile(communityId, payload);
         }
 
-        // Auto-attach to project if specified
-        if (project_id) {
-          await relate(
-            communityId,
-            { type: SearchEntityType.project, id: project_id },
-            { type: SearchEntityType.file, id: newFile.id }
-          );
-        }
-
         return newFile;
       },
-      invalidate: (_file, { project_id }) => {
+      invalidate: () => {
         askForStoreReview();
-        return invalidate(q.allFiles(), ...(project_id ? [q.project(project_id)] : []));
+        return invalidate(q.allFiles());
       },
       errorKey: "files:create.createError",
     },
@@ -215,56 +202,48 @@ type UploadFileInput = {
   file: Blob;
   name: string;
   initiative_id: number;
-  project_id?: number;
   /** The folder it goes in; left out, none. */
   folder_id?: number;
-  /** Full non-owner sharing state for the uploaded file. */
+  /** Who it is shared with besides its owner; left out, the initiative's
+   *  members may read it. */
   grants?: ResourceGrantSchema[];
 } & ResumableOptions;
 
+/**
+ * Make a file from an upload: its bytes in resumable pieces, then the file,
+ * in its folder, with its sharing. The one way a file is uploaded, for one
+ * file or many. A name already taken in its folder comes back numbered.
+ */
+export const uploadOne = (
+  communityId: number,
+  { file, name, initiative_id, folder_id, grants, ...sending }: UploadFileInput
+): Promise<FileRead> =>
+  uploadInPieces(
+    communityId,
+    file,
+    file instanceof File ? file.name : name,
+    { purpose: "file", initiativeId: initiative_id },
+    (upload_id) =>
+      uploadFile(communityId, {
+        name,
+        initiative_id,
+        folder_id,
+        upload_id,
+        ...(grants ? { grants: JSON.stringify(grants) } : {}),
+      }),
+    sending
+  );
+
 export const useUploadFile = (options?: MutationOpts<FileRead, UploadFileInput>) => {
-  const { t } = useTranslation("files");
   const communityId = useActiveCommunityId();
   const { onSuccess, onError, onSettled, ...rest } = options ?? {};
 
   return useMutation({
     ...rest,
-    mutationFn: async (data: UploadFileInput) => {
-      const { file, name, initiative_id, project_id, folder_id, grants = [], ...sending } = data;
-
-      const newFile = await uploadInPieces(
-        communityId,
-        file,
-        file instanceof File ? file.name : name,
-        { purpose: "file", initiativeId: initiative_id },
-        (upload_id) => uploadFile(communityId, { name, initiative_id, folder_id, upload_id }),
-        sending
-      );
-
-      // Upload can't carry grants in payload — apply separately
-      const failures = await applyFileGrants(communityId, newFile.id, grants);
-      if (failures > 0) {
-        toast.warning(t("create.somePermissionsFailed"));
-      }
-
-      // Auto-attach to project if specified
-      if (project_id) {
-        await relate(
-          communityId,
-          { type: SearchEntityType.project, id: project_id },
-          { type: SearchEntityType.file, id: newFile.id }
-        );
-      }
-
-      return newFile;
-    },
+    mutationFn: (data: UploadFileInput) => uploadOne(communityId, data),
     onSuccess: (...args) => {
       askForStoreReview();
       void invalidate(q.allFiles());
-      const projectId = args[1].project_id;
-      if (projectId) {
-        void invalidate(q.project(projectId));
-      }
       onSuccess?.(...args);
     },
     onError: (...args) => {

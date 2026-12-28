@@ -17,9 +17,10 @@ interface UploadProgressProps {
 /**
  * What a drop is doing.
  *
- * One strip above the wall: a bar while files go up, a line per file that
- * did not, and a dismiss once it is over. It says nothing about the ones that
- * worked beyond counting them — they are on the wall.
+ * One strip above the list: a bar while files go up, a line per file that
+ * did not, named with the folders it came in, and a dismiss once it is over.
+ * It says nothing about the ones that worked beyond counting them — they are
+ * in the list.
  */
 export const UploadProgress = ({
   jobs,
@@ -69,7 +70,7 @@ export const UploadProgress = ({
         <ul className="space-y-1 text-muted-foreground text-xs">
           {failed.map((job) => (
             <li key={job.id} className="truncate">
-              <span className="text-foreground">{job.file.name}</span>
+              <span className="text-foreground">{[...job.folders, job.file.name].join("/")}</span>
               {" — "}
               {job.tooLarge ? t("collections.upload.tooLarge") : job.error}
             </li>

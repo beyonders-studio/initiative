@@ -1,8 +1,10 @@
-import { type LucideIcon, Upload } from "lucide-react";
+import { FolderUp, type LucideIcon, Upload } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/ui/button";
 import { ImagePicker } from "@/ui/image-picker";
-import { useFileDrop } from "@/ui/lib/useFileDrop";
+import { canPickFolders, type DroppedFile, pickedFiles, useFileDrop } from "@/ui/lib/useFileDrop";
 import { cn } from "@/ui/lib/utils";
 
 interface DropOverlayProps {
@@ -52,6 +54,9 @@ interface FileDropAreaProps {
    *  any file without one. */
   accept?: string;
   onFile: (file: File) => void;
+  /** Many files and whole folders are taken, and come here together, each
+   *  with the folders it was in; `onFile` then has only a picture taken. */
+  onFiles?: (files: DroppedFile[]) => void;
   /** The line above the button, saying what a file dropped here becomes. */
   prompt: string;
   disabled?: boolean;
@@ -59,25 +64,29 @@ interface FileDropAreaProps {
 }
 
 /**
- * A box to drop one file in, with a button for where there is nothing to drag.
+ * A box to drop one file in, or many, with a button for where there is
+ * nothing to drag.
  *
  * On a phone the button is the whole of it, so the button is always there; the
  * drop is what a desktop adds. The button goes through the app's picker, which
- * offers the camera first on the native app.
+ * offers the camera first on the native app. Taking many, it has a second
+ * button for a whole folder, where the browser can pick one.
  */
 export const FileDropArea = ({
   accept,
   onFile,
+  onFiles,
   prompt,
   disabled = false,
   className,
 }: FileDropAreaProps) => {
   const { t } = useTranslation("ui");
+  const folderInput = useRef<HTMLInputElement | null>(null);
   const drop = useFileDrop(
     !disabled,
     (files) => {
-      const [first] = files;
-      if (first) onFile(first);
+      if (onFiles) onFiles(files);
+      else if (files[0]) onFile(files[0].file);
     },
     { accept }
   );
@@ -94,16 +103,51 @@ export const FileDropArea = ({
       <p className="text-muted-foreground text-sm">
         {drop.dragging ? t("fileDrop.release") : prompt}
       </p>
-      <ImagePicker
-        variant="button"
-        buttonSize="sm"
-        accept={accept ?? ""}
-        onSelect={onFile}
-        disabled={disabled}
-      >
-        <Upload className="h-4 w-4" />
-        {t("imagePicker.chooseFile")}
-      </ImagePicker>
+      <div className="flex flex-wrap justify-center gap-2">
+        <ImagePicker
+          variant="button"
+          buttonSize="sm"
+          accept={accept ?? ""}
+          onSelect={onFile}
+          onSelectMany={
+            onFiles && ((files) => onFiles(files.map((file) => ({ file, folders: [] }))))
+          }
+          disabled={disabled}
+        >
+          <Upload className="h-4 w-4" />
+          {onFiles ? t("fileDrop.chooseFiles") : t("imagePicker.chooseFile")}
+        </ImagePicker>
+        {onFiles && canPickFolders ? (
+          <>
+            <input
+              ref={(input) => {
+                folderInput.current = input;
+                if (input) input.webkitdirectory = true;
+              }}
+              type="file"
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden
+              disabled={disabled}
+              onChange={(event) => {
+                const files = pickedFiles(event.target.files);
+                event.target.value = "";
+                if (files.length > 0) onFiles(files);
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+              onClick={() => folderInput.current?.click()}
+            >
+              <FolderUp className="h-4 w-4" />
+              {t("fileDrop.chooseFolder")}
+            </Button>
+          </>
+        ) : null}
+      </div>
     </div>
   );
 };

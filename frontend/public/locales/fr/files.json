@@ -63,7 +63,16 @@
     "uploaded": "Fichier téléchargé.",
     "createError": "Impossible de créer le fichier.",
     "uploadError": "Impossible de télécharger le fichier.",
-    "somePermissionsFailed": "Fichier créé, mais certaines permissions n'ont pas pu être appliquées."
+    "somePermissionsFailed": "Fichier créé, mais certaines permissions n'ont pas pu être appliquées.",
+    "dropManyPrompt": "Dépose des fichiers ou des dossiers ici, ou",
+    "many": {
+      "count_one": "{{count}} fichier",
+      "count_other": "{{count}} fichiers",
+      "folders_one": "Du dossier {{names}}",
+      "folders_other": "Des dossiers {{names}}"
+    },
+    "uploadMany_one": "Envoyer {{count}} fichier",
+    "uploadMany_other": "Envoyer {{count}} fichiers"
   },
   "createWizard": {
     "title": "Ajouter un fichier",
@@ -350,7 +359,7 @@
     "syncing": "Synchronisation du tableau blanc…"
   },
   "createFirst": "Commencer à écrire",
-  "dropToUpload": "Dépose pour envoyer un fichier",
+  "dropToUpload": "Dépose pour envoyer des fichiers ou des dossiers",
   "error": "Un problème est survenu",
   "newFile": "Nouveau fichier",
   "noFiles": "Aucun fichier pour l'instant",
@@ -437,7 +446,8 @@
       "finished_other": "{{count}} fichiers ajoutés",
       "finishedWithFailures": "{{done}} ajoutés, {{failed}} en échec",
       "dismiss": "Fermer",
-      "tooLarge": "plus volumineux que ce que ce serveur accepte"
+      "tooLarge": "plus volumineux que ce que ce serveur accepte",
+      "title": "Envoyer dans {{name}}"
     },
     "backToFiles": "Retour aux fichiers",
     "notFound": "Collection introuvable",
@@ -475,6 +485,7 @@
       "title": "Ce que demande {{name}}",
       "description": "Chaque fichier ajouté à cette collection commence avec ces valeurs.",
       "confirm": "Continuer"
-    }
+    },
+    "uploadFolder": "Envoyer un dossier"
   }
 }

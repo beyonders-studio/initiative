@@ -63,7 +63,16 @@
     "uploaded": "Datei hochgeladen.",
     "createError": "Datei kann nicht erstellt werden.",
     "uploadError": "Datei kann nicht hochgeladen werden.",
-    "somePermissionsFailed": "Datei erstellt, aber einige Berechtigungen konnten nicht angewendet werden."
+    "somePermissionsFailed": "Datei erstellt, aber einige Berechtigungen konnten nicht angewendet werden.",
+    "dropManyPrompt": "Leg Dateien oder Ordner hier ab, oder",
+    "many": {
+      "count_one": "{{count}} Datei",
+      "count_other": "{{count}} Dateien",
+      "folders_one": "Aus dem Ordner {{names}}",
+      "folders_other": "Aus den Ordnern {{names}}"
+    },
+    "uploadMany_one": "{{count}} Datei hochladen",
+    "uploadMany_other": "{{count}} Dateien hochladen"
   },
   "createWizard": {
     "title": "Datei hinzufügen",
@@ -350,7 +359,7 @@
     "syncing": "Whiteboard wird synchronisiert…"
   },
   "createFirst": "Mit dem Schreiben beginnen",
-  "dropToUpload": "Zum Hochladen als Datei ablegen",
+  "dropToUpload": "Zum Hochladen von Dateien oder Ordnern ablegen",
   "error": "Etwas ist schiefgelaufen",
   "newFile": "Neue Datei",
   "noFiles": "Noch keine Dateien",
@@ -437,7 +446,8 @@
       "finished_other": "{{count}} Dateien hinzugefügt",
       "finishedWithFailures": "{{done}} hinzugefügt, {{failed}} nicht möglich",
       "dismiss": "Ausblenden",
-      "tooLarge": "größer, als dieser Server annimmt"
+      "tooLarge": "größer, als dieser Server annimmt",
+      "title": "In {{name}} hochladen"
     },
     "backToFiles": "Zurück zu Dateien",
     "notFound": "Sammlung nicht gefunden",
@@ -475,6 +485,7 @@
       "title": "Was {{name}} verlangt",
       "description": "Jede Datei, die in diese Sammlung kommt, beginnt mit diesen Werten.",
       "confirm": "Weiter"
-    }
+    },
+    "uploadFolder": "Ordner hochladen"
   }
 }

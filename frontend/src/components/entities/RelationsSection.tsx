@@ -212,9 +212,8 @@ export const RelationsSection = ({
   // The whole section takes a file, not just a box inside the dialog: a file
   // dragged in from the desktop lands wherever the cursor is. Off while the
   // dialog is up — it has a drop target of its own.
-  const drop = useFileDrop(canUpload && !adding, (files) => {
-    const [first] = files;
-    if (first) openDialog(first);
+  const drop = useFileDrop(canUpload && !adding, ([first]) => {
+    if (first) openDialog(first.file);
   });
 
   const unrelate = useUnrelate(anchorTool, {

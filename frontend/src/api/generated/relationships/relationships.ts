@@ -21,11 +21,13 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  BulkResponse,
   GetRelationsNeighbourhoodParams,
   ItemListRelationshipRead,
   ListRelationshipsParams,
   NeighbourhoodRead,
   Problem,
+  RelationshipBulkCreate,
   RelationshipCreate,
   RelationshipRead,
   ReplaceRelationshipSliceParams,
@@ -532,6 +534,100 @@ export function useGetRelationsNeighbourhood<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * Link each of many things of one kind to each of ``targets``, on the
+ * rules one link has. One the single route would refuse refuses them all,
+ * and nothing is made; one already there is left as it is.
+ * @summary Create relationships
+ */
+export const createRelationships = (
+  communityId: number,
+  relationshipBulkCreate: BodyType<RelationshipBulkCreate>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<BulkResponse>(
+    {
+      url: `/api/v1/c/${communityId}/relationships/bulk`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: relationshipBulkCreate,
+      signal,
+    },
+    options
+  );
+};
+
+export const getCreateRelationshipsMutationKey = () => ["createRelationships"] as const;
+
+export const getCreateRelationshipsMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRelationships>>,
+    TError,
+    CreateRelationshipsMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createRelationships>>,
+  TError,
+  CreateRelationshipsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateRelationshipsMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createRelationships>>,
+    CreateRelationshipsMutationVariables
+  > = (props) => {
+    const { communityId, data } = props ?? {};
+
+    return createRelationships(communityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateRelationshipsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createRelationships>>
+>;
+export type CreateRelationshipsMutationBody = BodyType<RelationshipBulkCreate>;
+export type CreateRelationshipsMutationError = ErrorType<Problem>;
+export type CreateRelationshipsMutationVariables = {
+  communityId: number;
+  data: BodyType<RelationshipBulkCreate>;
+};
+
+/**
+ * @summary Create relationships
+ */
+export const useCreateRelationships = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createRelationships>>,
+      TError,
+      CreateRelationshipsMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof createRelationships>>,
+  TError,
+  CreateRelationshipsMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateRelationshipsMutationOptions(options), queryClient);
+};
 /**
  * Take an edge back.
  *

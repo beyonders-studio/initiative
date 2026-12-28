@@ -63,7 +63,16 @@
     "uploaded": "Archivo subido.",
     "createError": "No se pudo crear el archivo.",
     "uploadError": "No se pudo subir el archivo.",
-    "somePermissionsFailed": "Archivo creado, pero algunos permisos no se pudieron aplicar."
+    "somePermissionsFailed": "Archivo creado, pero algunos permisos no se pudieron aplicar.",
+    "dropManyPrompt": "Suelta archivos o carpetas aquí, o",
+    "many": {
+      "count_one": "{{count}} archivo",
+      "count_other": "{{count}} archivos",
+      "folders_one": "De la carpeta {{names}}",
+      "folders_other": "De las carpetas {{names}}"
+    },
+    "uploadMany_one": "Subir {{count}} archivo",
+    "uploadMany_other": "Subir {{count}} archivos"
   },
   "createWizard": {
     "title": "Agregar archivo",
@@ -350,7 +359,7 @@
     "syncing": "Sincronizando pizarra…"
   },
   "createFirst": "Comenzar a escribir",
-  "dropToUpload": "Suelta para subir un archivo",
+  "dropToUpload": "Suelta para subir archivos o carpetas",
   "error": "Algo salió mal",
   "newFile": "Nuevo archivo",
   "noFiles": "Aún no hay archivos",
@@ -437,7 +446,8 @@
       "finished_other": "{{count}} archivos añadidos",
       "finishedWithFailures": "{{done}} añadidos, {{failed}} no se pudieron",
       "dismiss": "Descartar",
-      "tooLarge": "más grande de lo que acepta este servidor"
+      "tooLarge": "más grande de lo que acepta este servidor",
+      "title": "Subir a {{name}}"
     },
     "backToFiles": "Volver a Archivos",
     "notFound": "Colección no encontrada",
@@ -475,6 +485,7 @@
       "title": "Lo que pide {{name}}",
       "description": "Cada archivo que entra en esta colección empieza con estos valores.",
       "confirm": "Continuar"
-    }
+    },
+    "uploadFolder": "Subir carpeta"
   }
 }

@@ -71,7 +71,10 @@
   },
   "fileDrop": {
     "release": "Suéltalo aquí",
-    "unsupported": "Ese tipo de archivo no se puede subir aquí."
+    "unsupported": "Ese tipo de archivo no se puede subir aquí.",
+    "unreadable": "No se pudieron leer esos archivos.",
+    "chooseFiles": "Elegir archivos",
+    "chooseFolder": "Elegir una carpeta"
   },
   "imagePicker": {
     "chooseImage": "Elegir una imagen",

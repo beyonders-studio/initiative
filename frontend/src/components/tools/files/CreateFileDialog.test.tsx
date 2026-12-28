@@ -11,7 +11,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildSearchSuggestion } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
@@ -67,5 +67,42 @@ describe("CreateFileDialog", () => {
       await screen.findByText("Detected: Jane. It opens in a new tab when viewed.")
     ).toBeInTheDocument();
     expect(screen.queryByText(/unknown provider/i)).not.toBeInTheDocument();
+  });
+
+  it("sends many files and a folder to the page's queue, with their sharing and links", async () => {
+    const queue = vi.fn();
+    const dropped = [
+      { file: new File(["a"], "beach.jpg"), folders: ["Trip"] },
+      { file: new File(["b"], "notes.pdf"), folders: [] },
+    ];
+    renderPage(() => (
+      <CreateFileDialog
+        open
+        onOpenChange={() => {}}
+        initiativeId={7}
+        folder={{ id: 4, name: "Holiday" }}
+        links={[{ type: "project", id: 3, title: "Launch" }]}
+        initialFiles={dropped}
+        queue={queue}
+      />
+    ));
+
+    expect(await screen.findByText("2 files")).toBeInTheDocument();
+    expect(screen.getByText("From the folder Trip")).toBeInTheDocument();
+    // Each file is named after itself.
+    expect(screen.queryByRole("textbox", { name: "Title" })).not.toBeInTheDocument();
+    expect(screen.getByText("Launch")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Upload 2 files" }));
+
+    expect(queue).toHaveBeenCalledWith({
+      initiativeId: 7,
+      files: dropped,
+      folderId: 4,
+      grants: [{ all_initiative_members: true, level: "read" }],
+      links: [{ type: "project", id: 3, title: "Launch" }],
+      collection: undefined,
+      name: undefined,
+    });
   });
 });

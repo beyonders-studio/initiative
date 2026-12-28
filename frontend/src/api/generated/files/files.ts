@@ -840,7 +840,8 @@ export function useGetCollectionFilesTimeline<
 
 /**
  * Upload a file: sent with the request as ``file``, or sent in pieces
- * before it as a resumable upload, named by ``upload_id``.
+ * before it as a resumable upload, named by ``upload_id``. A name a file in
+ * its folder has already is numbered, as a move numbers it: "photo (1)".
  * @summary Upload file
  */
 export const uploadFile = (

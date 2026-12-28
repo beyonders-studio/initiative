@@ -2410,6 +2410,8 @@ export interface BodyUploadFile {
   file?: Blob | File | null;
   /** A finished resumable upload, in place of ``file``. */
   upload_id?: string | null;
+  /** Who it is shared with, as ``PUT …/grants`` takes it, in JSON. Left out, the initiative's members may read it. */
+  grants?: string | null;
 }
 
 export interface BodyUploadFileVersion {
@@ -17631,6 +17633,29 @@ export interface RegistryStatusRead {
   listing_count: number;
   /** What the last refresh or bundle skipped, and why. */
   skipped: RegistrySkippedListing[];
+}
+
+/**
+ * Link each of many things of one kind to each of ``targets``: every link
+ * or none. One already there is left as it is.
+ */
+export interface RelationshipBulkCreate {
+  /** The kind of the things the links are from. */
+  source_type: string;
+  /**
+   * Their ids.
+   * @minItems 1
+   * @maxItems 500
+   */
+  source_ids: number[];
+  /** What each link means. */
+  relationship_type: RelationshipType;
+  /**
+   * What each is linked to.
+   * @minItems 1
+   * @maxItems 100
+   */
+  targets: EndpointRef[];
 }
 
 /**

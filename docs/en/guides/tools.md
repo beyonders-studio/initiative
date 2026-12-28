@@ -135,7 +135,7 @@ Projects, files, dashboards, wikis, contacts and forms each have folders of thei
 2. Select **New folder**.
 3. Type its **Name** and select **Create folder**.
 
-The folders then show beside the list, in the same panel as the tags. Select one to see what's in it, folders inside it included. Whatever you make while a folder is open goes into that folder, and the dialog names it.
+The folders then show beside the list, in the same panel as the tags. Select one to see what's in it, folders inside it included. Whatever you make while a folder is open goes into that folder, and the dialog names it. In Files you can also [drop a whole folder](files.md#upload-many-files-or-a-whole-folder) from your computer, which brings its folders along.
 
 Anything in a folder shows where it is under its name, as "Invoices / 2026", in the list, in search, on a tag's page and wherever you pick something to link. Two files can share a name only in different folders, so that line tells them apart.
 
