@@ -144,6 +144,8 @@ def test_a_project_arrives_with_its_tasks_people_dates_and_status():
             "html_notes": "<body>The spring launch</body>",
             "start_on": "2026-03-01",
             "due_on": "2026-04-30",
+            "archived": True,
+            "modified_at": "2026-05-02T10:00:00.000Z",
         },
         field_gids=set(),
         sections=_sections("To do", "Doing", "Done"),
@@ -175,6 +177,7 @@ def test_a_project_arrives_with_its_tasks_people_dates_and_status():
         "2026-03-01",
         "2026-04-30",
     )
+    assert envelope["project"]["archived_at"].startswith("2026-05-02T10:00:00")
     status = envelope["project"]["properties"][0]
     assert (status["property_name"], status["value_text"], status["own"]) == (
         "Status",
@@ -459,7 +462,8 @@ def test_attachments_show_in_place_come_as_files_or_become_links():
 def test_a_portfolios_fields_are_its_initiatives_and_goals_are_progress_widgets():
     """A portfolio's fields are declared once on its initiative, each
     project holding its value. A goal measured by its work counts the tasks
-    done in it, a manual one shows Asana's number, a subgoal sits beside its
+    done in it (its milestones, when it is measured by them), a manual one
+    shows Asana's number, a subgoal sits beside its
     parent, and a goal whose work did not come over stays behind."""
     projects = {
         "1201": {
@@ -495,8 +499,9 @@ def test_a_portfolios_fields_are_its_initiatives_and_goals_are_progress_widgets(
     placement = am.Placement(
         projects={"1201": 1, "1202": 2},
         initiative_of={"1201": 0, "1202": 1},
-        tasks={"3001": 1},
-        home_of={"3001": "1202"},
+        tasks={"3001": 1, "3002": 2, "3003": 3},
+        home_of={"3001": "1202", "3002": "1201", "3003": "1201"},
+        milestones={"3002"},
     )
     goals = {
         "4001": {
@@ -519,6 +524,11 @@ def test_a_portfolios_fields_are_its_initiatives_and_goals_are_progress_widgets(
             "name": "Elsewhere",
             "metric": {"progress_source": "manual"},
         },
+        "4004": {
+            "gid": "4004",
+            "name": "Hit the milestones",
+            "metric": {"progress_source": "project_milestone_completion"},
+        },
     }
     supporting = {
         "4001": [
@@ -528,6 +538,7 @@ def test_a_portfolios_fields_are_its_initiatives_and_goals_are_progress_widgets(
         ],
         "4002": [],
         "4003": [{"supporting_resource": {"gid": "1999", "resource_type": "project"}}],
+        "4004": [{"supporting_resource": {"gid": "1201", "resource_type": "project"}}],
     }
     tally = am.Tally()
     dashboards = am.map_goals(
@@ -537,7 +548,7 @@ def test_a_portfolios_fields_are_its_initiatives_and_goals_are_progress_widgets(
     assert set(dashboards) == {0}
     DashboardEnvelope.model_validate(dashboards[0])
     definition = normalize_dashboard_definition(dashboards[0]["definition"])
-    shipped, signups = definition["widgets"]
+    shipped, signups, milestones = definition["widgets"]
     assert shipped["title"] == "Ship the launch"
     assert "tasks.project_id IN (1)" in shipped["binding"]["sql"]
     assert "tasks.id IN (1)" in shipped["binding"]["sql"]
@@ -548,4 +559,7 @@ def test_a_portfolios_fields_are_its_initiatives_and_goals_are_progress_widgets(
         "values": [{"day": "2026-03-10", "value": "40"}],
     }
     assert signups["grid"]["x"] == 4
+    # Measured by its milestones, it counts those alone.
+    assert "tasks.id IN (2)" in milestones["binding"]["sql"]
+    assert "project_id" not in milestones["binding"]["sql"]
     assert tally.left == {"goals_without_work": 1, "contribution_weights": 1}

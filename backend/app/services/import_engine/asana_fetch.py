@@ -514,6 +514,8 @@ class _Reader:
         for gid in placement.projects:
             for task in self.reads[gid].tasks:
                 placement.tasks[task["gid"]] = len(placement.tasks) + 1
+                if task.get("resource_subtype") == "milestone":
+                    placement.milestones.add(task["gid"])
 
         dashboards = asana_mapping.map_goals(
             self.goals,

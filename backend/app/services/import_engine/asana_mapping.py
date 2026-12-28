@@ -101,7 +101,7 @@ TASK_FIELDS = ",".join(
 
 #: A project's fields, its portfolio's values among them.
 PROJECT_FIELDS = ",".join(
-    ("name", "html_notes", "start_on", "due_on")
+    ("name", "html_notes", "start_on", "due_on", "archived", "modified_at")
     + tuple(
         part for part in TASK_FIELDS.split(",") if part.startswith("custom_fields.")
     )
@@ -312,6 +312,9 @@ class Placement:
     tasks: dict[str, int] = field(default_factory=dict)
     home_of: dict[str, str] = field(default_factory=dict)
     portfolios: dict[str, int] = field(default_factory=dict)
+    #: The tasks that are milestones, which a goal measured by its
+    #: milestones counts alone.
+    milestones: set[str] = field(default_factory=set)
 
     def task_ref(self, gid: str) -> str:
         return f"task:{self.tasks[gid]}"
@@ -747,6 +750,10 @@ def map_project(
     envelope["project"].update(
         start_date=str(project.get("start_on") or "")[:10] or None,
         end_date=str(project.get("due_on") or "")[:10] or None,
+        # Asana keeps no time of archiving; its last change is the nearest.
+        archived_at=iso_from_timestamp(project.get("modified_at"))
+        if project.get("archived") is True
+        else None,
     )
     updates = sorted(
         read.status_updates, key=lambda update: str(update.get("created_at") or "")
@@ -1045,7 +1052,20 @@ def map_goals(
                 )
             elif kind == "task" and target in placement.tasks:
                 tasks.append(target)
-        landed = [placement.initiative_of[p] for p in projects] + [
+        metric = goals[gid].get("metric")
+        if (
+            isinstance(metric, dict)
+            and metric.get("progress_source") == "project_milestone_completion"
+        ):
+            # Its projects' milestones are what it counts, not all their tasks.
+            within = set(projects)
+            tasks.extend(
+                t for t in placement.milestones if placement.home_of.get(t) in within
+            )
+            landed_projects, projects = projects, []
+        else:
+            landed_projects = projects
+        landed = [placement.initiative_of[p] for p in landed_projects] + [
             initiative
             for t in tasks
             if (initiative := placement.task_initiative(t)) is not None
