@@ -20,11 +20,13 @@ import tempfile
 import zipfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Self
 
 from app.core.tools import Tool, tool_envelope_type
+from app.services.import_engine.backup_extras import ACTIVITY_TYPE
 from app.services.import_engine.common import handle_key
 from app.services.import_engine.confluence_attachments import PageFile
 from app.services.import_engine.jira_attachments import StoredImage
@@ -80,6 +82,46 @@ def merge_people(
         seen.values(),
         key=lambda person: (-weight[handle_key(person["handle"])], person["handle"]),
     )
+
+
+@dataclass
+class BundlePost:
+    """One post and what is written about it: who wrote it, when, and the
+    refs it is related to (``project:<n>``)."""
+
+    envelope: dict[str, Any]
+    author_handle: str | None = None
+    created_at: str | None = None
+    related_to: Sequence[str] = ()
+
+
+@dataclass
+class BundleInitiative:
+    """One initiative of the bundle: the one the person chose
+    (``target_initiative_id``), or one the apply creates under ``name``.
+
+    ``members`` are handles the apply places in it as members, through the
+    people step. ``property_definitions`` are its own, declared once for
+    the values its projects carry. ``wiki_files`` are the uploaded files each
+    space's pages had attached, by the space's key: each is an entry of its
+    own, filed in its wiki under the page it was attached to, and named by its
+    asset's path — the ref a page's mention of it carries. ``task_files`` are
+    the files tasks had attached: each an entry of its own, which the task it
+    came from is attached to by that same ref.
+    """
+
+    name: str
+    target_initiative_id: int | None = None
+    description: str | None = None
+    projects: Sequence[tuple[str, dict[str, Any]]] = ()
+    calendars: Sequence[dict[str, Any]] = ()
+    wikis: Sequence[tuple[str, dict[str, Any]]] = ()
+    wiki_files: Mapping[str, Sequence[PageFile]] = field(default_factory=dict)
+    task_files: Sequence[StoredImage] = ()
+    dashboards: Sequence[dict[str, Any]] = ()
+    posts: Sequence[BundlePost] = ()
+    members: Sequence[str] = ()
+    property_definitions: Sequence[dict[str, Any]] = ()
 
 
 class BundleWriter:
@@ -139,34 +181,22 @@ class BundleWriter:
     def finish(
         self,
         *,
-        projects: Sequence[tuple[str, dict[str, Any]]] = (),
-        calendars: Sequence[dict[str, Any]] = (),
+        initiatives: Sequence[BundleInitiative],
         images: Sequence[StoredImage] = (),
-        wikis: Sequence[tuple[str, dict[str, Any]]] = (),
-        wiki_files: Mapping[str, Sequence[PageFile]] = {},
-        task_files: Sequence[StoredImage] = (),
         people: list[dict[str, Any]],
         guild_id: int,
         guild_name: str,
-        target_initiative_id: int,
         app_version: str,
         site_url: str,
     ) -> Path:
         """Write the envelopes and the manifest, close the zip, and return
         where it is. Blocking; run it in a thread.
 
-        The manifest names **one** initiative and gives it
-        ``target_initiative_id`` — the one the person picked — so the applier
-        files everything into it rather than creating one named after a site.
-
-        ``wiki_files`` are the uploaded files each space's pages had attached,
-        by the space's key: each is an entry of its own, filed in its wiki
-        under the page it was attached to, and named by its asset's path — the
-        ref a page's mention of it carries.
-
-        ``task_files`` are the files Jira issues had attached: each an entry
-        of its own, which the task it came from is attached to by that same
-        ref.
+        Each of ``initiatives`` is one initiative of the manifest, numbered
+        from 1 in order (see :class:`BundleInitiative`). Their projects are
+        the bundle's first entries, numbered from 1 in the order given, across
+        every initiative: a dashboard's statement or a task's link names one
+        as ``project:<n>``.
 
         Only the files listed here are in the manifest. Anything else put in
         ``assets/`` — a picture no page ended up showing — stays in the zip
@@ -174,10 +204,16 @@ class BundleWriter:
         """
         archive = self._open()
         entries: list[dict[str, Any]] = []
+        files: list[StoredImage] = []
 
         def add(
-            tool: str, envelope_type: str, path: str, title: str, envelope: dict
-        ) -> None:
+            number: int,
+            tool: str,
+            envelope_type: str,
+            path: str,
+            title: str,
+            envelope: dict,
+        ) -> str:
             archive.writestr(path, json.dumps(envelope))
             entries.append(
                 {
@@ -187,68 +223,15 @@ class BundleWriter:
                     "schema_version": 1,
                     "entity_id": len(entries) + 1,
                     "title": title,
-                    "initiative_id": 1,
+                    "initiative_id": number,
                     "tags": [],
                     "properties": [],
                     "asset": None,
                 }
             )
+            return path
 
-        for index, (key, envelope) in enumerate(projects, start=1):
-            add(
-                Tool.project.value,
-                tool_envelope_type(Tool.project),
-                f"initiatives/1-imported/projects/{index}-{_safe(key, 'project')}"
-                ".initiative-project.json",
-                envelope["project"]["name"],
-                envelope,
-            )
-        for index, calendar in enumerate(calendars, start=1):
-            add(
-                Tool.calendar.value,
-                tool_envelope_type(Tool.calendar),
-                f"initiatives/1-imported/calendars/{index}-{_safe(calendar['name'], 'sprints')}"
-                ".initiative-calendar.json",
-                calendar["name"],
-                calendar,
-            )
-        files: list[StoredImage] = []
-        for index, (key, envelope) in enumerate(wikis, start=1):
-            wiki_path = (
-                f"initiatives/1-imported/wikis/{index}-{_safe(key, 'space')}"
-                ".initiative-wiki.json"
-            )
-            add(
-                Tool.wiki.value,
-                tool_envelope_type(Tool.wiki),
-                wiki_path,
-                envelope["name"],
-                envelope,
-            )
-            for page_file in wiki_files.get(key, ()):
-                file = page_file.stored
-                files.append(file)
-                entries.append(
-                    {
-                        "path": f"assets/{file.storage_key}",
-                        "tool": Tool.file.value,
-                        "type": "file",
-                        "schema_version": None,
-                        "entity_id": len(entries) + 1,
-                        "title": file.filename,
-                        "initiative_id": 1,
-                        "tags": [],
-                        "properties": [],
-                        "asset": f"assets/{file.storage_key}",
-                        "attach_to": {
-                            "kind": "wiki",
-                            "ref": wiki_path,
-                            "page": page_file.page_slug,
-                        },
-                    }
-                )
-
-        for file in task_files:
+        def add_file(number: int, file: StoredImage, **attach: Any) -> None:
             files.append(file)
             entries.append(
                 {
@@ -258,12 +241,123 @@ class BundleWriter:
                     "schema_version": None,
                     "entity_id": len(entries) + 1,
                     "title": file.filename,
-                    "initiative_id": 1,
+                    "initiative_id": number,
                     "tags": [],
                     "properties": [],
                     "asset": f"assets/{file.storage_key}",
+                    **attach,
                 }
             )
+
+        def folder(number: int) -> str:
+            return f"initiatives/{number}-imported"
+
+        for number, initiative in enumerate(initiatives, start=1):
+            for index, (key, envelope) in enumerate(initiative.projects, start=1):
+                add(
+                    number,
+                    Tool.project.value,
+                    tool_envelope_type(Tool.project),
+                    f"{folder(number)}/projects/{index}-{_safe(key, 'project')}"
+                    ".initiative-project.json",
+                    envelope["project"]["name"],
+                    envelope,
+                )
+        for number, initiative in enumerate(initiatives, start=1):
+            base = folder(number)
+            if initiative.members:
+                add(
+                    number,
+                    "initiative",
+                    "initiative-structure",
+                    f"{base}/structure.json",
+                    initiative.name,
+                    {
+                        "roles": [],
+                        "members": [
+                            {"handle": handle, "role": "member"}
+                            for handle in initiative.members
+                        ],
+                    },
+                )
+            if initiative.property_definitions:
+                add(
+                    number,
+                    "initiative",
+                    "initiative-properties",
+                    f"{base}/properties.json",
+                    initiative.name,
+                    {"properties": list(initiative.property_definitions)},
+                )
+            for index, calendar in enumerate(initiative.calendars, start=1):
+                add(
+                    number,
+                    Tool.calendar.value,
+                    tool_envelope_type(Tool.calendar),
+                    f"{base}/calendars/{index}-{_safe(calendar['name'], 'sprints')}"
+                    ".initiative-calendar.json",
+                    calendar["name"],
+                    calendar,
+                )
+            for index, (key, envelope) in enumerate(initiative.wikis, start=1):
+                wiki_path = add(
+                    number,
+                    Tool.wiki.value,
+                    tool_envelope_type(Tool.wiki),
+                    f"{base}/wikis/{index}-{_safe(key, 'space')}.initiative-wiki.json",
+                    envelope["name"],
+                    envelope,
+                )
+                for page_file in initiative.wiki_files.get(key, ()):
+                    add_file(
+                        number,
+                        page_file.stored,
+                        attach_to={
+                            "kind": "wiki",
+                            "ref": wiki_path,
+                            "page": page_file.page_slug,
+                        },
+                    )
+            for file in initiative.task_files:
+                add_file(number, file)
+            for index, dashboard in enumerate(initiative.dashboards, start=1):
+                add(
+                    number,
+                    Tool.dashboard.value,
+                    tool_envelope_type(Tool.dashboard),
+                    f"{base}/dashboards/{index}.initiative-dashboard.json",
+                    dashboard["name"],
+                    dashboard,
+                )
+            items: dict[str, dict[str, Any]] = {}
+            relationships: list[dict[str, str]] = []
+            for index, post in enumerate(initiative.posts, start=1):
+                ref = "entry:" + add(
+                    number,
+                    Tool.post.value,
+                    tool_envelope_type(Tool.post),
+                    f"{base}/posts/{index}.initiative-post.json",
+                    post.envelope["name"],
+                    post.envelope,
+                )
+                items[ref] = {
+                    "author_handle": post.author_handle,
+                    "created_at": post.created_at,
+                    "published_at": post.created_at,
+                }
+                relationships.extend(
+                    {"source": ref, "type": "related_to", "target": target}
+                    for target in post.related_to
+                )
+            if items:
+                add(
+                    number,
+                    "initiative",
+                    ACTIVITY_TYPE,
+                    f"{base}/activity.json",
+                    initiative.name,
+                    {"items": items, "relationships": relationships},
+                )
 
         assets = []
         listed: set[str] = set()
@@ -284,16 +378,6 @@ class BundleWriter:
                 }
             )
 
-        tools = {
-            tool.value: "included"
-            for tool, present in (
-                (Tool.project, projects),
-                (Tool.calendar, calendars),
-                (Tool.wiki, wikis),
-                (Tool.file, files),
-            )
-            if present
-        }
         manifest = {
             "type": "initiative-backup",
             "schema_version": 1,
@@ -304,14 +388,21 @@ class BundleWriter:
             "include_uploads": bool(assets),
             "initiatives": [
                 {
-                    "id": 1,
-                    "name": "Imported from Atlassian",
-                    "tools": tools,
-                    # Apply into the initiative the person chose rather than a
-                    # new one named after the site: they already said where
-                    # it goes.
-                    "target_initiative_id": target_initiative_id,
+                    "id": number,
+                    "name": initiative.name,
+                    "description": initiative.description,
+                    "tools": {
+                        entry["tool"]: "included"
+                        for entry in entries
+                        if entry["initiative_id"] == number
+                        and entry["tool"] != "initiative"
+                    },
+                    # Apply into the initiative the person chose rather than
+                    # a new one named after the source: they already said
+                    # where it goes.
+                    "target_initiative_id": initiative.target_initiative_id,
                 }
+                for number, initiative in enumerate(initiatives, start=1)
             ],
             "entries": entries,
             "assets": assets,

@@ -1,4 +1,10 @@
-import { SiAtlassian, SiTicktick, SiTodoist, SiVikunja } from "@icons-pack/react-simple-icons";
+import {
+  SiAsana,
+  SiAtlassian,
+  SiTicktick,
+  SiTodoist,
+  SiVikunja,
+} from "@icons-pack/react-simple-icons";
 import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,12 +49,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { WizardDialog, WizardOption } from "@/ui/wizard-dialog";
 
 import {
+  AsanaChooseStep,
+  type AsanaConnection,
+  AsanaConnectStep,
   AtlassianChooseStep,
   type AtlassianConnection,
   AtlassianConnectStep,
   AtlassianExportStep,
   AtlassianFetchingStep,
   AtlassianReviewSummary,
+  type SiteSource,
 } from "./AtlassianImportSteps";
 import { BackupPluginsStep, installableByDefault, type PlanPlugin } from "./BackupPluginsStep";
 import { ContactColumnsStep } from "./ContactColumnsStep";
@@ -75,10 +85,11 @@ export interface ImportWizardProps {
  * rest are other products, each read by a mapper on the server that turns
  * the file into the same envelope a project export writes. */
 type ForeignSourceKey = "todoist" | "ticktick" | "vikunja";
-/** ``atlassian`` reads a site over its API rather than an uploaded file —
- * Jira projects and Confluence spaces in one go: the server fetches, parks
- * the result for review, then applies it like a backup. */
-type TileSource = "backup" | "atlassian" | ForeignSourceKey;
+/** ``atlassian`` and ``asana`` read a product over its API rather than an
+ * uploaded file — Jira projects and Confluence spaces in one go, or Asana
+ * portfolios and projects: the server fetches, parks the result for review,
+ * then applies it like a backup. */
+type TileSource = "backup" | SiteSource | ForeignSourceKey;
 /** ``contacts`` is a spreadsheet of contacts, opened from a contacts list
  * rather than from a tile: its columns are mapped, then each row is made. */
 type Source = TileSource | "contacts";
@@ -88,17 +99,21 @@ type Source = TileSource | "contacts";
 const SOURCE_ICONS: Record<TileSource, ReactNode> = {
   backup: <LogoIcon className="h-8 w-8 shrink-0" aria-hidden="true" focusable="false" />,
   atlassian: <SiAtlassian color="#0052CC" className="h-8 w-8 shrink-0" aria-hidden="true" />,
+  asana: <SiAsana color="#F06A6A" className="h-8 w-8 shrink-0" aria-hidden="true" />,
   todoist: <SiTodoist color="#E44332" className="h-8 w-8 shrink-0" aria-hidden="true" />,
   ticktick: <SiTicktick color="#4772FA" className="h-8 w-8 shrink-0" aria-hidden="true" />,
   vikunja: <SiVikunja color="#196AFF" className="h-8 w-8 shrink-0" aria-hidden="true" />,
 };
 
-const SOURCES: TileSource[] = ["backup", "atlassian", "todoist", "ticktick", "vikunja"];
+const SOURCES: TileSource[] = ["backup", "atlassian", "asana", "todoist", "ticktick", "vikunja"];
 
-/** An Atlassian job this wizard started and has not seen the end of. A fetch
+const SITE_SOURCES: SiteSource[] = ["atlassian", "asana"];
+
+/** A site job this wizard started and has not seen the end of. A fetch
  * runs for minutes and outlives the dialog, so reopening picks it up where it
  * is — still reading, or waiting for review — rather than losing it. */
-const atlassianJobKey = (communityId: number) => `imports:atlassian-job:${communityId}`;
+const siteJobKey = (source: SiteSource, communityId: number) =>
+  `imports:${source}-job:${communityId}`;
 
 type Step =
   | "source"
@@ -158,9 +173,14 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
   // The choose step is reachable only from a foreign tile, so the one
   // narrowing here spares every read of it below.
   const foreignSource: ForeignSourceKey | null =
-    source !== null && source !== "backup" && source !== "atlassian" && source !== "contacts"
+    source !== null &&
+    source !== "backup" &&
+    source !== "atlassian" &&
+    source !== "asana" &&
+    source !== "contacts"
       ? source
       : null;
+  const siteSource = SITE_SOURCES.find((site) => site === source);
 
   // Backup branch.
   const [file, setFile] = useState<File | null>(null);
@@ -178,8 +198,10 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
   const [columns, setColumns] = useState<ContactCsvColumn[]>([]);
   const [applied, setApplied] = useState<DataJobRead["result"]>(null);
 
-  // Atlassian branch.
+  // Atlassian and Asana branches: the connection each step after it reads,
+  // and the job reading the site.
   const [jiraConnection, setJiraConnection] = useState<AtlassianConnection | null>(null);
+  const [asanaConnection, setAsanaConnection] = useState<AsanaConnection | null>(null);
   const [jiraJobId, setJiraJobId] = useState<number | null>(null);
   // Properties unticked on the review: not created when the import runs.
   const [excludedProperties, setExcludedProperties] = useState<Set<string>>(new Set());
@@ -248,6 +270,7 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
       setPeopleMap({});
       setInstallPlugins(new Set());
       setJiraConnection(null);
+      setAsanaConnection(null);
       setJiraJobId(null);
       setExcludedProperties(new Set());
       importJob.reset();
@@ -256,11 +279,14 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
       // progress view instead of offering a new flow.
       commit("progress");
     } else if (!opensOn) {
-      const pending = Number(getItem(atlassianJobKey(communityId)));
-      if (Number.isFinite(pending) && pending > 0) {
-        setSource("atlassian");
-        setJiraJobId(pending);
-        commit("fetching");
+      for (const site of SITE_SOURCES) {
+        const pending = Number(getItem(siteJobKey(site, communityId)));
+        if (Number.isFinite(pending) && pending > 0) {
+          setSource(site);
+          setJiraJobId(pending);
+          commit("fetching");
+          break;
+        }
       }
     }
   }, [open]);
@@ -301,13 +327,21 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
   const chooseSource = (picked: Source) => {
     setSource(picked);
     setPickError(null);
-    go(picked === "backup" ? "pick" : picked === "atlassian" ? "connect" : "file");
+    go(
+      picked === "backup"
+        ? "pick"
+        : picked === "atlassian" || picked === "asana"
+          ? "connect"
+          : "file"
+    );
   };
 
-  const forgetJiraJob = () => removeItem(atlassianJobKey(communityId));
+  const forgetJiraJob = () => {
+    if (siteSource) removeItem(siteJobKey(siteSource, communityId));
+  };
 
   const handleJiraStarted = (job: DataJobRead) => {
-    setItem(atlassianJobKey(communityId), String(job.id));
+    if (siteSource) setItem(siteJobKey(siteSource, communityId), String(job.id));
     setJiraJobId(job.id);
     // Past this point the site is being read; the way out is Cancel.
     commit("fetching");
@@ -326,7 +360,7 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
     setJiraJobId(null);
     setStagedJob(null);
     // The connection is still good for another go, if there is one.
-    commit(jiraConnection ? "projects" : "connect");
+    commit((source === "asana" ? asanaConnection : jiraConnection) ? "projects" : "connect");
   };
 
   const handleBackupFile = async (picked: File) => {
@@ -602,7 +636,8 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
     choose: t("wizard.choose.prompt"),
     plan: t("wizard.plan.prompt"),
     people: t("wizard.people.prompt"),
-    connect: t("wizard.atlassian.connect.prompt"),
+    connect:
+      source === "asana" ? t("wizard.asana.connect.prompt") : t("wizard.atlassian.connect.prompt"),
     projects: t("wizard.atlassian.choose.prompt"),
     export: t("wizard.atlassian.export.prompt"),
     review: t("wizard.jira.review.prompt"),
@@ -806,7 +841,16 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
         </div>
       )}
 
-      {step === "connect" && (
+      {step === "connect" && source === "asana" && (
+        <AsanaConnectStep
+          onConnected={(connection) => {
+            setAsanaConnection(connection);
+            go("projects");
+          }}
+        />
+      )}
+
+      {step === "connect" && source !== "asana" && (
         <AtlassianConnectStep
           onConnected={(connection) => {
             setJiraConnection(connection);
@@ -820,7 +864,16 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
         <AtlassianExportStep initiatives={atlassianTargets} onStarted={handleJiraStarted} />
       )}
 
-      {step === "projects" && jiraConnection && (
+      {step === "projects" && source === "asana" && asanaConnection && (
+        <AsanaChooseStep
+          connection={asanaConnection}
+          initiatives={atlassianTargets}
+          onConnected={setAsanaConnection}
+          onStarted={handleJiraStarted}
+        />
+      )}
+
+      {step === "projects" && source !== "asana" && jiraConnection && (
         <AtlassianChooseStep
           connection={jiraConnection}
           initiatives={atlassianTargets}
@@ -831,6 +884,7 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
       {step === "fetching" && jiraJobId != null && (
         <AtlassianFetchingStep
           jobId={jiraJobId}
+          source={siteSource}
           onStaged={handleJiraStaged}
           onStopped={handleJiraStopped}
         />
@@ -842,8 +896,18 @@ export function ImportWizard({ open, onOpenChange, contactsInto }: ImportWizardP
             job={stagedJob}
             excluded={excludedProperties}
             onExcludedChange={setExcludedProperties}
+            // The listing this session connected with; a fetch resumed in a
+            // later one has none, and shows the ids.
+            projectNames={Object.fromEntries(
+              (asanaConnection?.listing.projects ?? []).map((project) => [
+                project.gid,
+                project.name,
+              ])
+            )}
           />
-          <p className="text-muted-foreground text-xs">{t("wizard.jira.review.note")}</p>
+          <p className="text-muted-foreground text-xs">
+            {source === "asana" ? t("wizard.asana.review.note") : t("wizard.jira.review.note")}
+          </p>
           <div className="flex gap-2">
             <Button variant="outline" className="flex-1" onClick={() => void handleCancelStaged()}>
               {t("wizard.cancelUpload")}

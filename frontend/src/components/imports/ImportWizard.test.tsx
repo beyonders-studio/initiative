@@ -230,6 +230,44 @@ describe("ImportWizard", () => {
     expect(screen.getByLabelText(/api token/i)).toHaveAttribute("type", "password");
   });
 
+  it("reads an Asana workspace: the tile opens the token step", async () => {
+    renderWithProviders(<ImportWizard open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /^asana/i }));
+    expect(await screen.findByLabelText(/personal access token/i)).toHaveAttribute(
+      "type",
+      "password"
+    );
+    expect(screen.queryByLabelText(/site address/i)).not.toBeInTheDocument();
+  });
+
+  it("picks an Asana fetch back up and reviews it in Asana's terms", async () => {
+    localStorage.setItem("imports:asana-job:1", "79");
+    server.use(
+      communityHttp.get("/data-jobs/:jobId", () =>
+        HttpResponse.json({
+          ...STAGED_JOB,
+          id: 79,
+          source: "asana",
+          plan: {
+            atlassian: {
+              portfolios: 1,
+              projects: 1,
+              tasks: 9,
+              left_behind: [{ name: "followers", count: 2 }],
+            },
+            people: [],
+          },
+        })
+      )
+    );
+    renderWithProviders(<ImportWizard open onOpenChange={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByText("1 portfolio, as a new initiative")).toBeInTheDocument()
+    );
+    expect(screen.getByText("Followers on 2 tasks")).toBeInTheDocument();
+    expect(screen.getByText(/each portfolio into a new initiative/i)).toBeInTheDocument();
+  });
+
   it("picks a Jira fetch back up when the wizard is opened again", async () => {
     // A fetch outlives the dialog; the job it started is remembered, and
     // reopening lands on its review once it has been staged.

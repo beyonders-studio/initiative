@@ -16,6 +16,7 @@
       "names": {
         "backup": "Initiative-Sicherung",
         "atlassian": "Jira & Confluence",
+        "asana": "Asana",
         "todoist": "Todoist",
         "ticktick": "TickTick",
         "vikunja": "Vikunja"
@@ -23,6 +24,7 @@
       "descriptions": {
         "backup": "Eine aus Initiative exportierte .zip-Datei, unverändert zurückgespielt.",
         "atlassian": "Projekte und Bereiche direkt aus deiner Atlassian-Site.",
+        "asana": "Portfolios und Projekte direkt aus deinem Asana-Arbeitsbereich.",
         "todoist": "Ein als CSV exportiertes Projekt.",
         "ticktick": "Eine Sicherungs-CSV mit allen Listen.",
         "vikunja": "Die data.json aus einem Vikunja-Export."
@@ -176,6 +178,77 @@
       "crossLinks_one": "{{count}} Verweis zwischen einem Vorgang und einer Seite, verknüpft",
       "crossLinks_other": "{{count}} Verweise zwischen Vorgängen und Seiten, verknüpft"
     },
+    "asana": {
+      "connect": {
+        "prompt": "Mit deinem Asana-Konto verbinden.",
+        "tokenLabel": "Persönliches Zugriffstoken",
+        "tokenLink": "Eines in der Asana-Entwicklerkonsole erstellen",
+        "failed": "Wir konnten keine Verbindung zu Asana herstellen."
+      },
+      "choose": {
+        "workspaceLabel": "Arbeitsbereich",
+        "portfoliosLabel": "Deine eigenen Portfolios",
+        "projectCount_one": "{{count}} Projekt",
+        "projectCount_other": "{{count}} Projekte",
+        "portfoliosInside_one": "{{count}} Portfolio darin",
+        "portfoliosInside_other": "{{count}} Portfolios darin",
+        "portfoliosHint": "Jedes ausgewählte Portfolio wird eine neue Initiative, ebenso jedes Portfolio darin. Ihre Projekte kommen mit.",
+        "portfoliosUnavailable": "Asana listet in diesem Arbeitsbereich keine Portfolios auf: Sie gehören zum Advanced-Tarif.",
+        "projectsOnly": "Seine Projekte können trotzdem übernommen werden.",
+        "tasks_one": "{{count}} Aufgabe",
+        "tasks_other": "{{count}} Aufgaben",
+        "archived": "archiviert",
+        "initiativeHint": "Hierhin kommen die Projekte, die du einzeln auswählst.",
+        "nothingHere": "Dieses Token sieht in diesem Arbeitsbereich nichts, was sich übernehmen ließe.",
+        "note": "Jedes Projekt wird als neues Projekt angelegt. Geschrieben wird erst, nachdem du geprüft hast, was wir gefunden haben."
+      },
+      "fetch": {
+        "title": "Dein Asana-Arbeitsbereich wird gelesen…",
+        "progress": "Bisher {{tasks}} Aufgaben aus {{projects}} Projekten gelesen"
+      },
+      "review": {
+        "portfolios_one": "{{count}} Portfolio, als neue Initiative",
+        "portfolios_other": "{{count}} Portfolios, jedes als neue Initiative",
+        "posts_one": "{{count}} Status-Update, als Beitrag",
+        "posts_other": "{{count}} Status-Updates, als Beiträge",
+        "goals_one": "{{count}} Ziel, als Fortschritt-Widget auf einem Goals-Dashboard",
+        "goals_other": "{{count}} Ziele, als Fortschritt-Widgets auf einem Goals-Dashboard",
+        "linksOutside_one": "{{count}} Verknüpfung zu einer Aufgabe, die du nicht ausgewählt hast",
+        "linksOutside_other": "{{count}} Verknüpfungen zu Aufgaben, die du nicht ausgewählt hast",
+        "skippedTasks_one": "{{count}} Aufgabe, die wir nicht lesen konnten",
+        "skippedTasks_other": "{{count}} Aufgaben, die wir nicht lesen konnten",
+        "note": "Wenn du den Import startest, wird all das geschrieben: jedes Portfolio in eine neue Initiative, die einzeln ausgewählten Projekte in die gewählte Initiative. Abbrechen verwirft es.",
+        "leftBehind": {
+          "time_entries_one": "Zeiteinträge bei {{count}} Aufgabe; die Summe kommt als Time tracked (hours) an",
+          "time_entries_other": "Zeiteinträge bei {{count}} Aufgaben; die Summen kommen als Time tracked (hours) an",
+          "followers_one": "Follower bei {{count}} Aufgabe",
+          "followers_other": "Follower bei {{count}} Aufgaben",
+          "likes_one": "{{count}} Like auf einer Aufgabe",
+          "likes_other": "{{count}} Likes auf Aufgaben",
+          "approval_answers_one": "Antworten bei {{count}} Genehmigungsaufgabe, die erledigt ankommt",
+          "approval_answers_other": "Antworten bei {{count}} Genehmigungsaufgaben, die erledigt ankommen",
+          "other_project_values_one": "Abschnitts- und Feldwerte, die {{count}} Aufgabe in ihren anderen Projekten hat",
+          "other_project_values_other": "Abschnitts- und Feldwerte, die {{count}} Aufgaben in ihren anderen Projekten haben",
+          "contribution_weights_one": "Von Hand gesetzte Beitragsgewichte bei {{count}} Ziel",
+          "contribution_weights_other": "Von Hand gesetzte Beitragsgewichte bei {{count}} Zielen",
+          "cross_initiative_links_one": "{{count}} Verknüpfung, die in eine andere Initiative reichen würde",
+          "cross_initiative_links_other": "{{count}} Verknüpfungen, die in eine andere Initiative reichen würden",
+          "projects_in_other_portfolios_one": "{{count}} Projekt in mehreren ausgewählten Portfolios, das nur mit dem ersten kommt",
+          "projects_in_other_portfolios_other": "{{count}} Projekte in mehreren ausgewählten Portfolios, die nur mit dem ersten kommen",
+          "goals_without_work_one": "{{count}} Ziel, dessen Projekte und Aufgaben nicht übernommen werden",
+          "goals_without_work_other": "{{count}} Ziele, deren Projekte und Aufgaben nicht übernommen werden",
+          "posts_not_allowed_one": "{{count}} Status-Update, weil die gewählte Initiative keine Beiträge von dir annimmt",
+          "posts_not_allowed_other": "{{count}} Status-Updates, weil die gewählte Initiative keine Beiträge von dir annimmt",
+          "goals_not_allowed_one": "{{count}} Ziel, weil die gewählte Initiative keine Dashboards von dir annimmt",
+          "goals_not_allowed_other": "{{count}} Ziele, weil die gewählte Initiative keine Dashboards von dir annimmt"
+        }
+      },
+      "errors": {
+        "IMPORT_SOURCE_AUTH": "Asana hat dieses Token abgelehnt. Prüfe, ob es ein persönliches Zugriffstoken ist, das nicht widerrufen wurde.",
+        "IMPORT_SOURCE_UNREACHABLE": "Wir konnten Asana nicht erreichen oder seine Antwort nicht lesen. Versuche es in ein paar Minuten erneut.",
+        "IMPORT_SUPERADMIN_REQUIRED": "Nur ein Superadmin kann Portfolios übernehmen, denn jedes wird eine neue Initiative."
+      }
+    },
     "jira": {
       "review": {
         "prompt": "Das haben wir gefunden. Noch wurde nichts geschrieben.",
@@ -311,6 +384,8 @@
       "expired": "Abgelaufen"
     },
     "source": {
+      "asana": "Asana",
+      "atlassian": "Jira & Confluence",
       "backup": "Backup",
       "initiative-project": "Projekt",
       "initiative-file": "Datei",

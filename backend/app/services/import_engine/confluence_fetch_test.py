@@ -11,8 +11,12 @@ import httpx2
 import pytest
 
 from app.core.messages import ImportEngineMessages
-from app.services.import_engine import atlassian, confluence_fetch
-from app.services.import_engine.atlassian_bundle import BundleWriter, merge_people
+from app.services.import_engine import atlassian, confluence_fetch, source_api
+from app.services.import_engine.atlassian_bundle import (
+    BundleInitiative,
+    BundleWriter,
+    merge_people,
+)
 from app.services.import_engine.atlassian_test import answered
 from app.services.import_engine.contract import ImportEngineError
 from app.services.import_engine.jira_attachments import bundle_budget
@@ -29,7 +33,7 @@ def _no_waiting(monkeypatch):
     async def fake_sleep(seconds: float) -> None:
         return None
 
-    monkeypatch.setattr(atlassian, "_sleep", fake_sleep)
+    monkeypatch.setattr(source_api, "_sleep", fake_sleep)
 
 
 def _page(page_id, title, parent=None, parent_type="page", position=0, body=None):
@@ -146,7 +150,7 @@ def _site(
             )
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     return calls
 
 
@@ -163,13 +167,18 @@ async def _bundle(**kw):
             **kw,
         )
         bundle = writer.finish(
+            initiatives=[
+                BundleInitiative(
+                    name="Imported",
+                    target_initiative_id=42,
+                    wikis=fetched.envelopes,
+                    wiki_files=fetched.files,
+                )
+            ],
             images=fetched.images,
-            wikis=fetched.envelopes,
-            wiki_files=fetched.files,
             people=merge_people([], fetched.people),
             guild_id=1,
             guild_name="acme.atlassian.net",
-            target_initiative_id=42,
             app_version="0.78.0-test",
             site_url=CREDENTIAL.site_url,
         ).read_bytes()

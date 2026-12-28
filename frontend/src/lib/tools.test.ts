@@ -469,6 +469,8 @@ describe("tool imports", () => {
       const file = await import(`../../public/locales/${locale}/imports.json`);
       const labels = (file.default ?? file).table.source as Record<string, string>;
       const expected = [
+        "asana",
+        "atlassian",
         "backup",
         "contacts-csv",
         "initiative-plugin",

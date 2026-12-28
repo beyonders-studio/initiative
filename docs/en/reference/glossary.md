@@ -13,10 +13,11 @@ If you've used another project tool, you already know most of this under differe
 | What you called it | What it is here |
 |---|---|
 | Workspace, organization, site | A **community** |
-| Team, department, folder | An **initiative** |
+| Team, department, folder, portfolio | An **initiative** |
 | Board, list, project | A **project**. Board is one of the ways to look at it. |
 | Card, item, issue, ticket, work item | A **task** |
-| Column, list on a board, section, stage | A **status** |
+| Column, list on a board, stage | A **status** |
+| Section | A **status** when it's a stage of the work, otherwise a choice **property** the project's views are grouped by |
 | Epic, parent item | A **task** with subtasks under it |
 | Label | A **tag** |
 | Custom field | A **tag** that holds a value, for anything in an initiative or the community, or a **property**, for one tool or its items |

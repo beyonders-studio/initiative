@@ -55,11 +55,11 @@ from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
 from app.schemas.tenant.import_job import ContactCsvImportRequest
 from app.services import data_jobs
 from app.services.data_jobs import JobOutcome
-from app.services.import_engine import atlassian_job, contacts_csv
+from app.services.import_engine import asana_fetch, atlassian_job, contacts_csv
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import limits as import_limits
-from app.services.import_engine.atlassian import throttled
 from app.services.import_engine.contract import ImportEngineError
+from app.services.import_engine.source_api import throttled
 from app.services.platform import accounts as accounts_service
 
 logger = logging.getLogger(__name__)
@@ -85,6 +85,10 @@ def _open_user_session(guild_id: int) -> AbstractAsyncContextManager[AsyncSessio
 
 _FETCH = "fetch"
 _APPLY = "apply"
+
+#: The sources whose bundle a fetch wrote: an Atlassian site's, an Asana
+#: workspace's.
+_FETCHED = (atlassian_job.SOURCE, asana_fetch.SOURCE)
 
 
 def _slots(kind: str) -> int:
@@ -342,10 +346,10 @@ async def _execute(session: AsyncSession, job: DataJob, *, guild_id: int) -> dic
     if not job.file_ref:
         raise ImportEngineError(ImportEngineMessages.IMPORT_INVALID_PARAMS)
 
-    if job.source in ("backup", atlassian_job.SOURCE):
-        # A fetched bundle is a backup-shaped zip filing into an initiative
-        # that exists, so it takes the backup path — which gates it by the
-        # create permission there rather than by the community's seat.
+    if job.source in ("backup", *_FETCHED):
+        # A fetched bundle is a backup-shaped zip, so it takes the backup
+        # path — which gates it by the create permission in an initiative
+        # that exists, and by the community's seat for one it creates.
         from app.services.import_engine import backup as backup_service
 
         async def touch() -> None:
@@ -383,7 +387,7 @@ async def _execute(session: AsyncSession, job: DataJob, *, guild_id: int) -> dic
                     heartbeat=throttled(touch),
                     # A fetched bundle is one this app wrote, and its
                     # envelopes may run larger than an upload's.
-                    fetched=job.source == atlassian_job.SOURCE,
+                    fetched=job.source in _FETCHED,
                     anchor=datetime.fromisoformat(anchor) if anchor else None,
                     join=(job.params or {}).get("join"),
                     restore_community=(job.params or {}).get("restore_community")

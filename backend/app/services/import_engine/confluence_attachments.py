@@ -26,7 +26,6 @@ from typing import Any, BinaryIO
 
 from app.core.messages import ImportEngineMessages
 from app.services.data_jobs import while_beating
-from app.services.import_engine.atlassian import HEARTBEAT_SECONDS
 from app.services.import_engine.contract import ImportEngineError
 from app.services.import_engine.jira_attachments import (
     IMAGE_TYPES,
@@ -38,6 +37,7 @@ from app.services.import_engine.jira_attachments import (
     file_can_hold,
     file_extension,
 )
+from app.services.import_engine.source_api import HEARTBEAT_SECONDS
 
 #: The most a diagram's source may take: a page is no place for more.
 MAX_DIAGRAM_BYTES = 256 * 1024

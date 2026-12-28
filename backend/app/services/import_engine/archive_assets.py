@@ -31,8 +31,8 @@ from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.services.data_jobs import while_beating
-from app.services.import_engine.atlassian import HEARTBEAT_SECONDS
 from app.services.import_engine.contract import ImportEngineError
+from app.services.import_engine.source_api import HEARTBEAT_SECONDS
 from app.services.import_engine.zip_bounds import copy_member
 
 if TYPE_CHECKING:

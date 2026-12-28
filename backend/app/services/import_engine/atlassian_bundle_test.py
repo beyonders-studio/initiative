@@ -1,11 +1,16 @@
-"""The one bundle an Atlassian fetch writes."""
+"""The one bundle a connected import writes."""
 
 import zipfile
 from collections import Counter
 
 import pytest
 
-from app.services.import_engine.atlassian_bundle import BundleWriter, merge_people
+from app.services.import_engine.atlassian_bundle import (
+    BundleInitiative,
+    BundlePost,
+    BundleWriter,
+    merge_people,
+)
 from app.services.import_engine.backup import read_manifest
 from app.services.import_engine.jira_attachments import StoredImage
 from app.services.import_engine.zip_bounds import open_zip
@@ -33,15 +38,17 @@ def _stored(key, content_type="image/png", size=4):
     )
 
 
-def _finish(writer, **kwargs):
+def _finish(writer, images=(), **initiative):
     return writer.finish(
+        initiatives=[
+            BundleInitiative(name="Imported", target_initiative_id=9, **initiative)
+        ],
+        images=images,
         people=[],
         guild_id=1,
         guild_name="acme.atlassian.net",
-        target_initiative_id=9,
         app_version="0.78.0-test",
         site_url="https://acme.atlassian.net",
-        **kwargs,
     )
 
 
@@ -86,6 +93,68 @@ async def test_files_are_written_as_they_arrive_and_the_bundle_is_left_whole_or_
         path = writer.path
         assert path.exists()
     assert not path.exists()
+
+
+def test_each_initiative_carries_its_own_and_projects_are_numbered_first():
+    """Projects come first, numbered across the bundle, so another entry can
+    name one as ``project:<n>``; a new initiative carries its members, its
+    own properties, a dashboard and posts written about in its activity."""
+    import json
+
+    def project(name):
+        return {"project": {"name": name}}
+
+    post = BundlePost(
+        {"name": "Week 1"},
+        author_handle="Robin Ade",
+        created_at="2026-03-02T09:00:00+00:00",
+        related_to=["project:2"],
+    )
+    with BundleWriter() as writer:
+        path = writer.finish(
+            initiatives=[
+                BundleInitiative(
+                    name="Chosen",
+                    target_initiative_id=9,
+                    projects=[("a", project("A"))],
+                ),
+                BundleInitiative(
+                    name="Launch",
+                    projects=[("b", project("B"))],
+                    posts=[post],
+                    dashboards=[{"name": "Goals"}],
+                    members=["Robin Ade"],
+                    property_definitions=[{"name": "Budget", "type": "number"}],
+                ),
+            ],
+            people=[],
+            guild_id=1,
+            guild_name="app.asana.com",
+            app_version="0.78.0-test",
+            site_url="https://app.asana.com",
+        )
+        archive = open_zip(path)
+        manifest = read_manifest(archive)
+        chosen, launch = manifest.initiatives
+        assert (chosen.target_initiative_id, launch.target_initiative_id) == (9, None)
+        assert launch.name == "Launch"
+        assert set(launch.tools) == {"project", "dashboard", "post"}
+        by_type = {(e.initiative_id, e.type): e for e in manifest.entries}
+        assert by_type[(1, "initiative-project")].entity_id == 1
+        assert by_type[(2, "initiative-project")].entity_id == 2
+        structure = json.loads(archive.read(by_type[(2, "initiative-structure")].path))
+        assert structure["members"] == [{"handle": "Robin Ade", "role": "member"}]
+        properties = json.loads(
+            archive.read(by_type[(2, "initiative-properties")].path)
+        )
+        assert properties["properties"][0]["name"] == "Budget"
+        activity = json.loads(archive.read(by_type[(2, "initiative-activity")].path))
+        post_ref = f"entry:{by_type[(2, 'initiative-post')].path}"
+        assert activity["items"][post_ref]["author_handle"] == "Robin Ade"
+        assert activity["relationships"] == [
+            {"source": post_ref, "type": "related_to", "target": "project:2"}
+        ]
+        archive.close()
 
 
 def test_a_bundle_opens_past_the_upload_bounds(monkeypatch):

@@ -25,11 +25,8 @@ from app.services.import_engine import confluence_attachments, confluence_mappin
 from app.services.import_engine import limits as import_limits
 from app.services.import_engine.atlassian import (
     AtlassianCredential,
-    Heartbeat,
-    Walk,
     get_file,
     get_json,
-    throttled,
 )
 from app.services.import_engine.confluence_storage import diagram_files
 from app.services.import_engine.contract import ImportEngineError
@@ -38,6 +35,7 @@ from app.services.import_engine.jira_attachments import (
     AssetSink,
     StoredImage,
 )
+from app.services.import_engine.source_api import Heartbeat, Walk, throttled
 
 logger = logging.getLogger(__name__)
 

@@ -46,8 +46,8 @@ from app.services.data_jobs import JobOutcome
 from app.services.export import engine as export_engine
 from app.services.export import limits as export_limits
 from app.services.export import plugins as export_plugins
-from app.services.import_engine import atlassian
-from app.services.import_engine.atlassian import throttled
+from app.services.import_engine import source_api
+from app.services.import_engine.source_api import throttled
 from app.services.platform import accounts as accounts_service
 
 logger = logging.getLogger(__name__)
@@ -289,7 +289,7 @@ async def _execute(
                 auth_context.reset()
 
     request = await data_jobs.while_beating(
-        build(), heartbeat, every=atlassian.HEARTBEAT_SECONDS
+        build(), heartbeat, every=source_api.HEARTBEAT_SECONDS
     )
     # A backup's container plug-ins hand their own parts over, on the job's
     # own session: the build's is the creator's, and reads.

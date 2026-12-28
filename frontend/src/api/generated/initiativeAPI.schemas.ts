@@ -1928,6 +1928,123 @@ export interface ArchiveResponse {
 }
 
 /**
+ * What somebody types into the connect step, and the workspace they are
+ * looking at once they have connected.
+ */
+export interface AsanaConnectRequest {
+  /**
+   * A personal access token from Asana's developer console. It is never
+   * returned.
+   * @minLength 1
+   * @maxLength 2000
+   */
+  token: string;
+  /** The workspace to list; the token's first when left out. */
+  workspace_gid?: string | null;
+}
+
+/**
+ * One workspace or organization the token reaches.
+ */
+export interface AsanaWorkspace {
+  gid: string;
+  /** Its name. */
+  name: string;
+}
+
+/**
+ * One project in the workspace.
+ */
+export interface AsanaProject {
+  gid: string;
+  /** Its name. */
+  name: string;
+  archived?: boolean;
+  /** How many tasks it holds; ``null`` when Asana could not say. */
+  task_count?: number | null;
+}
+
+/**
+ * One portfolio the token's account owns, and what it holds.
+ */
+export interface AsanaPortfolio {
+  gid: string;
+  /** Its name. */
+  name: string;
+  project_gids?: string[];
+  /** The portfolios inside it, each a new initiative too. */
+  portfolio_gids?: string[];
+}
+
+/**
+ * The workspace's portfolios. ``available`` is false where Asana will
+ * not list them, as on a plan without portfolios: its projects can still be
+ * brought.
+ */
+export interface AsanaPortfolioProbe {
+  available?: boolean;
+  /** Why they are unavailable, as an ``IMPORT_SOURCE_*`` code, when they are. */
+  reason?: string | null;
+  portfolios?: AsanaPortfolio[];
+}
+
+/**
+ * The connect step's answer: the workspaces, and what is in the one
+ * listed.
+ */
+export interface AsanaConnectResponse {
+  workspaces?: AsanaWorkspace[];
+  /** The workspace the projects and portfolios are in. */
+  workspace_gid: string;
+  projects?: AsanaProject[];
+  portfolios?: AsanaPortfolioProbe;
+}
+
+/**
+ * The choose step's answer. Each portfolio becomes a new initiative under
+ * its name, and so does each portfolio inside it; projects ticked on their
+ * own land in ``initiative_id``. Either list may be empty, not both.
+ */
+export interface AsanaImportRequest {
+  /**
+   * The token the connect step proved. Stored encrypted until the import is
+   * done, and never returned.
+   * @minLength 1
+   * @maxLength 2000
+   */
+  token: string;
+  /**
+   * @minLength 1
+   * @maxLength 32
+   */
+  workspace_gid: string;
+  /**
+   * @maxItems 200
+   * @items.minLength 1
+   * @items.maxLength 32
+   */
+  portfolio_gids?: string[];
+  /**
+   * @maxItems 200
+   * @items.minLength 1
+   * @items.maxLength 32
+   */
+  project_gids?: string[];
+  /**
+   * Where projects ticked on their own land; needed when there are any. It has
+   * to have projects switched on and let the person importing create them.
+   */
+  initiative_id?: number | null;
+  /** Bring each task's comments across. It makes a large import slower. */
+  include_comments?: boolean;
+  /**
+   * Bring attachments stored in Asana across. They count against the
+   * community's storage.
+   */
+  include_attachments?: boolean;
+}
+
+/**
  * One Confluence space the token can see.
  */
 export interface AtlassianConfluenceSpace {

@@ -82,6 +82,35 @@ No token to hand, or a Confluence your server can't reach, like one on the offic
 
 It's read the same way and you get the same review, though comments stay behind, and people are matched by the names the export prints.
 
+## Import from Asana
+
+Asana has no export that holds everything, so the import reads your workspace directly, from the portfolio down to the status update somebody posted at 11 p.m. the night before the launch. You'll need a personal access token from Asana's developer console; the import window links to where you make one.
+
+1. Open **Community settings** and select **Data**.
+2. Select **Import…**.
+3. Choose **Asana**.
+4. Paste your **Personal access token**.
+5. Select **Connect**.
+6. If your token reaches more than one workspace, choose the **Workspace**.
+7. Tick the **Portfolios you own** and **Projects** to bring over.
+8. Choose the initiative the projects you ticked on their own land in.
+9. Tick **Bring comments** and **Bring attachments** if you want them.
+10. Select **Start reading**.
+11. Wait while it reads, then check what it found. Nothing has been written yet. Untick any fields you don't want added.
+12. Select **Next**. If nobody in it needs matching, the button says **Start import** instead, and selecting it finishes the job.
+13. Under **Who are these people here?**, check who each person is here.
+14. Select **Start import**.
+
+As with Jira, the token is used only to read what you picked, and it's deleted as soon as it's been read. The review lists what won't come across too: time logged entry by entry (the total does come), followers, likes, formula fields, and whatever somebody already answered on an approval task.
+
+**Each portfolio** becomes a new initiative under its name, and so does any portfolio inside it. Portfolios are offered to superadmins only, since each one makes an initiative, and only the ones you own in Asana, which are the ones Asana lists for your token. The portfolio's fields become [tags](tags.md) holding each project's value, and its status updates become posts.
+
+**Each project** becomes a project with its dates and description, archived if it was archived in Asana. Its status (On track, At risk and the rest) is the project's own **Status** property, and each status update is a post on it, by whoever wrote it. When its sections are the stages of the work, like To do, Doing and Done, they become its statuses. When they're something else, like Design and Marketing or Week 1 and Week 2, each task keeps its section in a **Section** property and the project's views start grouped by it. Either way, a task ticked done in Asana arrives done.
+
+Tasks keep their assignees, dates, tags, comments and attachments, with subtasks under their parents and the project's fields as its **Properties**. Time tracked arrives as each task's total in hours. A task that waits on another waits on it here, in the same way. A milestone comes in as a Milestone task, and an approval task asks whoever it was assigned to in Asana to approve it. A task in several projects lives in the first one you ticked and shows in the others' lists.
+
+**Each goal** becomes a Progress widget on a **Goals** dashboard in the initiative its work landed in, with the goal's target and due date as its **Target** and **Target date**. A goal Asana measures by its tasks counts them here, and one somebody updates by hand gets its latest number [written in](dashboards.md).
+
 ## Put back an Initiative backup
 
 A backup is the file Initiative makes when you export a community or an initiative as an **Importable backup** (see [Export the whole community](running-a-community.md#export-the-whole-community)). It works on this server or another one, as long as it was made on Initiative 0.78 or later: an older one restores on 0.78 first, and a backup made there then restores here.

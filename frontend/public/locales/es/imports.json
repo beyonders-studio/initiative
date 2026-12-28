@@ -16,6 +16,7 @@
       "names": {
         "backup": "Copia de seguridad de Initiative",
         "atlassian": "Jira y Confluence",
+        "asana": "Asana",
         "todoist": "Todoist",
         "ticktick": "TickTick",
         "vikunja": "Vikunja"
@@ -23,6 +24,7 @@
       "descriptions": {
         "backup": "Un .zip exportado de Initiative, restaurado tal como estaba.",
         "atlassian": "Proyectos y espacios leídos directamente de tu sitio de Atlassian.",
+        "asana": "Portafolios y proyectos leídos directamente de tu espacio de trabajo de Asana.",
         "todoist": "Un proyecto exportado en CSV.",
         "ticktick": "Un CSV de copia de seguridad con todas las listas.",
         "vikunja": "El data.json de una exportación de Vikunja."
@@ -176,6 +178,77 @@
       "crossLinks_one": "{{count}} enlace entre una incidencia y una página, unido",
       "crossLinks_other": "{{count}} enlaces entre incidencias y páginas, unidos"
     },
+    "asana": {
+      "connect": {
+        "prompt": "Conéctate a tu cuenta de Asana.",
+        "tokenLabel": "Token de acceso personal",
+        "tokenLink": "Crea uno en la consola para desarrolladores de Asana",
+        "failed": "No pudimos conectar con Asana."
+      },
+      "choose": {
+        "workspaceLabel": "Espacio de trabajo",
+        "portfoliosLabel": "Portafolios que son tuyos",
+        "projectCount_one": "{{count}} proyecto",
+        "projectCount_other": "{{count}} proyectos",
+        "portfoliosInside_one": "{{count}} portafolio dentro",
+        "portfoliosInside_other": "{{count}} portafolios dentro",
+        "portfoliosHint": "Cada portafolio que marques se convierte en una iniciativa nueva, igual que cada portafolio que contenga. Sus proyectos vienen con ellos.",
+        "portfoliosUnavailable": "Asana no muestra portafolios en este espacio de trabajo: vienen con su plan Advanced.",
+        "projectsOnly": "Sus proyectos se pueden traer igualmente.",
+        "tasks_one": "{{count}} tarea",
+        "tasks_other": "{{count}} tareas",
+        "archived": "archivado",
+        "initiativeHint": "Aquí llegan los proyectos que marques por separado.",
+        "nothingHere": "Este token no ve nada que traer en este espacio de trabajo.",
+        "note": "Cada proyecto llega como un proyecto nuevo. No se escribe nada hasta que hayas revisado lo que encontramos."
+      },
+      "fetch": {
+        "title": "Leyendo tu espacio de trabajo de Asana…",
+        "progress": "{{tasks}} tareas de {{projects}} proyectos leídas hasta ahora"
+      },
+      "review": {
+        "portfolios_one": "{{count}} portafolio, como una iniciativa nueva",
+        "portfolios_other": "{{count}} portafolios, cada uno como una iniciativa nueva",
+        "posts_one": "{{count}} actualización de estado, como publicación",
+        "posts_other": "{{count}} actualizaciones de estado, como publicaciones",
+        "goals_one": "{{count}} objetivo, como widget de Progreso en un panel Goals",
+        "goals_other": "{{count}} objetivos, como widgets de Progreso en un panel Goals",
+        "linksOutside_one": "{{count}} enlace a una tarea que no elegiste",
+        "linksOutside_other": "{{count}} enlaces a tareas que no elegiste",
+        "skippedTasks_one": "{{count}} tarea que no pudimos leer",
+        "skippedTasks_other": "{{count}} tareas que no pudimos leer",
+        "note": "Al iniciar la importación, todo esto se escribe: cada portafolio en una iniciativa nueva, y los proyectos marcados por separado en la iniciativa que elegiste. Cancelar lo descarta.",
+        "leftBehind": {
+          "time_entries_one": "Registros de tiempo de {{count}} tarea; el total llega como Time tracked (hours)",
+          "time_entries_other": "Registros de tiempo de {{count}} tareas; los totales llegan como Time tracked (hours)",
+          "followers_one": "Seguidores de {{count}} tarea",
+          "followers_other": "Seguidores de {{count}} tareas",
+          "likes_one": "{{count}} me gusta en una tarea",
+          "likes_other": "{{count}} me gusta en tareas",
+          "approval_answers_one": "Respuestas de {{count}} tarea de aprobación, que llega terminada",
+          "approval_answers_other": "Respuestas de {{count}} tareas de aprobación, que llegan terminadas",
+          "other_project_values_one": "Valores de sección y de campo que {{count}} tarea tiene en sus otros proyectos",
+          "other_project_values_other": "Valores de sección y de campo que {{count}} tareas tienen en sus otros proyectos",
+          "contribution_weights_one": "Pesos de contribución puestos a mano en {{count}} objetivo",
+          "contribution_weights_other": "Pesos de contribución puestos a mano en {{count}} objetivos",
+          "cross_initiative_links_one": "{{count}} enlace que pasaría a otra iniciativa",
+          "cross_initiative_links_other": "{{count}} enlaces que pasarían a otra iniciativa",
+          "projects_in_other_portfolios_one": "{{count}} proyecto en más de un portafolio marcado, que llega solo con el primero",
+          "projects_in_other_portfolios_other": "{{count}} proyectos en más de un portafolio marcado, que llegan solo con el primero",
+          "goals_without_work_one": "{{count}} objetivo cuyos proyectos y tareas no se traen",
+          "goals_without_work_other": "{{count}} objetivos cuyos proyectos y tareas no se traen",
+          "posts_not_allowed_one": "{{count}} actualización de estado, porque la iniciativa que elegiste no acepta publicaciones tuyas",
+          "posts_not_allowed_other": "{{count}} actualizaciones de estado, porque la iniciativa que elegiste no acepta publicaciones tuyas",
+          "goals_not_allowed_one": "{{count}} objetivo, porque la iniciativa que elegiste no acepta paneles tuyos",
+          "goals_not_allowed_other": "{{count}} objetivos, porque la iniciativa que elegiste no acepta paneles tuyos"
+        }
+      },
+      "errors": {
+        "IMPORT_SOURCE_AUTH": "Asana rechazó ese token. Comprueba que sea un token de acceso personal que no se haya revocado.",
+        "IMPORT_SOURCE_UNREACHABLE": "No pudimos conectar con Asana, o no pudimos leer su respuesta. Inténtalo de nuevo en unos minutos.",
+        "IMPORT_SUPERADMIN_REQUIRED": "Solo un superadministrador puede traer portafolios, porque cada uno se convierte en una iniciativa nueva."
+      }
+    },
     "jira": {
       "review": {
         "prompt": "Esto es lo que encontramos. Todavía no se ha escrito nada.",
@@ -311,6 +384,8 @@
       "expired": "Caducado"
     },
     "source": {
+      "asana": "Asana",
+      "atlassian": "Jira y Confluence",
       "backup": "Copia de seguridad",
       "initiative-project": "Proyecto",
       "initiative-file": "Archivo",
