@@ -289,6 +289,60 @@ async def test_a_link_the_surface_does_not_make_is_refused(
     assert response.json()["code"] == RelationshipMessages.ENDPOINT_ARCHIVED
 
 
+async def test_many_things_are_linked_at_once_every_link_or_none(
+    client: AsyncClient, acting_user, session
+):
+    """The bulk form links each of many files to each of its ends, on the rules
+    one link has. One it would refuse, to another initiative's project, refuses
+    the whole request and nothing is made; a link already there, and a file
+    named twice, are left as they are."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    task = await create_task(session, a.project)
+    files = [await create_file(session, a.initiative, a.user) for _ in range(3)]
+    await create_relationship(
+        session,
+        a.guild,
+        source=("file", files[0].id),
+        target=("project", a.project.id),
+    )
+    elsewhere = await create_initiative(session, a.guild, a.user)
+    far = await create_project(session, elsewhere, a.user)
+
+    def bulk(*targets: dict):
+        return client.post(
+            f"{_url(a)}/bulk",
+            headers=a.headers,
+            json={
+                "source_type": "file",
+                "source_ids": [f.id for f in files] + [files[0].id],
+                "relationship_type": "attached",
+                "targets": list(targets),
+            },
+        )
+
+    async def linked(entity: str) -> list[int]:
+        found = await client.get(_url(a), headers=a.headers, params={"entity": entity})
+        assert found.status_code == 200, found.text
+        return sorted(edge["other"]["id"] for edge in found.json()["items"])
+
+    project = {"type": "project", "id": a.project.id}
+    refused = await bulk(
+        project, {"type": "task", "id": task.id}, {"type": "project", "id": far.id}
+    )
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["code"] == RelationshipMessages.CROSS_INITIATIVE
+    assert await linked(f"task:{task.id}") == []
+
+    made = await bulk(project, {"type": "task", "id": task.id})
+    assert made.status_code == 200, made.text
+    assert made.json() == {"updated_count": 3}
+    ids = sorted(f.id for f in files)
+    assert await linked(f"project:{a.project.id}") == ids
+    assert await linked(f"task:{task.id}") == ids
+
+
 async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
     client: AsyncClient, acting_user, session
 ):

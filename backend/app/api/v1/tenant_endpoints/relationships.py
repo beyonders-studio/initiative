@@ -59,7 +59,7 @@ from app.db.tool_rows import locate
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.relationship import EntityRelationship
-from app.schemas.kinds import require_kind
+from app.schemas.kinds import BulkResponse, require_kind
 from app.schemas.query import ItemList
 from app.schemas.tenant.relationship import (
     EndpointRef,
@@ -67,6 +67,7 @@ from app.schemas.tenant.relationship import (
     NeighbourhoodNode,
     NeighbourhoodRead,
     RelatedEnd,
+    RelationshipBulkCreate,
     RelationshipCreate,
     RelationshipRead,
 )
@@ -75,7 +76,7 @@ from app.services.tenant.relationships import Endpoint
 
 router = APIRouter(route_class=ActorRoute)
 
-#: The one route here an installed plug-in may call.
+#: The routes here an installed plug-in may call.
 RelationshipsWrite = Annotated[
     ActorContext, Depends(plugin_scope("relationships:write"))
 ]
@@ -400,6 +401,53 @@ async def create_relationship(
             detail=RelationshipMessages.ENDPOINT_NOT_FOUND,
         )
     return made
+
+
+@router.post(
+    "/bulk",
+    response_model=BulkResponse,
+    responses=refuses(
+        {
+            400: [*LINK_CODES, RelationshipMessages.BAD_ENDPOINT],
+            403: [
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
+            ],
+            404: [RelationshipMessages.ENDPOINT_NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
+)
+async def create_relationships(
+    body: RelationshipBulkCreate,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: RelationshipsWrite,
+) -> BulkResponse:
+    """Link each of many things of one kind to each of ``targets``, on the
+    rules one link has. One the single route would refuse refuses them all,
+    and nothing is made; one already there is left as it is."""
+    tools = routed_tools(session)
+    kind = _end_kind(tools, body.source_type)
+    sources = [Endpoint.of(tools, kind, i) for i in dict.fromkeys(body.source_ids)]
+    targets = [_end(tools, ref) for ref in body.targets]
+    # Every source is of one kind, so one answers for its scope.
+    _require_install_end_scopes(guild_context, tools, sources[0], *targets)
+    await relationships_service.link_many(
+        session,
+        [
+            relationships_service.Link(
+                source=source,
+                relationship_type=body.relationship_type,
+                target=target,
+            )
+            for source in sources
+            for target in targets
+        ],
+        user_id=current_user.id if current_user is not None else None,
+        leave_refused=False,
+    )
+    await session.commit()
+    return BulkResponse(updated_count=len(sources))
 
 
 @router.put(

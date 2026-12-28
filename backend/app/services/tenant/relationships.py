@@ -213,10 +213,15 @@ async def link(
 
 
 async def link_many(
-    session: AsyncSession, links: Sequence[Link], *, user_id: int | None
+    session: AsyncSession,
+    links: Sequence[Link],
+    *,
+    user_id: int | None,
+    leave_refused: bool = True,
 ) -> None:
-    """:func:`link` for a batch, leaving behind each link it would refuse."""
-    await _make(session, links, user_id, leave_refused=True)
+    """:func:`link` for a batch, leaving behind each link it would refuse, or,
+    without ``leave_refused``, raising for the first, so nothing is made."""
+    await _make(session, links, user_id, leave_refused=leave_refused)
 
 
 async def _make(

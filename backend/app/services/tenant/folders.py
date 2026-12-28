@@ -552,6 +552,19 @@ async def _number(
     await session.flush()
 
 
+async def free_file_name(
+    session: AsyncSession, name: str, initiative_id: int, folder_id: int | None
+) -> str:
+    """The name a file uploaded into a place takes: its own, or numbered where a
+    file there has it, as one moved there is. Asked in the folders' turn, held
+    until the commit, so two uploads of one name at once are numbered apart."""
+    await _take_turns(session, initiative_id)
+    (free,) = await numbered_names(
+        session, File.name, [name], *beside(initiative_id, folder_id)
+    )
+    return free
+
+
 async def move_items(
     session: AsyncSession,
     tool: Tool,
