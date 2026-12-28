@@ -1015,6 +1015,8 @@ async def copy_values(
                 and_(
                     col(there.owner) == owner,
                     there.owner_id == item.c[tool_column],
+                    # Not the tool's own of that name, which no item holds.
+                    col(there.own).is_(False),
                     func.lower(there.name) == func.lower(source.name),
                     there.type == source.type,
                 ),

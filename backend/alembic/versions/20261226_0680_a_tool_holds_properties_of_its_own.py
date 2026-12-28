@@ -81,7 +81,13 @@ def _apply_downgrade() -> None:
         )
         op.execute("DELETE FROM properties WHERE own")
     _name_index("owner", "owner_id")
-    # The boot's owner check reads the column, so it goes with it.
+    # The rendered policies on the values read the column; the next boot
+    # renders them again from the registry as it then stands. The boot's
+    # owner check reads it too, so it goes with it.
+    for command in ("select", "insert", "update", "delete"):
+        op.execute(
+            f"DROP POLICY IF EXISTS initiative_member_{command} ON property_values"
+        )
     op.execute("ALTER TABLE properties DROP COLUMN own")
 
 

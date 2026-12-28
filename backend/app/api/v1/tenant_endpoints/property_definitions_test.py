@@ -505,6 +505,14 @@ async def test_a_tool_holds_properties_of_its_own(
     assert [(p["name"], p["value"]) for p in copied.json()["properties"]] == [
         ("Status", "on_track")
     ]
+    # A task's copy carries its column's value, not the project's of the name.
+    twin = await client.post(
+        a.g(f"/tasks/{task.id}/duplicate"), headers=a.headers, json={}
+    )
+    assert twin.status_code == 201, twin.text
+    assert [(p["property_id"], p["value"]) for p in twin.json()["properties"]] == [
+        (column_id, "on_track")
+    ]
 
     assert (await define("file", file.id, own=False)).status_code == 404
     made = await define("file", file.id, own=True)
