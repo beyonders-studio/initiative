@@ -18,7 +18,7 @@ import pytest
 from app.core.messages import ImportEngineMessages
 from app.services.import_engine import atlassian, jira_fetch, source_api
 from app.services.import_engine import limits as import_limits
-from app.services.import_engine.atlassian_bundle import BundleWriter
+from app.services.import_engine.atlassian_bundle import BundleInitiative, BundleWriter
 from app.services.import_engine.atlassian_test import answered
 from app.services.import_engine.contract import ImportEngineError
 
@@ -124,14 +124,19 @@ async def _bundle(monkeypatch, **kw):
             **kw,
         )
         bundle = writer.finish(
-            projects=fetched.envelopes,
-            task_files=fetched.files,
-            calendars=fetched.calendars,
+            initiatives=[
+                BundleInitiative(
+                    name="Imported",
+                    target_initiative_id=42,
+                    projects=fetched.envelopes,
+                    task_files=fetched.files,
+                    calendars=fetched.calendars,
+                )
+            ],
             images=fetched.images,
             people=fetched.people,
             guild_id=1,
             guild_name="Acme",
-            target_initiative_id=42,
             app_version="0.78.0-test",
             site_url=CREDENTIAL.site_url,
         ).read_bytes()
