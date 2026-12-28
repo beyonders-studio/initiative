@@ -518,6 +518,16 @@ async def test_a_tool_holds_properties_of_its_own(
     made = await define("file", file.id, own=True)
     assert made.status_code == 201, made.text
     assert (await write("file", file.id, made.json()["id"])).status_code == 200
+    grouped = await client.get(
+        a.g("/property-definitions/by-owner"),
+        headers=a.headers,
+        params={"initiative_id": a.initiative.id},
+    )
+    assert [
+        (group["name"], group["own"], [d["id"] for d in group["definitions"]])
+        for group in grouped.json()["groups"]
+        if group["owner"] == "file"
+    ] == [(file.name, True, [made.json()["id"]])]
     refused = await define("calendar", community_calendar.id, own=True)
     assert refused.status_code == 400
     assert refused.json()["code"] == "PROPERTY_COMMUNITY_TOOL"

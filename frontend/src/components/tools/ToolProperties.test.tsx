@@ -48,6 +48,40 @@ describe("ToolProperties", () => {
     await waitFor(() => expect(sent).toEqual(["project/4"]));
   });
 
+  it("makes a new property the tool's own and puts it on the tool", async () => {
+    const made: Record<string, unknown>[] = [];
+    const sent: unknown[] = [];
+    server.use(
+      communityHttp.get("/property-definitions", () => HttpResponse.json({ items: [] })),
+      communityHttp.get("/tags", () => HttpResponse.json({ items: [] })),
+      communityHttp.post("/property-definitions", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        made.push(body);
+        return HttpResponse.json(
+          buildPropertyDefinition({ id: 9, name: String(body.name), own: true })
+        );
+      }),
+      communityHttp.put("/properties/:target/:entityId", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ items: [] });
+      })
+    );
+    renderWithProviders(<ToolProperties tool={ContentKind.project} entity={project} />);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /add property/i }));
+    await user.click(await screen.findByText(/new property/i));
+    await user.type(await screen.findByLabelText(/^Name$/), "Budget owner");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(made).toEqual([
+      expect.objectContaining({ name: "Budget owner", owner: "project", owner_id: 4, own: true }),
+    ]);
+    expect(made[0]).not.toHaveProperty("initiative_id");
+    expect(sent[0]).toMatchObject({ values: [{ property_id: 9, value: null }] });
+  });
+
   it("draws nothing for a tool in no initiative", () => {
     const { container } = renderWithProviders(
       <ToolProperties tool={ContentKind.calendar} entity={{ ...project, initiative_id: null }} />
