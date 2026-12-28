@@ -458,7 +458,7 @@ async def _installed_contents(
     """The items under a tool plug-in's tool's row, and its properties."""
     tools = routed_tools(session)
     located = plugin_tool_rows.located_kind(tools, tools.table_kinds[source.table.name])
-    if located.kind in tools.property_owners:
+    if located.kind in tools.item_property_owners:
         await properties_service.copy_owned(session, located.kind, source.id, copy)
     await _copy_items(
         session, located, source.id, copy.id, beside=_beside(source, copy)
