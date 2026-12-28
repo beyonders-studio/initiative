@@ -39,6 +39,7 @@ from app.schemas.tenant.form import (
     MAX_QUESTIONS,
     FormDraftUpdate,
 )
+from app.schemas.tenant.property import CounterSettings
 
 CURRENT_SCHEMA_VERSION = 1
 MIN_SUPPORTED_IMPORT_VERSION = 1
@@ -92,6 +93,11 @@ class EnvelopePropertyValue(SanitizedBaseModel):
     #: A value of its project's properties, not of one of the initiative's
     #: properties.
     project: bool = False
+    #: A value of the tool's own property, made again on the tool an import
+    #: makes, with these options and counter settings.
+    own: bool = False
+    options: list[dict] | None = None
+    counter: CounterSettings | None = None
 
 
 class EnvelopeLink(SanitizedBaseModel):

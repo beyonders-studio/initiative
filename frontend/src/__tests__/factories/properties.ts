@@ -28,6 +28,7 @@ export function buildPropertyDefinition(
     counter: null,
     owner: "project",
     owner_id: 1,
+    own: false,
     created_at: "2026-04-22T00:00:00.000Z",
     updated_at: "2026-04-22T00:00:00.000Z",
     ...overrides,
@@ -42,6 +43,7 @@ export function buildPropertyGroup(
   return {
     owner: "project",
     owner_id: 1,
+    own: false,
     name: "Launch",
     definitions: [],
     ...overrides,
@@ -65,6 +67,7 @@ export function buildPropertySummary(overrides: Partial<PropertySummary> = {}): 
     type: PropertyType.text,
     owner: null,
     owner_id: null,
+    own: false,
     install_id: null,
     key: null,
     options: null,

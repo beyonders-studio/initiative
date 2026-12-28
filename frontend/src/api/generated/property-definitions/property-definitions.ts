@@ -60,7 +60,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * List the properties of the tools and collections the caller can open,
  * in one initiative with ``initiative_id``, or with ``owner`` and
- * ``owner_id`` that one's alone.
+ * ``owner_id`` that one's alone: those on the items inside them, or with
+ * ``own`` the tools' own.
  * @summary List property definitions
  */
 export const listPropertyDefinitions = (
@@ -205,8 +206,9 @@ export function useListPropertyDefinitions<
 }
 
 /**
- * Create a property of a tool, on the items inside it, or of a collection,
- * on its files (``owner`` and ``owner_id``).
+ * Create a property of a tool, on the items inside it or with ``own`` on
+ * the tool itself, or of a collection, on its files (``owner`` and
+ * ``owner_id``).
  *
  * A tool's requires the right to write the tool (and its write scope of a plug-in);
  * a collection's the right to change the collection (and ``files:write`` of a

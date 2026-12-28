@@ -117,8 +117,8 @@ class PluginToolRowRead(ToolState[ToolCan], CreatedByRead):
     """Who the tool's row is shared with; an item answers to its tool's."""
     tags: list[TagSummary] = Field(default_factory=list)
     properties: list[PropertySummary] = Field(default_factory=list)
-    """The values it holds of its tool's properties, and those plug-ins show on
-    it, as any item's read carries them."""
+    """The values it holds of its tool's properties, or a tool's of its own,
+    and those plug-ins show on it, as any item's read carries them."""
     created_at: datetime
     updated_at: datetime
     preview: dict[str, list[PluginToolRowRead]] | None = None

@@ -32,7 +32,7 @@ from app.core.messages import (
     PropertyMessages,
     ToolLayoutMessages,
 )
-from app.core.plugin_scopes import tool_resource
+from app.core.plugin_scopes import PluginScopeAccess, tool_resource
 from app.core.tools import KINDS, PROPERTY_TARGETS
 from app.db.session import routed_tools
 from app.models.platform.user import User
@@ -49,7 +49,8 @@ from app.services.tenant import properties as properties_service
 router = APIRouter(route_class=ActorRoute)
 
 #: An installed plug-in writes a target's values with the write scope of the tool
-#: that governs it — a task's with ``projects:write``.
+#: that governs it — a task's with ``projects:write``, and a tool plug-in's
+#: row's with that tool's.
 PropertiesWrite = Annotated[
     ActorContext,
     Depends(
@@ -59,6 +60,7 @@ PropertiesWrite = Annotated[
                 target: f"{tool_resource(spec.tool).value}:write"
                 for target, spec in properties_service.PROPERTY_LINKS.items()
             },
+            tools=PluginScopeAccess.write,
         )
     ),
 ]

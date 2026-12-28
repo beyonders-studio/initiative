@@ -24,7 +24,12 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Enum as SQLEnum
 from sqlmodel import Field, Relationship, SQLModel
 
-from app.core.tools import INSTALL_PROPERTY_KIND, PROPERTY_OWNERS, PROPERTY_TARGETS
+from app.core.tools import (
+    INSTALL_PROPERTY_KIND,
+    ITEM_PROPERTY_OWNERS,
+    PROPERTY_OWNERS,
+    PROPERTY_TARGETS,
+)
 from app.db.registry_checks import FROM_REGISTRY, listed
 from app.models.tenant._mixins import CreatedByMixin
 
@@ -90,9 +95,14 @@ PLUGIN_ONLY_TYPES: frozenset[PropertyType] = frozenset(
 _PLUGIN_ONLY = ", ".join(f"'{kind.value}'" for kind in sorted(PLUGIN_ONLY_TYPES))
 
 
-def _owner_check(owners: Iterable[str]) -> str:
-    """A property belongs to a tool whose items take it, or a collection."""
-    return f"owner IS NULL OR owner IN ({listed(owners)})"
+def _owner_check(items: Iterable[str], owners: Iterable[str]) -> str:
+    """A property belongs to a tool whose items take it, or a collection; an
+    own property, to any tool; a plug-in's or a form's, to none of them."""
+    tools = [owner for owner in owners if owner != "collection"]
+    return (
+        f"CASE WHEN owner IS NULL THEN NOT own WHEN own THEN owner IN ({listed(tools)})"
+        f" ELSE owner IN ({listed(items)}) END"
+    )
 
 
 class PropertyDefinition(CreatedByMixin, table=True):
@@ -104,10 +114,11 @@ class PropertyDefinition(CreatedByMixin, table=True):
 
     * ``owner`` and ``owner_id`` — that tool's property, its values on the
       items inside it (a project's tasks, a calendar's events, a plug-in
-      tool's rows: ``ToolSet.property_items``), or a collection's, its values
-      on the files in it. No key ties the pair to its tool: the definition's
-      policy asks that the tool is in its initiative, and purging the tool
-      removes it (``soft_delete``);
+      tool's rows: ``ToolSet.property_items``), or with ``own`` its one value
+      on the tool itself; or a collection's, its values on the files in it.
+      No key ties the pair to its tool: the definition's policy asks that the
+      tool is in its initiative, and purging the tool removes it
+      (``soft_delete``);
     * ``install_id`` — an installed plug-in's properties, declared by its
       manifest rather than typed in, one per ``key`` the install keeps. It
       belongs to no initiative, and goes when the plug-in is uninstalled.
@@ -137,15 +148,21 @@ class PropertyDefinition(CreatedByMixin, table=True):
             name="ck_properties_one_owner",
         ),
         CheckConstraint(
-            _owner_check(PROPERTY_OWNERS),
+            _owner_check(ITEM_PROPERTY_OWNERS, PROPERTY_OWNERS),
             name="ck_properties_owner",
-            info={FROM_REGISTRY: lambda tools: _owner_check(tools.property_owners)},
+            info={
+                FROM_REGISTRY: lambda tools: _owner_check(
+                    tools.item_property_owners, tools.property_owners
+                )
+            },
         ),
-        # One name once in each tool or collection.
+        # One name once among a tool's or a collection's properties, and once
+        # among a tool's own.
         Index(
             "ix_properties_owner_lower_name",
             "owner",
             "owner_id",
+            "own",
             text("lower(name)"),
             unique=True,
             postgresql_where=text("owner IS NOT NULL"),
@@ -179,6 +196,12 @@ class PropertyDefinition(CreatedByMixin, table=True):
         default=None, sa_column=Column(String(length=64), nullable=True)
     )
     owner_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
+    #: The owner's own: its one value is on the tool itself, not on the items
+    #: inside it.
+    own: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
     install_id: int | None = Field(
         default=None,
         sa_column=Column(

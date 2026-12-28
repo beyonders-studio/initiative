@@ -223,9 +223,10 @@ export const projectListingBoard = (
       options: definition.options ?? null,
       currency: definition.currency ?? null,
       counter: definition.counter ?? null,
-      // The previewed project's own.
+      // The previewed project's, on its tasks.
       owner: "project",
       owner_id: 0,
+      own: false,
       created_at: "",
       updated_at: "",
     })
@@ -241,6 +242,7 @@ export const projectListingBoard = (
         type: definition.type,
         owner: null,
         owner_id: null,
+        own: false,
         install_id: null,
         key: null,
         options: definition.options,

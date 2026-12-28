@@ -427,6 +427,117 @@ async def test_only_a_tool_in_an_initiative_has_properties(
     await session.rollback()
 
 
+async def test_a_tool_holds_properties_of_its_own(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A tool's own property has its one value on the tool itself: a project
+    holds a Status beside a Status column of its tasks, and a file, which has
+    no items, holds its own alone. Neither kind's value goes on the other's
+    row, a copy of the project keeps its own with its value, and a tool of the
+    community's own holds none."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    task = await create_task(session, a.project)
+    file = await create_file(session, a.initiative, a.user)
+    community_calendar = await create_calendar(
+        session, a.initiative, a.user, initiative_id=None
+    )
+    options = [{"value": "on_track", "label": "On track"}]
+
+    async def define(owner: str, owner_id: int, *, own: bool) -> Any:
+        return await client.post(
+            a.g("/property-definitions"),
+            headers=a.headers,
+            json={"name": "Status", "type": "select", "options": options}
+            | {"owner": owner, "owner_id": owner_id, "own": own},
+        )
+
+    async def write(target: str, entity_id: int, property_id: int) -> Any:
+        return await client.put(
+            a.g(f"/properties/{target}/{entity_id}"),
+            headers=a.headers,
+            json={"values": [{"property_id": property_id, "value": "on_track"}]},
+        )
+
+    own = await define("project", a.project.id, own=True)
+    assert own.status_code == 201, own.text
+    assert own.json()["own"] is True
+    column = await define("project", a.project.id, own=False)
+    assert column.status_code == 201, column.text
+    own_id, column_id = own.json()["id"], column.json()["id"]
+
+    assert (await write("project", a.project.id, own_id)).status_code == 200
+    assert (await write("task", task.id, column_id)).status_code == 200
+    for target, entity_id, property_id in (
+        ("task", task.id, own_id),
+        ("project", a.project.id, column_id),
+    ):
+        refused = await write(target, entity_id, property_id)
+        assert refused.status_code == 404
+        assert refused.json()["code"] == "PROPERTY_DEFINITION_NOT_FOUND"
+
+    read = await client.get(a.g(f"/projects/{a.project.id}"), headers=a.headers)
+    assert [(p["property_id"], p["value"]) for p in read.json()["properties"]] == [
+        (own_id, "on_track")
+    ]
+    listed = await client.get(
+        a.g("/property-definitions"),
+        headers=a.headers,
+        params={"owner": "project", "owner_id": a.project.id, "own": True},
+    )
+    assert [d["id"] for d in listed.json()["items"]] == [own_id]
+    grouped = await client.get(
+        a.g("/property-definitions/by-owner"),
+        headers=a.headers,
+        params={"initiative_id": a.initiative.id},
+    )
+    assert [
+        (group["own"], [d["id"] for d in group["definitions"]])
+        for group in grouped.json()["groups"]
+        if group["owner_id"] == a.project.id
+    ] == [(False, [column_id]), (True, [own_id])]
+
+    copied = await client.post(
+        a.g(f"/projects/{a.project.id}/duplicate"),
+        json={"name": "Copy"},
+        headers=a.headers,
+    )
+    assert copied.status_code == 201, copied.text
+    assert [(p["name"], p["value"]) for p in copied.json()["properties"]] == [
+        ("Status", "on_track")
+    ]
+    # A task's copy carries its column's value, not the project's of the name.
+    twin = await client.post(
+        a.g(f"/tasks/{task.id}/duplicate"), headers=a.headers, json={}
+    )
+    assert twin.status_code == 201, twin.text
+    assert [(p["property_id"], p["value"]) for p in twin.json()["properties"]] == [
+        (column_id, "on_track")
+    ]
+
+    assert (await define("file", file.id, own=False)).status_code == 404
+    made = await define("file", file.id, own=True)
+    assert made.status_code == 201, made.text
+    assert (await write("file", file.id, made.json()["id"])).status_code == 200
+    grouped = await client.get(
+        a.g("/property-definitions/by-owner"),
+        headers=a.headers,
+        params={"initiative_id": a.initiative.id},
+    )
+    assert [
+        (group["name"], group["own"], [d["id"] for d in group["definitions"]])
+        for group in grouped.json()["groups"]
+        if group["owner"] == "file"
+    ] == [(file.name, True, [made.json()["id"]])]
+    refused = await define("calendar", community_calendar.id, own=True)
+    assert refused.status_code == 400
+    assert refused.json()["code"] == "PROPERTY_COMMUNITY_TOOL"
+    with pytest.raises(DBAPIError):
+        await create_property_definition(
+            session, a.initiative, tool=("collection", file.id), own=True
+        )
+    await session.rollback()
+
+
 async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     client: AsyncClient, session: AsyncSession, acting_user, reading_as
 ):

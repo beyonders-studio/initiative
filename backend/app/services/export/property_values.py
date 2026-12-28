@@ -18,7 +18,10 @@ with one rule set:
   ``value_text``, which an import leaves out: an import signs for nobody
 
 A task's value of its project's property says ``project``, so an import puts
-it on the project's property. Every other value is a tag's, which an import
+it on the project's property, and a tool's value of its own property says
+``own``, with the property's options and counter settings, so an import makes
+that property on the tool it makes. Every other
+value is a tag's, which an import
 binds to a tag of that name and type, as it bound the initiative's fields
 before they were tags; a tag with no value goes by name in ``tags``.
 
@@ -80,7 +83,17 @@ def property_export_dict(summary: PropertySummary | TagSummary) -> dict:
         record["value_text"] = _iso(value["signed_at"])
     if summary.currency is not None:
         record["currency"] = summary.currency.value
-    if getattr(summary, "owner", None) == "project":
+    if getattr(summary, "own", False):
+        record["own"] = True
+        # What an import makes the property again with, on the tool it makes.
+        if summary.options:
+            record["options"] = [
+                option.model_dump(mode="json", exclude_none=True)
+                for option in summary.options
+            ]
+        if summary.counter is not None:
+            record["counter"] = summary.counter.model_dump(mode="json")
+    elif getattr(summary, "owner", None) == "project":
         record["project"] = True
     return record
 

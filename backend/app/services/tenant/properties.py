@@ -284,7 +284,7 @@ def _of(target: str, entity_ids: Iterable[int]) -> Any:
     )
 
 
-def _carried(owner: tuple[str, int] | None, form_version_id: int | None) -> Any:
+def _carried(owner: tuple[str, int, bool] | None, form_version_id: int | None) -> Any:
     """The definitions people write on a row together: its ``owner``'s
     properties (:func:`owner_of`), or with ``form_version_id`` that version's
     questions, on a response to it. Anything else holds none people write."""
@@ -295,24 +295,30 @@ def _carried(owner: tuple[str, int] | None, form_version_id: int | None) -> Any:
     return false()
 
 
-def owned_by(owner: str, owner_id: Any) -> Any:
-    """The properties of the tool or collection ``(owner, owner_id)``."""
-    return (col(PropertyDefinition.owner) == owner) & (
-        PropertyDefinition.owner_id == owner_id
+def owned_by(owner: str, owner_id: Any, own: bool = False) -> Any:
+    """The properties of the tool or collection ``(owner, owner_id)``: those of
+    the items inside it, or with ``own`` the tool's own."""
+    return (
+        (col(PropertyDefinition.owner) == owner)
+        & (PropertyDefinition.owner_id == owner_id)
+        & (col(PropertyDefinition.own).is_(own))
     )
 
 
 def owner_of(
     row: Any, collection_id: int | None = None, tools: ToolSet = BUILTIN_TOOLS
-) -> tuple[str, int] | None:
-    """Whose properties ``row`` carries: with ``collection_id`` that
-    collection's, on a file in it; otherwise the tool it is inside, for a kind
-    of :attr:`~app.core.tool_set.ToolSet.property_items` (a task its
-    project's). Anything else carries none."""
+) -> tuple[str, int, bool] | None:
+    """Whose properties ``row`` carries, and whether they are that owner's
+    own: with ``collection_id`` that collection's, on a file in it; the tool
+    it is inside, for a kind of
+    :attr:`~app.core.tool_set.ToolSet.property_items` (a task its project's);
+    and a tool its own. Anything else carries none."""
     if collection_id is not None:
-        return "collection", collection_id
-    held = tools.property_items.get(link_for(row, tools).target)
-    return None if held is None else (held[0], getattr(row, held[2]))
+        return "collection", collection_id, False
+    target = link_for(row, tools).target
+    if (held := tools.property_items.get(target)) is not None:
+        return held[0], getattr(row, held[2]), False
+    return (target, row.id, True) if target in tools.by_kind else None
 
 
 def _values_of(definitions: Any) -> Any:
@@ -598,7 +604,8 @@ async def write_values(
     initiative's that the writer reads. A signature's value is the name its
     signer types: the writer signs it, now, and only a person writing as
     themselves may, which a plug-in, an import or a sweep is not. The values
-    are the properties of the tool ``row`` is inside (a task's project's);
+    are the properties of the tool ``row`` is inside (a task's project's), or
+    of a tool its own;
     with ``collection_id`` that collection's properties on ``row``, a file in
     it; or with ``form_version_id`` that version's questions on ``row``, a
     response to it, whose form may belong to no initiative. No write touches
@@ -666,7 +673,7 @@ async def write_values(
             defn is None
             or defn.install_id is not None
             or defn.form_version_id != form_version_id
-            or (defn.owner, defn.owner_id) != (owner or (None, None))
+            or (defn.owner, defn.owner_id, defn.own) != (owner or (None, None, False))
             or (form_version_id is None and defn.initiative_id != initiative_id)
         ):
             raise HTTPException(
@@ -1008,6 +1015,8 @@ async def copy_values(
                 and_(
                     col(there.owner) == owner,
                     there.owner_id == item.c[tool_column],
+                    # Not the tool's own of that name, which no item holds.
+                    col(there.own).is_(False),
                     func.lower(there.name) == func.lower(source.name),
                     there.type == source.type,
                 ),
@@ -1037,6 +1046,7 @@ async def copy_definitions(
             initiative_id=initiative_id,
             owner=owner,
             owner_id=owner_id,
+            own=defn.own,
             name=defn.name,
             type=defn.type,
             position=defn.position,
@@ -1073,6 +1083,60 @@ async def copy_owned(
         initiative_id=copy.initiative_id,
         owner=owner,
         owner_id=int(copy.id),
+    )
+
+
+async def copy_own(
+    session: AsyncSession, owner: str, source_id: int, copy: Any, *, beside: bool
+) -> None:
+    """Give ``copy``, a tool made in this transaction from ``source_id``, copies
+    of the tool's own properties, and their values when it stays in its
+    initiative, whose files and people they may name. A signature stays: the
+    copy was never signed."""
+    sources = (
+        await session.exec(
+            select(PropertyDefinition)
+            .where(owned_by(owner, source_id, own=True))
+            .order_by(col(PropertyDefinition.position), col(PropertyDefinition.id))
+        )
+    ).all()
+    if not sources:
+        return
+    made = await copy_definitions(
+        session,
+        sources,
+        initiative_id=copy.initiative_id,
+        owner=owner,
+        owner_id=int(copy.id),
+    )
+    signed = {defn.id for defn in sources if defn.type == PropertyType.signature}
+    if not beside or not (carried := made.keys() - signed):
+        return
+    pairs = values(
+        column("source_id", Integer), column("copy_id", Integer), name="pairs"
+    ).data([(source, made[source]) for source in carried])
+    now = datetime.now(UTC)
+    await session.exec(
+        insert(PropertyValue).from_select(
+            [
+                "entity_type",
+                "entity_id",
+                "property_id",
+                *VALUE_COLUMNS,
+                "created_at",
+                "updated_at",
+            ],
+            select(
+                literal(owner),
+                literal(int(copy.id)),
+                pairs.c.copy_id,
+                *(getattr(PropertyValue, c) for c in VALUE_COLUMNS),
+                literal(now),
+                literal(now),
+            )
+            .join(pairs, PropertyValue.property_id == pairs.c.source_id)
+            .where(_of(owner, [source_id])),
+        )
     )
 
 
@@ -1270,8 +1334,20 @@ async def drop_values(
 ) -> None:
     """Remove every value on these rows, as they are purged; or once they
     have ``moved`` to another initiative, whose definitions are not theirs,
-    every value but a plug-in's, whose definitions are no initiative's."""
+    every value but a plug-in's, whose definitions are no initiative's, and a
+    tool's own properties, made in the initiative it left."""
     ids = list(entity_ids)
+    if ids and moved:
+        # Their values go first (``tr_properties_values_first``).
+        await session.exec(
+            delete(PropertyDefinition)
+            .where(
+                col(PropertyDefinition.owner) == target,
+                ids_in(col(PropertyDefinition.owner_id), ids),
+                col(PropertyDefinition.own),
+            )
+            .execution_options(synchronize_session=False)
+        )
     if ids:
         await session.exec(
             delete(PropertyValue).where(
@@ -1431,6 +1507,7 @@ def summaries_from_rows(rows: Iterable[PropertyValue]) -> list[PropertySummary]:
                 type=defn.type,
                 owner=defn.owner,
                 owner_id=defn.owner_id,
+                own=defn.own,
                 options=_parsed_options(defn) or None,
                 currency=defn.currency,
                 counter=defn.counter,

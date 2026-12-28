@@ -183,12 +183,20 @@ class ToolSet:
         }
 
     @cached_property
-    def property_owners(self) -> tuple[str, ...]:
-        """What a property may belong to: each tool whose items carry its
-        properties (:attr:`property_items`), and a collection, whose files
+    def item_property_owners(self) -> tuple[str, ...]:
+        """What gives the items inside it properties: each tool whose items
+        carry them (:attr:`property_items`), and a collection, whose files
         do."""
         owners = (owner for owner, _, _ in self.property_items.values())
         return (*dict.fromkeys(owners), "collection")
+
+    @cached_property
+    def property_owners(self) -> tuple[str, ...]:
+        """What a property may belong to: every tool, whose own properties are
+        on itself, then a collection."""
+        *tools, collection = self.item_property_owners
+        kinds = (record.kind for record in self.records)
+        return (*dict.fromkeys((*tools, *kinds)), collection)
 
     @cached_property
     def child_kinds(self) -> tuple[Kind, ...]:

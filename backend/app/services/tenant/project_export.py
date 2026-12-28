@@ -157,12 +157,10 @@ async def build_project_export(
         for s in statuses_sorted
     ]
 
-    # Tasks (and gather property-definition references along the way, from
-    # the project's own values first)
+    # Tasks (and gather property-definition references along the way; the
+    # project's own go by their values, as a tool's own do)
     tasks: list[ProjectExportTask] = []
-    referenced_property_ids = {
-        summary.property_id for summary in portable_summaries(project)
-    }
+    referenced_property_ids: set[int] = set()
     status_names = {s.id: s.name for s in statuses_sorted}
     project_types = await task_types_service.list_types(session, project.id)
     type_names = {t.id: t.name for t in project_types}

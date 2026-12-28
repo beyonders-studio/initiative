@@ -107,7 +107,9 @@ def test_a_tools_properties_go_on_the_items_inside_it():
         "widget_parts",
         "widget_id",
     )
-    assert tools.property_owners[-2:] == ("widget", "collection")
+    assert tools.item_property_owners[-2:] == ("widget", "collection")
+    # Every tool holds properties of its own, the widget's among them.
+    assert set(tools.by_kind) < set(tools.property_owners)
     assert f"{ITEM_INSIDE_FN}(md.owner," in property_values_path(tools).predicate(
         "mv", True
     )

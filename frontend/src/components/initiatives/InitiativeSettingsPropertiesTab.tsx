@@ -831,14 +831,14 @@ const InitiativeTagsAndProperties = ({ initiativeId }: { initiativeId: number })
       : kindNames(owner, t as (key: string) => string).kind;
   };
 
-  const table = ({ definitions, owner, owner_id: id }: PropertyDefinitionGroup) => (
+  const table = ({ definitions, owner, owner_id: id, own }: PropertyDefinitionGroup) => (
     <DefinitionTable
       definitions={definitions}
       canEdit
       selection={{ selected, toggle }}
       moving={moving}
       onMove={(index, by) => void move(definitions, index, by)}
-      onEdit={(definition) => setEditing({ definition, owner: { kind: owner, id } })}
+      onEdit={(definition) => setEditing({ definition, owner: { kind: owner, id, own } })}
       onDelete={setDeleteTarget}
     />
   );
@@ -913,13 +913,16 @@ const InitiativeTagsAndProperties = ({ initiativeId }: { initiativeId: number })
         ) : (
           groups.map((group) => (
             <section
-              key={`${group.owner}:${group.owner_id}`}
+              key={`${group.owner}:${group.owner_id}:${group.own}`}
               aria-label={group.name}
               className="space-y-2"
             >
               <h3 className="flex flex-wrap items-center gap-2 font-medium text-sm">
                 {group.name}
                 <Badge variant="secondary">{ownerName(group.owner)}</Badge>
+                {group.own ? (
+                  <Badge variant="outline">{t("properties:manager.ownGroup")}</Badge>
+                ) : null}
               </h3>
               {table(group)}
             </section>

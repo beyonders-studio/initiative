@@ -209,7 +209,7 @@ Select **Settings** at the top of the tool's page. You need edit access; the **A
 | **Access** | Who can see and edit it. See [Sharing](../sharing/sharing-projects-and-files.md). |
 | **Layouts** | Projects only. See [Layouts](layouts.md). |
 | The tool's own tabs | A project's **Task statuses** and **Task types**, for instance. |
-| **Properties** | On a tool in an initiative that holds items, the fields those items have of their own. See [Give a tool's items fields of their own](#properties). |
+| **Properties** | On a tool in an initiative that holds items, the fields those items have of their own. See [Give a tool's items fields of their own](#properties). A tool's own are on its page, under its name: see [Give a tool fields of its own](#own-properties). |
 | **Advanced** | **Duplicate**, **Export**, **Archive** and the **Danger Zone**. |
 
 ### Turn comments off
@@ -237,9 +237,22 @@ Each item's page shows its properties where its [layout](layouts.md) puts them, 
 
 On the **Properties** tab, the arrows reorder them, the pencil edits one, and the bin deletes one. A property keeps the type it was made with. Deleting one deletes every value of it in that tool, so it asks first.
 
+### Give a tool fields of its own { #own-properties }
+
+A tool can also hold properties about itself and nothing else: a project's budget, the reviewer of one file, the venue a calendar books. They sit under its name on its page, and a wiki's above its page tree. A community's own tool has none.
+
+You need edit access to the tool.
+
+1. Open the tool.
+2. Under its name, select **Add property**.
+3. Pick one of its properties, or select **New property**, type a **Name** and pick a **Type**.
+4. Fill it in.
+
+A copy of the tool keeps them, and their values while it stays in the same initiative. A contact moved to the community's contacts leaves them behind.
+
 ### See every tool's properties in one place { #everything-in-one-place }
 
-**Initiative settings** › **Tags** lists, under **Tool properties**, the properties of each tool and collection in the initiative that you can change, under its name. The tab is for the initiative's managers and community admins, and a community admin sees every tool's.
+**Initiative settings** › **Tags** lists, under **Tool properties**, the properties of each tool and collection in the initiative that you can change, under its name, with a tool's own marked **Its own**. The tab is for the initiative's managers and community admins, and a community admin sees every tool's.
 
 - Edit one with its pencil: its name, its options and their colors, its currency, a counter's step and limits.
 - Tick several and select **Delete** to delete them at once. Each takes all its values with it, so it asks first.

@@ -15,6 +15,7 @@ import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { DashboardControlsProvider } from "@/hooks/useDashboardControls";
 import { useDashboardEditor } from "@/hooks/useDashboardEditor";
@@ -115,6 +116,7 @@ export function DashboardPage() {
             settingsTo={
               canEdit ? toolSettingsRoute(Tool.dashboard, initiativeId, dashboard.id) : undefined
             }
+            properties={<ToolProperties tool={ContentKind.dashboard} entity={dashboard} />}
             chest={
               <ToolChest tool={Tool.dashboard} entity={dashboard}>
                 <DashboardControlsBar

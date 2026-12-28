@@ -1250,6 +1250,11 @@ export interface PropertySummary {
   owner: string | null;
   /** The tool's or the collection's id. */
   owner_id: number | null;
+  /**
+   * Whether it is that tool's own property, held by the tool itself, rather
+   * than one it gives the things inside it.
+   */
+  own: boolean;
   /** The installed plug-in that added it; ``null`` for one people made. */
   install_id: number | null;
   /** What that plug-in calls it. */
@@ -2800,8 +2805,8 @@ export interface ProjectRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -2943,8 +2948,8 @@ export interface PostRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -3291,8 +3296,8 @@ export interface CalendarSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -3353,8 +3358,8 @@ export interface CalendarRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -4073,8 +4078,8 @@ export interface CollectionFileSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -4217,6 +4222,8 @@ export interface PropertyDefinitionRead {
   owner: string;
   /** The tool's or the collection's id. */
   owner_id: number;
+  /** The tool's own: its value is on the tool itself, not on the items inside it. */
+  own: boolean;
   /** When it was made. */
   created_at: string;
   /** When it last changed. */
@@ -7364,8 +7371,8 @@ export interface ContactSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -7429,8 +7436,8 @@ export interface ContactRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -8222,8 +8229,8 @@ export interface DashboardSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -8298,8 +8305,8 @@ export interface DashboardRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -9772,8 +9779,8 @@ export interface FileSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -9902,8 +9909,8 @@ export interface FileRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -10496,8 +10503,8 @@ export interface FormSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -10627,8 +10634,8 @@ export interface FormRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -16352,8 +16359,8 @@ export interface PluginToolRowRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of its tool's properties, and those plug-ins show on
-   * it, as any item's read carries them.
+   * The values it holds of its tool's properties, or a tool's of its own,
+   * and those plug-ins show on it, as any item's read carries them.
    */
   properties: PropertySummary[];
   /** When it was made. */
@@ -16835,6 +16842,11 @@ export interface PropertyDefinitionCreate {
   owner: string;
   /** The tool's or the collection's id. The property is in its initiative. */
   owner_id: number;
+  /**
+   * The tool's own: its one value is on the tool itself, not on the items inside
+   * it. Every tool in an initiative takes its own.
+   */
+  own?: boolean;
 }
 
 /**
@@ -16845,6 +16857,11 @@ export interface PropertyDefinitionGroup {
   owner: string;
   /** The tool's or the collection's id. */
   owner_id: number;
+  /**
+   * Whether they are the tool's own, on the tool itself, rather than on the items
+   * inside it. A tool with both is listed twice.
+   */
+  own: boolean;
   /** The tool's or the collection's name. */
   name: string;
   /** The properties. */
@@ -16856,7 +16873,7 @@ export interface PropertyDefinitionGroup {
  * reader may edit, each under its owner.
  */
 export interface PropertyDefinitionGroups {
-  /** Each tool's, by kind, then each collection's. */
+  /** Each tool's, by kind, its items' before its own, then each collection's. */
   groups: PropertyDefinitionGroup[];
 }
 
@@ -19764,8 +19781,8 @@ export interface WikiSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -20090,8 +20107,8 @@ export interface WikiRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -22254,6 +22271,8 @@ export type ListPropertyDefinitionsParams = {
   owner?: string | null;
   /** The id of the tool or collection ``owner`` names */
   owner_id?: number | null;
+  /** List the tools' own properties, each on its tool, in place of the ones on the items inside them. */
+  own?: boolean;
 };
 
 export type ListPropertyDefinitionsByOwnerParams = {
@@ -22326,8 +22345,8 @@ export type SearchUsersParams = {
   user_id?: number[] | null;
   /** Only members of this initiative. The caller must reach it: be in it, administer the community, or (a plug-in) be placed there. */
   initiative_id?: number | null;
-  /** With ``resource_id``: only the people who can open that row, which is who may be named on content inside it (assignees, attendees, person properties). The caller must be able to open it too. For a person's picker; an installed plug-in's search does not take it. */
-  tool?: Tool | null;
+  /** With ``resource_id``: only the people who can open that row, a tool's or a tool plug-in's, which is who may be named on content inside it (assignees, attendees, person properties). The caller must be able to open it too. For a person's picker; an installed plug-in's search does not take it. */
+  tool?: string | null;
   /** That row, beside ``tool``. */
   resource_id?: number | null;
   /** List the caller first, wherever the rest of the order would put them. For the community's members page, where your own row is where you set your name. */

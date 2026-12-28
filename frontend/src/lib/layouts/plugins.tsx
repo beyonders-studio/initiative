@@ -535,6 +535,7 @@ const PluginScalar = ({
             type: field.kind as PropertyType,
             owner: null,
             owner_id: null,
+            own: false,
             install_id: kept?.install_id ?? null,
             key: field.key,
             options: kept?.options ?? null,

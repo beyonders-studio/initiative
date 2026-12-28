@@ -325,6 +325,23 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
 
     theirs, mine = await kept_by(member.user.id), await kept_by(a.user.id)
     binned = await kept_by(member.user.id)
+    # A person field's picker lists who can open the row, the tool's or an
+    # item's in it, as a built-in tool's does; a kind that is no tool is not.
+    item = await call(a, "POST", COUNTER, {"parent_id": theirs, "name": "AC"})
+    for kind, row_id in ((GROUP, theirs), (COUNTER, item.json()["id"])):
+        found = await client.get(
+            a.g("/users/search"),
+            headers=a.headers,
+            params={"tool": kind, "resource_id": row_id},
+        )
+        assert found.status_code == 200, found.text
+        assert member.user.id in {each["id"] for each in found.json()["items"]}
+    refused = await client.get(
+        a.g("/users/search"),
+        headers=a.headers,
+        params={"tool": "task", "resource_id": 1},
+    )
+    assert refused.status_code == 404, refused.text
     trashed = await client.delete(
         a.g(f"/plugin-tools/{GROUP}/{binned}"), headers=a.headers
     )
@@ -419,6 +436,31 @@ async def test_an_installed_plugin_reaches_the_tool_by_its_scopes(
         bulk, headers=install_headers(installed, [write]), json=edit
     )
     assert response.status_code == 200, response.text
+
+    # A row's own property is defined and filled in under the same write scope.
+    defined = await client.post(
+        guild_url(installed.guild.id, "/property-definitions"),
+        headers=install_headers(installed, [write]),
+        json={
+            "name": "Venue",
+            "type": "text",
+            "owner": GROUP,
+            "owner_id": made["id"],
+            "own": True,
+        },
+    )
+    assert defined.status_code == 201, defined.text
+    values = guild_url(installed.guild.id, f"/properties/{GROUP}/{made['id']}")
+    venue = {"values": [{"property_id": defined.json()["id"], "value": "Hall"}]}
+    response = await client.put(
+        values, headers=install_headers(installed, [read]), json=venue
+    )
+    assert response.status_code == 403, response.text
+    response = await client.put(
+        values, headers=install_headers(installed, [write]), json=venue
+    )
+    assert response.status_code == 200, response.text
+    assert [each["value"] for each in response.json()["items"]] == ["Hall"]
 
     response = await client.post(
         url,

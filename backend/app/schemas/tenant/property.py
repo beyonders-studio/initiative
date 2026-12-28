@@ -149,6 +149,9 @@ class PropertyDefinitionCreate(PropertyDefinitionBase):
     the collection's files, shown only with the collection."""
     owner_id: int
     """The tool's or the collection's id. The property is in its initiative."""
+    own: bool = False
+    """The tool's own: its one value is on the tool itself, not on the items inside
+    it. Every tool in an initiative takes its own."""
 
 
 class PropertyDefinitionUpdate(SanitizedBaseModel):
@@ -204,6 +207,8 @@ class PropertyDefinitionRead(PropertyDefinitionBase):
     """Whose property it is: a tool's kind, or ``collection``."""
     owner_id: int
     """The tool's or the collection's id."""
+    own: bool
+    """The tool's own: its value is on the tool itself, not on the items inside it."""
     created_at: datetime
     updated_at: datetime
 
@@ -217,6 +222,9 @@ class PropertyDefinitionGroup(SanitizedBaseModel):
     """What the properties belong to: a tool's kind, or ``collection``."""
     owner_id: int
     """The tool's or the collection's id."""
+    own: bool
+    """Whether they are the tool's own, on the tool itself, rather than on the items
+    inside it. A tool with both is listed twice."""
     name: str
     """The tool's or the collection's name."""
     definitions: list[PropertyDefinitionRead]
@@ -228,7 +236,7 @@ class PropertyDefinitionGroups(SanitizedBaseModel):
     reader may edit, each under its owner."""
 
     groups: list[PropertyDefinitionGroup]
-    """Each tool's, by kind, then each collection's."""
+    """Each tool's, by kind, its items' before its own, then each collection's."""
 
 
 class PropertyDefinitionBulkDelete(SanitizedBaseModel):
@@ -383,6 +391,9 @@ class PropertySummary(SanitizedBaseModel):
     ``collection``."""
     owner_id: int | None = None
     """The tool's or the collection's id."""
+    own: bool = False
+    """Whether it is that tool's own property, held by the tool itself, rather
+    than one it gives the things inside it."""
     install_id: int | None = None
     """The installed plug-in that added it; ``null`` for one people made."""
     key: str | None = None

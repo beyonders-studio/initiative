@@ -493,20 +493,28 @@ ARCHIVE_TARGETS: tuple[str, ...] = (
 # a new Tool needs no per-surface edit.
 PROPERTY_TARGETS: tuple[str, ...] = CONTENT_KINDS
 
-# Properties: a tool's own fields, on the items inside it, as
-# ``PropertyDefinition`` names its owner. Each kind that takes them
+# Properties: a tool's own fields, as ``PropertyDefinition`` names its owner,
+# on the items inside it or on the tool itself. Each kind that takes them
 # (``Kind.properties``) carries its tool's — a task its project's, an event its
 # calendar's — and a file each collection's it is in. A tool plug-in's rows
-# carry its tool's too (``ToolSet.property_items``). What an installed plug-in
-# keeps is PLUGIN_VALUE_TARGETS'.
+# carry its tool's too (``ToolSet.property_items``). Every tool holds its own,
+# one value each on itself (``PropertyDefinition.own``). What an installed
+# plug-in keeps is PLUGIN_VALUE_TARGETS'.
 PROPERTY_ITEM_KINDS: tuple[str, ...] = tuple(
     k for k in CHILD_KINDS if KINDS[k].properties
 )
-PROPERTY_OWNERS: tuple[str, ...] = (
+ITEM_PROPERTY_OWNERS: tuple[str, ...] = (
     *(KINDS[k].tool.value for k in PROPERTY_ITEM_KINDS),
     "collection",
 )
-OWNED_PROPERTY_TARGETS: tuple[str, ...] = (*PROPERTY_ITEM_KINDS, Tool.file.value)
+PROPERTY_OWNERS: tuple[str, ...] = (
+    *dict.fromkeys((*ITEM_PROPERTY_OWNERS[:-1], *(t.value for t in Tool))),
+    "collection",
+)
+OWNED_PROPERTY_TARGETS: tuple[str, ...] = (
+    *PROPERTY_ITEM_KINDS,
+    *(t.value for t in Tool),
+)
 
 # Items: the rows a tool lists one by one — every kind that lives inside a tool
 # but the wiki page, which is a document, the collection, which groups files,

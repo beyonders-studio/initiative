@@ -29,6 +29,7 @@ export const Person = ({
     type: PropertyType.user_reference,
     owner: null,
     owner_id: null,
+    own: false,
     install_id: null,
     key: null,
     options: null,

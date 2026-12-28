@@ -10,12 +10,18 @@ import {
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Tool, WikiPageKind, type WikiPageSummary } from "@/api/generated/initiativeAPI.schemas";
+import {
+  ContentKind,
+  Tool,
+  WikiPageKind,
+  type WikiPageSummary,
+} from "@/api/generated/initiativeAPI.schemas";
 import { HiddenFilesRequest } from "@/components/access/RequestAccess";
 import { SendButton } from "@/components/access/SendTo";
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
 import { SubscribeButton } from "@/components/tools/SubscribeButton";
 import { ToolChest } from "@/components/tools/ToolChest";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { WikiPageActions } from "@/components/tools/wikis/WikiPageActions";
 import { useWikiTreeExpansion, WikiPageTree } from "@/components/tools/wikis/WikiPageTree";
 import {
@@ -163,7 +169,13 @@ export const WikiSidebarContent = ({
         </div>
       </SidebarHeader>
 
-      {/* The wiki's status and tags, under its name, as every tool's are. */}
+      {/* The wiki's own properties, then its status and tags, under its name,
+          as every tool's are. */}
+      {wikiQuery.data ? (
+        <div className="border-b px-3 py-2 empty:hidden">
+          <ToolProperties tool={ContentKind.wiki} entity={wikiQuery.data} />
+        </div>
+      ) : null}
       {wikiQuery.data ? <ToolChest tool={Tool.wiki} entity={wikiQuery.data} stacked /> : null}
 
       <div className="relative border-b">

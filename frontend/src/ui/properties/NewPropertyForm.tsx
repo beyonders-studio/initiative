@@ -45,7 +45,8 @@ export const PROPERTY_TYPES: PropertyType[] = [
 ];
 
 /** A property as it is made: a tag of an initiative names the initiative,
- *  and a property its tool or collection (`owner`, `owner_id`). */
+ *  and a property its tool or collection (`owner`, `owner_id`), and whether
+ *  it is the tool's own (`own`). */
 export interface NewProperty {
   name: string;
   type: PropertyType;
@@ -55,6 +56,7 @@ export interface NewProperty {
   initiative_id?: number;
   owner?: string;
   owner_id?: number;
+  own?: boolean;
 }
 
 /** Makes a property, answering with it as made (`D`). A failure is told by

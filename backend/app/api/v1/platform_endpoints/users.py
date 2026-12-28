@@ -83,7 +83,7 @@ from app.core.security import (
     create_billing_handoff_token,
     read_handle_offer,
 )
-from app.core.tools import Tool
+from app.core.tools import Tool, kind_refusal
 from app.core.user_display import handle_of
 from app.core.user_input_validators import (
     normalize_reminder_minutes,
@@ -100,6 +100,8 @@ from app.db.query import (
     ids_in,
     paginated_query,
 )
+from app.db.session import routed_tools
+from app.db.tool_rows import ToolRow, locate
 from app.models.platform.account_change_hold import HeldChangeKind
 from app.models.platform.guild import (
     GUILD_ADMIN_ROLES,
@@ -201,6 +203,7 @@ from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant import named_people, stats_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import personal_items as personal_items_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant.attachments import FileTooLargeError, read_upload_bounded
 from app.services.tenant.plugin_age import request_country
 
@@ -579,10 +582,12 @@ async def search_users(
             "it, administer the community, or (a plug-in) be placed there."
         ),
     ),
-    tool: Tool | None = Query(
+    tool: str | None = Query(
         default=None,
+        max_length=128,
         description=(
-            "With ``resource_id``: only the people who can open that row, which "
+            "With ``resource_id``: only the people who can open that row, a "
+            "tool's or a tool plug-in's, which "
             "is who may be named on content inside it (assignees, attendees, "
             "person properties). The caller must be able to open it too. For a "
             "person's picker; an installed plug-in's search does not take it."
@@ -641,14 +646,23 @@ async def search_users(
     if initiative_id is not None:
         base = base.where(_in_initiative(initiative_id))
     if tool is not None and resource_id is not None:
-        row = await resource_access.load_authorized(
+        tools = routed_tools(session)
+        if tool not in tools.by_kind and locate(tools, tool) is None:
+            raise kind_refusal(tool, KindMessages.NOT_FOUND, 404)
+        row = await resource_access.load_kind(
             session, tool, resource_id, None, guild_context
+        )
+        # A tool plug-in's row answers to its tool's sharing.
+        governing = (
+            properties_service.link_for(row, tools).governing(
+                row, row.tool["initiative_id"]
+            )
+            if isinstance(row, ToolRow)
+            else named_people.Governing.of(Tool(tool), row)
         )
         base = base.where(
             MemberProfile.id.in_(
-                named_people.readers_of(
-                    named_people.Governing.of(tool, row), guild_context.guild_id
-                )
+                named_people.readers_of(governing, guild_context.guild_id)
             )
         )
     #: Set while searching by name, and then what the page is ordered by.

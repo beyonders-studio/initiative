@@ -15,6 +15,7 @@ import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateAc
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { type useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
@@ -116,6 +117,14 @@ export const ToolInstancePage = ({
           row.can.edit ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
         }
         titleExtras={<ToolItemPageMenu tool={table.kind} item={row} history={history.item} />}
+        properties={
+          <ToolProperties
+            tool={table.kind}
+            entity={row}
+            saves={pluginToolRowSaves(table.kind)}
+            readOnly={!editing}
+          />
+        }
         chest={
           <ToolChest
             tool={table.kind}

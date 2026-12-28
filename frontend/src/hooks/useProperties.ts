@@ -57,7 +57,7 @@ export const useProperties = (options?: {
 }) => {
   const communityId = useActiveCommunityId();
   const initiativeId = options?.initiativeId;
-  const params: { initiative_id?: number; owner?: string; owner_id?: number } = {
+  const params: { initiative_id?: number; owner?: string; owner_id?: number; own?: boolean } = {
     ...ownerColumns(options?.owner),
   };
   if (initiativeId !== undefined) params.initiative_id = initiativeId;
@@ -99,7 +99,8 @@ export const useTagDefinitions = (options: { initiativeId?: number | null; enabl
 /**
  * What can be placed on an item: its owner's properties first (a task's
  * project's, a file's collection's), then the tags that hold a value and
- * reach it. Without an owner, the tags alone.
+ * reach it. Without an owner, the tags alone; for a tool's own, its own alone,
+ * since its tags are in its strip.
  */
 export const useOwnedDefinitions = (options: {
   initiativeId?: number;
@@ -108,17 +109,21 @@ export const useOwnedDefinitions = (options: {
 }) => {
   const enabled = options.enabled ?? true;
   const owned = options.owner !== undefined;
-  const tags = useTagDefinitions({ initiativeId: options.initiativeId, enabled });
+  const tagged = !options.owner?.own;
+  const tags = useTagDefinitions({
+    initiativeId: options.initiativeId,
+    enabled: enabled && tagged,
+  });
   const own = useProperties({
     owner: options.owner,
     enabled: enabled && owned,
   });
   const data = useMemo(
     (): PropertyDefinition[] | undefined =>
-      tags.data && (!owned || own.data)
-        ? [...(owned ? (own.data ?? []) : []), ...tags.data]
+      (!tagged || tags.data) && (!owned || own.data)
+        ? [...(owned ? (own.data ?? []) : []), ...(tagged ? (tags.data ?? []) : [])]
         : undefined,
-    [tags.data, own.data, owned]
+    [tags.data, own.data, owned, tagged]
   );
   const isLoading = tags.isLoading || (owned && own.isLoading);
   const isError = tags.isError || (owned && own.isError);
@@ -133,9 +138,9 @@ export const useOwnedDefinitions = (options: {
       isError,
       /** Whether `data` is a previous place's, shown while this one's is read. */
       isPlaceholderData,
-      refetch: () => Promise.all([refetchTags(), refetchOwn()]),
+      refetch: () => Promise.all([tagged && refetchTags(), refetchOwn()]),
     }),
-    [data, isLoading, isError, isPlaceholderData, refetchTags, refetchOwn]
+    [data, isLoading, isError, isPlaceholderData, refetchTags, refetchOwn, tagged]
   );
 };
 
