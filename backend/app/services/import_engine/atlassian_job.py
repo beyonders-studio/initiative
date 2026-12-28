@@ -102,7 +102,12 @@ EXPORT_SUFFIX = "confluence-export.zip"
 
 def awaits_fetch(job: DataJob) -> bool:
     """Whether the worker should read the source for this job rather than
-    apply it: a site not yet read, or an export not yet converted."""
+    apply it: a site or a workspace not yet read, or an export not yet
+    converted."""
+    from app.services.import_engine import asana_fetch
+
+    if job.source == asana_fetch.SOURCE:
+        return not job.file_ref
     return job.source == SOURCE and (
         not job.file_ref
         or (bool((job.params or {}).get("confluence_export")) and job.plan is None)
@@ -556,14 +561,18 @@ async def fetch(
     open_user_session: Callable[[], AbstractAsyncContextManager[AsyncSession]],
     progress: Callable[[AtlassianFetchSummary], Awaitable[None]] | None = None,
 ) -> StagedFetch:
-    """:func:`_read`, within :data:`~limits.IMPORT_FETCH_DEADLINE_SECONDS`.
+    """:func:`_read`, or for Asana :func:`asana_fetch.read`, within
+    :data:`~limits.IMPORT_FETCH_DEADLINE_SECONDS`.
 
     A fetch still going when the time runs out fails with
     ``IMPORT_SOURCE_TOO_SLOW``, and nothing it read so far is kept.
     """
+    from app.services.import_engine import asana_fetch
+
+    reader = asana_fetch.read if job.source == asana_fetch.SOURCE else _read
     try:
         async with asyncio.timeout(import_limits.IMPORT_FETCH_DEADLINE_SECONDS):
-            return await _read(
+            return await reader(
                 job,
                 guild_id=guild_id,
                 open_user_session=open_user_session,
