@@ -22339,8 +22339,8 @@ export type SearchUsersParams = {
   user_id?: number[] | null;
   /** Only members of this initiative. The caller must reach it: be in it, administer the community, or (a plug-in) be placed there. */
   initiative_id?: number | null;
-  /** With ``resource_id``: only the people who can open that row, which is who may be named on content inside it (assignees, attendees, person properties). The caller must be able to open it too. For a person's picker; an installed plug-in's search does not take it. */
-  tool?: Tool | null;
+  /** With ``resource_id``: only the people who can open that row, a tool's or a tool plug-in's, which is who may be named on content inside it (assignees, attendees, person properties). The caller must be able to open it too. For a person's picker; an installed plug-in's search does not take it. */
+  tool?: string | null;
   /** That row, beside ``tool``. */
   resource_id?: number | null;
   /** List the caller first, wherever the rest of the order would put them. For the community's members page, where your own row is where you set your name. */

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { buildProject } from "@/__tests__/factories";
 import { buildPropertyDefinition } from "@/__tests__/factories/properties";
 import { buildTag } from "@/__tests__/factories/tag.factory";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
@@ -12,7 +13,7 @@ import { ContentKind, PropertyType } from "@/api/generated/initiativeAPI.schemas
 
 import { ToolProperties } from "./ToolProperties";
 
-const project = { id: 4, initiative_id: 1, properties: [], can: { edit: true } };
+const project = buildProject({ id: 4, initiative_id: 1, properties: [] });
 
 describe("ToolProperties", () => {
   it("offers an editor the tool's own properties, not its tags, and puts one on it", async () => {
