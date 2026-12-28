@@ -437,6 +437,31 @@ async def test_an_installed_plugin_reaches_the_tool_by_its_scopes(
     )
     assert response.status_code == 200, response.text
 
+    # A row's own property is defined and filled in under the same write scope.
+    defined = await client.post(
+        guild_url(installed.guild.id, "/property-definitions"),
+        headers=install_headers(installed, [write]),
+        json={
+            "name": "Venue",
+            "type": "text",
+            "owner": GROUP,
+            "owner_id": made["id"],
+            "own": True,
+        },
+    )
+    assert defined.status_code == 201, defined.text
+    values = guild_url(installed.guild.id, f"/properties/{GROUP}/{made['id']}")
+    venue = {"values": [{"property_id": defined.json()["id"], "value": "Hall"}]}
+    response = await client.put(
+        values, headers=install_headers(installed, [read]), json=venue
+    )
+    assert response.status_code == 403, response.text
+    response = await client.put(
+        values, headers=install_headers(installed, [write]), json=venue
+    )
+    assert response.status_code == 200, response.text
+    assert [each["value"] for each in response.json()["items"]] == ["Hall"]
+
     response = await client.post(
         url,
         headers=install_headers(installed, [write]),
