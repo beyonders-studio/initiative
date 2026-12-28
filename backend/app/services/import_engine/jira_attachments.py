@@ -26,8 +26,8 @@ from typing import Any, BinaryIO
 from app.core.messages import ImportEngineMessages
 from app.services.data_jobs import while_beating
 from app.services.import_engine import limits as import_limits
-from app.services.import_engine.atlassian import HEARTBEAT_SECONDS
 from app.services.import_engine.contract import ImportEngineError
+from app.services.import_engine.source_api import HEARTBEAT_SECONDS
 
 logger = logging.getLogger(__name__)
 

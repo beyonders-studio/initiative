@@ -11,7 +11,7 @@ import httpx2
 import pytest
 
 from app.core.messages import ImportEngineMessages
-from app.services.import_engine import atlassian, confluence_fetch
+from app.services.import_engine import atlassian, confluence_fetch, source_api
 from app.services.import_engine.atlassian_bundle import BundleWriter, merge_people
 from app.services.import_engine.atlassian_test import answered
 from app.services.import_engine.contract import ImportEngineError
@@ -29,7 +29,7 @@ def _no_waiting(monkeypatch):
     async def fake_sleep(seconds: float) -> None:
         return None
 
-    monkeypatch.setattr(atlassian, "_sleep", fake_sleep)
+    monkeypatch.setattr(source_api, "_sleep", fake_sleep)
 
 
 def _page(page_id, title, parent=None, parent_type="page", position=0, body=None):
@@ -146,7 +146,7 @@ def _site(
             )
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     return calls
 
 

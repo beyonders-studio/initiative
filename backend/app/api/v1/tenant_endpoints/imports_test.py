@@ -923,7 +923,7 @@ async def test_a_backup_is_restored_entry_by_entry(
     from app.models.tenant.file import File
     from app.models.tenant.initiative import Initiative, InitiativeMember
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian
+    from app.services.import_engine import source_api
     from app.services.tenant import relationships as relationships_service
     from app.services.tenant.relationships import Endpoint
     from app.services.tenant.wikis import file_parent
@@ -1178,7 +1178,7 @@ async def test_a_backup_is_restored_entry_by_entry(
 
     # Each entry applied refreshes the job's row, so a long apply is never
     # taken for a crashed one by the stale sweep.
-    monkeypatch.setattr(atlassian, "HEARTBEAT_SECONDS", 0)
+    monkeypatch.setattr(source_api, "HEARTBEAT_SECONDS", 0)
     beats: list[int] = []
     real_throttled = import_worker.throttled
 
@@ -3679,13 +3679,13 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     malformed key and a switched-off tool are refused before any import
     starts, and so is a malformed list of unticked properties at the
     confirm. Two imports of one site are two jobs."""
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", _atlassian_site())
+    monkeypatch.setattr(source_api, "request_public_target", _atlassian_site())
     resp = await _connect(client, a)
     assert resp.status_code == 201, resp.text
     body = resp.json()
@@ -3703,7 +3703,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     assert "credential_id" not in body
 
     monkeypatch.setattr(
-        atlassian_service, "request_public_target", _atlassian_site(jira_status=401)
+        source_api, "request_public_target", _atlassian_site(jira_status=401)
     )
     resp = await _connect(client, a)
     assert resp.status_code == 400
@@ -3713,7 +3713,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
         raise AssertionError("no request should be made for a refused address")
 
     # An http address is refused before any request is sent.
-    monkeypatch.setattr(atlassian_service, "request_public_target", never_called)
+    monkeypatch.setattr(source_api, "request_public_target", never_called)
     resp = await _connect(client, a, site_url="http://acme.atlassian.net")
     assert resp.status_code == 400
     assert resp.json()["code"] == "IMPORT_SOURCE_UNREACHABLE"
@@ -3726,7 +3726,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     )
     assert bad_key.status_code == 422
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", _jira_site())
+    monkeypatch.setattr(source_api, "request_public_target", _jira_site())
     nothing = await _start_jira(client, a, initiative_id=a.initiative.id, keys=())
     assert nothing.status_code == 400
     assert nothing.json()["code"] == "IMPORT_SOURCE_NOTHING_SELECTED"
@@ -3889,7 +3889,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
     from app.models.tenant.project import Project
     from app.models.tenant.relationship import EntityRelationship
     from app.models.tenant.task import Task
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -3898,7 +3898,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
     # Runs first: _job_secret routes ``session`` as the system engine, whose
     # guild role cannot read the notifications table.
     monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(locked=("ACME",))
+        source_api, "request_public_target", _jira_site(locked=("ACME",))
     )
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
@@ -3926,7 +3926,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
             _jira_issue("ACME-2", "Ship the thing", status="Done"),
         ]
     )
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
     resp = await _start_jira(client, a, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text
     job = resp.json()
@@ -4002,7 +4002,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
     step["fields"]["parent"] = {"key": "ACME-2"}
 
     monkeypatch.setattr(
-        atlassian_service,
+        source_api,
         "request_public_target",
         _jira_site(issues=[blocker, blocked, step]),
     )
@@ -4075,9 +4075,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
             },
         ],
     }
-    monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(issues=[issue])
-    )
+    monkeypatch.setattr(source_api, "request_public_target", _jira_site(issues=[issue]))
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
     await _run_import_worker(monkeypatch, role_session)
@@ -4125,7 +4123,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
             assert resp.status_code == 200, resp.text
 
     site = _jira_site(issues=[_jira_issue("ACME-1", "One")], on_request=cancel_mid_read)
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
     job_id = (
         await _start_jira(
             client,
@@ -4157,14 +4155,12 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     from app.models.tenant.property import PropertyDefinition, PropertyValue
     from app.models.tenant.tag import Tag
     from app.models.tenant.task import Task, TaskType
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     issue = _jira_issue("ACME-1", "Fit the frame")
     issue["fields"]["priority"] = {"name": "Highest"}
     issue["fields"]["issuetype"] = {"name": "Story"}
-    monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(issues=[issue])
-    )
+    monkeypatch.setattr(source_api, "request_public_target", _jira_site(issues=[issue]))
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -4216,9 +4212,7 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     issue = _jira_issue("ACME-1", "Plane the frame")
     issue["fields"]["priority"] = {"name": "Highest"}
     issue["fields"]["reporter"] = {"displayName": "Robin"}
-    monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(issues=[issue])
-    )
+    monkeypatch.setattr(source_api, "request_public_target", _jira_site(issues=[issue]))
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
     await _run_import_worker(monkeypatch, role_session)
@@ -4307,10 +4301,10 @@ async def test_a_jira_sprint_becomes_an_event_where_the_initiative_has_calendars
     from app.models.tenant.calendar_event import CalendarEvent
     from app.models.tenant.relationship import EntityRelationship
     from app.models.tenant.task import Task
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     monkeypatch.setattr(
-        atlassian_service,
+        source_api,
         "request_public_target",
         _jira_site(
             issues=[_in_sprint(_jira_issue("ACME-1", "Sand the frame"))],
@@ -4343,7 +4337,7 @@ async def test_a_jira_sprint_becomes_an_event_where_the_initiative_has_calendars
     assert not (await session.exec(select(Calendar))).all()
 
     monkeypatch.setattr(
-        atlassian_service,
+        source_api,
         "request_public_target",
         _jira_site(
             issues=[
@@ -4419,7 +4413,7 @@ async def test_a_jira_import_brings_its_attachments_as_far_as_the_tools_allow(
     from app.models.tenant.file import File
     from app.models.tenant.task import Task
     from app.models.tenant.upload import Upload
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
     from app.services.tenant import relationships as relationships_service
     from app.services.tenant.relationships import Endpoint
 
@@ -4441,7 +4435,7 @@ async def test_a_jira_import_brings_its_attachments_as_far_as_the_tools_allow(
         },
     ]
     monkeypatch.setattr(
-        atlassian_service,
+        source_api,
         "request_public_target",
         _jira_site(issues=[issue], files={"10": png, "11": pdf}),
     )
@@ -4772,7 +4766,7 @@ async def test_a_confluence_space_becomes_a_wiki_with_its_tree_and_its_people(
     from sqlmodel import select
 
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
@@ -4790,7 +4784,7 @@ async def test_a_confluence_space_becomes_a_wiki_with_its_tree_and_its_people(
         users={"acc-1": "Robin Ade", "acc-2": "Sam Bee"},
         labels={"2": ["howto"]},
     )
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
 
     resp = await _start_confluence(client, a, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text
@@ -4904,13 +4898,13 @@ async def test_a_confluence_pages_attachments_arrive_as_uploads_and_files(
     from app.core.search import SearchEntityType
     from app.models.tenant.file import File
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
     from app.services.tenant import relationships as relationships_service
     from app.services.tenant.relationships import Endpoint
 
     png, pdf = _PNG, _PDF
     site = _attachment_site()
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
 
     job_id = (await _start_confluence(client, a, initiative_id=a.initiative.id)).json()[
@@ -4980,9 +4974,9 @@ async def test_an_initiative_without_files_takes_only_the_pictures(
     from sqlmodel import select
 
     from app.models.tenant.file import File
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", _attachment_site())
+    monkeypatch.setattr(source_api, "request_public_target", _attachment_site())
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     await switch_tools(session, a.initiative, {Tool.file: False})
 
@@ -5016,7 +5010,7 @@ async def test_a_confluence_pages_comments_arrive_on_its_wiki_page(
 
     from app.models.tenant.comment import Comment
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     def said(comment_id, body, author):
         return {
@@ -5049,7 +5043,7 @@ async def test_a_confluence_pages_comments_arrive_on_its_wiki_page(
             ],
         },
     )
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
 
@@ -5213,7 +5207,7 @@ async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became
 
     from app.models.tenant.property import PropertyType
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -5255,7 +5249,7 @@ async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became
         ],
         users={"acc-1": "Robin Ade"},
     )
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
 
     resp = await _start_confluence(client, a, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text
@@ -5323,7 +5317,7 @@ async def test_one_atlassian_import_joins_its_issues_and_pages_both_ways(
     from app.models.tenant.relationship import EntityRelationship
     from app.models.tenant.task import Task
     from app.models.tenant.wiki import WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     page_url = "https://acme.atlassian.net/wiki/spaces/DOCS/pages/2/Guide"
     issue = _jira_issue("ACME-1", "Wire the thing")
@@ -5376,7 +5370,7 @@ async def test_one_atlassian_import_joins_its_issues_and_pages_both_ways(
         site = confluence if "/wiki/" in url else jira
         return await site(method, url, headers=headers, json=json, timeout=timeout)
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", both)
+    monkeypatch.setattr(source_api, "request_public_target", both)
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )

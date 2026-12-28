@@ -15,7 +15,7 @@ import httpx2
 import pytest
 
 from app.core.messages import ImportEngineMessages
-from app.services.import_engine import atlassian
+from app.services.import_engine import atlassian, source_api
 from app.services.import_engine.contract import ImportEngineError
 
 CREDENTIAL = atlassian.AtlassianCredential(
@@ -33,7 +33,7 @@ def waits(monkeypatch) -> list[float]:
     async def fake_sleep(seconds: float) -> None:
         recorded.append(seconds)
 
-    monkeypatch.setattr(atlassian, "_sleep", fake_sleep)
+    monkeypatch.setattr(source_api, "_sleep", fake_sleep)
     return recorded
 
 
@@ -73,7 +73,7 @@ def _stub(monkeypatch, handler):
         calls.append({"method": method, "url": url, "headers": headers, "json": json})
         return await answered(method, url, handler(method, url, json), kw)
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     return calls
 
 
@@ -143,7 +143,7 @@ async def test_one_call_sends_basic_auth_and_every_failure_becomes_a_code(
     async def private(*a, **kw):
         raise WebhookTargetUrlPrivateError("private")
 
-    monkeypatch.setattr(atlassian, "request_public_target", private)
+    monkeypatch.setattr(source_api, "request_public_target", private)
     with pytest.raises(ImportEngineError) as exc:
         await atlassian.get_json(CREDENTIAL, "/rest/api/3/myself")
     assert exc.value.code == ImportEngineMessages.IMPORT_SOURCE_PRIVATE_HOST
@@ -151,7 +151,7 @@ async def test_one_call_sends_basic_auth_and_every_failure_becomes_a_code(
     async def silent(*a, **kw):
         raise httpx2.ConnectTimeout("too slow")
 
-    monkeypatch.setattr(atlassian, "request_public_target", silent)
+    monkeypatch.setattr(source_api, "request_public_target", silent)
     with pytest.raises(ImportEngineError) as exc:
         await atlassian.get_json(CREDENTIAL, "/rest/api/3/myself")
     assert exc.value.code == ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE
@@ -231,11 +231,11 @@ async def test_a_probe_lists_both_products_with_their_counts(monkeypatch):
     calls = _stub(monkeypatch, _site(projects=many))
     jira, _ = await atlassian.probe_site(CREDENTIAL)
 
-    assert len(jira.projects) == atlassian.MAX_PROBE_ENTRIES
+    assert len(jira.projects) == source_api.MAX_PROBE_ENTRIES
     counted = [p for p in jira.projects if p.issue_count is not None]
-    assert len(counted) == atlassian.MAX_COUNTED_ENTRIES
+    assert len(counted) == source_api.MAX_COUNTED_ENTRIES
     assert len([c for c in calls if "approximate-count" in c["url"]]) == (
-        atlassian.MAX_COUNTED_ENTRIES
+        source_api.MAX_COUNTED_ENTRIES
     )
 
 
@@ -300,14 +300,14 @@ async def test_a_throttled_call_waits_as_asked_and_tries_again(monkeypatch, wait
     assert await atlassian.get_json(CREDENTIAL, "/rest/api/3/myself") == {"ok": True}
     assert len(calls) == 2
     assert len(waits) == 1
-    assert 2.0 <= waits[0] <= 2.0 * (1 + atlassian.JITTER_FRACTION)
+    assert 2.0 <= waits[0] <= 2.0 * (1 + source_api.JITTER_FRACTION)
 
     # Retry-After may be a date; one in the past means "now".
     waits.clear()
     soon = format_datetime(datetime.now(UTC) + timedelta(seconds=3))
     _stub(monkeypatch, _sequence(_throttled(soon), _response(200, {})))
     await atlassian.get_json(CREDENTIAL, "/rest/api/3/myself")
-    assert 0.0 < waits[0] <= 3.0 * (1 + atlassian.JITTER_FRACTION)
+    assert 0.0 < waits[0] <= 3.0 * (1 + source_api.JITTER_FRACTION)
 
     waits.clear()
     past = format_datetime(datetime.now(UTC) - timedelta(minutes=5))
@@ -319,8 +319,8 @@ async def test_a_throttled_call_waits_as_asked_and_tries_again(monkeypatch, wait
     waits.clear()
     _stub(monkeypatch, _sequence(_throttled("soon-ish"), _response(200, {})))
     await atlassian.get_json(CREDENTIAL, "/rest/api/3/myself")
-    base = atlassian.BACKOFF_BASE_SECONDS
-    assert base <= waits[0] <= base * (1 + atlassian.JITTER_FRACTION)
+    base = source_api.BACKOFF_BASE_SECONDS
+    assert base <= waits[0] <= base * (1 + source_api.JITTER_FRACTION)
 
 
 async def test_a_call_backs_off_then_gives_up_and_only_throttling_is_retried(
@@ -334,12 +334,12 @@ async def test_a_call_backs_off_then_gives_up_and_only_throttling_is_retried(
         await atlassian.get_json(CREDENTIAL, "/rest/api/3/myself")
 
     assert exc.value.code == ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED
-    assert len(calls) == atlassian.BACKGROUND.attempts
+    assert len(calls) == source_api.BACKGROUND.attempts
     # One wait between each pair of attempts, none after the last.
-    assert len(waits) == atlassian.BACKGROUND.attempts - 1
+    assert len(waits) == source_api.BACKGROUND.attempts - 1
     for attempt, wait in enumerate(waits):
-        floor = atlassian.BACKOFF_BASE_SECONDS * 2**attempt
-        assert floor <= wait <= floor * (1 + atlassian.JITTER_FRACTION)
+        floor = source_api.BACKOFF_BASE_SECONDS * 2**attempt
+        assert floor <= wait <= floor * (1 + source_api.JITTER_FRACTION)
 
     # Told to come back in ten minutes is not a pause worth sleeping through:
     # give up at once rather than hold the worker.
@@ -365,7 +365,7 @@ async def test_a_call_backs_off_then_gives_up_and_only_throttling_is_retried(
 
     assert probe.available is False
     assert probe.reason == ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED
-    assert len(calls) == atlassian.INTERACTIVE.attempts
+    assert len(calls) == source_api.INTERACTIVE.attempts
 
     calls.clear()
     waits.clear()
@@ -463,7 +463,7 @@ async def test_a_download_follows_one_https_public_hop_without_the_token(monkeyp
             raise WebhookTargetUrlPrivateError("private")
         return httpx2.Response(302, headers={"location": MEDIA})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     with pytest.raises(ImportEngineError) as exc:
         await _download("/wiki/download", max_bytes=100, follow_redirect=True)
     assert exc.value.code == ImportEngineMessages.IMPORT_SOURCE_PRIVATE_HOST
@@ -480,7 +480,7 @@ def _slow(monkeypatch, seconds: float):
         await asyncio.sleep(seconds)
         return await answered(method, url, _response(200, {"ok": True}, text=None), kw)
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
 
 
 async def test_a_call_that_does_not_finish_in_time_is_the_site_unreachable(
@@ -494,15 +494,15 @@ async def test_a_call_that_does_not_finish_in_time_is_the_site_unreachable(
         await atlassian.get_json(
             CREDENTIAL,
             "/rest/api/3/myself",
-            retry=atlassian.RetryPolicy(
+            retry=source_api.RetryPolicy(
                 attempts=1, max_wait_seconds=0, call_deadline_seconds=0.05
             ),
         )
     assert exc.value.code == ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE
 
     _slow(monkeypatch, 0.2)
-    monkeypatch.setattr(atlassian, "DOWNLOAD_FLOOR_BYTES_PER_SECOND", 1000)
-    policy = atlassian.RetryPolicy(
+    monkeypatch.setattr(source_api, "DOWNLOAD_FLOOR_BYTES_PER_SECOND", 1000)
+    policy = source_api.RetryPolicy(
         attempts=1, max_wait_seconds=0, call_deadline_seconds=0.05
     )
     # 1,000 bytes at 1,000 a second: a second on top of the call's own.
@@ -521,15 +521,15 @@ async def test_a_heartbeat_beats_at_most_once_per_interval(monkeypatch):
     async def beat() -> None:
         beats.append(1)
 
-    monkeypatch.setattr(atlassian, "HEARTBEAT_SECONDS", 3600)
-    tick = atlassian.throttled(beat)
+    monkeypatch.setattr(source_api, "HEARTBEAT_SECONDS", 3600)
+    tick = source_api.throttled(beat)
     for _ in range(5):
         await tick()
     assert beats == []
 
-    monkeypatch.setattr(atlassian, "HEARTBEAT_SECONDS", 0)
+    monkeypatch.setattr(source_api, "HEARTBEAT_SECONDS", 0)
     for _ in range(3):
         await tick()
     assert beats == [1, 1, 1]
 
-    await atlassian.throttled(None)()
+    await source_api.throttled(None)()

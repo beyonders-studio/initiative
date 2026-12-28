@@ -58,8 +58,8 @@ from app.services.data_jobs import JobOutcome
 from app.services.import_engine import atlassian_job, contacts_csv
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import limits as import_limits
-from app.services.import_engine.atlassian import throttled
 from app.services.import_engine.contract import ImportEngineError
+from app.services.import_engine.source_api import throttled
 from app.services.platform import accounts as accounts_service
 
 logger = logging.getLogger(__name__)
