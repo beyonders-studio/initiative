@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ValidationError
-from sqlmodel import select
+from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import ImportEngineMessages
@@ -237,7 +237,10 @@ class PropertyRestore:
 
     A project's own properties are made again on the project an import makes
     (``declare`` with ``project_id``), as a copy makes them, and a value of
-    one goes onto the one of the same name and type there.
+    one goes onto the one of the same name and type there. Any other tool's,
+    its own or those it gives its items, is made again on the tool the row is
+    or is in from the settings its value carries, or matched there by name
+    (:meth:`_held`).
     """
 
     def __init__(
@@ -274,6 +277,9 @@ class PropertyRestore:
         self._resolved: dict[tuple[str, PropertyType], Tag] = {}
         #: The project's properties made, by name and type.
         self._project: dict[tuple[str, PropertyType], int] = {}
+        #: Each other tool's property found or made (:meth:`_held`), by its
+        #: owner, its name and its type.
+        self._held_ids: dict[tuple[str, int, bool, str, PropertyType], int | None] = {}
         #: The target tags already standing for one envelope property. One tag
         #: holds one value a row, so no second property may bind to it — a
         #: ``Priority`` renamed onto ``Priority_select`` beside a
@@ -427,18 +433,19 @@ class PropertyRestore:
             )
         tools = routed_tools(self._session)
         target = link_for(row, tools).target
+        # Whose properties the row holds: a tool its own, an item its tool's.
+        held_by = properties_service.owner_of(row, tools=tools)
         # One value per definition: the last one named wins.
         column_kwargs_by_id: dict[tuple[bool, int], dict[str, Any]] = {}
-        own: dict[tuple[str, PropertyType], int | None] = {}
         for pv in values:
-            if pv.own:
-                # Only a tool holds properties of its own.
-                if target not in tools.by_kind:
+            if pv.own or pv.tool:
+                # A tool's own goes on a tool, and its items' on an item in one.
+                if held_by is None or held_by[2] != pv.own:
                     continue
-                key = (pv.property_name, pv.property_type)
-                if key not in own:
-                    own[key] = await self._own(target, row.id, pv)
-                if (made := own[key]) is None:
+                key = (*held_by, pv.property_name.strip(), pv.property_type)
+                if key not in self._held_ids:
+                    self._held_ids[key] = await self._held(held_by, pv)
+                if (made := self._held_ids[key]) is None:
                     continue
                 property_id = made
             elif pv.project:
@@ -458,9 +465,9 @@ class PropertyRestore:
                 continue
             if column_kwargs.get("value_user_id") is not None and pv.value_handle:
                 self.named.setdefault(column_kwargs["value_user_id"], pv.value_handle)
-            column_kwargs_by_id[(pv.project or pv.own, int(property_id or 0))] = (
-                column_kwargs
-            )
+            column_kwargs_by_id[
+                (pv.project or pv.own or pv.tool, int(property_id or 0))
+            ] = column_kwargs
         self._session.add_all(
             PropertyValue(
                 entity_type=target,
@@ -475,13 +482,16 @@ class PropertyRestore:
             for (held, named), column_kwargs in column_kwargs_by_id.items()
         )
 
-    async def _own(
-        self, target: str, row_id: int, value: EnvelopePropertyValue
+    async def _held(
+        self, owner: tuple[str, int, bool], value: EnvelopePropertyValue
     ) -> int | None:
-        """Make the property of its own that ``value`` holds on the tool
-        ``row_id``, with the settings the value carries; a tool an import makes
-        has none yet. Settings that make no property, a select without
-        options say, make none, and its value is left out."""
+        """The property ``value`` holds, on ``owner`` (:func:`owner_of`): the
+        one of its name there, or one made with the settings the value
+        carries. None where that name is another type's, or the settings make
+        no property, a select without options say: its value is left out.
+        Looked up in the database, since a row restored in a savepoint of its
+        own (an event) has a restore of its own too."""
+        kind, owner_id, own = owner
         try:
             shape = PropertyDefinitionBase(
                 name=value.property_name,
@@ -492,11 +502,25 @@ class PropertyRestore:
             )
         except ValidationError:
             return None
+        found = (
+            await self._session.exec(
+                select(PropertyDefinition).where(
+                    properties_service.owned_by(kind, owner_id, own),
+                    # Lowered by the database on both sides, as its unique index
+                    # is, which Python lowers otherwise (a final sigma).
+                    func.lower(PropertyDefinition.name) == func.lower(shape.name),
+                )
+            )
+        ).first()
+        if found is not None:
+            if found.type != shape.type:
+                return None
+            return int(found.id or 0)
         made = PropertyDefinition(
             initiative_id=self._initiative_id,
-            owner=target,
-            owner_id=row_id,
-            own=True,
+            owner=kind,
+            owner_id=owner_id,
+            own=own,
             name=shape.name,
             type=shape.type,
             options=[o.model_dump(exclude_none=True) for o in shape.options]

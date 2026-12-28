@@ -18,12 +18,13 @@ with one rule set:
   ``value_text``, which an import leaves out: an import signs for nobody
 
 A task's value of its project's property says ``project``, so an import puts
-it on the project's property, and a tool's value of its own property says
-``own``, with the property's options and counter settings, so an import makes
-that property on the tool it makes. Every other
-value is a tag's, which an import
-binds to a tag of that name and type, as it bound the initiative's fields
-before they were tags; a tag with no value goes by name in ``tags``.
+it on the property the project envelope declares. A tool's value of its own
+property says ``own``, and an item's value of another tool's property (an
+event's of its calendar's) says ``tool``; each carries the property's options
+and counter settings, so an import makes the property again on the tool it
+makes. Every other value is a tag's, which an import binds to a tag of that
+name and type, as it bound the initiative's fields before they were tags; a
+tag with no value goes by name in ``tags``.
 
 Reads the ``PropertySummary`` and ``TagSummary`` lists every row carries once
 ``properties_service.annotate_properties`` and ``tags_service.annotate_tags``
@@ -83,8 +84,12 @@ def property_export_dict(summary: PropertySummary | TagSummary) -> dict:
         record["value_text"] = _iso(value["signed_at"])
     if summary.currency is not None:
         record["currency"] = summary.currency.value
-    if getattr(summary, "own", False):
-        record["own"] = True
+    owner, own = getattr(summary, "owner", None), getattr(summary, "own", False)
+    if owner == "project" and not own:
+        # Its project envelope declares the property.
+        record["project"] = True
+    elif owner is not None:
+        record["own" if own else "tool"] = True
         # What an import makes the property again with, on the tool it makes.
         if summary.options:
             record["options"] = [
@@ -93,8 +98,6 @@ def property_export_dict(summary: PropertySummary | TagSummary) -> dict:
             ]
         if summary.counter is not None:
             record["counter"] = summary.counter.model_dump(mode="json")
-    elif getattr(summary, "owner", None) == "project":
-        record["project"] = True
     return record
 
 

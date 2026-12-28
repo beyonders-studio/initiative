@@ -91,11 +91,15 @@ class EnvelopePropertyValue(SanitizedBaseModel):
     #: A money value's currency, which is its property's.
     currency: str | None = None
     #: A value of its project's properties, not of one of the initiative's
-    #: properties.
+    #: tags.
     project: bool = False
     #: A value of the tool's own property, made again on the tool an import
     #: makes, with these options and counter settings.
     own: bool = False
+    #: A value of a property its tool gives the items inside it (an event's of
+    #: its calendar's; a task's says ``project``), made again on the tool an
+    #: import puts the item in, with these settings too.
+    tool: bool = False
     options: list[dict] | None = None
     counter: CounterSettings | None = None
 
