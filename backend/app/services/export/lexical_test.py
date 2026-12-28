@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import zipfile
 
 from app.core.file_types import FileType
@@ -9,6 +10,7 @@ from app.core.palette import PRESET_HEX
 from app.schemas.color import theme_hex
 from app.schemas.tenant.brand import Theme
 from app.services import editor_engine
+from app.services.export import lexical
 from app.services.export.lexical import (
     blocks_from_editor_state,
     draw_shapes,
@@ -1906,6 +1908,76 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     ]
     assert breaks == [("more", "textWrapping", "all")]
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
+
+
+def test_layers_keep_their_order_and_groups_and_hidden_ones_are_left_out(monkeypatch):
+    """In the order the editor's layers have them, a group one Word group, and
+    read back from Word as they were."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    monkeypatch.setattr(editor_engine, "draw_shapes", lambda shapes: [dict(DRAWN)])
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+
+    def layer(kind: str, x: int, **format_: object) -> dict:
+        node = _wrapped(kind, {"mode": "front", "x": x, "y": 10})
+        node["$"] |= format_
+        return node | {"fill": "#ff0000"}
+
+    badge = {"id": "badge", "name": "Badge"}
+    children = [
+        layer("top", 0, order=3),
+        layer("shape", 50, order=2, group=badge, altText="A star"),
+        layer("low", 80, order=1, group=badge),
+        layer("hidden", 0, hidden=True),
+        _text("over"),
+    ]
+    state = _state(
+        [{"type": "paragraph", "children": children, "$": {"spaceBefore": 4}}]
+    )
+    alone = {"type": "paragraph", "children": [layer("shape", 0)]}
+    assert blocks_from_editor_state(_state([alone]), guild_id=GUILD)[0][-1] == {
+        "type": "paragraph",
+        "runs": [],
+    }
+    blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
+    assert [(b["type"], b.get("wrap")) for b in blocks] == [
+        ("image", {"mode": "front", "x": 0, "y": 10, "order": 3}),
+        ("shape", {"mode": "front", "x": 50, "y": 10, "order": 2, "group": "badge"}),
+        ("image", {"mode": "front", "x": 80, "y": 10, "order": 1, "group": "badge"}),
+        ("paragraph", None),
+    ]
+    assert blocks[-1]["spacing"] == {"before": 4}
+    assert "hidden" not in editor_markdown(state)
+
+    draw_shapes(blocks)
+    out = render_docx(
+        {"title": "", "blocks": blocks, "assets": assets}, lambda _: picture.getvalue()
+    )
+    body = docx.Document(io.BytesIO(out)).element.body
+    top, group = body.iter(qn("wp:anchor"))
+    assert int(top.get("relativeHeight")) > int(group.get("relativeHeight"))
+    parts = group.find(f".//{{{lexical._WPG}}}wgp")[2:]
+    assert [part.tag for part in parts] == [qn("pic:pic"), f"{{{lexical._WPS}}}wsp"]
+    assert parts[1][0].get("descr") == "A star"
+
+    read = read_document(FileType.docx, out).xhtml
+    found = re.findall(r"<ac:(image|shape) [^>]*?data-wrap[^>]*>", read)
+    places = [
+        tuple(
+            (re.search(rf'data-{key}="([^"]*)"', tag) or [None, None])[1]
+            for key in ("x", "y", "group", "order")
+        )
+        for tag in re.findall(r"<ac:(?:image|shape) [^>]*>", read)
+    ]
+    assert found == ["image", "image", "shape"]
+    assert places == [
+        ("0", "10", None, "3072"),
+        ("80", "10", "g1", "1024"),
+        ("50", "10", "g1", "2048"),
+    ]
 
 
 def test_a_wrapped_pictures_caption_goes_with_it():

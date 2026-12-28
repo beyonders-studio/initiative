@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from docling.backend.iwork import archives, pages_iwa
 from docling.backend.iwork.archives import IWAObject, safe_fields
+from numbers_parser.generated.TSDArchives_pb2 import GroupArchive
 from numbers_parser.generated.TSWPArchives_pb2 import (
     CharacterStyleArchive,
     FootnoteReferenceAttachmentArchive,
@@ -147,7 +148,19 @@ def test_notes_boxes_headers_and_page_numbers_are_where_they_stand(
         table_footnote=[(8, add(archives.TSWP_NOTE, note))],
         table_section=[(0, add(pages_iwa.TP_PAGE_MASTER, master))],
     )
-    drawables = add(10010, _field(1, add(archives.TSWP_SHAPE_INFO, box)))
+    plate = ShapeInfoArchive()
+    plate.super.pathsource.scalar_path_source.type = 0
+    geometry = plate.super.super.geometry
+    geometry.position.x, geometry.position.y = 5, 6
+    geometry.size.width, geometry.size.height = 10, 20
+    group, outer = GroupArchive(), GroupArchive()
+    group.children.add().ParseFromString(add(archives.TSWP_SHAPE_INFO, plate))
+    where = group.super.geometry
+    where.position.x, where.position.y, where.size.width, where.size.height = 1, 2, 3, 4
+    outer.children.add().ParseFromString(add(archives.TSD_GROUP, group))
+    # The lowest is first, whatever its number.
+    boxed = _field(1, add(archives.TSWP_SHAPE_INFO, box))
+    drawables = add(10010, _field(1, add(archives.TSD_GROUP, outer)) + boxed)
     add(pages_iwa.TP_DOCUMENT_ARCHIVE, _field(4, body) + _field(20, drawables))
     monkeypatch.setattr(pages_iwa, "read_objects", lambda *_: objects)
     file = tmp_path / "a.pages"
@@ -168,8 +181,15 @@ def test_notes_boxes_headers_and_page_numbers_are_where_they_stand(
         {"note": noted, "look": None},
         [" is", None, None],
     )
+    seen = {"width": 10, "height": 20, "angle": 0, "preset": "roundRect"}
     assert rest == [
         plain(["hot", None, None]),
+        {
+            "group": True,
+            "blocks": [
+                {"at": [6, 8, 10, 20], "blocks": [{"shape": seen, "blocks": []}]}
+            ],
+        },
         {
             "shape": {
                 "width": 100,

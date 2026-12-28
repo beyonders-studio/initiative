@@ -17,6 +17,9 @@ answer is ``{"blocks": [...]}``, the body in reading order, each block one of
   covers, columns it covers]``;
 - ``{"picture"}``: a picture, by its path in the file;
 - ``{"shape", "blocks"}``: a text box, as :meth:`_Reader._shape` describes it;
+- ``{"group", "blocks"}``: several drawn as one, the last over the others, each
+  ``{"at", "blocks"}``: its left, top, width and height within the group, in
+  points, and what it is;
 - ``{"note", "blocks"}``: a footnote's words;
 - ``{"part", "pages", "place", "blocks"}``: what a ``header`` or ``footer``
   says at its ``left``, ``center`` or ``right``, on the pages it is for
@@ -379,11 +382,53 @@ class _Reader(pages_iwa.PagesReader):
         self._emitted.add(text.identifier)
         return text
 
-    def _drawable_blocks(self, identifier: int) -> list[Block]:
-        blocks = super()._drawable_blocks(identifier)
+    def floating_blocks(self, document: IWAObject) -> list[Block]:
+        """What stands on the pages and not in the text, in the order the file
+        lists it, the lowest first; the reader's own goes by its numbers."""
+        named = archives.iwa_reference_field(
+            document.payload, pages_iwa.DOCUMENT_DRAWABLES_FIELD
+        )
+        listed = self._objects.get(named) if named is not None else None
+        blocks: list[Block] = []
+        if listed is not None:
+            for identifier in archives.iwa_reference_list(listed.payload, 1):
+                blocks += self._drawable_blocks(identifier)
+        return blocks + super().floating_blocks(document)
+
+    def _parts(
+        self, group: IWAObject, left: float = 0, top: float = 0
+    ) -> Iterator[list[Block]]:
+        """The parts of a group and of the groups in it, each marked with where
+        it is, its corner from ``left`` and ``top``."""
+        for identifier in archives.iwa_reference_list(
+            group.payload, archives.GROUP_CHILDREN_FIELD
+        ):
+            part = self._objects.get(identifier)
+            box = archives.drawable_geometry(part.payload) if part else None
+            if part is None or identifier in self._emitted:
+                continue
+            x, y, width, height = map(_points, box) if box else (0, 0, 0, 0)
+            if part.message_type == archives.TSD_GROUP:
+                self._emitted.add(identifier)
+                yield from self._parts(part, left + x, top + y)
+            else:
+                at = [left + x, top + y, width, height]
+                held = self._drawable_blocks(identifier, part=True)
+                yield _group(_mark(opens={"at": at}), held)
+
+    def _drawable_blocks(self, identifier: int, part: bool = False) -> list[Block]:
         drawable = self._objects.get(identifier)
         if (
-            not blocks
+            drawable is not None
+            and drawable.message_type == archives.TSD_GROUP
+            and identifier not in self._emitted
+        ):
+            self._emitted.add(identifier)
+            parts = [block for held in self._parts(drawable) for block in held]
+            return _group(_mark(opens={"group": True}), parts) if parts else []
+        blocks = super()._drawable_blocks(identifier)
+        if (
+            not (blocks or part)
             or drawable is None
             or drawable.message_type != archives.TSWP_SHAPE_INFO
         ):
