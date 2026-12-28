@@ -34,13 +34,13 @@ import {
   propertyKeys,
 } from "@/components/tools/files/collections/RequiredPropertiesDialog";
 import { CreateInFolderField } from "@/components/tools/folders/CreateInFolderField";
-import type { UploadBatch } from "@/hooks/useCollectionUploader";
 import { useCreateFile, useUploadFile } from "@/hooks/useFiles";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useRelateMany } from "@/hooks/useRelationships";
 import { useCommunityPickerSuggestions } from "@/hooks/useSearch";
 import { toast } from "@/lib/mascotToast";
 import { EndpointKind, type LinkedRef } from "@/lib/relationships";
+import type { UploadBatch } from "@/lib/uploadQueue";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
 import { Combobox } from "@/ui/combobox";

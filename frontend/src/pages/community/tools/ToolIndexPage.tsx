@@ -84,7 +84,7 @@ import { ToolListMenuItems, ToolListToolbar } from "@/components/tools/ToolListT
 import { ToolViewFilter } from "@/components/tools/ToolViewFilter";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { type UploadBatch, useCollectionUploader } from "@/hooks/useCollectionUploader";
+import { useCollectionUploader } from "@/hooks/useCollectionUploader";
 import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
 import { useCreateFromSearchParam } from "@/hooks/useCreateFromSearchParam";
 import { useGridSelection } from "@/hooks/useGridSelection";
@@ -130,6 +130,7 @@ import {
   toolViewParams,
   toolViews,
 } from "@/lib/tools";
+import type { UploadBatch } from "@/lib/uploadQueue";
 import { useContactColumns } from "@/pages/community/tools/contacts/contactColumns";
 import { DashboardCard } from "@/pages/community/tools/dashboards/DashboardCard";
 import { FileCard } from "@/pages/community/tools/files/FileCard";
