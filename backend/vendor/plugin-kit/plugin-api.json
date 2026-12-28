@@ -2,11 +2,10 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Initiative plug-in API",
-    "version": "12.0.0",
+    "version": "13.0.0",
     "x-initiative-source": {
       "version": "0.85.0",
-      "commit": "49c0256fca5379c7da33c34b0fb659288269d7eb",
-      "uncommitted_changes": true
+      "commit": "28ca3fa1a9f03730d34488bcbaa218a03903a8b1"
     }
   },
   "servers": [
@@ -12068,7 +12067,7 @@
           "files"
         ],
         "summary": "Upload file",
-        "description": "Upload a file: sent with the request as ``file``, or sent in pieces\nbefore it as a resumable upload, named by ``upload_id``.",
+        "description": "Upload a file: sent with the request as ``file``, or sent in pieces\nbefore it as a resumable upload, named by ``upload_id``. A name a file in\nits folder has already is numbered, as a move numbers it: \"photo (1)\".",
         "operationId": "upload_file",
         "security": [
           {
@@ -12191,6 +12190,9 @@
                   "PLUGIN_SCOPE_REQUIRED": {
                     "$ref": "#/components/examples/403-PLUGIN_SCOPE_REQUIRED"
                   },
+                  "PLUGIN_SHARING_NOT_AVAILABLE": {
+                    "$ref": "#/components/examples/403-PLUGIN_SHARING_NOT_AVAILABLE"
+                  },
                   "REQUEST_ORIGIN_NOT_RECOGNIZED": {
                     "$ref": "#/components/examples/403-REQUEST_ORIGIN_NOT_RECOGNIZED"
                   },
@@ -12245,9 +12247,6 @@
                   "CONTENT_IS_FROZEN": {
                     "$ref": "#/components/examples/409-CONTENT_IS_FROZEN"
                   },
-                  "FILE_NAME_ALREADY_EXISTS": {
-                    "$ref": "#/components/examples/409-FILE_NAME_ALREADY_EXISTS"
-                  },
                   "PARENT_IS_FROZEN": {
                     "$ref": "#/components/examples/409-PARENT_IS_FROZEN"
                   }
@@ -12298,6 +12297,9 @@
                 "examples": {
                   "GRANTEE_LACKS_ACCESS": {
                     "$ref": "#/components/examples/422-GRANTEE_LACKS_ACCESS"
+                  },
+                  "PLUGIN_REFERENCE_UNKNOWN": {
+                    "$ref": "#/components/examples/422-PLUGIN_REFERENCE_UNKNOWN"
                   },
                   "REQUEST_INVALID": {
                     "$ref": "#/components/examples/422-REQUEST_INVALID"
@@ -27582,6 +27584,245 @@
         "x-plugin-scope": "relationships:write"
       }
     },
+    "/relationships/bulk": {
+      "post": {
+        "tags": [
+          "relationships"
+        ],
+        "summary": "Create relationships",
+        "description": "Link each of many things of one kind to each of ``targets``, on the\nrules one link has. One the single route would refuse refuses them all,\nand nothing is made; one already there is left as it is.",
+        "operationId": "create_relationships",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationshipBulkCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request can't be carried out as it is.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "INACTIVE_USER": {
+                    "$ref": "#/components/examples/400-INACTIVE_USER"
+                  },
+                  "RELATIONSHIP_BAD_ENDPOINT": {
+                    "$ref": "#/components/examples/400-RELATIONSHIP_BAD_ENDPOINT"
+                  },
+                  "RELATIONSHIP_BETWEEN_PEOPLE": {
+                    "$ref": "#/components/examples/400-RELATIONSHIP_BETWEEN_PEOPLE"
+                  },
+                  "RELATIONSHIP_CROSS_INITIATIVE": {
+                    "$ref": "#/components/examples/400-RELATIONSHIP_CROSS_INITIATIVE"
+                  },
+                  "RELATIONSHIP_DERIVED": {
+                    "$ref": "#/components/examples/400-RELATIONSHIP_DERIVED"
+                  },
+                  "RELATIONSHIP_ENDPOINT_ARCHIVED": {
+                    "$ref": "#/components/examples/400-RELATIONSHIP_ENDPOINT_ARCHIVED"
+                  },
+                  "RELATIONSHIP_NO_ENDS": {
+                    "$ref": "#/components/examples/400-RELATIONSHIP_NO_ENDS"
+                  },
+                  "RELATIONSHIP_SELF": {
+                    "$ref": "#/components/examples/400-RELATIONSHIP_SELF"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that isn't valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "COMMUNITY_AUTH_FACTOR_REQUIRED": {
+                    "$ref": "#/components/examples/401-COMMUNITY_AUTH_FACTOR_REQUIRED"
+                  },
+                  "COMMUNITY_AUTH_PASSKEY_REQUIRED": {
+                    "$ref": "#/components/examples/401-COMMUNITY_AUTH_PASSKEY_REQUIRED"
+                  },
+                  "COMMUNITY_AUTH_STEP_UP_REQUIRED": {
+                    "$ref": "#/components/examples/401-COMMUNITY_AUTH_STEP_UP_REQUIRED"
+                  },
+                  "COULD_NOT_VALIDATE_CREDENTIALS": {
+                    "$ref": "#/components/examples/401-COULD_NOT_VALIDATE_CREDENTIALS"
+                  },
+                  "INVALID_TOKEN": {
+                    "$ref": "#/components/examples/401-INVALID_TOKEN"
+                  },
+                  "NOT_AUTHENTICATED": {
+                    "$ref": "#/components/examples/401-NOT_AUTHENTICATED"
+                  },
+                  "PLATFORM_AUTH_FACTOR_REQUIRED": {
+                    "$ref": "#/components/examples/401-PLATFORM_AUTH_FACTOR_REQUIRED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "ACCOUNT_SUSPENDED": {
+                    "$ref": "#/components/examples/403-ACCOUNT_SUSPENDED"
+                  },
+                  "COMMUNITY_ACCESS_DENIED": {
+                    "$ref": "#/components/examples/403-COMMUNITY_ACCESS_DENIED"
+                  },
+                  "COMMUNITY_AGE_BELOW_MINIMUM": {
+                    "$ref": "#/components/examples/403-COMMUNITY_AGE_BELOW_MINIMUM"
+                  },
+                  "COMMUNITY_AGE_CONFIRMATION_REQUIRED": {
+                    "$ref": "#/components/examples/403-COMMUNITY_AGE_CONFIRMATION_REQUIRED"
+                  },
+                  "COMMUNITY_AI_REFUSED": {
+                    "$ref": "#/components/examples/403-COMMUNITY_AI_REFUSED"
+                  },
+                  "COMMUNITY_API_KEYS_REFUSED": {
+                    "$ref": "#/components/examples/403-COMMUNITY_API_KEYS_REFUSED"
+                  },
+                  "PLUGIN_SCOPE_REQUIRED": {
+                    "$ref": "#/components/examples/403-PLUGIN_SCOPE_REQUIRED"
+                  },
+                  "RELATIONSHIP_ITEM_NOT_WRITABLE": {
+                    "$ref": "#/components/examples/403-RELATIONSHIP_ITEM_NOT_WRITABLE"
+                  },
+                  "RELATIONSHIP_SOURCE_NOT_WRITABLE": {
+                    "$ref": "#/components/examples/403-RELATIONSHIP_SOURCE_NOT_WRITABLE"
+                  },
+                  "REQUEST_ORIGIN_NOT_RECOGNIZED": {
+                    "$ref": "#/components/examples/403-REQUEST_ORIGIN_NOT_RECOGNIZED"
+                  },
+                  "USER_API_KEY_READ_ONLY": {
+                    "$ref": "#/components/examples/403-USER_API_KEY_READ_ONLY"
+                  },
+                  "USER_API_KEY_RESOURCE_ONLY": {
+                    "$ref": "#/components/examples/403-USER_API_KEY_RESOURCE_ONLY"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thing, or not one the caller can see.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/404-NOT_FOUND"
+                  },
+                  "RELATIONSHIP_ENDPOINT_NOT_FOUND": {
+                    "$ref": "#/components/examples/404-RELATIONSHIP_ENDPOINT_NOT_FOUND"
+                  },
+                  "USER_NOT_FOUND": {
+                    "$ref": "#/components/examples/404-USER_NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Something about it as it is now stands in the way.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "CONTENT_IS_FROZEN": {
+                    "$ref": "#/components/examples/409-CONTENT_IS_FROZEN"
+                  },
+                  "PARENT_IS_FROZEN": {
+                    "$ref": "#/components/examples/409-PARENT_IS_FROZEN"
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request is too large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "REQUEST_TOO_LARGE": {
+                    "$ref": "#/components/examples/413-REQUEST_TOO_LARGE"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request doesn't fit. `errors` lists the fields at fault, if any.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "REQUEST_INVALID": {
+                    "$ref": "#/components/examples/422-REQUEST_INVALID"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. `Retry-After` says how many seconds to wait.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/429-RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "relationships:write"
+      }
+    },
     "/tags": {
       "get": {
         "tags": [
@@ -32666,7 +32907,7 @@
           "property-definitions"
         ],
         "summary": "List property definitions",
-        "description": "List the properties of the tools and collections the caller can open,\nin one initiative with ``initiative_id``, or with ``owner`` and\n``owner_id`` that one's alone.",
+        "description": "List the properties of the tools and collections the caller can open,\nin one initiative with ``initiative_id``, or with ``owner`` and\n``owner_id`` that one's alone: those on the items inside them, or with\n``own`` the tools' own.",
         "operationId": "list_property_definitions",
         "security": [
           {
@@ -32884,6 +33125,18 @@
               "title": "Owner Id"
             },
             "description": "The id of the tool or collection ``owner`` names"
+          },
+          {
+            "name": "own",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "List the tools' own properties, each on its tool, in place of the ones on the items inside them.",
+              "default": false,
+              "title": "Own"
+            },
+            "description": "List the tools' own properties, each on its tool, in place of the ones on the items inside them."
           }
         ]
       },
@@ -32892,7 +33145,7 @@
           "property-definitions"
         ],
         "summary": "Create property definition",
-        "description": "Create a property of a tool, on the items inside it, or of a collection,\non its files (``owner`` and ``owner_id``).\n\nA tool's requires the right to write the tool (and its write scope of a plug-in);\na collection's the right to change the collection (and ``files:write`` of a\nplug-in).",
+        "description": "Create a property of a tool, on the items inside it or with ``own`` on\nthe tool itself, or of a collection, on its files (``owner`` and\n``owner_id``).\n\nA tool's requires the right to write the tool (and its write scope of a plug-in);\na collection's the right to change the collection (and ``files:write`` of a\nplug-in).",
         "operationId": "create_property_definition",
         "security": [
           {
@@ -33129,7 +33382,11 @@
           "per": "owner's_scope",
           "any_of": [
             "calendars:write",
+            "contacts:write",
+            "dashboards:write",
             "files:write",
+            "forms:write",
+            "posts:write",
             "projects:write",
             "wikis:write"
           ]
@@ -33563,7 +33820,11 @@
           "per": "owner's_scope",
           "any_of": [
             "calendars:write",
+            "contacts:write",
+            "dashboards:write",
             "files:write",
+            "forms:write",
+            "posts:write",
             "projects:write",
             "wikis:write"
           ]
@@ -33813,7 +34074,11 @@
           "per": "owner's_scope",
           "any_of": [
             "calendars:write",
+            "contacts:write",
+            "dashboards:write",
             "files:write",
+            "forms:write",
+            "posts:write",
             "projects:write",
             "wikis:write"
           ]
@@ -34090,7 +34355,8 @@
             "task": "projects:write",
             "wiki": "wikis:write",
             "wiki_page": "wikis:write"
-          }
+          },
+          "tools": "write"
         },
         "parameters": [
           {
@@ -34364,7 +34630,8 @@
             "task": "projects:write",
             "wiki": "wikis:write",
             "wiki_page": "wikis:write"
-          }
+          },
+          "tools": "write"
         },
         "parameters": [
           {
@@ -36196,16 +36463,17 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/Tool"
+                  "type": "string",
+                  "maxLength": 128
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "With ``resource_id``: only the people who can open that row, which is who may be named on content inside it (assignees, attendees, person properties). The caller must be able to open it too. For a person's picker; an installed plug-in's search does not take it.",
+              "description": "With ``resource_id``: only the people who can open that row, a tool's or a tool plug-in's, which is who may be named on content inside it (assignees, attendees, person properties). The caller must be able to open it too. For a person's picker; an installed plug-in's search does not take it.",
               "title": "Tool"
             },
-            "description": "With ``resource_id``: only the people who can open that row, which is who may be named on content inside it (assignees, attendees, person properties). The caller must be able to open it too. For a person's picker; an installed plug-in's search does not take it."
+            "description": "With ``resource_id``: only the people who can open that row, a tool's or a tool plug-in's, which is who may be named on content inside it (assignees, attendees, person properties). The caller must be able to open it too. For a person's picker; an installed plug-in's search does not take it."
           },
           {
             "name": "resource_id",
@@ -36578,6 +36846,18 @@
             ],
             "title": "Upload Id",
             "description": "A finished resumable upload, in place of ``file``."
+          },
+          "grants": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grants",
+            "description": "Who it is shared with, as ``PUT …/grants`` takes it, in JSON. Left out, the initiative's members may read it."
           }
         },
         "type": "object",
@@ -37801,7 +38081,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -37965,7 +38245,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -38563,7 +38843,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -40078,7 +40358,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -40285,7 +40565,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -41273,7 +41553,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -41655,7 +41935,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -43027,7 +43307,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -43709,7 +43989,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -45849,7 +46129,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of its tool's properties, and those plug-ins show on\nit, as any item's read carries them."
+            "description": "The values it holds of its tool's properties, or a tool's of its own,\nand those plug-ins show on it, as any item's read carries them."
           },
           "created_at": {
             "type": "string",
@@ -46522,7 +46802,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -47160,7 +47440,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -47635,6 +47915,12 @@
             "type": "integer",
             "title": "Owner Id",
             "description": "The tool's or the collection's id. The property is in its initiative."
+          },
+          "own": {
+            "type": "boolean",
+            "title": "Own",
+            "description": "The tool's own: its one value is on the tool itself, not on the items inside\nit. Every tool in an initiative takes its own.",
+            "default": false
           }
         },
         "type": "object",
@@ -47658,6 +47944,11 @@
             "title": "Owner Id",
             "description": "The tool's or the collection's id."
           },
+          "own": {
+            "type": "boolean",
+            "title": "Own",
+            "description": "Whether they are the tool's own, on the tool itself, rather than on the items\ninside it. A tool with both is listed twice."
+          },
           "name": {
             "type": "string",
             "title": "Name",
@@ -47676,6 +47967,7 @@
         "required": [
           "owner",
           "owner_id",
+          "own",
           "name",
           "definitions"
         ],
@@ -47690,7 +47982,7 @@
             },
             "type": "array",
             "title": "Groups",
-            "description": "Each tool's, by kind, then each collection's."
+            "description": "Each tool's, by kind, its items' before its own, then each collection's."
           }
         },
         "type": "object",
@@ -47822,6 +48114,11 @@
             "title": "Owner Id",
             "description": "The tool's or the collection's id."
           },
+          "own": {
+            "type": "boolean",
+            "title": "Own",
+            "description": "The tool's own: its value is on the tool itself, not on the items inside it."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -47848,6 +48145,7 @@
           "initiative_id",
           "owner",
           "owner_id",
+          "own",
           "created_at",
           "updated_at"
         ],
@@ -48088,6 +48386,12 @@
             "title": "Owner Id",
             "description": "The tool's or the collection's id."
           },
+          "own": {
+            "type": "boolean",
+            "title": "Own",
+            "description": "Whether it is that tool's own property, held by the tool itself, rather\nthan one it gives the things inside it.",
+            "default": false
+          },
           "install_id": {
             "anyOf": [
               {
@@ -48161,6 +48465,7 @@
           "type",
           "owner",
           "owner_id",
+          "own",
           "install_id",
           "key",
           "options",
@@ -48627,6 +48932,48 @@
         "title": "RelationDescription",
         "description": "Another dataset this one can be read alongside.\n\nWhat a client needs to offer a related field is the name to prefix it with\nand the dataset to read that field's own description from — the hops in\nbetween are the server's business, and a client that knew them could write\na join the server did not declare."
       },
+      "RelationshipBulkCreate": {
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "title": "Source Type",
+            "description": "The kind of the things the links are from."
+          },
+          "source_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Source Ids",
+            "description": "Their ids."
+          },
+          "relationship_type": {
+            "$ref": "#/components/schemas/RelationshipType",
+            "description": "What each link means."
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/EndpointRef"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Targets",
+            "description": "What each is linked to."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_type",
+          "source_ids",
+          "relationship_type",
+          "targets"
+        ],
+        "title": "RelationshipBulkCreate",
+        "description": "Link each of many things of one kind to each of ``targets``: every link\nor none. One already there is left as it is."
+      },
       "RelationshipCreate": {
         "properties": {
           "source": {
@@ -48932,6 +49279,21 @@
             ],
             "title": "Initiative Name",
             "description": "What its initiative is called."
+          },
+          "folder_path": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Path",
+            "description": "The folders it is in, the top one first; ``null`` in none."
           }
         },
         "type": "object",
@@ -51092,6 +51454,20 @@
               }
             ],
             "description": "Whether the next one is counted from the due date (``fixed``) or from when this\none was finished (``rolling``)."
+          },
+          "recurrence_limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 24,
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurrence Limit",
+            "description": "The most times a day one that repeats by the hour may be done."
           }
         },
         "type": "object",
@@ -52983,7 +53359,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
@@ -53252,7 +53628,7 @@
             },
             "type": "array",
             "title": "Properties",
-            "description": "The values it holds of properties: a file's, of each collection it is\nin."
+            "description": "The values it holds of its own properties, and a file's of each\ncollection it is in."
           },
           "grants": {
             "items": {
