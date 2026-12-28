@@ -1,6 +1,7 @@
 """A fetch as a job: the bound on how long it may read."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,7 +20,7 @@ async def test_a_fetch_past_its_deadline_fails_as_too_slow(monkeypatch):
 
     with pytest.raises(ImportEngineError) as exc:
         await atlassian_job.fetch(
-            None,  # type: ignore[arg-type]
+            SimpleNamespace(source=atlassian_job.SOURCE),  # type: ignore[arg-type]
             guild_id=1,
             open_user_session=None,  # type: ignore[arg-type]
         )
