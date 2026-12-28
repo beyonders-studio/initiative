@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![An initiative's files with the Folders and Tags panel beside them, open on Maps and the Castle Ravenloft folder inside it](docs/images/releases/file-folders.webp)
 
+- **Upload many files or whole folders.** Drop them on **Files** or a collection, pick who can open them and what they're attached to, and they go up together, each folder becoming a folder in Files. A name already in the folder gets a number: "IMG_0001 (1)".
+
+  ![The New file dialog holding 5 files from the folder Vallaki handouts, going into the Vallaki folder and attached to Barovia Arc](docs/images/releases/bulk-upload.webp)
+
 - **Tags that hold a value.** A tag can hold a date, a number, a choice, a person and more, set on each thing it's on, and belongs to the community or to one initiative. A choice tag lists each choice as a row, such as "Approval: Draft".
 
   ![A task's tags, one holding the choice Difficulty: Deadly, above the initiative's Deadline, Owner and XP Reward](docs/images/releases/tags-hold-values.webp)

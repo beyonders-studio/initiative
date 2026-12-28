@@ -65,6 +65,7 @@ import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
 import { useAddToCollection } from "@/components/tools/files/collections/AddToCollectionButton";
 import { CollectionFilterField } from "@/components/tools/files/collections/CollectionFilterField";
 import { useFileColumns } from "@/components/tools/files/fileColumns";
+import { UploadProgress } from "@/components/tools/files/UploadProgress";
 import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { useMoveToFolder } from "@/components/tools/folders/MoveToFolderButton";
 import { useMoveItems } from "@/components/tools/folders/MoveToFolderDialog";
@@ -83,6 +84,7 @@ import { ToolListMenuItems, ToolListToolbar } from "@/components/tools/ToolListT
 import { ToolViewFilter } from "@/components/tools/ToolViewFilter";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { type UploadBatch, useCollectionUploader } from "@/hooks/useCollectionUploader";
 import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
 import { useCreateFromSearchParam } from "@/hooks/useCreateFromSearchParam";
 import { useGridSelection } from "@/hooks/useGridSelection";
@@ -163,7 +165,7 @@ import {
 import { DropOverlay } from "@/ui/file-drop";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
-import { useFileDrop } from "@/ui/lib/useFileDrop";
+import { type DroppedFile, useFileDrop } from "@/ui/lib/useFileDrop";
 import { CardGridSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import { PaginationBar } from "@/ui/pagination-bar";
 import { StatusMessage } from "@/ui/status-message";
@@ -287,8 +289,9 @@ export type ToolIndexEntry = {
    * one the community's rows are named like any other.
    */
   community?: { CreateDialog: ComponentType<Omit<ToolIndexCreateDialogProps, "initiativeId">> };
-  /** Files dropped anywhere on the list open the create dialog holding the
-   *  first; `label` is the overlay's key in the tool's namespace. */
+  /** Files and folders dropped anywhere on the list open the create dialog
+   *  holding them, which sends many up in a queue the list shows; `label` is
+   *  the overlay's key in the tool's namespace. */
   fileDrop?: { label: string };
   /** Rows come in from a spreadsheet too, through the import wizard's CSV
    *  step, here and in the community's own list; `label` is the menu entry's
@@ -329,6 +332,9 @@ export type ToolIndexEntry = {
 /** What the page asks of a reorder it sends. */
 type ReorderOptions = { onError?: () => void };
 
+/** Nothing dropped on the list. */
+const NO_FILES: DroppedFile[] = [];
+
 /** The hook a tool without an order of its own calls in its place. */
 const useNoReorder = () => null;
 
@@ -339,8 +345,10 @@ const useNoBulkActions = () => [];
 export type ToolIndexCreateDialogProps = DialogProps & {
   initiativeId: number;
   onSuccess: (created: { id: number }) => void;
-  /** A file dropped on the list; the dialog opens holding it. */
-  initialFile: File | null;
+  /** Files dropped on the list; the dialog opens holding them. */
+  initialFiles: DroppedFile[];
+  /** The list's upload queue, for a tool that takes a drop. */
+  queue?: (batch: UploadBatch) => void;
   /** The folder the list is open on, which the new row goes in. */
   folder?: FolderRead | null;
 };
@@ -935,19 +943,20 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   // A file dragged in from the desktop lands wherever the cursor is, in any
   // layout, and opens the create dialog holding it. Off while a dialog is up:
   // those are portalled, and React would carry a drop on one back up to here.
-  const [droppedFile, setDroppedFile] = useState<File | null>(null);
+  const [droppedFiles, setDroppedFiles] = useState<DroppedFile[]>(NO_FILES);
   const drop = useFileDrop(
     Boolean(entry.fileDrop) && canCreateHere && !createOpen && !selection.active,
-    ([first]) => {
-      if (!first) return;
-      setDroppedFile(first);
+    (files) => {
+      setDroppedFiles(files);
       setCreateOpen(true);
     }
   );
   const onCreateOpenChange = (open: boolean) => {
-    if (!open) setDroppedFile(null);
+    if (!open) setDroppedFiles(NO_FILES);
     handleCreateOpenChange(open);
   };
+  const uploads = useCollectionUploader();
+  const queue = entry.fileDrop ? uploads.enqueue : undefined;
   const openCreated = (created: { id: number }) => {
     void router.navigate({
       to: gp(
@@ -1371,6 +1380,8 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         )}
       </ToolFilterPanel>
 
+      <UploadProgress {...uploads} onDismiss={uploads.dismiss} />
+
       {list.isLoading || browse.settling ? (
         <SkeletonRegion>
           <CardGridSkeleton />
@@ -1505,7 +1516,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             open={createOpen}
             onOpenChange={onCreateOpenChange}
             onSuccess={openCreated}
-            initialFile={droppedFile}
+            initialFiles={droppedFiles}
           />
         ) : (
           <CreateToolDialog
@@ -1523,7 +1534,8 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
           onOpenChange={onCreateOpenChange}
           initiativeId={fixedInitiativeId}
           onSuccess={openCreated}
-          initialFile={droppedFile}
+          initialFiles={droppedFiles}
+          queue={queue}
           folder={browse.folder}
         />
       ) : (

@@ -71,7 +71,10 @@
   },
   "fileDrop": {
     "release": "Drop it here",
-    "unsupported": "That kind of file can't be uploaded here."
+    "unsupported": "That kind of file can't be uploaded here.",
+    "unreadable": "Those files couldn't be read.",
+    "chooseFiles": "Choose files",
+    "chooseFolder": "Choose a folder"
   },
   "imagePicker": {
     "chooseImage": "Choose an image",

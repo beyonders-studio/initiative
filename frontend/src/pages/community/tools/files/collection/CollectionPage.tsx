@@ -1,6 +1,15 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ExternalLink, LayoutList as LayoutsIcon, Plus, Tags, Trash2, Upload } from "lucide-react";
 import {
+  ExternalLink,
+  FolderUp,
+  LayoutList as LayoutsIcon,
+  Plus,
+  Tags,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import {
+  type ChangeEvent,
   forwardRef,
   type ReactNode,
   useCallback,
@@ -28,12 +37,14 @@ import { HiddenFilesRequest } from "@/components/access/RequestAccess";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
+import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
 import {
   asksForProperties,
   RequiredPropertiesDialog,
 } from "@/components/tools/files/collections/RequiredPropertiesDialog";
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
 import { COLLECTION_SORT_FIELDS } from "@/components/tools/files/fileColumns";
+import { UploadProgress } from "@/components/tools/files/UploadProgress";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { CopyLinkEntry, menuGroups } from "@/components/tools/ItemMenuEntries";
 import { detailLayoutLooks } from "@/components/tools/projects/projectTasksConfig";
@@ -101,7 +112,7 @@ import { listLayoutLooks } from "@/ui/layouts/looks";
 import { formatPeriod } from "@/ui/lib/formatDate";
 import { browserTimezone } from "@/ui/lib/timezones";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
-import { useFileDrop } from "@/ui/lib/useFileDrop";
+import { canPickFolders, type DroppedFile, pickedFiles, useFileDrop } from "@/ui/lib/useFileDrop";
 import { cn } from "@/ui/lib/utils";
 import { Lightbox, type LightboxItem } from "@/ui/lightbox";
 import { LoadMore } from "@/ui/load-more";
@@ -112,19 +123,19 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { StatusMessage } from "@/ui/status-message";
 
 import { type CollectionList, CollectionListView } from "./collectionLists";
-import { UploadProgress } from "./UploadProgress";
 import { useFileOrder } from "./useFileOrder";
 
 interface CollectionDropzoneHandle {
-  /** Open the file dialog — for a button somewhere else on the page. */
-  open: () => void;
+  /** Open the file dialog, or the folder one — for a button somewhere else on
+   *  the page. */
+  open: (folder?: boolean) => void;
 }
 
 interface CollectionDropzoneProps {
   /** Whether dropping does anything. A reader who may not change the
    *  collection sees the wall and no overlay. */
   enabled: boolean;
-  onFiles: (files: File[]) => void;
+  onFiles: (files: DroppedFile[]) => void;
   className?: string;
   children: ReactNode;
 }
@@ -136,35 +147,54 @@ interface CollectionDropzoneProps {
  * files dragged from a folder land wherever the cursor is, and the cursor is
  * over the wall.
  *
- * The same component owns the file input, so "Upload files" and a drop go
- * through one `onFiles`.
+ * The same component owns the file inputs, so "Upload files", "Upload
+ * folder" and a drop go through one `onFiles`.
  */
 const CollectionDropzone = forwardRef<CollectionDropzoneHandle, CollectionDropzoneProps>(
   ({ enabled, onFiles, className, children }, ref) => {
     const { t } = useTranslation("files");
     const inputRef = useRef<HTMLInputElement | null>(null);
+    const folderRef = useRef<HTMLInputElement | null>(null);
     const drop = useFileDrop(enabled, onFiles);
 
-    useImperativeHandle(ref, () => ({ open: () => inputRef.current?.click() }), []);
+    useImperativeHandle(
+      ref,
+      () => ({ open: (folder) => (folder ? folderRef : inputRef).current?.click() }),
+      []
+    );
+    const take = (event: ChangeEvent<HTMLInputElement>) => {
+      const files = pickedFiles(event.target.files);
+      // The same file twice in a row is a new choice, not a repeat.
+      event.target.value = "";
+      if (files.length > 0) onFiles(files);
+    };
 
     return (
       <div className={cn("relative", className)} {...drop.handlers}>
         {children}
         {enabled && (
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              // The same file twice in a row is a new choice, not a repeat.
-              event.target.value = "";
-              if (files.length > 0) onFiles(files);
-            }}
-          />
+          <>
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              onChange={take}
+            />
+            <input
+              ref={(input) => {
+                folderRef.current = input;
+                if (input) input.webkitdirectory = true;
+              }}
+              type="file"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              onChange={take}
+            />
+          </>
         )}
         {drop.dragging && <DropOverlay icon={Upload} label={t("collections.dropPrompt")} tall />}
       </div>
@@ -172,6 +202,9 @@ const CollectionDropzone = forwardRef<CollectionDropzoneHandle, CollectionDropzo
   }
 );
 CollectionDropzone.displayName = "CollectionDropzone";
+
+/** Nothing being uploaded. */
+const NO_FILES: DroppedFile[] = [];
 
 /** A file as the wall and the table both list it. */
 type FileRow = CollectionFileSummary & { card: null };
@@ -382,7 +415,7 @@ export function CollectionPage() {
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = feed;
 
   // Putting files in: dropped or uploaded, or picked from the initiative's.
-  const uploader = useCollectionUploader(collection);
+  const uploader = useCollectionUploader();
   const dropzoneRef = useRef<CollectionDropzoneHandle | null>(null);
   const [choosing, setChoosing] = useState(false);
   const inCollection = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
@@ -500,19 +533,24 @@ export function CollectionPage() {
   // What its file page requires of files going in: asked for once, before
   // they go, for all of them.
   const required = useMemo(() => requiredKeys(fileLayout), [fileLayout]);
-  const [goingIn, setGoingIn] = useState<{ files?: File[]; fileIds?: number[] } | null>(null);
-  const putIn = (going: { files?: File[]; fileIds?: number[] }, values?: PropertyValueInput[]) => {
-    if (going.files) uploader.enqueue(going.files, values);
-    if (going.fileIds) addFile.mutate({ fileIds: going.fileIds, properties: values });
-  };
-  const offer = (going: { files?: File[]; fileIds?: number[] }) => {
+  const [goingIn, setGoingIn] = useState<number[] | null>(null);
+  const putIn = (fileIds: number[], values?: PropertyValueInput[]) =>
+    addFile.mutate({ fileIds, properties: values });
+  const offer = (fileIds: number[]) => {
     if (collection && asksForProperties(collection, required)) {
       setChoosing(false);
-      setGoingIn(going);
+      setGoingIn(fileIds);
     } else {
-      putIn(going);
+      putIn(fileIds);
     }
   };
+  // Files dropped or picked go up through Files' dialog, which asks those
+  // values with who may open them and what they are linked to.
+  const [uploading, setUploading] = useState<DroppedFile[] | null>(null);
+  const uploadingInto = useMemo(
+    () => (collection ? { collection, required } : undefined),
+    [collection, required]
+  );
   // The file whose values are open, beside the wall or under its picture, in
   // the mode the reader has it in.
   const fileMode = useItemMode(
@@ -717,6 +755,12 @@ export function CollectionPage() {
                 {t("collections.uploadFiles")}
               </DropdownMenuItem>
             ) : null,
+            canEdit && canPickFolders ? (
+              <DropdownMenuItem key="uploadFolder" onSelect={() => dropzoneRef.current?.open(true)}>
+                <FolderUp />
+                {t("collections.uploadFolder")}
+              </DropdownMenuItem>
+            ) : null,
             layoutsQuery.data?.can_configure && collection ? (
               <DropdownMenuItem key="layouts" onSelect={() => setLayoutsOpen(true)}>
                 <LayoutsIcon />
@@ -821,8 +865,8 @@ export function CollectionPage() {
 
       <CollectionDropzone
         ref={dropzoneRef}
-        enabled={canEdit && !choosing}
-        onFiles={(files) => offer({ files })}
+        enabled={canEdit && !choosing && uploading === null}
+        onFiles={setUploading}
         className="min-h-40 rounded-xl"
       >
         {feed.isLoading || layoutsQuery.isLoading ? (
@@ -948,13 +992,25 @@ export function CollectionPage() {
           exclude={inCollection}
           open={choosing}
           onOpenChange={setChoosing}
-          onPick={(fileId) => offer({ fileIds: [fileId] })}
+          onPick={(fileId) => offer([fileId])}
           pending={addFile.isPending}
           text={{
             title: t("collections.addFiles"),
             description: t("collections.pickFile"),
             none: t("collections.noFilesToAdd"),
           }}
+        />
+      ) : null}
+      {collection ? (
+        <CreateFileDialog
+          open={uploading !== null}
+          onOpenChange={(open) => {
+            if (!open) setUploading(null);
+          }}
+          initiativeId={collection.initiative_id}
+          initialFiles={uploading ?? NO_FILES}
+          queue={uploader.enqueue}
+          collection={uploadingInto}
         />
       ) : null}
       {collection ? (

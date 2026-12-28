@@ -90,6 +90,9 @@ export function usePhotoCapture(onSelect: (file: File) => void | Promise<void>) 
 interface ImagePickerProps {
   /** Called with the chosen picture — from the camera, the library, or a file. */
   onSelect: (file: File) => void | Promise<void>;
+  /** Several files may be chosen at once, and come here together; a picture
+   *  taken still comes to `onSelect`. */
+  onSelectMany?: (files: File[]) => void;
   /** Same meaning as the attribute it replaces. */
   accept?: string;
   disabled?: boolean;
@@ -113,6 +116,7 @@ interface ImagePickerProps {
 
 export const ImagePicker = ({
   onSelect,
+  onSelectMany,
   accept = "image/*",
   disabled = false,
   pending,
@@ -131,10 +135,12 @@ export const ImagePicker = ({
   const camera = Boolean(host.camera) && acceptsImages(accept);
 
   const handleInput = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     // Clear it so picking the same file twice in a row still fires a change.
     event.target.value = "";
-    if (file) void onSelect(file);
+    if (onSelectMany) {
+      if (files.length > 0) onSelectMany(files);
+    } else if (files[0]) void onSelect(files[0]);
   };
 
   const fileInput = (
@@ -143,6 +149,7 @@ export const ImagePicker = ({
       id={variant === "input" ? id : undefined}
       type="file"
       accept={accept}
+      multiple={Boolean(onSelectMany)}
       disabled={disabled}
       onChange={handleInput}
       className={variant === "button" || camera ? "hidden" : className}

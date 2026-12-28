@@ -1,6 +1,7 @@
 import {
   FileCode,
   FileSpreadsheet,
+  Files,
   FileText,
   ImageIcon,
   Link as LinkIcon,
@@ -13,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
+  CollectionRead,
   FileRead,
   FolderRead,
   ResourceGrantSchema,
@@ -20,11 +22,25 @@ import type {
 import { FileType, SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
 import { CreateAccessSection } from "@/components/access/CreateAccessSection";
 import { DEFAULT_GRANTS } from "@/components/access/grants";
+import { EntityLinkField } from "@/components/entities/EntityLinkField";
+import {
+  EMPTY_REQUIRED,
+  missingIn,
+  RequiredValues,
+  valuesOf,
+} from "@/components/layouts/RequiredValues";
+import {
+  asksForProperties,
+  propertyKeys,
+} from "@/components/tools/files/collections/RequiredPropertiesDialog";
 import { CreateInFolderField } from "@/components/tools/folders/CreateInFolderField";
+import type { UploadBatch } from "@/hooks/useCollectionUploader";
 import { useCreateFile, useUploadFile } from "@/hooks/useFiles";
 import { useInitiative } from "@/hooks/useInitiatives";
+import { useRelateMany } from "@/hooks/useRelationships";
 import { useCommunityPickerSuggestions } from "@/hooks/useSearch";
 import { toast } from "@/lib/mascotToast";
+import { EndpointKind, type LinkedRef } from "@/lib/relationships";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
 import { Combobox } from "@/ui/combobox";
@@ -42,8 +58,9 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import type { EditorFileType } from "@/ui/lib/fileTypes";
 import { formatBytes, getFileTypeLabel, nameWithoutExtension } from "@/ui/lib/fileUtils";
-import { numberFormat } from "@/ui/lib/intl";
+import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { matchSmartLinkProvider, SUPPORTED_PROVIDER_BADGES } from "@/ui/lib/smartLinkProviders";
+import type { DroppedFile } from "@/ui/lib/useFileDrop";
 import { Progress } from "@/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Switch } from "@/ui/switch";
@@ -54,13 +71,25 @@ type CreateFileDialogProps = DialogProps & {
   initiativeId: number;
   /** The folder it is made in, which the dialog names; none without one. */
   folder?: Pick<FolderRead, "id" | "name"> | null;
-  /** If provided, the created file will be auto-attached to this project */
-  projectId?: number;
+  /** What it starts out linked to: the project whose page opened it. */
+  links?: LinkedRef[];
   /** Called after successful creation/upload */
   onSuccess?: (file: FileRead) => void;
-  /** A file dropped on the page to open this; the dialog opens on Upload holding it. */
-  initialFile?: File | null;
+  /** Files dropped on the page to open this; the dialog opens on Upload holding them. */
+  initialFiles?: DroppedFile[];
+  /** The page's queue, which many files or a folder go up in, shown on the
+   *  page. Without one, an upload is one file. */
+  queue?: (batch: UploadBatch) => void;
+  /** The collection the files go in, with what its file page requires of
+   *  them: the dialog only uploads then, always through the queue. */
+  collection?: {
+    collection: Pick<CollectionRead, "id" | "name" | "initiative_id" | "file_properties">;
+    required: readonly string[];
+  };
 };
+
+/** Nothing dropped, and no links picked. */
+const NONE: never[] = [];
 
 /** The file types made from scratch here; files come in by upload, and
  *  smart links from their own tab. */
@@ -71,17 +100,19 @@ export const CreateFileDialog = ({
   onOpenChange,
   initiativeId,
   folder = null,
-  projectId,
+  links: startingLinks = NONE,
   onSuccess,
-  initialFile = null,
+  initialFiles = NONE,
+  queue,
+  collection,
 }: CreateFileDialogProps) => {
-  const { t, i18n } = useTranslation(["files", "common"]);
-  const percent = numberFormat(i18n.resolvedLanguage ?? i18n.language, {
-    style: "percent",
-    maximumFractionDigits: 0,
-  });
+  const { t, i18n } = useTranslation(["files", "common", "relations"]);
+  const locale = i18n.resolvedLanguage ?? i18n.language;
+  const percent = numberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
 
-  const [createDialogTab, setCreateDialogTab] = useState<"new" | "upload" | "smartLink">("new");
+  const [createDialogTab, setCreateDialogTab] = useState<"new" | "upload" | "smartLink">(
+    collection ? "upload" : "new"
+  );
   const [newTitle, setNewTitle] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   // Server search only returns matches for the live query, so the picker can't
@@ -90,9 +121,16 @@ export const CreateFileDialog = ({
   const [templateSearch, setTemplateSearch] = useState("");
   const [isTemplateFile, setIsTemplateFile] = useState(false);
   const [newFileType, setNewFileType] = useState<NewFileType>(FileType.lexical);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [picked, setPicked] = useState<DroppedFile[]>(NONE);
   const [smartLinkUrl, setSmartLinkUrl] = useState("");
   const [grants, setGrants] = useState<ResourceGrantSchema[]>([...DEFAULT_GRANTS]);
+  const [links, setLinks] = useState<LinkedRef[]>(startingLinks);
+  // Read when the dialog closes, so a caller's new array each render does not
+  // reset it.
+  const firstLinks = useRef(startingLinks);
+  firstLinks.current = startingLinks;
+  const inCollection = Boolean(collection);
+  const [draft, setDraft] = useState(EMPTY_REQUIRED);
   // How much of the file being uploaded has arrived, and how to stop it.
   const [sent, setSent] = useState(0);
   const sending = useRef<AbortController | null>(null);
@@ -122,14 +160,30 @@ export const CreateFileDialog = ({
     setSelectedTemplateLabel(null);
   }, []);
 
+  // One loose file is named here as one made is; many, or any in a folder,
+  // are each named after themselves.
+  const [first] = picked;
+  const selectedFile = picked.length === 1 && first.folders.length === 0 ? first.file : null;
+  const many = picked.length > 0 && !selectedFile;
+  const pick = (files: DroppedFile[]) => {
+    setPicked(files);
+    const [only] = files;
+    if (files.length === 1 && only.folders.length === 0 && !newTitle.trim()) {
+      setNewTitle(nameWithoutExtension(only.file.name));
+    }
+  };
+
   // Reset form when dialog closes
   useEffect(() => {
     if (open) {
-      // Opened by a drop: the file is the whole of what was asked for.
-      if (initialFile) {
+      // Opened by a drop: the files are the whole of what was asked for.
+      if (initialFiles.length > 0) {
         setCreateDialogTab("upload");
-        setSelectedFile(initialFile);
-        setNewTitle(nameWithoutExtension(initialFile.name));
+        setPicked(initialFiles);
+        const [only] = initialFiles;
+        if (initialFiles.length === 1 && only.folders.length === 0) {
+          setNewTitle(nameWithoutExtension(only.file.name));
+        }
       }
     } else {
       // Closing the dialog stops an upload still under way.
@@ -140,12 +194,14 @@ export const CreateFileDialog = ({
       clearTemplate();
       setIsTemplateFile(false);
       setNewFileType(FileType.lexical);
-      setSelectedFile(null);
+      setPicked(NONE);
       setSmartLinkUrl("");
-      setCreateDialogTab("new");
+      setCreateDialogTab(inCollection ? "upload" : "new");
       setGrants([...DEFAULT_GRANTS]);
+      setLinks(firstLinks.current);
+      setDraft(EMPTY_REQUIRED);
     }
-  }, [open, initialFile, clearTemplate]);
+  }, [open, initialFiles, clearTemplate, inCollection]);
 
   // Clear template when "save as template" is toggled on
   useEffect(() => {
@@ -160,32 +216,41 @@ export const CreateFileDialog = ({
     clearTemplate();
   }, [newFileType, clearTemplate]);
 
+  // What was picked is linked once the file is made, through the route that
+  // links many, as the queue links its files.
+  const relate = useRelateMany();
+  const made = (file: FileRead, attached: string, alone: string) => {
+    if (links.length > 0) relate.mutate({ type: EndpointKind.file, ids: [file.id], links });
+    toast.success(links.length > 0 ? attached : alone);
+    onOpenChange(false);
+    onSuccess?.(file);
+  };
+
   const createFile = useCreateFile({
-    onSuccess: (file) => {
-      toast.success(projectId ? t("create.createdAttached") : t("create.created"));
-      onOpenChange(false);
-      onSuccess?.(file);
-    },
+    onSuccess: (file) => made(file, t("create.createdAttached"), t("create.created")),
   });
 
   const uploadFile = useUploadFile({
-    onSuccess: (file) => {
-      toast.success(projectId ? t("create.uploadedAttached") : t("create.uploaded"));
-      onOpenChange(false);
-      onSuccess?.(file);
-    },
+    onSuccess: (file) => made(file, t("create.uploadedAttached"), t("create.uploaded")),
   });
 
-  const handleFileSelect = (file: File) => {
-    setSelectedFile(file);
-    if (!newTitle.trim()) {
-      setNewTitle(nameWithoutExtension(file.name));
-    }
-  };
+  // What the collection's file page requires of the files going in, asked
+  // here once for all of them.
+  const asked =
+    collection && asksForProperties(collection.collection, collection.required)
+      ? propertyKeys(collection.required)
+      : [];
+  const missing = collection ? missingIn(asked, draft, collection.collection.file_properties) : [];
+  // A collection's files, many files and folders go up in the page's queue.
+  const queued = Boolean(queue) && (Boolean(collection) || many);
+  const folderNames = [...new Set(picked.flatMap(({ folders }) => folders.slice(0, 1)))];
 
   const isCreating = createFile.isPending || uploadFile.isPending;
   const canSubmitNew = newTitle.trim() && !isCreating;
-  const canSubmitUpload = newTitle.trim() && selectedFile && !isCreating;
+  // Many files need the queue; one is named here.
+  const canSubmitUpload = Boolean(
+    (many ? queued : selectedFile && newTitle.trim()) && missing.length === 0 && !isCreating
+  );
   const trimmedSmartLinkUrl = smartLinkUrl.trim();
   const smartLinkProviderMatch = useMemo(
     () => (trimmedSmartLinkUrl ? matchSmartLinkProvider(trimmedSmartLinkUrl) : null),
@@ -198,9 +263,15 @@ export const CreateFileDialog = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("create.title")}</DialogTitle>
+          <DialogTitle>
+            {collection
+              ? t("collections.upload.title", { name: collection.collection.name })
+              : t("create.title")}
+          </DialogTitle>
           <DialogDescription>
-            {projectId ? t("create.descriptionAttach") : t("create.descriptionStandalone")}
+            {startingLinks.length > 0
+              ? t("create.descriptionAttach")
+              : t("create.descriptionStandalone")}
           </DialogDescription>
         </DialogHeader>
 
@@ -208,34 +279,39 @@ export const CreateFileDialog = ({
           value={createDialogTab}
           onValueChange={(value) => setCreateDialogTab(value as "new" | "upload" | "smartLink")}
         >
-          <TabsBar>
-            <TabsTrigger value="new" className="flex items-center gap-2">
-              <Plus className="h-4 w-4" />
-              {t("create.tabNew")}
-            </TabsTrigger>
-            <TabsTrigger value="upload" className="flex items-center gap-2">
-              <Upload className="h-4 w-4" />
-              {t("create.tabUpload")}
-            </TabsTrigger>
-            <TabsTrigger value="smartLink" className="flex items-center gap-2">
-              <LinkIcon className="h-4 w-4" />
-              {t("create.tabSmartLink")}
-            </TabsTrigger>
-          </TabsBar>
+          {/* Into a collection, a file is only uploaded. */}
+          {collection ? null : (
+            <TabsBar>
+              <TabsTrigger value="new" className="flex items-center gap-2">
+                <Plus className="h-4 w-4" />
+                {t("create.tabNew")}
+              </TabsTrigger>
+              <TabsTrigger value="upload" className="flex items-center gap-2">
+                <Upload className="h-4 w-4" />
+                {t("create.tabUpload")}
+              </TabsTrigger>
+              <TabsTrigger value="smartLink" className="flex items-center gap-2">
+                <LinkIcon className="h-4 w-4" />
+                {t("create.tabSmartLink")}
+              </TabsTrigger>
+            </TabsBar>
+          )}
 
           {/* Shared fields: Title and Initiative */}
           <div className="mt-4 space-y-4">
-            <Field label={t("create.titleLabel")}>
-              <Input
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder={
-                  createDialogTab === "upload"
-                    ? t("create.titlePlaceholderStandalone")
-                    : t("create.titlePlaceholderAttach")
-                }
-              />
-            </Field>
+            {createDialogTab === "upload" && many ? null : (
+              <Field label={t("create.titleLabel")}>
+                <Input
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder={
+                    createDialogTab === "upload"
+                      ? t("create.titlePlaceholderStandalone")
+                      : t("create.titlePlaceholderAttach")
+                  }
+                />
+              </Field>
+            )}
             <div className="space-y-2">
               <Label>{t("create.initiativeLabel")}</Label>
               <div className="rounded-md border px-3 py-2 text-sm">
@@ -348,18 +424,63 @@ export const CreateFileDialog = ({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setSelectedFile(null)}
+                    aria-label={t("create.clear")}
+                    onClick={() => setPicked(NONE)}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : many ? (
+                <div className="flex items-center justify-between rounded-lg border p-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted">
+                      <Files className="h-5 w-5 text-blue-600" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm">
+                        {t("create.many.count", { count: picked.length })}
+                      </p>
+                      {folderNames.length > 0 ? (
+                        <p className="text-muted-foreground text-xs">
+                          {t("create.many.folders", {
+                            count: folderNames.length,
+                            names: listFormat(locale).format(folderNames),
+                          })}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t("create.clear")}
+                    onClick={() => setPicked(NONE)}
                   >
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
               ) : (
-                <FileDropArea onFile={handleFileSelect} prompt={t("create.dropPrompt")} />
+                <FileDropArea
+                  onFile={(file) => pick([{ file, folders: [] }])}
+                  onFiles={queue ? pick : undefined}
+                  prompt={queue ? t("create.dropManyPrompt") : t("create.dropPrompt")}
+                />
               )}
               <p className="whitespace-pre-line text-muted-foreground text-xs">
                 {t("create.fileHelp")}
               </p>
             </div>
+            {collection && asked.length > 0 ? (
+              <RequiredValues
+                keys={asked}
+                definitions={collection.collection.file_properties}
+                draft={draft}
+                onChange={setDraft}
+                initiativeId={collection.collection.initiative_id}
+                idPrefix="upload-required"
+              />
+            ) : null}
           </TabsContent>
 
           {/* Smart link tab content */}
@@ -423,6 +544,13 @@ export const CreateFileDialog = ({
           </TabsContent>
         </Tabs>
 
+        <EntityLinkField
+          label={t("relations:groups.attached.title")}
+          initiativeId={initiativeId}
+          value={links}
+          onChange={setLinks}
+        />
+
         <CreateAccessSection
           initiativeId={initiativeId}
           grants={grants}
@@ -446,7 +574,6 @@ export const CreateFileDialog = ({
                   initiative_id: initiativeId,
                   is_template: isTemplateFile,
                   template_id: selectedTemplateId ? Number(selectedTemplateId) : undefined,
-                  project_id: projectId,
                   folder_id: folder?.id,
                   file_type: newFileType,
                   grants,
@@ -462,6 +589,22 @@ export const CreateFileDialog = ({
               type="button"
               onClick={() => {
                 const trimmedTitle = newTitle.trim();
+                if (queue && queued) {
+                  queue({
+                    initiativeId,
+                    files: picked,
+                    folderId: folder?.id ?? null,
+                    grants,
+                    links,
+                    collection: collection && {
+                      id: collection.collection.id,
+                      properties: valuesOf(draft),
+                    },
+                    name: selectedFile ? trimmedTitle : undefined,
+                  });
+                  onOpenChange(false);
+                  return;
+                }
                 if (!selectedFile || !trimmedTitle) return;
                 sending.current = new AbortController();
                 setSent(0);
@@ -469,7 +612,6 @@ export const CreateFileDialog = ({
                   file: selectedFile,
                   name: trimmedTitle,
                   initiative_id: initiativeId,
-                  project_id: projectId,
                   folder_id: folder?.id,
                   grants,
                   signal: sending.current.signal,
@@ -481,7 +623,9 @@ export const CreateFileDialog = ({
             >
               {uploadFile.isPending
                 ? t("create.uploadingProgress", { percent: percent.format(sent) })
-                : t("create.uploadFile")}
+                : many
+                  ? t("create.uploadMany", { count: picked.length })
+                  : t("create.uploadFile")}
             </Button>
           ) : (
             <Button
@@ -492,7 +636,6 @@ export const CreateFileDialog = ({
                 createFile.mutate({
                   name: trimmedTitle,
                   initiative_id: initiativeId,
-                  project_id: projectId,
                   folder_id: folder?.id,
                   file_type: FileType.url,
                   content: { url: trimmedSmartLinkUrl },

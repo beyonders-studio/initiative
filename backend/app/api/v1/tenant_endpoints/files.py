@@ -16,7 +16,9 @@ from fastapi import (
 from fastapi import (
     File as FormFile,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import text
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -87,11 +89,12 @@ from app.schemas.tenant.file import (
     FileRead,
     FileSummary,
     FileUpdate,
+    FileUploadSharing,
     FileVersionRead,
     SpreadsheetImportRead,
     serialize_file,
 )
-from app.schemas.tenant.resource_grant import initiative_readable
+from app.schemas.tenant.resource_grant import ResourceGrantSchema
 from app.schemas.tenant.tool import serialize_tool
 from app.services import ai_generation, reachability, resumable, storage_config
 from app.services import notifications as notifications_service
@@ -398,6 +401,32 @@ async def create_file(
     return await read_after_write(session, file.id, current_user, guild_context)
 
 
+_GRANTS = TypeAdapter(list[ResourceGrantSchema])
+
+
+async def _upload_sharing(
+    grants: str | None = Form(
+        None,
+        description="Who it is shared with, as ``PUT …/grants`` takes it, in "
+        "JSON. Left out, the initiative's members may read it.",
+    ),
+) -> FileUploadSharing:
+    """An upload's sharing, read with its request as a body is: a person an
+    installed plug-in names in it is its reference, resolved here, before the
+    route runs."""
+    if grants is None:
+        return FileUploadSharing()
+    try:
+        return FileUploadSharing(grants=_GRANTS.validate_json(grants))
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [
+                {**error, "loc": ("body", "grants", *error["loc"])}
+                for error in exc.errors()
+            ]
+        ) from exc
+
+
 @router.post(
     "/upload",
     response_model=FileRead,
@@ -414,6 +443,7 @@ async def create_file(
                 KindMessages.CREATE_PERMISSION_REQUIRED,
                 KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
             ],
             404: [
                 FolderMessages.NOT_FOUND,
@@ -421,11 +451,11 @@ async def create_file(
                 KindMessages.NOT_FOUND,
                 ResumableMessages.NOT_FOUND,
             ],
-            409: [FileMessages.NAME_ALREADY_EXISTS],
             410: [ResumableMessages.EXPIRED],
             413: [FileMessages.FILE_TOO_LARGE],
             422: [
                 KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
                 SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
             ],
             503: [FileMessages.SCANNER_UNAVAILABLE],
@@ -440,6 +470,8 @@ async def upload_file(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FilesWrite,
+    # After the install's scope, which resolves the references it names.
+    sharing: Annotated[FileUploadSharing, Depends(_upload_sharing)],
     name: str = Form(...),
     initiative_id: int = Form(...),
     folder_id: int | None = Form(
@@ -453,7 +485,9 @@ async def upload_file(
     ),
 ) -> FileRead:
     """Upload a file: sent with the request as ``file``, or sent in pieces
-    before it as a resumable upload, named by ``upload_id``."""
+    before it as a resumable upload, named by ``upload_id``. A name a file in
+    its folder has already is numbered, as a move numbers it: "photo (1)"."""
+    resource_access.refuse_plugin_sharing(guild_context, sharing, "grants")
     initiative = await resource_access.prepare_create(
         session, Tool.file, initiative_id, current_user, guild_context
     )
@@ -467,16 +501,12 @@ async def upload_file(
         await folders_service.get_folder(
             session, folder_id, tool=Tool.file, initiative_id=initiative.id
         )
-    await ensure_name_free(
-        session,
-        File.name,
-        name,
-        *folders_service.beside(initiative.id, folder_id),
-        detail=FileMessages.NAME_ALREADY_EXISTS,
-    )
     stored = await _store_file(
         session, guild_context, upload, upload_id, initiative_id=initiative.id
     )
+    # Named once the bytes are in, so the folders' turn is held only from
+    # here to the commit.
+    name = await folders_service.free_file_name(session, name, initiative.id, folder_id)
 
     file = File(
         name=name,
@@ -494,8 +524,8 @@ async def upload_file(
         user=current_user,
         resource_id=file.id,
         initiative_id=initiative.id,
-        payload=None,
-        grants=initiative_readable(),
+        payload=sharing,
+        grants=sharing.grants,
     )
     # The grants land before the version row: writing a version is the
     # file owner's to do, and the uploader is its owner only once the

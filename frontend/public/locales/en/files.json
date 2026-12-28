@@ -63,7 +63,16 @@
     "uploaded": "File uploaded.",
     "createError": "Unable to create file.",
     "uploadError": "Unable to upload file.",
-    "somePermissionsFailed": "File created, but some permissions could not be applied."
+    "somePermissionsFailed": "File created, but some permissions could not be applied.",
+    "dropManyPrompt": "Drop files or folders here, or",
+    "many": {
+      "count_one": "{{count}} file",
+      "count_other": "{{count}} files",
+      "folders_one": "From the folder {{names}}",
+      "folders_other": "From the folders {{names}}"
+    },
+    "uploadMany_one": "Upload {{count}} file",
+    "uploadMany_other": "Upload {{count}} files"
   },
   "createWizard": {
     "title": "Add file",
@@ -350,7 +359,7 @@
     "syncing": "Syncing whiteboard…"
   },
   "createFirst": "Start writing",
-  "dropToUpload": "Drop to upload a file",
+  "dropToUpload": "Drop to upload files or folders",
   "error": "Something went wrong",
   "newFile": "New file",
   "noFiles": "No files yet",
@@ -437,7 +446,8 @@
       "finished_other": "{{count}} files added",
       "finishedWithFailures": "{{done}} added, {{failed}} could not be",
       "dismiss": "Dismiss",
-      "tooLarge": "larger than this server takes"
+      "tooLarge": "larger than this server takes",
+      "title": "Upload to {{name}}"
     },
     "backToFiles": "Back to Files",
     "notFound": "Collection not found",
@@ -475,6 +485,7 @@
       "title": "What {{name}} asks for",
       "description": "Each file put in this collection starts with these values.",
       "confirm": "Continue"
-    }
+    },
+    "uploadFolder": "Upload folder"
   }
 }

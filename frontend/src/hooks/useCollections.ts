@@ -17,7 +17,6 @@ import {
   removeCollectionFiles,
   setCollectionFileProperties,
   updateCollection,
-  uploadFile,
   useGetCollectionFilesTimeline,
   useListCollectionShapes,
   useListCollections,
@@ -28,7 +27,6 @@ import type {
   CollectionFileListResponse,
   CollectionRead,
   CollectionUpdate,
-  FileRead,
   GetCollectionFilesTimelineParams,
   ListCollectionFilesParams,
   PropertySummary,
@@ -43,7 +41,6 @@ import { useCommunityMutation, useOptimisticMutation } from "@/hooks/useApiMutat
 import { type FieldSaveKind, heldKey } from "@/hooks/useFieldSave";
 import type { MutationOpts } from "@/types/mutation";
 import type { QueryOpts } from "@/types/query";
-import { nameWithoutExtension } from "@/ui/lib/fileUtils";
 
 /** How many files a page of a collection's wall brings. */
 const PAGE_SIZE = 60;
@@ -291,43 +288,3 @@ export const useMoveCollectionFile = (collectionId: number, params: CollectionFi
     { mutationKey, scope: { id: `moveCollectionFile:${collectionId}` } }
   );
 };
-
-/** A file to upload into a collection, with the values of its properties it
- *  starts with there. */
-export interface FileToUpload {
-  file: File;
-  properties?: PropertyValueInput[];
-}
-
-/**
- * Upload one file into the collection's initiative and put it in the
- * collection. One pair of requests per file — a drop of forty is forty of
- * these, run a few at a time by the uploader, so one failure does not take the
- * rest with it.
- *
- * Deliberately invalidates nothing and toasts nothing: the uploader refreshes
- * the wall a few times over a drop rather than once per file, and reports
- * failures per file.
- */
-export const useUploadToCollection = (
-  collection: Pick<CollectionRead, "id" | "initiative_id"> | undefined,
-  options?: MutationOpts<FileRead, FileToUpload>
-) =>
-  useCommunityMutation<FileRead, FileToUpload>(
-    {
-      mutationFn: async (communityId, { file, properties }) => {
-        if (!collection) throw new Error("no collection to upload into");
-        const uploaded = await uploadFile(communityId, {
-          file,
-          name: nameWithoutExtension(file.name),
-          initiative_id: collection.initiative_id,
-        });
-        await addCollectionFiles(communityId, collection.id, {
-          file_ids: [uploaded.id],
-          properties,
-        });
-        return uploaded;
-      },
-    },
-    options
-  );

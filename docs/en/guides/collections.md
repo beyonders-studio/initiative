@@ -48,7 +48,7 @@ To start one with several files at once, select them on the **Files** tab, choos
 
 Open the collection from the row of cards on the **Files** tab, then:
 
-- Drop files from your computer anywhere on the page to upload them straight in. **More actions** › **Upload files** does the same with a file picker.
+- Drop files or whole folders from your computer anywhere on the page. **More actions** › **Upload files** or **Upload folder** does the same with a picker. A dialog asks who can open them, what they're attached to and any values the collection requires, then they all go in, files from inside folders too. Each folder you drop also becomes a folder in Files, at the top.
 - Select **Add files** and pick one that's already in Files.
 
 A big batch shows its progress as it goes, and names any file that couldn't go up.

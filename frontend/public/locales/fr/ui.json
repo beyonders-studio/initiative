@@ -71,7 +71,10 @@
   },
   "fileDrop": {
     "release": "Dépose-le ici",
-    "unsupported": "Ce type de fichier ne peut pas être envoyé ici."
+    "unsupported": "Ce type de fichier ne peut pas être envoyé ici.",
+    "unreadable": "Ces fichiers n'ont pas pu être lus.",
+    "chooseFiles": "Choisir des fichiers",
+    "chooseFolder": "Choisir un dossier"
   },
   "imagePicker": {
     "chooseImage": "Choisir une image",

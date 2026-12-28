@@ -55,6 +55,13 @@ class FileCreate(FileBase, FolderOnCreate):
     """Who it is shared with, as ``PUT …/grants`` takes it."""
 
 
+class FileUploadSharing(SanitizedBaseModel):
+    """An upload's sharing, read from its form as a create's body is read, so a
+    plug-in shares on upload only what it sent."""
+
+    grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
+
+
 class FileUpdate(SanitizedBaseModel):
     name: str | None = None
     content: LexicalState | None = None

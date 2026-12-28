@@ -22,7 +22,8 @@ import { formOfKey } from "@/ui/layouts/detailLayout";
 /** What of a file page's required keys is asked as files go in: its
  *  properties. A form is answered about each file on its page, since files go
  *  in many at once. */
-const propertyKeys = (keys: readonly string[]) => keys.filter((key) => formOfKey(key) === null);
+export const propertyKeys = (keys: readonly string[]) =>
+  keys.filter((key) => formOfKey(key) === null);
 
 /** Whether files going into the collection need values from whoever puts
  *  them there: its file page requires properties it still has. */
