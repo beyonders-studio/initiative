@@ -83,7 +83,7 @@ def _map(read, placement, tally=None, **kw):
 
 def test_a_project_arrives_with_its_tasks_people_dates_and_status():
     """Sections that read as stages are the statuses, a completed task is
-    done, a milestone is a Milestone, an approval asks its assignee, and the
+    done and an open one in a done section isn't, a milestone is a Milestone, an approval asks its assignee, and the
     latest status update is the project's own Status. Each update is a post
     under its author, linked to the project."""
     tasks = [
@@ -124,6 +124,7 @@ def test_a_project_arrives_with_its_tasks_people_dates_and_status():
             assignee=SAM,
             approval_status="pending",
         ),
+        _task("3005", "Left open", "1201", "Done"),
         _task(
             "3004",
             "Signed off",
@@ -203,6 +204,8 @@ def test_a_project_arrives_with_its_tasks_people_dates_and_status():
     assert by_title["Sign off"]["approver_handles"] == ["Sam Bee"]
     assert "approver_handles" not in by_title["Signed off"]
     assert by_title["Signed off"]["status_name"] == "Done"
+    # Open in Asana, so not done here, whatever its section says.
+    assert by_title["Left open"]["status_name"] == "To do"
 
     # Oldest first, each under its author and linked to the project.
     assert [p.envelope["name"] for p in posts] == ["Week 1", "At risk"]

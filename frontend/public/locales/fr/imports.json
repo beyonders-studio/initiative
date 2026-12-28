@@ -236,7 +236,11 @@
           "projects_in_other_portfolios_one": "{{count}} projet dans plusieurs portefeuilles cochés, qui n'arrive qu'avec le premier",
           "projects_in_other_portfolios_other": "{{count}} projets dans plusieurs portefeuilles cochés, qui n'arrivent qu'avec le premier",
           "goals_without_work_one": "{{count}} objectif dont ni les projets ni les tâches ne sont importés",
-          "goals_without_work_other": "{{count}} objectifs dont ni les projets ni les tâches ne sont importés"
+          "goals_without_work_other": "{{count}} objectifs dont ni les projets ni les tâches ne sont importés",
+          "posts_not_allowed_one": "{{count}} mise à jour de statut, car l'initiative choisie n'accepte pas vos publications",
+          "posts_not_allowed_other": "{{count}} mises à jour de statut, car l'initiative choisie n'accepte pas vos publications",
+          "goals_not_allowed_one": "{{count}} objectif, car l'initiative choisie n'accepte pas vos tableaux de bord",
+          "goals_not_allowed_other": "{{count}} objectifs, car l'initiative choisie n'accepte pas vos tableaux de bord"
         }
       },
       "errors": {

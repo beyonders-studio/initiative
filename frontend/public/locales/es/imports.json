@@ -236,7 +236,11 @@
           "projects_in_other_portfolios_one": "{{count}} proyecto en más de un portafolio marcado, que llega solo con el primero",
           "projects_in_other_portfolios_other": "{{count}} proyectos en más de un portafolio marcado, que llegan solo con el primero",
           "goals_without_work_one": "{{count}} objetivo cuyos proyectos y tareas no se traen",
-          "goals_without_work_other": "{{count}} objetivos cuyos proyectos y tareas no se traen"
+          "goals_without_work_other": "{{count}} objetivos cuyos proyectos y tareas no se traen",
+          "posts_not_allowed_one": "{{count}} actualización de estado, porque la iniciativa que elegiste no acepta publicaciones tuyas",
+          "posts_not_allowed_other": "{{count}} actualizaciones de estado, porque la iniciativa que elegiste no acepta publicaciones tuyas",
+          "goals_not_allowed_one": "{{count}} objetivo, porque la iniciativa que elegiste no acepta paneles tuyos",
+          "goals_not_allowed_other": "{{count}} objetivos, porque la iniciativa que elegiste no acepta paneles tuyos"
         }
       },
       "errors": {

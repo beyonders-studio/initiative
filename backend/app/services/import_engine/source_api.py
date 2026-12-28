@@ -26,12 +26,12 @@ import logging
 import math
 import random
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import BinaryIO
+from typing import Any, BinaryIO
 from urllib.parse import urlsplit
 
 import httpx2
@@ -439,11 +439,14 @@ def _parse(response: httpx2.Response, source: str, path: str) -> object:
         raise ImportEngineError(ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE)
 
 
-async def gather_bounded(coros: list) -> list:
-    """Run the calls a few at a time, keeping their order."""
+async def gather_bounded[T](
+    coros: list[Coroutine[Any, Any, T]],
+) -> list[T | BaseException]:
+    """Run the calls a few at a time, keeping their order. A call that failed
+    answers its exception in its place."""
     semaphore = asyncio.Semaphore(PROBE_CONCURRENCY)
 
-    async def run(coro):
+    async def run(coro: Coroutine[Any, Any, T]) -> T:
         async with semaphore:
             return await coro
 

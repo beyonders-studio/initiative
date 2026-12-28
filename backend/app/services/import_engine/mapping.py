@@ -244,9 +244,12 @@ def place_tasks(
     """The statuses ``column_names`` make, with every task in one of them.
 
     A task here is finished exactly when its status is a done one, and these
-    products let one sit finished in any column. Each of ``finished`` outside
-    a done status goes to the first there is, added when no column reads as
-    done, or it would arrive as work still to do.
+    products let one sit finished in any column, or open in a done one. With
+    ``finished`` given, each of them outside a done status goes to the first
+    there is, added when no column reads as done, or it would arrive as work
+    still to do; and every other task in a done status goes to the default,
+    a To Do added first when every column is done, or it would arrive
+    finished.
     """
     statuses = statuses_from_names(column_names, done_name=done_name)
     default = next(status["name"] for status in statuses if status["is_default"])
@@ -260,6 +263,21 @@ def place_tasks(
         for status in statuses
         if status["category"] == TaskStatusCategory.done.value
     ]
+    if finished is not None:
+        closed = {id(task) for task in finished}
+        still_open = [
+            task
+            for task in tasks
+            if task["status_name"] in done and id(task) not in closed
+        ]
+        if still_open and default in done:
+            statuses.insert(0, fallback_statuses()[0])
+            for place, status in enumerate(statuses):
+                status["position"] = place
+                status["is_default"] = place == 0
+            default = statuses[0]["name"]
+        for task in still_open:
+            task["status_name"] = default
     outside = [task for task in finished or [] if task["status_name"] not in done]
     if outside and not done:
         done = ["Done"]

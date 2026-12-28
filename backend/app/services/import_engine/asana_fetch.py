@@ -72,6 +72,8 @@ SOURCE = "asana"
 
 _PROJECT_ENVELOPE = tool_envelope_type(Tool.project)
 _FILE_ENVELOPE = tool_envelope_type(Tool.file)
+_POST_ENVELOPE = tool_envelope_type(Tool.post)
+_DASHBOARD_ENVELOPE = tool_envelope_type(Tool.dashboard)
 
 #: The most one listing — a project's status updates, a task's comments —
 #: is read to: the import's row bound, which no real one comes near.
@@ -152,6 +154,8 @@ class _Initiative:
     name: str
     target_initiative_id: int | None = None
     files_allowed: bool = True
+    posts_allowed: bool = True
+    dashboards_allowed: bool = True
     projects: list[str] = field(default_factory=list)
     members: list[str] = field(default_factory=list)
     field_gids: set[str] = field(default_factory=set)
@@ -450,18 +454,19 @@ class _Reader:
             *(("portfolio", gid) for gid in self.placement.portfolios),
             *(("project", gid) for gid in self.reads),
         ]
-        try:
-            for kind, gid in contexts:
-                for goal in await self.listing(
-                    "/goals", {kind: gid, "opt_fields": "name"}
-                ):
-                    if asana.is_gid(goal.get("gid")):
-                        found.append(goal["gid"])
-                await self.tick()
-        except ImportEngineError as exc:
-            if exc.code != ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE:
-                raise
-            return
+        for kind, gid in contexts:
+            try:
+                listed = await self.listing("/goals", {kind: gid, "opt_fields": "name"})
+            except ImportEngineError as exc:
+                # One portfolio's or project's goals Asana won't list are left
+                # out; the others' still come.
+                if exc.code != ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE:
+                    raise
+                continue
+            found.extend(
+                goal["gid"] for goal in listed if asana.is_gid(goal.get("gid"))
+            )
+            await self.tick()
         queue = list(dict.fromkeys(found))
         seen: set[str] = set()
         while queue and len(seen) < _MAX_LISTED:
@@ -563,6 +568,15 @@ class _Reader:
                 )
                 projects.append((gid, mapped.envelope))
                 posts.extend(project_posts)
+            if not initiative.posts_allowed:
+                tally.left["posts_not_allowed"] += len(posts)
+                posts = []
+            goals_here = [dashboards[index]] if index in dashboards else []
+            if goals_here and not initiative.dashboards_allowed:
+                tally.left["goals_not_allowed"] += len(
+                    goals_here[0]["definition"]["widgets"]
+                )
+                goals_here = []
             for post in posts:
                 for handle in (post.author_handle, *post.envelope["mention_handles"]):
                     if handle:
@@ -577,7 +591,7 @@ class _Reader:
                     target_initiative_id=initiative.target_initiative_id,
                     projects=projects,
                     task_files=files.get(index, []),
-                    dashboards=[dashboards[index]] if index in dashboards else [],
+                    dashboards=goals_here,
                     posts=posts,
                     members=initiative.members,
                     property_definitions=definitions,
@@ -604,7 +618,11 @@ class _Reader:
         summary = summary_of(report)
         summary.portfolios = len(self.placement.portfolios)
         summary.posts = self.posts
-        summary.goals = len(self.goals) - tally.left["goals_without_work"]
+        summary.goals = (
+            len(self.goals)
+            - tally.left["goals_without_work"]
+            - tally.left["goals_not_allowed"]
+        )
         summary.left_behind = [
             AtlassianDroppedItem(name=name, count=count)
             for name, count in tally.left.most_common()
@@ -684,19 +702,30 @@ async def read(
             chosen = _Initiative(
                 name=initiative.name, target_initiative_id=initiative.id
             )
-            if include_attachments:
-                # Files go where the initiative takes them; pictures come
-                # either way.
+
+            async def takes(envelope_type: str) -> bool:
+                # Asked now, with the gate the apply uses, so what the
+                # initiative can't take is left behind rather than the apply
+                # refusing the whole bundle over it.
                 try:
                     await import_engine.load_target_initiative(
                         user_session,
                         guild_id=guild_id,
                         initiative_id=initiative.id,
-                        importer=import_engine.get_importer(_FILE_ENVELOPE),
+                        importer=import_engine.get_importer(envelope_type),
                         user=user,
                     )
                 except ImportEngineError:
-                    chosen.files_allowed = False
+                    return False
+                return True
+
+            # Files go where the initiative takes them; pictures come either
+            # way.
+            chosen.files_allowed = not include_attachments or await takes(
+                _FILE_ENVELOPE
+            )
+            chosen.posts_allowed = await takes(_POST_ENVELOPE)
+            chosen.dashboards_allowed = await takes(_DASHBOARD_ENVELOPE)
         roster = await load_guild_member_handles(user_session, guild_id=guild_id)
         storage_left = (
             await attachments_service.storage_left(guild_id)

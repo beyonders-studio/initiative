@@ -236,7 +236,11 @@
           "projects_in_other_portfolios_one": "{{count}} project in more than one ticked portfolio, which arrives only with the first",
           "projects_in_other_portfolios_other": "{{count}} projects in more than one ticked portfolio, which arrive only with the first",
           "goals_without_work_one": "{{count}} goal whose projects and tasks aren't coming across",
-          "goals_without_work_other": "{{count}} goals whose projects and tasks aren't coming across"
+          "goals_without_work_other": "{{count}} goals whose projects and tasks aren't coming across",
+          "posts_not_allowed_one": "{{count}} status update, since the initiative you picked takes no posts from you",
+          "posts_not_allowed_other": "{{count}} status updates, since the initiative you picked takes no posts from you",
+          "goals_not_allowed_one": "{{count}} goal, since the initiative you picked takes no dashboards from you",
+          "goals_not_allowed_other": "{{count}} goals, since the initiative you picked takes no dashboards from you"
         }
       },
       "errors": {

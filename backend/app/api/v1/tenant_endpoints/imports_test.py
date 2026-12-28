@@ -4629,6 +4629,15 @@ def _asana_site(*, status=200, portfolios_status=200):
                 "created_at": "2026-03-06T09:00:00.000Z",
             }
         ],
+        ("/status_updates", "1301"): [
+            {
+                "gid": "7003",
+                "title": "Drafting",
+                "status_type": "on_track",
+                "author": sam,
+                "created_at": "2026-03-08T09:00:00.000Z",
+            }
+        ],
         ("/status_updates", "2001"): [
             {
                 "gid": "7002",
@@ -4786,7 +4795,8 @@ async def test_an_asana_portfolio_becomes_an_initiative_with_its_posts_and_goals
     """A ticked portfolio is read into a new initiative under its name with
     its project, the status updates of both as posts and its goal as a
     Progress widget; a project ticked on its own lands in the initiative
-    chosen. The picture Asana stores comes from the address Asana hands out,
+    chosen, its status update left behind there, where posts are switched
+    off. The picture Asana stores comes from the address Asana hands out,
     fetched without the token; a file stored elsewhere is a link. The token
     is dropped once the bundle is staged."""
     from sqlmodel import select
@@ -4801,6 +4811,7 @@ async def test_an_asana_portfolio_becomes_an_initiative_with_its_posts_and_goals
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
+    await switch_tools(session, a.initiative, {Tool.post: False})
     site = _asana_site()
     monkeypatch.setattr(source_api, "request_public_target", site)
     resp = await _start_asana(
@@ -4819,6 +4830,7 @@ async def test_an_asana_portfolio_becomes_an_initiative_with_its_posts_and_goals
     summary = staged["plan"]["atlassian"]
     assert (summary["portfolios"], summary["projects"], summary["tasks"]) == (1, 2, 3)
     assert (summary["posts"], summary["goals"], summary["comments"]) == (2, 1, 1)
+    assert {"name": "posts_not_allowed", "count": 1} in summary["left_behind"]
     assert (summary["images"], summary["image_bytes"]) == (1, len(_PNG))
     assert [
         (i["name"], i["target_initiative_id"]) for i in staged["plan"]["initiatives"]

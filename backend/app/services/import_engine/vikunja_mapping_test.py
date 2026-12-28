@@ -195,7 +195,7 @@ def test_buckets_become_statuses():
         _doc(
             _project(
                 buckets=[{"id": 1, "title": "Backlog"}, {"id": 2, "title": "Done"}],
-                tasks=[_task(bucket_id=2)],
+                tasks=[_task(bucket_id=2, done=True), _task(id=2, bucket_id=2)],
             )
         )
     )
@@ -203,6 +203,8 @@ def test_buckets_become_statuses():
     assert [s["name"] for s in statuses] == ["Backlog", "Done"]
     assert statuses[1]["category"] == TaskStatusCategory.done.value
     assert mapped.envelope["tasks"][0]["status_name"] == "Done"
+    # Open in Vikunja, so not done here, though its bucket reads as done.
+    assert mapped.envelope["tasks"][1]["status_name"] == "Backlog"
 
     # A task whose bucket is gone lands in a column of its own.
     mapped = _build(

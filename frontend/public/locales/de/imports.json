@@ -236,7 +236,11 @@
           "projects_in_other_portfolios_one": "{{count}} Projekt in mehreren ausgewählten Portfolios, das nur mit dem ersten kommt",
           "projects_in_other_portfolios_other": "{{count}} Projekte in mehreren ausgewählten Portfolios, die nur mit dem ersten kommen",
           "goals_without_work_one": "{{count}} Ziel, dessen Projekte und Aufgaben nicht übernommen werden",
-          "goals_without_work_other": "{{count}} Ziele, deren Projekte und Aufgaben nicht übernommen werden"
+          "goals_without_work_other": "{{count}} Ziele, deren Projekte und Aufgaben nicht übernommen werden",
+          "posts_not_allowed_one": "{{count}} Status-Update, weil die gewählte Initiative keine Beiträge von dir annimmt",
+          "posts_not_allowed_other": "{{count}} Status-Updates, weil die gewählte Initiative keine Beiträge von dir annimmt",
+          "goals_not_allowed_one": "{{count}} Ziel, weil die gewählte Initiative keine Dashboards von dir annimmt",
+          "goals_not_allowed_other": "{{count}} Ziele, weil die gewählte Initiative keine Dashboards von dir annimmt"
         }
       },
       "errors": {
