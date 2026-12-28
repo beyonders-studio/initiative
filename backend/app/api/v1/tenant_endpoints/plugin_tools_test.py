@@ -325,6 +325,23 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
 
     theirs, mine = await kept_by(member.user.id), await kept_by(a.user.id)
     binned = await kept_by(member.user.id)
+    # A person field's picker lists who can open the row, the tool's or an
+    # item's in it, as a built-in tool's does; a kind that is no tool is not.
+    item = await call(a, "POST", COUNTER, {"parent_id": theirs, "name": "AC"})
+    for kind, row_id in ((GROUP, theirs), (COUNTER, item.json()["id"])):
+        found = await client.get(
+            a.g("/users/search"),
+            headers=a.headers,
+            params={"tool": kind, "resource_id": row_id},
+        )
+        assert found.status_code == 200, found.text
+        assert member.user.id in {each["id"] for each in found.json()["items"]}
+    refused = await client.get(
+        a.g("/users/search"),
+        headers=a.headers,
+        params={"tool": "task", "resource_id": 1},
+    )
+    assert refused.status_code == 404, refused.text
     trashed = await client.delete(
         a.g(f"/plugin-tools/{GROUP}/{binned}"), headers=a.headers
     )
