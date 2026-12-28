@@ -3,13 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildDataJob } from "@/__tests__/factories";
+import { buildCommunity, buildDataJob } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import type { DataJobRead } from "@/api/generated/initiativeAPI.schemas";
+import type { AsanaConnectResponse, DataJobRead } from "@/api/generated/initiativeAPI.schemas";
 
 import {
+  AsanaChooseStep,
+  AsanaConnectStep,
   AtlassianChooseStep,
   AtlassianConnectStep,
   AtlassianExportStep,
@@ -452,5 +454,233 @@ describe("AtlassianReviewSummary", () => {
     );
     expect(screen.queryByText(/tasks from/i)).not.toBeInTheDocument();
     expect(screen.getByText(/2 pages from 1 spaces/i)).toBeInTheDocument();
+  });
+});
+
+const ASANA_LISTING: AsanaConnectResponse = {
+  workspaces: [
+    { gid: "11", name: "Acme" },
+    { gid: "12", name: "Side gig" },
+  ],
+  workspace_gid: "11",
+  projects: [
+    { gid: "301", name: "Launch", archived: false, task_count: 12 },
+    { gid: "302", name: "Hiring", archived: false, task_count: 3 },
+    { gid: "303", name: "Old site", archived: true, task_count: null },
+  ],
+  portfolios: {
+    available: true,
+    reason: null,
+    portfolios: [
+      { gid: "501", name: "Roadmap", project_gids: ["301"], portfolio_gids: ["502"] },
+      { gid: "502", name: "Q1 bets", project_gids: ["302"], portfolio_gids: [] },
+    ],
+  },
+};
+
+/** The community's seat, which may tick portfolios. */
+const seat = () => {
+  const community = buildCommunity({ id: 1, role: "superadmin" });
+  return {
+    communities: { communities: [community], activeCommunityId: 1, activeCommunity: community },
+  };
+};
+
+describe("AsanaConnectStep", () => {
+  it("proves the token and hands back the workspaces, portfolios and projects", async () => {
+    let sent: Record<string, unknown> | null = null;
+    server.use(
+      communityHttp.post("/imports/asana/connect", async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(ASANA_LISTING, { status: 201 });
+      })
+    );
+    const onConnected = vi.fn();
+    renderWithProviders(<AsanaConnectStep onConnected={onConnected} />);
+    expect(screen.getByRole("link", { name: /developer console/i })).toHaveAttribute(
+      "href",
+      "https://app.asana.com/0/my-apps"
+    );
+    await userEvent.type(screen.getByLabelText(/personal access token/i), " secret ");
+    await userEvent.click(screen.getByRole("button", { name: /^connect$/i }));
+
+    await waitFor(() => expect(onConnected).toHaveBeenCalled());
+    expect(sent).toEqual({ token: "secret" });
+    expect(onConnected).toHaveBeenCalledWith({ token: "secret", listing: ASANA_LISTING });
+  });
+
+  it("says in Asana's words that the token was refused", async () => {
+    server.use(
+      communityHttp.post("/imports/asana/connect", () =>
+        HttpResponse.json({ code: "IMPORT_SOURCE_AUTH" }, { status: 400 })
+      )
+    );
+    renderWithProviders(<AsanaConnectStep onConnected={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText(/personal access token/i), "secret");
+    await userEvent.click(screen.getByRole("button", { name: /^connect$/i }));
+    expect(await screen.findByText(/Asana refused that token/i)).toBeInTheDocument();
+    expect(screen.queryByText(/email address/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("AsanaChooseStep", () => {
+  it("brings a ticked portfolio with what is inside it, and sends the outermost tick", async () => {
+    let sent: Record<string, unknown> | null = null;
+    server.use(
+      communityHttp.post("/imports/asana/import", async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(job({ source: "asana" }), { status: 202 });
+      })
+    );
+    const onStarted = vi.fn();
+    renderWithProviders(
+      <AsanaChooseStep
+        connection={{ token: "secret", listing: ASANA_LISTING }}
+        initiatives={TARGETS}
+        onConnected={vi.fn()}
+        onStarted={onStarted}
+      />,
+      seat()
+    );
+
+    expect(screen.getByText("Portfolios you own")).toBeInTheDocument();
+    expect(screen.getByText("1 project · 1 portfolio inside")).toBeInTheDocument();
+    expect(screen.getByText("12 tasks")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Old site/)).toHaveAccessibleName(/archived/);
+    expect(screen.getByText(/not counted/i)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText(/Roadmap/));
+    // What the portfolio holds comes with it, all the way down.
+    for (const inside of [/Q1 bets/, /Launch/, /Hiring/]) {
+      expect(screen.getByLabelText(inside)).toBeChecked();
+      expect(screen.getByLabelText(inside)).toBeDisabled();
+    }
+    // A portfolio alone needs no initiative to land in.
+    const initiativeHint = /where the projects you tick on their own arrive/i;
+    expect(screen.queryByText(initiativeHint)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText(/Old site/));
+    expect(screen.getByText(initiativeHint)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText(/bring comments/i));
+    await userEvent.click(screen.getByRole("button", { name: /start reading/i }));
+
+    await waitFor(() => expect(onStarted).toHaveBeenCalled());
+    expect(sent).toEqual({
+      token: "secret",
+      workspace_gid: "11",
+      portfolio_gids: ["501"],
+      project_gids: ["303"],
+      // The one initiative that takes projects.
+      initiative_id: 4,
+      include_comments: false,
+      include_attachments: true,
+    });
+  });
+
+  it("offers no portfolio to someone without the seat", async () => {
+    let sent: Record<string, unknown> | null = null;
+    server.use(
+      communityHttp.post("/imports/asana/import", async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(job({ source: "asana" }), { status: 202 });
+      })
+    );
+    renderWithProviders(
+      <AsanaChooseStep
+        connection={{ token: "secret", listing: ASANA_LISTING }}
+        initiatives={TARGETS}
+        onConnected={vi.fn()}
+        onStarted={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText("Portfolios you own")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Roadmap/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+
+    await userEvent.click(screen.getByLabelText(/Launch/));
+    await userEvent.click(screen.getByRole("button", { name: /start reading/i }));
+    await waitFor(() => expect(sent).not.toBeNull());
+    expect(sent).toMatchObject({ portfolio_gids: [], project_gids: ["301"], initiative_id: 4 });
+  });
+
+  it("says why there are no portfolios, and offers the projects", () => {
+    renderWithProviders(
+      <AsanaChooseStep
+        connection={{
+          token: "secret",
+          listing: {
+            ...ASANA_LISTING,
+            portfolios: { available: false, reason: "IMPORT_SOURCE_UNREACHABLE", portfolios: [] },
+          },
+        }}
+        initiatives={TARGETS}
+        onConnected={vi.fn()}
+        onStarted={vi.fn()}
+      />,
+      seat()
+    );
+    expect(screen.getByText(/they come with its Advanced plan/i)).toHaveTextContent(
+      /projects can still come across/i
+    );
+    expect(screen.queryByText("Portfolios you own")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Launch/)).toBeEnabled();
+  });
+
+  it("lists another workspace by connecting again with it", async () => {
+    let sent: Record<string, unknown> | null = null;
+    const other = { ...ASANA_LISTING, workspace_gid: "12", projects: [] };
+    server.use(
+      communityHttp.post("/imports/asana/connect", async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(other, { status: 201 });
+      })
+    );
+    const onConnected = vi.fn();
+    renderWithProviders(
+      <AsanaChooseStep
+        connection={{ token: "secret", listing: ASANA_LISTING }}
+        initiatives={TARGETS}
+        onConnected={onConnected}
+        onStarted={vi.fn()}
+      />
+    );
+    await userEvent.click(screen.getByRole("combobox"));
+    await userEvent.click(await screen.findByRole("option", { name: "Side gig" }));
+
+    await waitFor(() => expect(onConnected).toHaveBeenCalled());
+    expect(sent).toEqual({ token: "secret", workspace_gid: "12" });
+    expect(onConnected).toHaveBeenCalledWith({ token: "secret", listing: other });
+  });
+});
+
+describe("AtlassianFetchingStep reading Asana", () => {
+  it("says what it is reading, and a failure in Asana's words", async () => {
+    let polls = 0;
+    server.use(
+      communityHttp.get("/data-jobs/:jobId", () => {
+        polls += 1;
+        return polls < 2
+          ? HttpResponse.json(
+              job({
+                source: "asana",
+                status: "fetching",
+                plan: { atlassian: { projects: 1, tasks: 30 } },
+              })
+            )
+          : HttpResponse.json(
+              job({ source: "asana", status: "failed", error: "IMPORT_SOURCE_UNREACHABLE" })
+            );
+      })
+    );
+    renderWithProviders(
+      <AtlassianFetchingStep jobId={77} source="asana" onStaged={vi.fn()} onStopped={vi.fn()} />
+    );
+    expect(screen.getByText(/reading your Asana workspace/i)).toBeInTheDocument();
+    expect(await screen.findByText(/30 tasks from 1 projects read so far/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/couldn't reach Asana/i, {}, { timeout: 4000 })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/check the address/i)).not.toBeInTheDocument();
   });
 });
