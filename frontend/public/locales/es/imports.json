@@ -380,6 +380,8 @@
       "expired": "Caducado"
     },
     "source": {
+      "asana": "Asana",
+      "atlassian": "Jira y Confluence",
       "backup": "Copia de seguridad",
       "initiative-project": "Proyecto",
       "initiative-file": "Archivo",
