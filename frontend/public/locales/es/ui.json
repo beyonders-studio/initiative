@@ -759,5 +759,17 @@
     "all": "Todos: {{name}}",
     "increase": "{{name}}: más",
     "decrease": "{{name}}: menos"
+  },
+  "layers": {
+    "label": "Capas",
+    "text": "Texto",
+    "name": "Nombre",
+    "rename": "Haz doble clic para cambiar el nombre",
+    "move": "Mover {{name}}",
+    "parts": "Partes de {{name}}",
+    "hide": "Ocultar {{name}}",
+    "show": "Mostrar {{name}}",
+    "lock": "Bloquear {{name}}",
+    "unlock": "Desbloquear {{name}}"
   }
 }

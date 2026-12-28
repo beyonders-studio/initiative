@@ -45,7 +45,6 @@ import {
   $createParagraphNode,
   $getNodeByKey,
   $getSelection,
-  $isNodeSelection,
   $isRangeSelection,
   $isRootOrShadowRoot,
   $isTextNode,
@@ -81,6 +80,10 @@ import {
   ArrowUpIcon,
   ArrowUpToLine,
   BoldIcon,
+  BringToFrontIcon,
+  ChevronsDownIcon,
+  ChevronsUpIcon,
+  GroupIcon,
   ImageIcon,
   IndentDecreaseIcon,
   IndentIncreaseIcon,
@@ -89,6 +92,7 @@ import {
   MergeIcon,
   PanelLeftIcon,
   PanelTopIcon,
+  SendToBackIcon,
   SplitIcon,
   StrikethroughIcon,
   SubscriptIcon,
@@ -96,6 +100,7 @@ import {
   TableIcon,
   Trash2Icon,
   UnderlineIcon,
+  UngroupIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -123,10 +128,20 @@ import {
   $selectedTable,
   $sortTable,
 } from "@/ui/editor/extensions/table-commands-extension";
-import { $canWrap, $getFormat, $setWrap, WRAP_MODES } from "@/ui/editor/nodes/format-state";
-import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import {
+  $arrange,
+  $canArrange,
+  $canGroup,
+  $group,
+  $isObjectNode,
+  $placeOf,
+  $selectedObjects,
+  $ungroup,
+  $wrapAs,
+  type ObjectNode,
+} from "@/ui/editor/layers";
+import { $canWrap, $getFormat, WRAP_MODES } from "@/ui/editor/nodes/format-state";
 import { $isLayoutContainerNode } from "@/ui/editor/nodes/layout-container-node";
-import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   $createSubtitleNode,
   $createTitleNode,
@@ -950,41 +965,95 @@ function $columnsAtCaret() {
 /** {@link $columnActions}, kept up as the selection moves. */
 export const useColumnActions = () => useSelectionActions($columnActions);
 
-/** How text wraps around a picture or a shape, the one with `key` or else
- *  the one selected alone: one choice per layout, the one in force active,
- *  all of them disabled where it can only be in line. */
+/** How text wraps around the selected pictures and shapes, or the one with
+ *  `key` where it is not among them: one choice per layout, the one they all
+ *  have active, all of them disabled where one can only be in line. */
 export function $wrapActions(
   editor: LexicalEditor,
   t: TFunction<"editor">,
   key?: NodeKey | null
 ): EditorAction[] | null {
-  const node = $wrapped(key);
-  if (!node) return null;
-  const now = $getFormat(node).wrap?.mode ?? "inline";
-  const disabled = !$canWrap(node);
+  const nodes = $picked(key);
+  if (!nodes.length) return null;
+  const modes = new Set(nodes.map((node) => $getFormat(node).wrap?.mode ?? "inline"));
+  const disabled = !nodes.every($canWrap);
   return WRAP_MODES.map((mode) => ({
     id: mode,
     label: t(`wrap.${mode}`),
     icon: <WrapIcon mode={mode} />,
-    active: mode === now,
+    active: modes.size === 1 && modes.has(mode),
     disabled,
     // Found again as it runs: the menu bar keeps actions that show the same
     // while the selection moves to another picture or shape.
-    run: () =>
-      editor.update(() => {
-        const latest = $wrapped(key);
-        if (latest) $setWrap(editor, latest, mode);
-      }),
+    run: () => editor.update(() => $wrapAs(editor, $picked(key), mode)),
   }));
 }
 
-/** The picture or the shape with `key`, else the one selected alone. */
-function $wrapped(key?: NodeKey | null) {
-  const selection = $getSelection();
-  const picked = $isNodeSelection(selection) ? selection.getNodes() : [];
-  const node = key ? $getNodeByKey(key) : picked.length === 1 ? picked[0] : null;
-  return $isImageNode(node) || $isShapeNode(node) ? node : null;
+/** The selected pictures and shapes that are not locked, or the one with
+ *  `key` where it is not among them. */
+function $picked(key?: NodeKey | null): ObjectNode[] {
+  const selected = $selectedObjects(true);
+  if (!key || selected.some((node) => node.getKey() === key)) return selected;
+  const node = $getNodeByKey(key);
+  return $isObjectNode(node) && !$getFormat(node).locked ? [node] : [];
 }
 
 /** {@link $wrapActions} for what is selected, kept up as it changes. */
 export const useWrapActions = () => useSelectionActions($wrapActions);
+
+export const ARRANGE_ACTIONS = [
+  "forward",
+  "front",
+  "backward",
+  "back",
+  "group",
+  "ungroup",
+] as const;
+
+const ARRANGE_ICONS = {
+  forward: BringToFrontIcon,
+  front: ChevronsUpIcon,
+  backward: SendToBackIcon,
+  back: ChevronsDownIcon,
+  group: GroupIcon,
+  ungroup: UngroupIcon,
+};
+
+/** What changes the place of the selected pictures and shapes among the
+ *  layers, one that cannot be used on them disabled; null with none
+ *  selected. */
+export function $arrangeActions(
+  editor: LexicalEditor,
+  t: TFunction<"editor">
+): EditorAction[] | null {
+  const selected = $selectedObjects();
+  if (!selected.length) return null;
+  const { up, down } = $canArrange();
+  const grouped = selected.some((node) => $getFormat(node).group && $placeOf(node));
+  const enabled = {
+    forward: up,
+    front: up,
+    backward: down,
+    back: down,
+    group: $canGroup(editor, selected),
+    ungroup: grouped && selected.every((node) => !$getFormat(node).locked),
+  };
+  return ARRANGE_ACTIONS.map((id) => {
+    const Icon = ARRANGE_ICONS[id];
+    return {
+      id,
+      label: t(`arrange.${id}`),
+      icon: <Icon className="size-4" />,
+      disabled: !enabled[id],
+      run: () =>
+        editor.update(() => {
+          if (id === "group") $group(editor, $selectedObjects());
+          else if (id === "ungroup") $ungroup($selectedObjects());
+          else $arrange(editor, id);
+        }),
+    };
+  });
+}
+
+/** {@link $arrangeActions}, kept up as what is selected changes. */
+export const useArrangeActions = () => useSelectionActions($arrangeActions);

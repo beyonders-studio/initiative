@@ -456,11 +456,33 @@
     "degrees": "°",
     "flipHorizontal": "Retourner horizontalement",
     "flipVertical": "Retourner verticalement",
-    "fillTransparency": "Transparence du remplissage",
     "shadow": "Ombre",
     "altText": "Texte alternatif",
     "altTextHint": "Décrivez-le pour quelqu’un qui ne peut pas le voir",
-    "transparency": "Transparence"
+    "transparency": "Transparence",
+    "lineUp": "Aligner entre eux",
+    "edges": {
+      "left": "Aligner les bords gauches",
+      "center": "Aligner les centres",
+      "right": "Aligner les bords droits",
+      "top": "Aligner les bords supérieurs",
+      "middle": "Aligner les milieux",
+      "bottom": "Aligner les bords inférieurs"
+    },
+    "onPageLabel": "Placer sur la page",
+    "onPage": {
+      "left": "À gauche de la page",
+      "center": "Au centre de la page",
+      "right": "À droite de la page"
+    },
+    "sizeAndPosition": "Taille et position",
+    "widthSign": "L",
+    "heightSign": "H",
+    "leftSign": "X",
+    "lineSign": "Y",
+    "quarterTurn": "Tourner d’un quart à droite",
+    "effects": "Effets",
+    "noShadow": "Sans ombre"
   },
   "pictureBorder": "Bordure de l’image",
   "wrap": {
@@ -473,7 +495,6 @@
     "nested": "Le texte n’habille qu’une image ou une forme placée dans un paragraphe ou un titre simple, pas dans une liste, un tableau, une citation, un encadré ou une colonne.",
     "fromLeft": "Depuis la gauche",
     "fromLine": "Depuis la ligne",
-    "px": "px",
     "command": "Habillage",
     "selectFirst": "Habillage (sélectionnez d’abord une image ou une forme)"
   },
@@ -503,7 +524,9 @@
     "merge": "Fusionner",
     "cellSize": "Taille de la cellule",
     "data": "Données",
-    "headerFooter": "En-tête et pied de page"
+    "headerFooter": "En-tête et pied de page",
+    "picture": "Image",
+    "shape": "Forme"
   },
   "largerText": "Texte plus grand",
   "smallerText": "Texte plus petit",
@@ -649,5 +672,21 @@
     "pageWidth": "Largeur de la page"
   },
   "delete": "Supprimer",
-  "shading": "Trame de fond"
+  "shading": "Trame de fond",
+  "arrange": {
+    "layers": "Calques",
+    "panel": "Calques et format",
+    "forward": "Avancer",
+    "front": "Mettre au premier plan",
+    "backward": "Reculer",
+    "back": "Mettre à l’arrière-plan",
+    "group": "Grouper",
+    "ungroup": "Dissocier",
+    "groupName": "Groupe",
+    "none": "Les images et les formes que vous ajoutez sont listées ici.",
+    "nothingSelected": "Sélectionnez une image ou une forme pour la mettre en forme.",
+    "locked": "Cet élément est verrouillé. Déverrouillez-le pour le modifier.",
+    "unlock": "Déverrouiller"
+  },
+  "cropPicture": "Rogner"
 }

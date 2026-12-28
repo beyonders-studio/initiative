@@ -32,6 +32,7 @@ import { type Brand, useHeaderFooterGroups } from "@/ui/editor/plugins/ribbon/he
 import { useHomeGroups } from "@/ui/editor/plugins/ribbon/home-groups";
 import { type HostInsertActions, useInsertGroups } from "@/ui/editor/plugins/ribbon/insert-groups";
 import { useLayoutGroups } from "@/ui/editor/plugins/ribbon/layout-groups";
+import { useObjectTab } from "@/ui/editor/plugins/ribbon/object-groups";
 import { useTableGroups } from "@/ui/editor/plugins/ribbon/table-groups";
 import { useTrackBlockType } from "@/ui/editor/plugins/toolbar/block-format-toolbar-plugin";
 import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolbar-plugin";
@@ -382,6 +383,7 @@ export function DocumentRibbon({
   });
   const layout = useLayoutGroups(view);
   const table = useTableGroups();
+  const object = useObjectTab();
   const headerFooter = useHeaderFooterGroups(headers);
 
   // Ctrl+F, and Word's Ctrl+H. A Mac's Ctrl+H deletes backwards, and its
@@ -483,6 +485,12 @@ export function DocumentRibbon({
             label: t("ribbon.headerFooter"),
             contextual: true,
             groups: headers.edited ? headerFooter : [],
+          },
+          {
+            id: "object",
+            label: object?.label ?? "",
+            contextual: true,
+            groups: laidOut ? (object?.groups ?? []) : [],
           },
           {
             id: "tableDesign",

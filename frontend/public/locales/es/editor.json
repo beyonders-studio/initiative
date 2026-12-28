@@ -456,11 +456,33 @@
     "degrees": "°",
     "flipHorizontal": "Voltear horizontalmente",
     "flipVertical": "Voltear verticalmente",
-    "fillTransparency": "Transparencia del relleno",
     "shadow": "Sombra",
     "altText": "Texto alternativo",
     "altTextHint": "Descríbelo para quien no pueda verlo",
-    "transparency": "Transparencia"
+    "transparency": "Transparencia",
+    "lineUp": "Alinear entre sí",
+    "edges": {
+      "left": "Alinear los bordes izquierdos",
+      "center": "Alinear los centros",
+      "right": "Alinear los bordes derechos",
+      "top": "Alinear los bordes superiores",
+      "middle": "Alinear los puntos medios",
+      "bottom": "Alinear los bordes inferiores"
+    },
+    "onPageLabel": "Colocar en la página",
+    "onPage": {
+      "left": "A la izquierda de la página",
+      "center": "En el centro de la página",
+      "right": "A la derecha de la página"
+    },
+    "sizeAndPosition": "Tamaño y posición",
+    "widthSign": "An",
+    "heightSign": "Al",
+    "leftSign": "X",
+    "lineSign": "Y",
+    "quarterTurn": "Girar un cuarto a la derecha",
+    "effects": "Efectos",
+    "noShadow": "Sin sombra"
   },
   "pictureBorder": "Borde de la imagen",
   "wrap": {
@@ -473,7 +495,6 @@
     "nested": "El texto solo se ajusta alrededor de una imagen o forma en un párrafo o título normal, no en una lista, tabla, cita, aviso o columna.",
     "fromLeft": "Desde la izquierda",
     "fromLine": "Desde la línea",
-    "px": "px",
     "command": "Ajustar texto",
     "selectFirst": "Ajustar texto (selecciona primero una imagen o una forma)"
   },
@@ -503,7 +524,9 @@
     "merge": "Combinar",
     "cellSize": "Tamaño de celda",
     "data": "Datos",
-    "headerFooter": "Encabezado y pie de página"
+    "headerFooter": "Encabezado y pie de página",
+    "picture": "Imagen",
+    "shape": "Forma"
   },
   "largerText": "Texto más grande",
   "smallerText": "Texto más pequeño",
@@ -649,5 +672,21 @@
     "pageWidth": "Ancho de página"
   },
   "delete": "Eliminar",
-  "shading": "Sombreado"
+  "shading": "Sombreado",
+  "arrange": {
+    "layers": "Capas",
+    "panel": "Capas y formato",
+    "forward": "Traer adelante",
+    "front": "Traer al frente",
+    "backward": "Enviar atrás",
+    "back": "Enviar al fondo",
+    "group": "Agrupar",
+    "ungroup": "Desagrupar",
+    "groupName": "Grupo",
+    "none": "Aquí aparecen las imágenes y formas que añadas.",
+    "nothingSelected": "Selecciona una imagen o una forma para darle formato.",
+    "locked": "Está bloqueado. Desbloquéalo para cambiarlo.",
+    "unlock": "Desbloquear"
+  },
+  "cropPicture": "Recortar"
 }

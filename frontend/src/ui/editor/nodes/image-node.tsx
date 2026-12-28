@@ -14,7 +14,7 @@ import { $applyNodeReplacement, createEditor, DecoratorNode } from "lexical";
 import * as React from "react";
 import { type JSX, Suspense } from "react";
 
-import { $getFormat, drawWrap } from "@/ui/editor/nodes/format-state";
+import { $getFormat, drawPlace } from "@/ui/editor/nodes/format-state";
 import type { PhotoEdits } from "@/ui/photo-editor";
 
 const ImageComponent = React.lazy(() => import("@/ui/editor/editor-ui/image-component"));
@@ -273,10 +273,10 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     return span;
   }
 
-  /** How text wraps around it is drawn on its own element. */
+  /** Where it is among the text and the layers is drawn on its own element. */
   updateDOM(_prevNode: unknown, dom: HTMLElement): false {
     const width = typeof this.__width === "number" ? this.__width : 0;
-    drawWrap(dom, $getFormat(this, "direct").wrap, width);
+    drawPlace(dom, $getFormat(this, "direct"), width);
     return false;
   }
 

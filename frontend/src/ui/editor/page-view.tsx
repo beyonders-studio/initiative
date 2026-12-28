@@ -108,9 +108,13 @@ export interface PageView extends Shown {
   /** The widest its text runs off a page, in px; 0 is all the width there
    *  is. */
   column: number;
-  /** How far in from the left of the text's area its column starts. */
+  /** How far in from the left of the text's area the room for the handle
+   *  beside a block starts: a page's is the end of its margin. */
   inset: number;
 }
+
+/** What the text off a page has on its left, in px (`px-8`). */
+const TEXT_PADDING = 32;
 
 /**
  * How a document is shown to whoever has it open: theirs alone, whatever
@@ -178,7 +182,10 @@ export function usePageView(
     scale,
     narrow,
     column,
-    inset: beside + (layout === "page" ? margins.left * PX_PER_TWIP * scale : 0),
+    inset: Math.max(
+      0,
+      beside + (layout === "page" ? margins.left * PX_PER_TWIP * scale - TEXT_PADDING : 0)
+    ),
   };
 }
 

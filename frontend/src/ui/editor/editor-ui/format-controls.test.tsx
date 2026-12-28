@@ -2,8 +2,14 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { FormatPanel, OutlinePopover } from "@/ui/editor/editor-ui/format-controls";
+import {
+  type FormatChange,
+  FormatPanel,
+  type Formatted,
+  OutlinePopover,
+} from "@/ui/editor/editor-ui/format-controls";
 import { readFormat } from "@/ui/editor/nodes/format-state";
+import type { EditorAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 
 const FORMAT = readFormat({ outline: "#123456" });
 
@@ -23,96 +29,104 @@ describe("the outline popover", () => {
   });
 });
 
+const OBJECT = { ...FORMAT, lockAspect: true, width: 96, height: 48, fill: "", shape: "rect" };
+
+const renderPanel = (
+  about: Partial<Formatted>,
+  {
+    onChange = () => undefined,
+    onLineUp = () => undefined,
+    wraps = [],
+  }: {
+    onChange?: FormatChange;
+    onLineUp?: (edge: string) => void;
+    wraps?: EditorAction[];
+  }
+) =>
+  render(
+    <FormatPanel
+      about={{
+        format: OBJECT,
+        varies: [],
+        count: 1,
+        outlined: false,
+        filled: true,
+        lines: false,
+        pictures: false,
+        place: null,
+        together: false,
+        sample: () => null,
+        ...about,
+      }}
+      wraps={wraps}
+      arrange={[]}
+      onLineUp={onLineUp}
+      onChange={onChange}
+    />
+  );
+
 describe("the Format panel", () => {
   it("keeps proportions, turns, flips, shadows and names what it formats", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(
-      <FormatPanel
-        open
-        onOpenChange={() => undefined}
-        format={{ ...FORMAT, lockAspect: true }}
-        width={100}
-        height={50}
-        transparencyLabel="Fill transparency"
-        canWrap
-        onWrap={() => undefined}
-        onChange={onChange}
-      />
-    );
+    renderPanel({}, { onChange });
 
+    // In inches: the page's 16 px text is 11 pt.
     const width = screen.getByRole("spinbutton", { name: "Width" });
     await user.clear(width);
-    await user.type(width, "200{Enter}");
+    await user.type(width, "2{Enter}");
     const rotation = screen.getByRole("spinbutton", { name: "Rotation" });
-    expect(rotation).toHaveAccessibleDescription("°");
     await user.clear(rotation);
     await user.type(rotation, "-90{Enter}");
+    await user.click(screen.getByRole("button", { name: "Turn a quarter right" }));
     await user.click(screen.getByRole("button", { name: "Flip horizontal" }));
-    await user.click(screen.getByRole("switch", { name: "Shadow" }));
+    await user.click(screen.getByRole("radio", { name: "Shadow" }));
     await user.type(screen.getByRole("textbox", { name: "Alt text" }), "A star");
     await user.tab();
 
     expect(onChange.mock.calls).toEqual([
-      [{ width: 200, height: 100 }],
+      [{ width: expect.closeTo(209.45, 1), height: expect.closeTo(104.73, 1) }],
       [{ rotation: 270 }],
+      [{ rotation: 90 }],
       [{ flipHorizontal: true }],
       [{ shadow: true }],
       [{ altText: "A star" }],
     ]);
-    expect(screen.getByRole("slider", { name: "Fill transparency" })).toHaveAttribute(
+    expect(screen.getByRole("slider", { name: "Transparency" })).toHaveAttribute(
       "aria-valuenow",
       "0"
     );
   });
 
-  it("lays text around it, and places one behind the text from its line", async () => {
+  it("places one behind the text, and lines several up instead", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const onWrap = vi.fn();
-    render(
-      <FormatPanel
-        open
-        onOpenChange={() => undefined}
-        format={{ ...FORMAT, wrap: { mode: "behind", x: 10, y: -4 } }}
-        width={100}
-        height={50}
-        transparencyLabel="Fill transparency"
-        canWrap
-        onWrap={onWrap}
-        onChange={onChange}
-      />
-    );
+    const onLineUp = vi.fn();
+    const wrap = { mode: "behind" as const, x: 96, y: -4 };
+    const place = { ...OBJECT, wrap };
+    const { unmount } = renderPanel({ format: place, place: wrap }, { onChange, onLineUp });
 
-    const wrapping = screen.getByRole("radiogroup", { name: "Text wrapping" });
-    expect(within(wrapping).getByRole("radio", { name: "Behind text" })).toBeChecked();
-    await user.click(within(wrapping).getByRole("radio", { name: "Wrap text, on the left" }));
     const fromLine = screen.getByRole("spinbutton", { name: "From the line" });
     await user.clear(fromLine);
     await user.type(fromLine, "-20000{Enter}");
+    expect(onChange.mock.calls).toEqual([[{ wrap: { ...wrap, y: -10_000 } }]]);
+    await user.click(screen.getByRole("button", { name: "Center of the page" }));
+    unmount();
 
-    expect(onWrap.mock.calls).toEqual([["left"]]);
-    expect(onChange.mock.calls).toEqual([[{ wrap: { mode: "behind", x: 10, y: -10_000 } }]]);
+    renderPanel({ count: 2, together: true }, { onLineUp });
+    expect(screen.queryByRole("spinbutton", { name: "Width" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Line up top edges" }));
+    expect(onLineUp.mock.calls).toEqual([["center"], ["top"]]);
   });
 
-  it("keeps one that cannot wrap in line, saying why", () => {
-    render(
-      <FormatPanel
-        open
-        onOpenChange={() => undefined}
-        format={FORMAT}
-        width={100}
-        height={50}
-        transparencyLabel="Fill transparency"
-        canWrap={false}
-        onWrap={() => undefined}
-        onChange={() => undefined}
-      />
-    );
+  it("sets what several have different, to the first's too", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderPanel({ count: 2, outlined: true, varies: ["shadow", "dash"] }, { onChange });
 
-    const wrapping = screen.getByRole("radiogroup", { name: "Text wrapping" });
-    expect(wrapping).toHaveAccessibleDescription(/Text wraps only around/);
-    for (const radio of within(wrapping).getAllByRole("radio")) expect(radio).toBeDisabled();
-    expect(screen.queryByRole("spinbutton", { name: "From the left" })).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "No shadow" }));
+    await user.click(screen.getByRole("radio", { name: "Solid" }));
+
+    expect(onChange.mock.calls).toEqual([[{ shadow: false }], [{ dash: "solid" }]]);
   });
 });

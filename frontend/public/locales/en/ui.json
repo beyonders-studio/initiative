@@ -759,5 +759,17 @@
     "all": "All: {{name}}",
     "increase": "{{name}}: more",
     "decrease": "{{name}}: less"
+  },
+  "layers": {
+    "label": "Layers",
+    "text": "Text",
+    "name": "Name",
+    "rename": "Double-click to rename",
+    "move": "Move {{name}}",
+    "parts": "Parts of {{name}}",
+    "hide": "Hide {{name}}",
+    "show": "Show {{name}}",
+    "lock": "Lock {{name}}",
+    "unlock": "Unlock {{name}}"
   }
 }

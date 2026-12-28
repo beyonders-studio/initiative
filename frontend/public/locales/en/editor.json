@@ -456,11 +456,33 @@
     "degrees": "°",
     "flipHorizontal": "Flip horizontal",
     "flipVertical": "Flip vertical",
-    "fillTransparency": "Fill transparency",
     "shadow": "Shadow",
     "altText": "Alt text",
     "altTextHint": "Describe it for someone who can’t see it",
-    "transparency": "Transparency"
+    "transparency": "Transparency",
+    "lineUp": "Line up with each other",
+    "edges": {
+      "left": "Line up left edges",
+      "center": "Line up centers",
+      "right": "Line up right edges",
+      "top": "Line up top edges",
+      "middle": "Line up middles",
+      "bottom": "Line up bottom edges"
+    },
+    "onPageLabel": "Place on the page",
+    "onPage": {
+      "left": "Left of the page",
+      "center": "Center of the page",
+      "right": "Right of the page"
+    },
+    "sizeAndPosition": "Size and position",
+    "widthSign": "W",
+    "heightSign": "H",
+    "leftSign": "X",
+    "lineSign": "Y",
+    "quarterTurn": "Turn a quarter right",
+    "effects": "Effects",
+    "noShadow": "No shadow"
   },
   "pictureBorder": "Picture border",
   "wrap": {
@@ -473,7 +495,6 @@
     "nested": "Text wraps only around a picture or shape in a plain paragraph or heading, not in a list, table, quote, callout or column.",
     "fromLeft": "From the left",
     "fromLine": "From the line",
-    "px": "px",
     "command": "Wrap text",
     "selectFirst": "Wrap text (select a picture or a shape first)"
   },
@@ -503,7 +524,9 @@
     "merge": "Merge",
     "cellSize": "Cell size",
     "data": "Data",
-    "headerFooter": "Header and footer"
+    "headerFooter": "Header and footer",
+    "picture": "Picture",
+    "shape": "Shape"
   },
   "largerText": "Larger text",
   "smallerText": "Smaller text",
@@ -649,5 +672,21 @@
     "pageWidth": "Page width"
   },
   "delete": "Delete",
-  "shading": "Shading"
+  "shading": "Shading",
+  "arrange": {
+    "layers": "Layers",
+    "panel": "Layers and format",
+    "forward": "Bring forward",
+    "front": "Bring to front",
+    "backward": "Send backward",
+    "back": "Send to back",
+    "group": "Group",
+    "ungroup": "Ungroup",
+    "groupName": "Group",
+    "none": "Pictures and shapes you add are listed here.",
+    "nothingSelected": "Select a picture or a shape to format it.",
+    "locked": "This is locked. Unlock it to change it.",
+    "unlock": "Unlock"
+  },
+  "cropPicture": "Crop"
 }

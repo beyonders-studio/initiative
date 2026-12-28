@@ -37,6 +37,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document's View menu open on Page grid at half an inch, over a page with three shapes lined up on its lines](docs/images/releases/page-grid.webp)
 
+- **Layers for pictures and shapes.** In a document, wiki page or post, **Layers** lists what's over and under the text: drag to reorder, or rename, hide and lock. Select several and choose **Group** to move them as one. PDF and Word files keep the order, and Word, OpenDocument and Pages groups stay groups when you convert them.
+
+  ![A shape's tab and the Layers list beside a document: a crest of three shapes in one group, over a banner behind the text](docs/images/releases/layers.webp)
+
+- **Picture and Shape tabs.** Select a picture or shape for its own tab of tools. **Format** beside the page has its fill, outline, size, rotation and shadow, and with several selected it lines them up.
+
+  ![The Format tab beside a document, with a star's fill, outline, text wrapping, size and position](docs/images/releases/shape-format.webp)
+
 - **Dates that keep themselves current.** **Insert › Blocks › Date & Time** in a document shows today's date written several ways. Tick **Update automatically** and it's always today's.
 - **Insert symbols by name.** **Insert › Symbol** in a document, or `/symbol` anywhere you write, finds bullets, Greek letters, math signs, arrows and more by name or Unicode code. The one you pick goes in as ordinary text. **Symbol** and **Shapes** both have a row of groups to jump by.
 
@@ -80,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
 - **WebP pictures in Word exports.** A WebP picture in a document shows in its Word copy, where there was only its alt text.
+- **Double-click to write in a shape.** In Chrome and Edge, what you type after double-clicking an empty shape goes in the shape.
+- **Drag pictures at the left edge.** In **Page layout**, a paragraph's drag handle sits in the margin, so dragging a picture there moves the picture.
 - **Captions in exports.** A picture's caption is under it in PDF, Word and Markdown copies.
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Taken initiative names on rename.** Renaming an initiative to the name of a private one you aren't in says the name is taken.

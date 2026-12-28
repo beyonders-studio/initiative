@@ -456,11 +456,33 @@
     "degrees": "°",
     "flipHorizontal": "Horizontal spiegeln",
     "flipVertical": "Vertikal spiegeln",
-    "fillTransparency": "Transparenz der Füllung",
     "shadow": "Schatten",
     "altText": "Alternativtext",
     "altTextHint": "Beschreibe es für jemanden, der es nicht sehen kann",
-    "transparency": "Transparenz"
+    "transparency": "Transparenz",
+    "lineUp": "Aneinander ausrichten",
+    "edges": {
+      "left": "Linke Kanten ausrichten",
+      "center": "Waagerechte Mitten ausrichten",
+      "right": "Rechte Kanten ausrichten",
+      "top": "Obere Kanten ausrichten",
+      "middle": "Senkrechte Mitten ausrichten",
+      "bottom": "Untere Kanten ausrichten"
+    },
+    "onPageLabel": "Auf der Seite platzieren",
+    "onPage": {
+      "left": "Links auf der Seite",
+      "center": "In der Mitte der Seite",
+      "right": "Rechts auf der Seite"
+    },
+    "sizeAndPosition": "Größe und Position",
+    "widthSign": "B",
+    "heightSign": "H",
+    "leftSign": "X",
+    "lineSign": "Y",
+    "quarterTurn": "Um 90° nach rechts drehen",
+    "effects": "Effekte",
+    "noShadow": "Kein Schatten"
   },
   "pictureBorder": "Bildrahmen",
   "wrap": {
@@ -473,7 +495,6 @@
     "nested": "Text fließt nur um ein Bild oder eine Form in einem einfachen Absatz oder einer Überschrift, nicht in einer Liste, Tabelle, einem Zitat, einer Hinweisbox oder einer Spalte.",
     "fromLeft": "Von links",
     "fromLine": "Von der Zeile",
-    "px": "px",
     "command": "Textumbruch",
     "selectFirst": "Textumbruch (wähle zuerst ein Bild oder eine Form aus)"
   },
@@ -503,7 +524,9 @@
     "merge": "Verbinden",
     "cellSize": "Zellengröße",
     "data": "Daten",
-    "headerFooter": "Kopf- und Fußzeile"
+    "headerFooter": "Kopf- und Fußzeile",
+    "picture": "Bild",
+    "shape": "Form"
   },
   "largerText": "Text vergrößern",
   "smallerText": "Text verkleinern",
@@ -649,5 +672,21 @@
     "pageWidth": "Seitenbreite"
   },
   "delete": "Löschen",
-  "shading": "Schattierung"
+  "shading": "Schattierung",
+  "arrange": {
+    "layers": "Ebenen",
+    "panel": "Ebenen und Format",
+    "forward": "Ebene nach vorne",
+    "front": "In den Vordergrund",
+    "backward": "Ebene nach hinten",
+    "back": "In den Hintergrund",
+    "group": "Gruppieren",
+    "ungroup": "Gruppierung aufheben",
+    "groupName": "Gruppe",
+    "none": "Bilder und Formen, die du hinzufügst, werden hier aufgeführt.",
+    "nothingSelected": "Wähle ein Bild oder eine Form aus, um sie zu formatieren.",
+    "locked": "Dies ist gesperrt. Entsperre es, um es zu ändern.",
+    "unlock": "Entsperren"
+  },
+  "cropPicture": "Zuschneiden"
 }

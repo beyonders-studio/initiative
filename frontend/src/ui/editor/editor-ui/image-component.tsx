@@ -9,19 +9,14 @@ import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue"
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import { mergeRegister } from "@lexical/utils";
-import type { BaseSelection, LexicalCommand, LexicalEditor, NodeKey } from "lexical";
+import type { LexicalEditor, NodeKey } from "lexical";
 import {
   $getNodeByKey,
   $getSelection,
   $isNodeSelection,
-  $isRangeSelection,
   $setSelection,
-  CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
-  createCommand,
   DRAGSTART_COMMAND,
-  KEY_BACKSPACE_COMMAND,
-  KEY_DELETE_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
   ParagraphNode,
@@ -29,7 +24,7 @@ import {
   SELECTION_CHANGE_COMMAND,
   TextNode,
 } from "lexical";
-import { Maximize2, PanelRightOpen, SlidersHorizontal, Star } from "lucide-react";
+import { Maximize2, SlidersHorizontal, Star } from "lucide-react";
 import {
   type CSSProperties,
   type JSX,
@@ -44,27 +39,22 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { useFeaturedImage } from "@/ui/editor/context/featured-image-context";
+import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import { useNestedEditorState } from "@/ui/editor/editor-hooks/use-nested-editor-state";
+import { ArrangeButtons, PopUpBar } from "@/ui/editor/editor-ui/arrange-buttons";
 import { ContentEditable } from "@/ui/editor/editor-ui/content-editable";
 import {
+  EDIT_PICTURE_COMMAND,
   type FormatChange,
-  FormatPanel,
   OutlinePopover,
-  useEditAltText,
   WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
-import { pressedOn, Resizer } from "@/ui/editor/editor-ui/resizer";
+import { OverPage } from "@/ui/editor/editor-ui/object-frame";
+import { Resizer } from "@/ui/editor/editor-ui/resizer";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
-import {
-  $canWrap,
-  $setFormat,
-  $setWrap,
-  dashArray,
-  type Format,
-  shadowCss,
-  turnCss,
-  type WrapMode,
-} from "@/ui/editor/nodes/format-state";
+import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
+import { $changeFormat, $selectedObjects } from "@/ui/editor/layers";
+import { dashArray, type Format, shadowCss, turnCss } from "@/ui/editor/nodes/format-state";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { host } from "@/ui/host";
@@ -79,10 +69,6 @@ const PhotoEditor = lazy(() =>
 );
 
 const imageCache = new Set();
-
-export const RIGHT_CLICK_IMAGE_COMMAND: LexicalCommand<MouseEvent> = createCommand(
-  "RIGHT_CLICK_IMAGE_COMMAND"
-);
 
 function useSuspenseImage(src: string) {
   if (!imageCache.has(src)) {
@@ -193,11 +179,10 @@ export default function ImageComponent({
   const resolvedSrc = images.resolveSrc(src, "display");
   const imageRef = useRef<null | HTMLImageElement>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
+  const [isSelected, setSelected] = useLexicalNodeSelection(nodeKey);
   const [isResizing, setIsResizing] = useState<boolean>(false);
   // const { isCollabActive } = useCollaborationContext();
   const [editor] = useLexicalComposerContext();
-  const [selection, setSelection] = useState<BaseSelection | null>(null);
   const activeEditorRef = useRef<LexicalEditor | null>(null);
   const [isLoadError, setIsLoadError] = useState<boolean>(false);
   const isEditable = useLexicalEditable();
@@ -226,10 +211,10 @@ export default function ImageComponent({
   const featured = useFeaturedImage();
   const upload = images.useUpload();
   const [editing, setEditing] = useState(false);
-  const [formatting, setFormatting] = useState<boolean | "altText">(false);
-  useEditAltText(nodeKey, () => setFormatting("altText"));
-  // What a turn or a slider shows before it is let go and kept.
-  const [preview, setPreview] = useState<Partial<Format> | null>(null);
+  // What a turn, or the panel, shows before it is let go and kept.
+  const [dragged, setPreview] = useState<Partial<Format> | null>(null);
+  const previewed = useExtensionSignalValue(LayersExtension, "preview");
+  const preview = dragged ?? (isSelected ? previewed : null);
   const format = preview ? { ...stored, ...preview } : stored;
   // A picture keeps its proportions until it is unlocked; only then is the
   // height it was given drawn.
@@ -240,25 +225,6 @@ export default function ImageComponent({
     const node = $getNodeByKey(nodeKey);
     if ($isImageNode(node) && node.getCaptionState() !== next) node.setCaptionState(next);
   });
-
-  const $onDelete = useCallback(
-    (payload: KeyboardEvent) => {
-      const deleteSelection = $getSelection();
-      if (isSelected && $isNodeSelection(deleteSelection)) {
-        const event: KeyboardEvent = payload;
-        event.preventDefault();
-        editor.update(() => {
-          deleteSelection.getNodes().forEach((node) => {
-            if ($isImageNode(node)) {
-              node.remove();
-            }
-          });
-        });
-      }
-      return false;
-    },
-    [editor, isSelected]
-  );
 
   const $onEnter = useCallback(
     (event: KeyboardEvent | null) => {
@@ -304,54 +270,17 @@ export default function ImageComponent({
     [caption, editor, setSelected]
   );
 
-  const onClick = useCallback(
-    (payload: MouseEvent) => {
-      const event = payload;
-
-      if (isResizing) {
-        return true;
-      }
-      if (pressedOn(event, imageRef.current)) {
-        if (event.shiftKey) {
-          setSelected(!isSelected);
-        } else {
-          clearSelection();
-          setSelected(true);
-        }
-        return true;
-      }
-
-      return false;
-    },
-    [isResizing, isSelected, setSelected, clearSelection]
-  );
-
-  const onRightClick = useCallback(
-    (event: MouseEvent): void => {
-      editor.getEditorState().read(() => {
-        const latestSelection = $getSelection();
-        const domElement = event.target as HTMLElement;
-        if (
-          domElement.tagName === "IMG" &&
-          $isRangeSelection(latestSelection) &&
-          latestSelection.getNodes().length === 1
-        ) {
-          editor.dispatchCommand(RIGHT_CLICK_IMAGE_COMMAND, event as MouseEvent);
-        }
-      });
-    },
-    [editor]
-  );
-
   useEffect(() => {
-    let isMounted = true;
-    const rootElement = editor.getRootElement();
-    const unregister = mergeRegister(
-      editor.registerUpdateListener(({ editorState }) => {
-        if (isMounted) {
-          setSelection(editorState.read(() => $getSelection()));
-        }
-      }),
+    return mergeRegister(
+      editor.registerCommand(
+        EDIT_PICTURE_COMMAND,
+        (key) => {
+          if (key !== nodeKey) return false;
+          setEditing(true);
+          return true;
+        },
+        COMMAND_PRIORITY_LOW
+      ),
       editor.registerCommand(
         SELECTION_CHANGE_COMMAND,
         (_, activeEditor) => {
@@ -360,8 +289,6 @@ export default function ImageComponent({
         },
         COMMAND_PRIORITY_LOW
       ),
-      editor.registerCommand<MouseEvent>(CLICK_COMMAND, onClick, COMMAND_PRIORITY_LOW),
-      editor.registerCommand<MouseEvent>(RIGHT_CLICK_IMAGE_COMMAND, onClick, COMMAND_PRIORITY_LOW),
       editor.registerCommand(
         DRAGSTART_COMMAND,
         (event) => {
@@ -375,20 +302,10 @@ export default function ImageComponent({
         },
         COMMAND_PRIORITY_LOW
       ),
-      editor.registerCommand(KEY_DELETE_COMMAND, $onDelete, COMMAND_PRIORITY_LOW),
-      editor.registerCommand(KEY_BACKSPACE_COMMAND, $onDelete, COMMAND_PRIORITY_LOW),
       editor.registerCommand(KEY_ENTER_COMMAND, $onEnter, COMMAND_PRIORITY_LOW),
       editor.registerCommand(KEY_ESCAPE_COMMAND, $onEscape, COMMAND_PRIORITY_LOW)
     );
-
-    rootElement?.addEventListener("contextmenu", onRightClick);
-
-    return () => {
-      isMounted = false;
-      unregister();
-      rootElement?.removeEventListener("contextmenu", onRightClick);
-    };
-  }, [editor, $onDelete, $onEnter, $onEscape, onClick, onRightClick]);
+  }, [editor, nodeKey, $onEnter, $onEscape]);
 
   const setShowCaption = () => {
     editor.update(() => {
@@ -405,61 +322,21 @@ export default function ImageComponent({
       setIsResizing(false);
     }, 200);
 
-    editor.update(() => {
-      const node = $getNodeByKey(nodeKey);
-      if ($isImageNode(node)) {
-        node.setWidthAndHeight(nextWidth, nextHeight);
-      }
-    });
+    onFormat({ width: nextWidth, height: nextHeight });
   };
 
   const onResizeStart = () => {
     setIsResizing(true);
   };
 
-  // Its size as the Format panel shows it: the width it was given, or the
-  // one it is drawn at, and the height it was given unlocked or else the one
-  // its proportions give that.
-  const shown = imageRef.current;
-  const shownWidth = typeof width === "number" ? width : (shown?.offsetWidth ?? 0);
-  const shownHeight =
-    typeof drawnHeight === "number"
-      ? drawnHeight
-      : shown?.naturalWidth
-        ? Math.round((shownWidth * shown.naturalHeight) / shown.naturalWidth)
-        : (shown?.offsetHeight ?? 0);
-  const onFormat: FormatChange = (
-    { width: across, height: down, altText: named, ...patch },
-    commit = true
-  ) => {
-    if (!commit) {
-      setPreview(patch);
-      return;
-    }
-    setPreview(null);
+  const onFormat: FormatChange = (patch, commit = true) => {
+    setPreview(commit ? null : patch);
+    if (!commit) return;
     editor.update(() => {
       const node = $getNodeByKey(nodeKey);
-      if (!$isImageNode(node)) return;
-      // Unlocked, it keeps the size it shows, not a height kept from before
-      // it was cropped.
-      if (across !== undefined || down !== undefined || patch.lockAspect === false) {
-        node.setWidthAndHeight(Math.round(across ?? shownWidth), Math.round(down ?? shownHeight));
-      }
-      if (named !== undefined) node.setAltText(named);
-      $setFormat(node, patch);
+      if ($isImageNode(node)) $changeFormat(editor, node, patch);
     });
   };
-  const canWrap = editor.getEditorState().read(() => {
-    const node = $getNodeByKey(nodeKey);
-    return node !== null && $canWrap(node);
-  });
-  const onWrap = (mode: WrapMode) =>
-    editor.update(() => {
-      const node = $getNodeByKey(nodeKey);
-      if (node) $setWrap(editor, node, mode);
-    });
-  // Its panel is for it while it is the one selected.
-  if (formatting && !(editingMode && isSelected)) setFormatting(false);
   // Flipped, see-through and shadowed as its format says, its border drawn
   // over its edge; turning is its box's, below.
   const picture = (className: string) => (
@@ -510,6 +387,8 @@ export default function ImageComponent({
     if (featured?.url === src && images.canBeFeatured(shown)) featured.set(shown);
   };
 
+  // Alone: several have one frame around them all.
+  const alone = useEditorValue(editor, () => $selectedObjects().length === 1);
   const isFocused = (isSelected || isResizing) && isEditable;
   const offersFeatured = featured !== null && isFocused && !isResizing && images.canBeFeatured(src);
   const isFeatured = featured?.url === src;
@@ -536,6 +415,63 @@ export default function ImageComponent({
       {labelled ? featuredLabel : null}
     </Button>
   );
+  const controls =
+    isResizing || preview ? null : (
+      <>
+        {/* One row; the picture between its buttons still takes a click. */}
+        <div className="pointer-events-none absolute inset-x-1 top-1 flex gap-1">
+          {offersFeatured && !featuredFits ? featuredButton(false) : null}
+          <div ref={featuredRow} className="flex min-w-0 flex-1">
+            {offersFeatured && featuredFits ? featuredButton(true) : null}
+          </div>
+          <div className="pointer-events-auto flex shrink-0 gap-1">
+            {editingMode && upload && !isLoadError ? (
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="size-7"
+                aria-label={t("editPicture")}
+                title={t("editPicture")}
+                onClick={() => setEditing(true)}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+              </Button>
+            ) : null}
+            {opensFullSize ? (
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="size-7"
+                aria-label={openLabel}
+                title={openLabel}
+                onClick={openFullSize}
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        {editingMode ? (
+          <PopUpBar>
+            <OutlinePopover label={t("pictureBorder")} format={format} onChange={onFormat} />
+            <WrapPopover />
+            <ArrangeButtons />
+          </PopUpBar>
+        ) : null}
+        {resizable && editingMode && !showCaption && !isLoadError && captionsEnabled ? (
+          <Button
+            className="pointer-events-auto absolute bottom-1 left-1/2 -translate-x-1/2"
+            ref={buttonRef}
+            variant="outline"
+            onClick={setShowCaption}
+          >
+            {t("caption.add")}
+          </Button>
+        ) : null}
+      </>
+    );
   return (
     <Suspense fallback={null}>
       <>
@@ -569,27 +505,8 @@ export default function ImageComponent({
               {picture("max-w-full")}
             </button>
           ) : (
-            picture(
-              `max-w-full cursor-default ${
-                isFocused
-                  ? `${$isNodeSelection(selection) ? "draggable cursor-grab active:cursor-grabbing" : ""} focused ring-2 ring-primary ring-offset-2`
-                  : ""
-              }`
-            )
+            picture("max-w-full cursor-default")
           )}
-          {resizable && $isNodeSelection(selection) && isFocused && editingMode ? (
-            <Resizer
-              editor={editor}
-              nodeKey={nodeKey}
-              elementRef={imageRef}
-              minSize={100}
-              lockAspect={locked}
-              rotation={format.rotation}
-              onRotate={(rotation, done) => onFormat({ rotation }, done)}
-              onResizeStart={onResizeStart}
-              onResizeEnd={onResizeEnd}
-            />
-          ) : null}
         </div>
 
         {showCaption && (
@@ -614,81 +531,6 @@ export default function ImageComponent({
             </LexicalNestedComposer>
           </div>
         )}
-        {isFocused && !isResizing && !preview ? (
-          // One row; the picture between its buttons still takes a click.
-          <div className="pointer-events-none absolute inset-x-1 top-1 flex gap-1">
-            {offersFeatured && !featuredFits ? featuredButton(false) : null}
-            <div ref={featuredRow} className="flex min-w-0 flex-1">
-              {offersFeatured && featuredFits ? featuredButton(true) : null}
-            </div>
-            <div className="pointer-events-auto flex shrink-0 gap-1">
-              {editingMode && upload && !isLoadError ? (
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  className="size-7"
-                  aria-label={t("editPicture")}
-                  title={t("editPicture")}
-                  onClick={() => setEditing(true)}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
-                </Button>
-              ) : null}
-              {opensFullSize ? (
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  className="size-7"
-                  aria-label={openLabel}
-                  title={openLabel}
-                  onClick={openFullSize}
-                >
-                  <Maximize2 className="h-3.5 w-3.5" aria-hidden />
-                </Button>
-              ) : null}
-              {editingMode ? (
-                <>
-                  <OutlinePopover
-                    label={t("pictureBorder")}
-                    format={format}
-                    outlined
-                    onChange={onFormat}
-                  />
-                  <WrapPopover
-                    value={format.wrap?.mode ?? "inline"}
-                    canWrap={canWrap}
-                    outlined
-                    onChange={onWrap}
-                  />
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    className="size-7"
-                    aria-label={t("format")}
-                    title={t("format")}
-                    onClick={() => setFormatting(true)}
-                  >
-                    <PanelRightOpen className="h-3.5 w-3.5" aria-hidden />
-                  </Button>
-                </>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-        <FormatPanel
-          open={formatting}
-          onOpenChange={setFormatting}
-          format={{ ...format, altText, lockAspect: locked }}
-          width={shownWidth}
-          height={shownHeight}
-          transparencyLabel={t("formatPanel.transparency")}
-          canWrap={canWrap}
-          onWrap={onWrap}
-          onChange={onFormat}
-        />
         {editing ? (
           <PhotoEditor
             src={images.resolveSrc(editedFrom)}
@@ -701,22 +543,31 @@ export default function ImageComponent({
             onClose={() => setEditing(false)}
           />
         ) : null}
-        {resizable &&
-          $isNodeSelection(selection) &&
-          isFocused &&
-          editingMode &&
-          !showCaption &&
-          !isLoadError &&
-          captionsEnabled && (
-            <Button
-              className="absolute bottom-1 left-1/2 -translate-x-1/2"
-              ref={buttonRef}
-              variant="outline"
-              onClick={setShowCaption}
+        {isFocused && alone && !format.locked ? (
+          editingMode && resizable ? (
+            <Resizer
+              editor={editor}
+              nodeKey={nodeKey}
+              elementRef={imageRef}
+              minSize={100}
+              lockAspect={locked}
+              rotation={format.rotation}
+              onRotate={(rotation, done) => onFormat({ rotation }, done)}
+              onResizeStart={onResizeStart}
+              onResizeEnd={onResizeEnd}
+              onDoubleClick={opensFullSize ? openFullSize : undefined}
             >
-              {t("caption.add")}
-            </Button>
-          )}
+              {controls}
+            </Resizer>
+          ) : (
+            // A suggestion carries words, not pictures: while suggesting, one
+            // is framed for what opens it and no more.
+            <OverPage editor={editor} keys={[nodeKey]}>
+              <div className="absolute inset-0 outline-2 outline-primary outline-offset-2" />
+              {controls}
+            </OverPage>
+          )
+        ) : null}
       </>
     </Suspense>
   );
