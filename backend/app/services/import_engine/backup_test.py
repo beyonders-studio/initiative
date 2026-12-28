@@ -22,6 +22,7 @@ from app.models.tenant.initiative import Initiative, InitiativeJoinPolicy
 from app.models.tenant.initiative_pin import InitiativePin
 from app.models.tenant.project import Project
 from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
+from app.models.tenant.tag import Tag
 from app.models.tenant.task import Task
 from app.models.tenant.wiki import Wiki
 from app.services.export import worker as export_worker
@@ -30,11 +31,13 @@ from app.services.import_engine.backup import stage_backup_job
 from app.services.tenant import pins as pins_service
 from app.testing import (
     create_calendar,
+    create_calendar_event,
     create_file,
     create_property_definition,
     create_property_value,
     create_task,
     create_wiki,
+    create_wiki_page,
     route_session_to_guild,
 )
 
@@ -46,6 +49,7 @@ SEASONS = [
     {"value": "spring", "label": "Spring"},
     {"value": "autumn", "label": "Autumn"},
 ]
+OVENS = [{"value": "deck", "label": "Deck"}, {"value": "stone", "label": "Stone"}]
 _MODELS = {"project": Project, "wiki": Wiki, "calendar": Calendar, "file": File}
 
 
@@ -59,7 +63,9 @@ async def exported(client, acting_user, session, tmp_path):
     """A community whose initiative takes requests to join, holds a task due
     ``DUE_IN`` from now, pins the tools ``PINNED`` names and pins a new wiki
     as it is made, exported as a backup zip. Its calendar and its wiki each
-    hold a property of their own, the wiki's a select holding nothing yet."""
+    hold a property of their own, the wiki's a select holding nothing yet,
+    and give their events and pages one each, which two events and a page
+    hold a value of."""
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
@@ -83,6 +89,26 @@ async def exported(client, acting_user, session, tmp_path):
         own=True,
     )
     await create_property_value(session, wiki, season)
+    oven = await create_property_definition(
+        session,
+        a.initiative,
+        tool=("calendar", calendar.id),
+        name="Oven",
+        type=PropertyType.select,
+        options=OVENS,
+    )
+    for title, value in (("Rye bake", "stone"), ("Brioche bake", "deck")):
+        event = await create_calendar_event(session, calendar, a.user, title=title)
+        await create_property_value(session, event, oven, value_text=value)
+    hydration = await create_property_definition(
+        session,
+        a.initiative,
+        tool=("wiki", wiki.id),
+        name="Hydration",
+        type=PropertyType.number,
+    )
+    page = await create_wiki_page(session, wiki, a.user, title="Sourdough")
+    await create_property_value(session, page, hydration, value_number=78)
     link = await create_file(
         session,
         a.initiative,
@@ -238,9 +264,11 @@ async def test_a_backup_restores_its_initiatives_pins(exported, session, tmp_pat
     assert await _pins(session, initiative) == {("project", project)}
 
 
-async def test_a_backup_restores_each_tools_own_properties(exported, session):
-    """A tool's own properties come back on the tool the restore makes, with
-    their settings, holding what they held: an empty select stays a select."""
+async def test_a_backup_restores_its_tools_properties(exported, session):
+    """A tool's properties come back on the tool the restore makes, its own
+    and those of the things inside it alike, with their settings and holding
+    what they held: an empty select stays a select, and two events share
+    their calendar's property. None of them becomes a tag."""
     a, _due, bundle = exported
     initiative = await _restore(session, a.guild.id, a.user.id, bundle, anchor=None)
     owned = {}
@@ -255,14 +283,22 @@ async def test_a_backup_restores_each_tools_own_properties(exported, session):
             )
         ):
             held = await session.exec(
-                select(PropertyValue.value_text).where(
-                    PropertyValue.entity_type == kind,
-                    PropertyValue.entity_id == tool_id,
-                    PropertyValue.property_id == defn.id,
+                select(PropertyValue.value_text, PropertyValue.value_number).where(
+                    PropertyValue.property_id == defn.id
                 )
             )
-            owned[(kind, defn.name)] = (defn.own, defn.options, held.all())
+            owned[(kind, defn.name)] = (
+                defn.own,
+                defn.options,
+                {(text, None if n is None else float(n)) for text, n in held.all()},
+            )
     assert owned == {
-        ("calendar", "Venue"): (True, None, ["Back kitchen"]),
-        ("wiki", "Season"): (True, SEASONS, [None]),
+        ("calendar", "Venue"): (True, None, {("Back kitchen", None)}),
+        ("calendar", "Oven"): (False, OVENS, {("stone", None), ("deck", None)}),
+        ("wiki", "Season"): (True, SEASONS, {(None, None)}),
+        ("wiki", "Hydration"): (False, None, {(None, 78.0)}),
     }
+    tags = await session.exec(
+        select(Tag.name).where(Tag.initiative_id == initiative.id)
+    )
+    assert not {"Oven", "Hydration"} & set(tags.all())

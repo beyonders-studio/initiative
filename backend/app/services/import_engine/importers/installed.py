@@ -188,7 +188,8 @@ class InstalledToolImporter(NamesPeopleInPassing):
                 raise ImportEngineError(
                     ImportEngineMessages.IMPORT_INVALID_ENVELOPE
                 ) from exc
-            own = {"id": row_id, "initiative_id": target_initiative.id}
+            # With the row it is under, whose properties it holds.
+            own = {**placed, "id": row_id, "initiative_id": target_initiative.id}
             if context is not None and any(
                 has_source_references(values.get(column.name))
                 for column in text_columns(located.table)

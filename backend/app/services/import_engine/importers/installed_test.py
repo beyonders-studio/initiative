@@ -20,7 +20,7 @@ from app.core.rules import SURFACE_PLUGINS, SetBy
 from app.db.plugin_tools import provisioned_tools
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.data_job import DataJobStatus
-from app.models.tenant.property import PropertyType
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.resource_grant import ResourceGrant
 from app.models.tenant.tool_layout import ToolLayout
@@ -35,6 +35,7 @@ from app.testing.factories import (
 
 GROUP = f"counter_group.{COUNTERS_UID.lower()}"
 COUNTER = f"counter.{COUNTERS_UID.lower()}"
+MINTS = [{"value": "royal", "label": "Royal"}, {"value": "dwarven", "label": "Dwarven"}]
 
 
 async def _counters(client: Any, session: Any, acting_user: Any) -> tuple[Any, ...]:
@@ -71,8 +72,9 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
 ):
     """A group exported with its counters, fields, tags and their values,
     links and layouts comes back in another initiative the tool is placed
-    in. The envelope is refused where the tool is not installed, not placed,
-    or not the importer's to create."""
+    in, and a counter's value of the group's property comes back on the new
+    group's property, not as a tag. The envelope is refused where the tool
+    is not installed, not placed, or not the importer's to create."""
     a, seat, install, target = await _counters(client, session, acting_user)
 
     async def call(method: str, path: str, body: Any) -> Any:
@@ -100,6 +102,22 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
             ("Silver", {"count": 3.5}),
         )
     ]
+    mint = await call(
+        "POST",
+        "/property-definitions",
+        {
+            "owner": GROUP,
+            "owner_id": group["id"],
+            "name": "Mint",
+            "type": "select",
+            "options": MINTS,
+        },
+    )
+    await call(
+        "PUT",
+        f"/properties/{COUNTER}/{gold['id']}",
+        {"values": [{"property_id": mint["id"], "value": "royal"}]},
+    )
     loot = await create_tag(session, a.guild, name="Loot")
     note = await create_tag(
         session, a.guild, initiative=a.initiative, name="Note", type=PropertyType.text
@@ -159,7 +177,8 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
     # The plain tag is the community's; the one holding a value is made in
     # the target, as it was its initiative's.
     assert result["matched"] == {"tags": 1, "properties": 0}
-    assert result["created"]["properties"] == 1
+    # The tag holding a value, and the group's property.
+    assert result["created"]["properties"] == 2
 
     tools = await provisioned_tools(a.guild.id)
     (tool,) = tools.installed
@@ -182,6 +201,21 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
         ("Gold", 12, 100),
         ("Silver", 3.5, None),
     ]
+    (made_mint,) = (
+        await session.exec(
+            sa.select(PropertyDefinition).where(
+                PropertyDefinition.owner == GROUP,
+                PropertyDefinition.owner_id == made.id,
+            )
+        )
+    ).scalars()
+    assert (made_mint.name, made_mint.own, made_mint.options) == ("Mint", False, MINTS)
+    held = await session.exec(
+        sa.select(PropertyValue.entity_id, PropertyValue.value_text).where(
+            PropertyValue.property_id == made_mint.id
+        )
+    )
+    assert held.all() == [(items[0].id, "royal")]
     links = tags_service.tag_links(tools)
     assert [
         (t.name, t.value, t.initiative_id)
