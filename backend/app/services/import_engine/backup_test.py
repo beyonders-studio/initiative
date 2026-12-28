@@ -50,6 +50,9 @@ SEASONS = [
     {"value": "autumn", "label": "Autumn"},
 ]
 OVENS = [{"value": "deck", "label": "Deck"}, {"value": "stone", "label": "Stone"}]
+#: "Oven" in Greek: its final sigma lowers one way in Python and another in the
+#: database, which matches names as its unique index does.
+OVEN = "ΦΟΥΡΝΟΣ"
 _MODELS = {"project": Project, "wiki": Wiki, "calendar": Calendar, "file": File}
 
 
@@ -93,7 +96,7 @@ async def exported(client, acting_user, session, tmp_path):
         session,
         a.initiative,
         tool=("calendar", calendar.id),
-        name="Oven",
+        name=OVEN,
         type=PropertyType.select,
         options=OVENS,
     )
@@ -294,11 +297,11 @@ async def test_a_backup_restores_its_tools_properties(exported, session):
             )
     assert owned == {
         ("calendar", "Venue"): (True, None, {("Back kitchen", None)}),
-        ("calendar", "Oven"): (False, OVENS, {("stone", None), ("deck", None)}),
+        ("calendar", OVEN): (False, OVENS, {("stone", None), ("deck", None)}),
         ("wiki", "Season"): (True, SEASONS, {(None, None)}),
         ("wiki", "Hydration"): (False, None, {(None, 78.0)}),
     }
     tags = await session.exec(
         select(Tag.name).where(Tag.initiative_id == initiative.id)
     )
-    assert not {"Oven", "Hydration"} & set(tags.all())
+    assert not {OVEN, "Hydration"} & set(tags.all())

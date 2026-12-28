@@ -278,7 +278,7 @@ class PropertyRestore:
         #: The project's properties made, by name and type.
         self._project: dict[tuple[str, PropertyType], int] = {}
         #: Each other tool's property found or made (:meth:`_held`), by its
-        #: owner, its name in lower case and its type.
+        #: owner, its name and its type.
         self._held_ids: dict[tuple[str, int, bool, str, PropertyType], int | None] = {}
         #: The target tags already standing for one envelope property. One tag
         #: holds one value a row, so no second property may bind to it — a
@@ -442,7 +442,7 @@ class PropertyRestore:
                 # A tool's own goes on a tool, and its items' on an item in one.
                 if held_by is None or held_by[2] != pv.own:
                     continue
-                key = (*held_by, pv.property_name.strip().lower(), pv.property_type)
+                key = (*held_by, pv.property_name.strip(), pv.property_type)
                 if key not in self._held_ids:
                     self._held_ids[key] = await self._held(held_by, pv)
                 if (made := self._held_ids[key]) is None:
@@ -506,7 +506,9 @@ class PropertyRestore:
             await self._session.exec(
                 select(PropertyDefinition).where(
                     properties_service.owned_by(kind, owner_id, own),
-                    func.lower(PropertyDefinition.name) == shape.name.lower(),
+                    # Lowered by the database on both sides, as its unique index
+                    # is, which Python lowers otherwise (a final sigma).
+                    func.lower(PropertyDefinition.name) == func.lower(shape.name),
                 )
             )
         ).first()
