@@ -6,8 +6,13 @@
 
 import { memo } from "react";
 
-import type { CollectionFileSummary, FileSummary } from "@/api/generated/initiativeAPI.schemas";
+import {
+  type CollectionFileSummary,
+  type FileSummary,
+  Tool,
+} from "@/api/generated/initiativeAPI.schemas";
 import { FileTypeBadge } from "@/components/tools/files/fileColumns";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { at, detailLayoutSpec, type Region } from "@/ui/layouts/detailLayout";
 import type { ListShape } from "@/ui/layouts/draft";
 import {
@@ -27,10 +32,14 @@ import {
 
 // A file's own fields hold the file, or its size, as their value.
 const NameField = memo(function NameField({ value, variant }: FieldRendererProps) {
-  return (
-    <p className={cn("min-w-0 truncate", variant === "card" ? "font-medium text-sm" : "text-sm")}>
-      {(value as FileSummary).name}
-    </p>
+  const file = value as CollectionFileSummary;
+  return variant === "card" ? (
+    <div className="min-w-0">
+      <p className="truncate font-medium text-sm">{file.name}</p>
+      <RowFolderPath tool={Tool.file} initiativeId={file.initiative_id} folderId={file.folder_id} />
+    </div>
+  ) : (
+    <p className="min-w-0 truncate text-sm">{file.name}</p>
   );
 });
 
@@ -164,10 +173,11 @@ export const collectionFileFields = (
 
 /**
  * How many lines a card draws under a file's picture, which draws each field
- * and row on one line: one for each field it shows a value of, one for each
- * property where it shows them all, and a row as many as its tallest part
- * (properties in a row share its line). What a wall that places files without
- * measuring them reserves for the card.
+ * and row on one line: one for each field it shows a value of, and one more
+ * for the folders under the name of a file in one; one for each property
+ * where it shows them all; and a row as many as its tallest part (properties
+ * in a row share its line). What a wall that places files without measuring
+ * them reserves for the card.
  */
 export const cardLines = (
   node: LayoutNode,
@@ -177,8 +187,10 @@ export const cardLines = (
 ): number => {
   switch (node.type) {
     case "field": {
-      const field = fields.get(String(node.props?.field));
-      return field && !isEmptyValue(field.value(item)) ? 1 : 0;
+      const id = String(node.props?.field);
+      const field = fields.get(id);
+      if (!field || isEmptyValue(field.value(item))) return 0;
+      return id === "name" && item.folder_id !== null ? 2 : 1;
     }
     case "properties": {
       const count = nonEmptyPropertySummaries(item.properties).length;

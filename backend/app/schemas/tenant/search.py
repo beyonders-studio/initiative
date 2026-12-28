@@ -26,6 +26,8 @@ class SearchHit(DocumentedModel):
     initiative_id: int | None = None
     tool: str | None = None
     tool_id: int | None = None
+    folder_path: list[str] | None = None
+    """The folders it is in, the top one first; ``null`` in none."""
 
 
 class SearchResults(PageMeta):
@@ -58,3 +60,5 @@ class SearchSuggestion(DocumentedModel):
     tool itself."""
     initiative_name: str | None = None
     """What its initiative is called."""
+    folder_path: list[str] | None = None
+    """The folders it is in, the top one first; ``null`` in none."""

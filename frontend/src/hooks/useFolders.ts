@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+
 import {
   createFolder,
   deleteFolder,
@@ -17,6 +19,7 @@ import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
+import { folderPath } from "@/lib/folders";
 import type { MutationOpts } from "@/types/mutation";
 
 /** The folders of one of an initiative's tools the reader is shown, by name. */
@@ -33,6 +36,20 @@ export const useFolders = (tool: Tool, initiativeId: number | null) => {
         placeholderData: undefined,
       },
     }
+  );
+};
+
+/** The names of the folders one of a tool's rows is in, the top one first.
+ *  A row in none reads no folders. */
+export const useFolderNames = (
+  tool: Tool,
+  initiativeId: number | null,
+  folderId: number | null | undefined
+): string[] => {
+  const { data: folders } = useFolders(tool, folderId == null ? null : initiativeId);
+  return useMemo(
+    () => folderPath(folders ?? [], folderId ?? null).map(({ name }) => name),
+    [folders, folderId]
   );
 };
 

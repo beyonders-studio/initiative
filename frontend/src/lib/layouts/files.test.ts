@@ -62,6 +62,8 @@ describe("cardLines", () => {
       ],
     };
     expect(cardLines(card, file, fields)).toBe(3);
+    // A file in a folder has the folders under its name.
+    expect(cardLines(card, { ...file, folder_id: 4 }, fields)).toBe(4);
   });
 
   it("counts a row as tall as its tallest part, properties in it sharing its line", () => {

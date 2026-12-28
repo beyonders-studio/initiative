@@ -30,6 +30,9 @@ export const folderTree = (folders: readonly FolderRead[]): FolderNode[] => {
   return top;
 };
 
+/** The folders a thing is in, the top one first, as one line: "Trip / Day 1". */
+export const folderPathText = (names: readonly string[]) => names.join(" / ");
+
 /** The way down to a folder: the one at the top first, itself last. */
 export const folderPath = (folders: readonly FolderRead[], id: number | null): FolderRead[] => {
   const byId = new Map(folders.map((folder) => [folder.id, folder]));

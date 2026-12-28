@@ -86,7 +86,10 @@ const CARD_FIELDS: Partial<Record<Tool, Record<string, unknown>>> = {
   },
 };
 
-const row = (tool: Tool, fields: { id: number; name: string; archived_at?: string | null }) =>
+const row = (
+  tool: Tool,
+  fields: { id: number; name: string; archived_at?: string | null; folder_id?: number | null }
+) =>
   tool === Tool.contact
     ? buildContact({ initiative_id: INITIATIVE_ID, ...fields })
     : {
@@ -236,6 +239,32 @@ describe("the tool index page", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: copy(tool, "create") }));
     expect(within(await screen.findByRole("dialog")).getByText("Plans")).toBeInTheDocument();
+  });
+
+  it.each(CASES)("$tool shows the folders a row is in under its name", async ({ tool }) => {
+    const trip = buildFolder({ tool, name: "Trip" });
+    const day = buildFolder({ tool, name: "Day 1", parent_id: trip.id });
+    stubList(tool, [
+      row(tool, { id: 1, name: "Filed", folder_id: day.id }),
+      row(tool, { id: 2, name: "Loose", folder_id: null }),
+    ]);
+    server.use(communityHttp.get("/folders", () => HttpResponse.json({ items: [trip, day] })));
+
+    // On its card, and in the table, whichever folder the list is open on;
+    // nothing for the row in none.
+    for (const layout of ["grid", "list"]) {
+      const queryClient = createTestQueryClient();
+      queryClient.setQueryData(VIEW_PREFERENCES_QUERY_KEY, {
+        items: { [`${tool}:view-mode`]: layout },
+      });
+      const page = renderPage(
+        () => <ToolIndexPage tool={tool} fixedInitiativeId={INITIATIVE_ID} canCreate />,
+        { queryClient }
+      );
+      await screen.findByText("Loose");
+      expect(await screen.findAllByText("Trip / Day 1")).toHaveLength(1);
+      page.unmount();
+    }
   });
 
   it.each(CASES.filter(({ entry }) => !entry.CreateDialog))(

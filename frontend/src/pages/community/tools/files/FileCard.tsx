@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { type FileSummary, FileType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { toolDetailRoute } from "@/lib/tools";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
@@ -43,6 +44,13 @@ export const FileCard = ({ file }: { file: FileSummary }) => {
       to={toolDetailRoute(Tool.file, file.initiative_id, file.id)}
       name={file.name}
       tags={file.tags}
+      folder={
+        <RowFolderPath
+          tool={Tool.file}
+          initiativeId={file.initiative_id}
+          folderId={file.folder_id}
+        />
+      }
       preview={
         // Squarer thumbnails cost a phone most of a card each while showing,
         // for the usual file, one centred icon. Shorter below `sm`.

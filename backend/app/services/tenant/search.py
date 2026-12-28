@@ -478,6 +478,18 @@ async def _close_titles(
     return [SearchHit.model_validate(row, from_attributes=True) for row in rows]
 
 
+async def in_folders(
+    session: AsyncSession, found: Sequence[SearchHit | SearchSuggestion]
+) -> None:
+    """Tell each of ``found`` the folders it is in: a file's name is unique only
+    in its folder, so a title alone can name two things."""
+    paths = await folders_service.paths_of(
+        session, [(each.entity_type, each.entity_id) for each in found]
+    )
+    for each in found:
+        each.folder_path = paths.get((each.entity_type, each.entity_id))
+
+
 async def search(
     session: AsyncSession,
     *,
@@ -560,6 +572,7 @@ async def search(
         # than an empty page — flagged, so the reader is told which they got.
         close = await _close_titles(session, query=query, filters=filters)
         if close:
+            await in_folders(session, close)
             return SearchResults(
                 **build_paginated_response(close, len(close), page, page_size),
                 fuzzy=True,
@@ -567,14 +580,9 @@ async def search(
 
     # A page past the last has no row to carry the count.
     total = rows[0].total if rows else await session.scalar(count) if page > 1 else 0
-    return SearchResults(
-        **build_paginated_response(
-            [SearchHit.model_validate(r, from_attributes=True) for r in rows],
-            total,
-            page,
-            page_size,
-        )
-    )
+    hits = [SearchHit.model_validate(r, from_attributes=True) for r in rows]
+    await in_folders(session, hits)
+    return SearchResults(**build_paginated_response(hits, total, page, page_size))
 
 
 #: The columns a picker row is built from, before it is told where it lives.
@@ -708,7 +716,9 @@ async def suggest(
             )
         )
     ).all()
-    return [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
+    found = [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
+    await in_folders(session, found)
+    return found
 
 
 async def recent(
@@ -782,7 +792,9 @@ async def recent(
             )
         )
     ).all()
-    return [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
+    found = [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
+    await in_folders(session, found)
+    return found
 
 
 def prefix_tsquery(text: str):

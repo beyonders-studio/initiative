@@ -12928,6 +12928,8 @@ export interface SearchSuggestion {
   tool_title?: string | null;
   /** What its initiative is called. */
   initiative_name?: string | null;
+  /** The folders it is in, the top one first; ``null`` in none. */
+  folder_path?: string[] | null;
 }
 
 export interface ItemListSearchSuggestion {
@@ -17853,6 +17855,8 @@ export interface SearchHit {
   initiative_id?: number | null;
   tool?: string | null;
   tool_id?: number | null;
+  /** The folders it is in, the top one first; ``null`` in none. */
+  folder_path?: string[] | null;
 }
 
 export interface SearchResults {
@@ -18415,6 +18419,8 @@ export interface TaggedEntity {
   initiative_id: number | null;
   tool: string | null;
   tool_id: number | null;
+  /** The folders it is in, the top one first; ``null`` in none. */
+  folder_path: string[] | null;
   tool_title: string;
   /** When it last changed. */
   updated_at: string | null;

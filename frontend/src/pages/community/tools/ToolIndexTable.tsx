@@ -14,6 +14,7 @@ import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { TagBadgeList } from "@/components/tags/TagBadge";
 import { BookmarkButton } from "@/components/tools/BookmarkButton";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { PinButton } from "@/components/tools/PinButton";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import type { GridToggleOptions } from "@/hooks/useGridSelection";
@@ -147,17 +148,24 @@ export const ToolIndexTable = ({
       cell: ({ row }) => (
         <div className="flex min-w-[220px] items-center gap-2 sm:min-w-0">
           {row.original.mark}
-          <Link
-            to={gp(toolDetailRoute(tool, row.original.initiative_id, row.original.id))}
-            className="font-medium text-primary hover:underline"
-            onClick={(event) => {
-              if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey) return;
-              event.preventDefault();
-              onOpen(row.original);
-            }}
-          >
-            {row.original.name}
-          </Link>
+          <div className="min-w-0">
+            <Link
+              to={gp(toolDetailRoute(tool, row.original.initiative_id, row.original.id))}
+              className="font-medium text-primary hover:underline"
+              onClick={(event) => {
+                if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey) return;
+                event.preventDefault();
+                onOpen(row.original);
+              }}
+            >
+              {row.original.name}
+            </Link>
+            <RowFolderPath
+              tool={tool}
+              initiativeId={row.original.initiative_id}
+              folderId={row.original.folder_id}
+            />
+          </div>
           {unread.hasResource(communityId, tool, row.original.id) ? <UnreadDot /> : null}
           <BookmarkButton
             tool={tool}
