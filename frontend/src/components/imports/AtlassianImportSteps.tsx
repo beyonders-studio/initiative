@@ -1168,7 +1168,9 @@ export function JiraReviewSummary({
     ...(summary.left_behind ?? []).map((item) =>
       t(`wizard.asana.review.leftBehind.${item.name}` as never, {
         count: item.count,
-        defaultValue: `${item.name} ×${item.count}`,
+        defaultValue: t("wizard.confluence.review.dropped", {
+          items: `${item.name} ×${item.count}`,
+        }),
       })
     ),
   ].filter((line): line is string => line !== null);

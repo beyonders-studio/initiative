@@ -738,7 +738,7 @@ describe("AtlassianReviewSummary for Asana", () => {
       screen.getByText(/Time entries on 4 tasks; their totals arrive as Time tracked \(hours\)/)
     ).toBeInTheDocument();
     expect(screen.getByText(/1 link that would cross into another initiative/)).toBeInTheDocument();
-    expect(screen.getByText("something_new ×2")).toBeInTheDocument();
+    expect(screen.getByText("Left out: something_new ×2")).toBeInTheDocument();
 
     expect(screen.queryByText(/sprint/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/pages from/i)).not.toBeInTheDocument();
