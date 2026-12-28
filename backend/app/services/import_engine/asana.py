@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, TypeIs
 from urllib.parse import urlencode
 
 from app.core.messages import ImportEngineMessages
@@ -175,7 +175,7 @@ async def download(
     )
 
 
-def is_gid(value: Any) -> bool:
+def is_gid(value: Any) -> TypeIs[str]:
     """Whether ``value`` is an Asana id: digits only, as Asana writes them."""
     return (
         isinstance(value, str)
