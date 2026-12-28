@@ -7,7 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse } from "msw";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildFolder } from "@/__tests__/factories/file.factory";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
@@ -20,10 +20,13 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 
 const mocks = vi.hoisted(() => ({
+  community: 1,
   uploads: [] as { name: string; folder_id?: number; grants?: unknown }[],
 }));
 
-vi.mock("@/hooks/useActiveCommunityId", () => ({ useActiveCommunityId: () => 1 }));
+vi.mock("@/hooks/useActiveCommunityId", () => ({
+  useActiveCommunityId: () => mocks.community,
+}));
 vi.mock("@/hooks/useAppConfig", () => ({ useAppConfig: () => ({ maxUploadBytes: null }) }));
 vi.mock("@/hooks/useFiles", () => ({
   uploadOne: async (_community: number, sent: (typeof mocks.uploads)[number]) => {
@@ -32,7 +35,7 @@ vi.mock("@/hooks/useFiles", () => ({
   },
 }));
 
-import { folderName, useCollectionUploader } from "./useCollectionUploader";
+import { folderName, forgetUploads, useCollectionUploader } from "./useCollectionUploader";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
@@ -41,6 +44,11 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 const file = (name: string) => new File(["x"], name);
 
 describe("useCollectionUploader", () => {
+  beforeEach(() => {
+    forgetUploads();
+    mocks.community = 1;
+  });
+
   it("makes each folder once, adds to one already there, links every file at once, and outlives its page", async () => {
     const made: FolderCreate[] = [];
     let release!: () => void;
@@ -109,6 +117,27 @@ describe("useCollectionUploader", () => {
       targets: [{ type: "project", id: 3 }],
     });
     expect(linked[0].source_ids).toEqual(added[0].file_ids);
+  });
+
+  it("shows a community only its own drops, and forgets every one at sign-out", async () => {
+    const here = renderHook(() => useCollectionUploader(), { wrapper });
+    act(() =>
+      here.result.current.enqueue({
+        initiativeId: 1,
+        files: [{ file: file("notes.pdf"), folders: [] }],
+        folderId: null,
+        grants: [],
+        links: [],
+      })
+    );
+    expect(here.result.current.total).toBe(1);
+
+    mocks.community = 2;
+    const elsewhere = renderHook(() => useCollectionUploader(), { wrapper });
+    expect(elsewhere.result.current.total).toBe(0);
+
+    act(() => forgetUploads());
+    expect(here.result.current.total).toBe(0);
   });
 
   it("names a folder as a folder can be named", () => {

@@ -40,6 +40,10 @@ export interface UploadBatch {
  *  files made that are not yet in its collection or linked. */
 interface Running extends UploadBatch {
   communityId: number;
+  /** Stops it when the account that queued it signs out. */
+  stop: AbortController;
+  /** Its puts into the collection and links still under way. */
+  settling: number;
   folders: Map<string, Promise<number>>;
   beside?: Promise<FolderRead[]>;
   made: { jobId: number; fileId: number }[];
@@ -125,24 +129,38 @@ const findOrMake = async (
 
 // Kept outside React: a drop goes on going up while somebody opens one of its
 // files or goes to another page, and the Files list and a collection's page
-// show the same queue.
+// show the same queue. Each community sees its own, and signing out forgets
+// it all.
 let jobs: UploadJob[] = [];
 /** Files going up now. */
 let running = 0;
-/** Batches whose files are going into their collection and being linked. */
-let settling = 0;
 const listeners = new Set<() => void>();
+/** What each community is shown, until the queue next changes. */
+const views = new Map<number, ReturnType<typeof summarize>>();
 
-const summarize = () => ({
-  jobs,
-  total: jobs.length,
-  done: jobs.filter((job) => job.status === "done").length,
-  failed: jobs.filter((job) => job.status === "failed"),
-  // Under way until its last files are in their collection and linked, not
-  // only uploaded.
-  active: settling > 0 || jobs.some((job) => job.status === "queued" || job.status === "uploading"),
-});
-let snapshot = summarize();
+const summarize = (communityId: number) => {
+  const mine = jobs.filter((job) => job.batch.communityId === communityId);
+  return {
+    jobs: mine,
+    total: mine.length,
+    done: mine.filter((job) => job.status === "done").length,
+    failed: mine.filter((job) => job.status === "failed"),
+    // Under way until its last files are in their collection and linked, not
+    // only uploaded.
+    active: mine.some(
+      (job) => job.batch.settling > 0 || job.status === "queued" || job.status === "uploading"
+    ),
+  };
+};
+
+const view = (communityId: number) => {
+  let found = views.get(communityId);
+  if (!found) {
+    found = summarize(communityId);
+    views.set(communityId, found);
+  }
+  return found;
+};
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -150,7 +168,7 @@ const subscribe = (listener: () => void) => {
 };
 
 const changed = () => {
-  snapshot = summarize();
+  views.clear();
   for (const listener of listeners) listener();
 };
 
@@ -164,6 +182,7 @@ const finish = async (batch: Running) => {
   const made = batch.made.splice(0);
   const fileIds = made.map(({ fileId }) => fileId);
   try {
+    batch.stop.signal.throwIfAborted();
     if (fileIds.length > 0 && batch.collection) {
       await addCollectionFiles(batch.communityId, batch.collection.id, {
         file_ids: fileIds,
@@ -179,7 +198,7 @@ const finish = async (batch: Running) => {
       { status: "failed", error: getErrorMessage(error, "files:create.uploadError") }
     );
   } finally {
-    settling -= 1;
+    batch.settling -= 1;
     changed();
   }
   void invalidate(q.allFiles(), q.allFolders(), q.relationships());
@@ -196,6 +215,7 @@ const upload = async (job: UploadJob) => {
       // A name made only of what a folder cannot hold leaves its files in
       // the folder above.
       if (!name) continue;
+      batch.stop.signal.throwIfAborted();
       const key = `${folderId}/${name.toLowerCase()}`;
       let folder = batch.folders.get(key);
       if (!folder) {
@@ -204,12 +224,14 @@ const upload = async (job: UploadJob) => {
       }
       folderId = await folder;
     }
+    batch.stop.signal.throwIfAborted();
     const made = await uploadOne(batch.communityId, {
       file: job.file,
       name: batch.name ?? nameWithoutExtension(job.file.name),
       initiative_id: batch.initiativeId,
       folder_id: folderId ?? undefined,
       grants: batch.grants,
+      signal: batch.stop.signal,
     });
     batch.made.push({ jobId: job.id, fileId: made.id });
     change = { status: "done" };
@@ -220,7 +242,7 @@ const upload = async (job: UploadJob) => {
   const settle = batch.made.length >= SETTLE_EVERY || batch.left === 0;
   // Counted before the file shows as done, so the last one does not end the
   // drop while its collection and links are still to come.
-  if (settle) settling += 1;
+  if (settle) batch.settling += 1;
   mark([job.id], change);
   if (settle) await finish(batch);
 };
@@ -244,7 +266,9 @@ const pump = () => {
   }
 };
 
-const dismiss = () => {
+/** Stop and forget every upload: the account that queued them is leaving. */
+export const forgetUploads = () => {
+  for (const job of jobs) job.batch.stop.abort();
   jobs = [];
   changed();
 };
@@ -266,13 +290,13 @@ const dismiss = () => {
  * adds to a folder already there.
  */
 export function useCollectionUploader() {
+  const communityId = useActiveCommunityId();
   const queue = useSyncExternalStore(
     subscribe,
-    () => snapshot,
-    () => snapshot
+    () => view(communityId),
+    () => view(communityId)
   );
   const { maxUploadBytes } = useAppConfig();
-  const communityId = useActiveCommunityId();
 
   const enqueue = useCallback(
     (batch: UploadBatch) => {
@@ -281,6 +305,8 @@ export function useCollectionUploader() {
       const run: Running = {
         ...batch,
         communityId,
+        stop: new AbortController(),
+        settling: 0,
         folders: new Map(),
         made: [],
         left: batch.files.filter(fits).length,
@@ -303,6 +329,11 @@ export function useCollectionUploader() {
     },
     [communityId, maxUploadBytes]
   );
+
+  const dismiss = useCallback(() => {
+    jobs = jobs.filter((job) => job.batch.communityId !== communityId);
+    changed();
+  }, [communityId]);
 
   return { ...queue, enqueue, dismiss };
 }

@@ -35,6 +35,7 @@ import type { Token, UserCreate, UserRead } from "@/api/generated/initiativeAPI.
 import { readMe } from "@/api/generated/users/users";
 import { clearAllWhiteboardSceneCaches } from "@/components/tools/files/whiteboardSceneCache";
 import { forgetMessagesOnThisDevice, serveAccount } from "@/crypto/messaging";
+import { forgetUploads } from "@/hooks/useCollectionUploader";
 import { clearJustSignedIn, markJustSignedIn } from "@/lib/authTransition";
 import { getErrorCode, getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
@@ -169,10 +170,12 @@ const beginSession = () => {
 };
 
 /** Drop every answer held for the account that was here: the requests still in
- *  the air, the query cache, and the copy of it kept on the device. */
+ *  the air, the query cache, the uploads it queued, and the copy of the cache
+ *  kept on the device. */
 const forgetAccountData = () => {
   void queryClient.cancelQueries();
   queryClient.clear();
+  forgetUploads();
   void purgeOfflineCache();
 };
 
