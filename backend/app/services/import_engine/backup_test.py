@@ -21,6 +21,7 @@ from app.models.tenant.file import File
 from app.models.tenant.initiative import Initiative, InitiativeJoinPolicy
 from app.models.tenant.initiative_pin import InitiativePin
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.task import Task
 from app.models.tenant.wiki import Wiki
 from app.services.export import worker as export_worker
@@ -30,6 +31,8 @@ from app.services.tenant import pins as pins_service
 from app.testing import (
     create_calendar,
     create_file,
+    create_property_definition,
+    create_property_value,
     create_task,
     create_wiki,
     route_session_to_guild,
@@ -39,6 +42,10 @@ DUE_IN = timedelta(days=2)
 #: The tools the exported initiative pins, by kind and name; its project is
 #: not one of them.
 PINNED = {("wiki", "Recipes"), ("calendar", "Bake days"), ("file", "Supplier")}
+SEASONS = [
+    {"value": "spring", "label": "Spring"},
+    {"value": "autumn", "label": "Autumn"},
+]
 _MODELS = {"project": Project, "wiki": Wiki, "calendar": Calendar, "file": File}
 
 
@@ -51,7 +58,8 @@ def _tmp_uploads(monkeypatch, tmp_path):
 async def exported(client, acting_user, session, tmp_path):
     """A community whose initiative takes requests to join, holds a task due
     ``DUE_IN`` from now, pins the tools ``PINNED`` names and pins a new wiki
-    as it is made, exported as a backup zip."""
+    as it is made, exported as a backup zip. Its calendar and its wiki each
+    hold a property of their own, the wiki's a select holding nothing yet."""
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
@@ -61,6 +69,20 @@ async def exported(client, acting_user, session, tmp_path):
     await create_task(session, a.project, title="Proof the dough", due_date=due)
     wiki = await create_wiki(session, a.initiative, a.user, name="Recipes")
     calendar = await create_calendar(session, a.initiative, a.user, name="Bake days")
+    venue = await create_property_definition(
+        session, a.initiative, tool=("calendar", calendar.id), name="Venue", own=True
+    )
+    await create_property_value(session, calendar, venue, value_text="Back kitchen")
+    season = await create_property_definition(
+        session,
+        a.initiative,
+        tool=("wiki", wiki.id),
+        name="Season",
+        type=PropertyType.select,
+        options=SEASONS,
+        own=True,
+    )
+    await create_property_value(session, wiki, season)
     link = await create_file(
         session,
         a.initiative,
@@ -214,3 +236,33 @@ async def test_a_backup_restores_its_initiatives_pins(exported, session, tmp_pat
             )
     initiative = await _restore(session, guild_id, user_id, older, anchor=None)
     assert await _pins(session, initiative) == {("project", project)}
+
+
+async def test_a_backup_restores_each_tools_own_properties(exported, session):
+    """A tool's own properties come back on the tool the restore makes, with
+    their settings, holding what they held: an empty select stays a select."""
+    a, _due, bundle = exported
+    initiative = await _restore(session, a.guild.id, a.user.id, bundle, anchor=None)
+    owned = {}
+    for kind in ("calendar", "wiki"):
+        model = _MODELS[kind]
+        (tool_id,) = await session.exec(
+            select(model.id).where(model.initiative_id == initiative.id)
+        )
+        for defn in await session.exec(
+            select(PropertyDefinition).where(
+                PropertyDefinition.owner == kind, PropertyDefinition.owner_id == tool_id
+            )
+        ):
+            held = await session.exec(
+                select(PropertyValue.value_text).where(
+                    PropertyValue.entity_type == kind,
+                    PropertyValue.entity_id == tool_id,
+                    PropertyValue.property_id == defn.id,
+                )
+            )
+            owned[(kind, defn.name)] = (defn.own, defn.options, held.all())
+    assert owned == {
+        ("calendar", "Venue"): (True, None, ["Back kitchen"]),
+        ("wiki", "Season"): (True, SEASONS, [None]),
+    }

@@ -574,8 +574,9 @@ async def test_a_project_brings_its_properties_and_their_values(session: AsyncSe
     """The project's properties go with it, held or not, marked as its own; a
     task's value of it says so; and an import makes it again on the new
     project, with the values and the layouts that place it, beside the
-    initiative's tags rather than among them. Its own property goes by its
-    value, which an import makes again on the new project.
+    initiative's tags rather than among them. Its own properties go by their
+    values, with their settings, and an import makes them again on the new
+    project, the empty one empty.
 
     The review lists the initiative's tags: unticking ``Severity`` leaves out
     that tag and its values, and keeps the project's own ``Severity`` and its
@@ -594,6 +595,18 @@ async def test_a_project_brings_its_properties_and_their_values(session: AsyncSe
         session, initiative, project=project, name="Health", own=True
     )
     await create_property_value(session, project, health, value_text="On track")
+    choices = [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]
+    mood = await create_property_definition(
+        session,
+        initiative,
+        project=project,
+        name="Mood",
+        type=PropertyType.select,
+        options=choices,
+        own=True,
+    )
+    # On the project, holding nothing yet, as adding one leaves it.
+    await create_property_value(session, project, mood)
     task = (
         await session.exec(select(Task).where(Task.project_id == project.id))
     ).first()
@@ -630,10 +643,14 @@ async def test_a_project_brings_its_properties_and_their_values(session: AsyncSe
         ("Severity", False),
         ("Points", True),
     }
-    # Its own goes by its value, not as a column of its tasks.
+    # Its own go by their values, not as columns of its tasks.
     assert [
-        (v.property_name, v.own, v.project) for v in envelope.project.properties
-    ] == [("Health", True, False)]
+        (v.property_name, v.own, v.project, v.value_text, v.options)
+        for v in envelope.project.properties
+    ] == [
+        ("Health", True, False, "On track", None),
+        ("Mood", True, False, None, choices),
+    ]
 
     own = await create_property_definition(
         session, initiative, project=project, name="Severity", type=PropertyType.number
@@ -672,15 +689,18 @@ async def test_a_project_brings_its_properties_and_their_values(session: AsyncSe
         "Points": (PropertyType.number, False),
         "Phase": (PropertyType.text, False),
         "Health": (PropertyType.text, True),
+        "Mood": (PropertyType.select, True),
     }
+    assert made["Mood"].options == choices
     held = await session.exec(
-        select(PropertyValue.value_text).where(
+        select(PropertyValue.property_id, PropertyValue.value_text).where(
             PropertyValue.entity_type == "project",
             PropertyValue.entity_id == result.entity_id,
-            PropertyValue.property_id == made["Health"].id,
         )
     )
-    assert held.all() == ["On track"]
+    assert sorted(held.all()) == sorted(
+        [(made["Health"].id, "On track"), (made["Mood"].id, None)]
+    )
     assert all(d.initiative_id == target.id for d in made.values())
     new_task = (
         await session.exec(select(Task).where(Task.project_id == result.entity_id))

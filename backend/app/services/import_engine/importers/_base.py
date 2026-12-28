@@ -30,7 +30,7 @@ from app.schemas.tenant.project_export import (
     ProjectExportPropertyDefinition,
     ProjectExportTag,
 )
-from app.schemas.tenant.property import CounterSettings
+from app.schemas.tenant.property import CounterSettings, PropertyDefinitionBase
 from app.services.import_engine.common import (
     decode_property_value,
     ensure_tag,
@@ -429,7 +429,7 @@ class PropertyRestore:
         target = link_for(row, tools).target
         # One value per definition: the last one named wins.
         column_kwargs_by_id: dict[tuple[bool, int], dict[str, Any]] = {}
-        own: dict[tuple[str, PropertyType], int] = {}
+        own: dict[tuple[str, PropertyType], int | None] = {}
         for pv in values:
             if pv.own:
                 # Only a tool holds properties of its own.
@@ -438,7 +438,9 @@ class PropertyRestore:
                 key = (pv.property_name, pv.property_type)
                 if key not in own:
                     own[key] = await self._own(target, row.id, pv)
-                property_id = own[key]
+                if (made := own[key]) is None:
+                    continue
+                property_id = made
             elif pv.project:
                 property_id = self._project.get((pv.property_name, pv.property_type))
                 if property_id is None:
@@ -473,23 +475,35 @@ class PropertyRestore:
             for (held, named), column_kwargs in column_kwargs_by_id.items()
         )
 
-    async def _own(self, target: str, row_id: int, value: EnvelopePropertyValue) -> int:
+    async def _own(
+        self, target: str, row_id: int, value: EnvelopePropertyValue
+    ) -> int | None:
         """Make the property of its own that ``value`` holds on the tool
-        ``row_id``, as a tag known only from its values is made; a tool an
-        import makes has none yet."""
-        counter = (
-            CounterSettings() if value.property_type is PropertyType.counter else None
-        )
+        ``row_id``, with the settings the value carries; a tool an import makes
+        has none yet. Settings that make no property, a select without
+        options say, make none, and its value is left out."""
+        try:
+            shape = PropertyDefinitionBase(
+                name=value.property_name,
+                type=value.property_type,
+                options=value.options,
+                currency=value.currency,
+                counter=value.counter,
+            )
+        except ValidationError:
+            return None
         made = PropertyDefinition(
             initiative_id=self._initiative_id,
             owner=target,
             owner_id=row_id,
             own=True,
-            name=value.property_name,
-            type=value.property_type,
-            currency=value.currency,
-            counter=counter.model_dump(mode="json") if counter is not None else None,
-            options=_options_for_value(value),
+            name=shape.name,
+            type=shape.type,
+            options=[o.model_dump(exclude_none=True) for o in shape.options]
+            if shape.options
+            else None,
+            currency=shape.currency.value if shape.currency else None,
+            counter=shape.counter.model_dump(mode="json") if shape.counter else None,
         )
         self._session.add(made)
         await self._session.flush()
