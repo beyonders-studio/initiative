@@ -1068,19 +1068,35 @@ export interface JiraReviewSummaryProps {
   /** Property names unticked so far. */
   excluded: Set<string>;
   onExcludedChange: (next: Set<string>) => void;
+  /** Project id → name, for a source whose report names projects by an id
+   * nobody reads (Asana's gids); the id is shown where none is known. */
+  projectNames?: Record<string, string>;
 }
 
 /** What the fetch found, before anything is written: what will arrive, and —
  * said as plainly — what will not. Each property the import would add to its
  * projects can be unticked here; an unticked one is not created, and no
  * task carries its values. */
-export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraReviewSummaryProps) {
+export function JiraReviewSummary({
+  job,
+  excluded,
+  onExcludedChange,
+  projectNames,
+}: JiraReviewSummaryProps) {
   const { t } = useTranslation("imports");
   const summary = atlassianSummary(job);
   const properties = summary.properties ?? [];
+  const asana = job.source === "asana";
+  const named = (ids: string[] | undefined) =>
+    (ids ?? []).map((id) => projectNames?.[id] ?? id).join(", ");
 
   const arriving = [
+    (summary.portfolios ?? 0) > 0
+      ? t("wizard.asana.review.portfolios", { count: summary.portfolios })
+      : null,
     t("wizard.jira.review.tasks", { count: summary.tasks ?? 0, projects: summary.projects ?? 0 }),
+    (summary.posts ?? 0) > 0 ? t("wizard.asana.review.posts", { count: summary.posts }) : null,
+    (summary.goals ?? 0) > 0 ? t("wizard.asana.review.goals", { count: summary.goals }) : null,
     (summary.links ?? 0) > 0 ? t("wizard.jira.review.links", { count: summary.links }) : null,
     (summary.comments ?? 0) > 0
       ? t("wizard.jira.review.comments", { count: summary.comments })
@@ -1097,7 +1113,7 @@ export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraRevie
           size: formatBytes(summary.file_bytes ?? 0),
         })
       : null,
-    (summary.sprint_calendars ?? 0) > 0
+    !asana && (summary.sprint_calendars ?? 0) > 0
       ? t("wizard.jira.review.sprints", {
           count: (summary.sprints ?? 0) - (summary.sprints_undated ?? 0),
           calendars: summary.sprint_calendars,
@@ -1107,26 +1123,24 @@ export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraRevie
 
   const leftBehind = [
     (summary.unreadable_projects?.length ?? 0) > 0
-      ? t("wizard.jira.review.unreadableProjects", {
-          keys: (summary.unreadable_projects ?? []).join(", "),
-        })
+      ? t("wizard.jira.review.unreadableProjects", { keys: named(summary.unreadable_projects) })
       : null,
     (summary.projects_over_limit?.length ?? 0) > 0
-      ? t("wizard.jira.review.projectsOverLimit", {
-          keys: (summary.projects_over_limit ?? []).join(", "),
-        })
+      ? t("wizard.jira.review.projectsOverLimit", { keys: named(summary.projects_over_limit) })
       : null,
-    summary.sprints_skipped && (summary.sprints ?? 0) > 0
+    !asana && summary.sprints_skipped && (summary.sprints ?? 0) > 0
       ? t("wizard.jira.review.sprintsSkipped", {
           count: summary.sprints,
           reason: messageForCode(summary.sprints_skipped, "imports:wizard.jira.review.noCalendar"),
         })
       : null,
-    (summary.sprints_undated ?? 0) > 0 && !summary.sprints_skipped
+    !asana && (summary.sprints_undated ?? 0) > 0 && !summary.sprints_skipped
       ? t("wizard.jira.review.sprintsUndated", { count: summary.sprints_undated })
       : null,
     (summary.links_outside_selection ?? 0) > 0
-      ? t("wizard.jira.review.linksOutside", { count: summary.links_outside_selection })
+      ? asana
+        ? t("wizard.asana.review.linksOutside", { count: summary.links_outside_selection })
+        : t("wizard.jira.review.linksOutside", { count: summary.links_outside_selection })
       : null,
     (summary.comments_restricted ?? 0) > 0
       ? t("wizard.jira.review.commentsRestricted", { count: summary.comments_restricted })
@@ -1145,8 +1159,18 @@ export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraRevie
         })
       : null,
     (summary.skipped_issues ?? 0) > 0
-      ? t("wizard.jira.review.skippedIssues", { count: summary.skipped_issues })
+      ? asana
+        ? t("wizard.asana.review.skippedTasks", { count: summary.skipped_issues })
+        : t("wizard.jira.review.skippedIssues", { count: summary.skipped_issues })
       : null,
+    // One sentence per kind; a kind this build has no words for yet is said
+    // the way Confluence's dropped macros are.
+    ...(summary.left_behind ?? []).map((item) =>
+      t(`wizard.asana.review.leftBehind.${item.name}` as never, {
+        count: item.count,
+        defaultValue: `${item.name} ×${item.count}`,
+      })
+    ),
   ].filter((line): line is string => line !== null);
 
   return (
@@ -1305,15 +1329,26 @@ export function AtlassianReviewSummary({
   job,
   excluded,
   onExcludedChange,
+  projectNames,
 }: JiraReviewSummaryProps) {
   const { t } = useTranslation("imports");
   const summary = atlassianSummary(job);
-  const readJira = (summary.projects ?? 0) > 0 || (summary.unreadable_projects?.length ?? 0) > 0;
-  const readConfluence = (summary.spaces ?? 0) > 0 || (summary.unreadable_spaces?.length ?? 0) > 0;
+  // An Asana read holds no pages, and may hold portfolios and goals without
+  // a project of its own.
+  const asana = job.source === "asana";
+  const readJira =
+    asana || (summary.projects ?? 0) > 0 || (summary.unreadable_projects?.length ?? 0) > 0;
+  const readConfluence =
+    !asana && ((summary.spaces ?? 0) > 0 || (summary.unreadable_spaces?.length ?? 0) > 0);
   return (
     <div className="space-y-4">
       {readJira && (
-        <JiraReviewSummary job={job} excluded={excluded} onExcludedChange={onExcludedChange} />
+        <JiraReviewSummary
+          job={job}
+          excluded={excluded}
+          onExcludedChange={onExcludedChange}
+          projectNames={projectNames}
+        />
       )}
       {readConfluence && <ConfluenceReviewSummary job={job} />}
       {(summary.cross_links ?? 0) > 0 && (

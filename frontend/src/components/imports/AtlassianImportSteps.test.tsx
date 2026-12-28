@@ -684,3 +684,63 @@ describe("AtlassianFetchingStep reading Asana", () => {
     expect(screen.queryByText(/check the address/i)).not.toBeInTheDocument();
   });
 });
+
+describe("AtlassianReviewSummary for Asana", () => {
+  it("shows portfolios, posts and goals, and names what stays behind", () => {
+    renderWithProviders(
+      <AtlassianReviewSummary
+        job={job({
+          source: "asana",
+          status: "staged",
+          plan: {
+            atlassian: {
+              portfolios: 2,
+              projects: 3,
+              tasks: 40,
+              posts: 5,
+              goals: 1,
+              links_outside_selection: 2,
+              skipped_issues: 1,
+              // Never shown for Asana, whatever the plan holds.
+              sprints: 4,
+              sprints_skipped: "IMPORT_TOOL_DISABLED",
+              spaces: 1,
+              pages: 3,
+              unreadable_projects: ["303"],
+              projects_over_limit: ["999"],
+              left_behind: [
+                { name: "time_entries", count: 4 },
+                { name: "cross_initiative_links", count: 1 },
+                { name: "something_new", count: 2 },
+              ],
+            },
+          },
+        })}
+        excluded={new Set()}
+        onExcludedChange={() => {}}
+        projectNames={{ "303": "Old site" }}
+      />
+    );
+
+    expect(screen.getByText("2 portfolios, each as a new initiative")).toBeInTheDocument();
+    expect(screen.getByText(/40 tasks from 3 project/i)).toBeInTheDocument();
+    expect(screen.getByText("5 status updates, as posts")).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 goal, as a Progress widget on a Goals dashboard/)
+    ).toBeInTheDocument();
+
+    // Projects by the names the connect listed, else as Asana knows them.
+    expect(screen.getByText(/can't read: Old site/i)).toBeInTheDocument();
+    expect(screen.getByText(/reached its size limit: 999/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 links to tasks you didn't pick/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 task we couldn't read/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Time entries on 4 tasks; their totals arrive as Time tracked \(hours\)/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/1 link that would cross into another initiative/)).toBeInTheDocument();
+    expect(screen.getByText("something_new ×2")).toBeInTheDocument();
+
+    expect(screen.queryByText(/sprint/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/pages from/i)).not.toBeInTheDocument();
+  });
+});
