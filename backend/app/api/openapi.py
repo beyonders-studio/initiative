@@ -28,6 +28,7 @@ from app.core.messages import (
 _SPELLED = {
     "ai": "AI",
     "api": "API",
+    "asana": "Asana",
     "atlassian": "Atlassian",
     "confluence": "Confluence",
     "csv": "CSV",

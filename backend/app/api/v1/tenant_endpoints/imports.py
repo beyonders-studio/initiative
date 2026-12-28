@@ -56,6 +56,11 @@ from app.models.platform.marketplace import UID_LENGTH
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
+from app.schemas.tenant.asana import (
+    AsanaConnectRequest,
+    AsanaConnectResponse,
+    AsanaImportRequest,
+)
 from app.schemas.tenant.atlassian import (
     AtlassianConnectRequest,
     AtlassianConnectResponse,
@@ -72,8 +77,14 @@ from app.schemas.tenant.import_job import (
     ForeignSourceOption,
 )
 from app.services import data_jobs, resumable
+from app.services.import_engine import asana as asana_service
+from app.services.import_engine import (
+    asana_fetch,
+    atlassian_job,
+    contacts_csv,
+    envelope_archive,
+)
 from app.services.import_engine import atlassian as atlassian_service
-from app.services.import_engine import atlassian_job, contacts_csv, envelope_archive
 from app.services.import_engine import backup as backup_service
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import foreign as foreign_service
@@ -95,10 +106,10 @@ router = APIRouter()
 #: The most property names one confirm may untick.
 _MAX_EXCLUDED_PROPERTIES = 500
 
-#: The most an Atlassian connect or import request may carry. A connect is a
-#: site URL, an account's address and an API token; a start is a credential
-#: id, an initiative and at most 200 short project keys. Generous for either
-#: and still far too small to be worth anybody's while as a buffer.
+#: The most an Atlassian or Asana connect or import request may carry. A
+#: connect is a token and where it is for; a start is the token, an initiative
+#: and at most a few hundred short keys or ids. Generous for either and still
+#: far too small to be worth anybody's while as a buffer.
 ATLASSIAN_MAX_REQUEST_BYTES = 16 * 1024
 
 
@@ -559,6 +570,120 @@ async def start_atlassian_import(
         initiative_id=payload.initiative_id,
         project_keys=payload.project_keys,
         space_keys=payload.space_keys,
+        include_comments=payload.include_comments,
+        include_attachments=payload.include_attachments,
+    )
+    return serialize_data_job(job, guild_id=guild_context.guild_id)
+
+
+@router.post(
+    "/asana/connect",
+    response_model=AsanaConnectResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                ImportEngineMessages.IMPORT_SOURCE_AUTH,
+                ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED,
+                ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE,
+            ],
+            403: [ImportEngineMessages.IMPORT_WRITE_REQUIRED],
+            502: [PluginDataMessages.RESPONSE_TOO_LARGE],
+        }
+    ),
+)
+@max_body(lambda: ATLASSIAN_MAX_REQUEST_BYTES, ImportEngineMessages.IMPORT_TOO_LARGE)
+async def connect_asana(
+    payload: AsanaConnectRequest,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+) -> AsanaConnectResponse:
+    """Prove an Asana personal access token and say what it reaches.
+
+    Lists the token's workspaces and, in ``workspace_gid`` (else the first),
+    its projects with their task counts and the portfolios the token's
+    account owns. Nothing is kept: the request that starts the import
+    carries the token again.
+
+    Real membership of a writable community, as the Atlassian connect asks.
+    """
+    import_engine.require_writable(guild_context)
+    if guild_context.grant is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+        )
+    workspaces, workspace_gid, projects, portfolios = await asana_service.probe(
+        asana_service.AsanaCredential(token=payload.token.strip()),
+        payload.workspace_gid,
+    )
+    return AsanaConnectResponse(
+        workspaces=workspaces,
+        workspace_gid=workspace_gid,
+        projects=projects,
+        portfolios=portfolios,
+    )
+
+
+@router.post(
+    "/asana/import",
+    response_model=DataJobRead,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=refuses(
+        {
+            400: [
+                ImportEngineMessages.IMPORT_INVALID_PARAMS,
+                ImportEngineMessages.IMPORT_SOURCE_NOTHING_SELECTED,
+                ImportEngineMessages.IMPORT_TOOL_DISABLED,
+                ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
+            ],
+            403: [
+                ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
+                ImportEngineMessages.IMPORT_SUPERADMIN_REQUIRED,
+                ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND],
+            429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
+        }
+    ),
+)
+@max_body(lambda: ATLASSIAN_MAX_REQUEST_BYTES, ImportEngineMessages.IMPORT_TOO_LARGE)
+async def start_asana_import(
+    payload: AsanaImportRequest,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+) -> DataJobRead:
+    """Start reading Asana portfolios and projects.
+
+    Each portfolio becomes a new initiative under its name, and so does each
+    portfolio inside it, which needs the community's seat; projects ticked on
+    their own land in ``initiative_id``, which needs projects switched on and
+    the caller able to create them there. The job comes back ``queued``; the
+    worker reads Asana, filling ``plan.atlassian`` with counts as it goes, and
+    parks it at ``staged`` with the full plan for
+    ``POST /imports/jobs/{id}/confirm``. The token is stored encrypted on the
+    job row and cleared the moment the bundle is staged or the job ends."""
+    import_engine.require_writable(guild_context)
+    if guild_context.grant is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+        )
+    if payload.portfolio_gids:
+        require_seat(
+            guild_context, detail=ImportEngineMessages.IMPORT_SUPERADMIN_REQUIRED
+        )
+    job = await asana_fetch.start_import(
+        session,
+        user=current_user,
+        guild_id=guild_context.guild_id,
+        credential=asana_service.AsanaCredential(token=payload.token.strip()),
+        workspace_gid=payload.workspace_gid,
+        portfolio_gids=payload.portfolio_gids,
+        project_gids=payload.project_gids,
+        initiative_id=payload.initiative_id,
         include_comments=payload.include_comments,
         include_attachments=payload.include_attachments,
     )
