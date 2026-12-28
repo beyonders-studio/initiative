@@ -14,7 +14,8 @@ def _att(att_id, filename, mime="image/png", size=100):
 
 
 def _issue(key, *attachments):
-    return {"key": key, "fields": {"attachment": list(attachments)}}
+    """An issue's key and what it has attached, as the Jira fetch reads it."""
+    return key, ja.issue_attachments({"fields": {"attachment": list(attachments)}})
 
 
 def _downloader(payloads=None, errors=None):
@@ -41,14 +42,13 @@ def _sink():
 
 
 def test_attachments_are_read_placed_and_budgeted():
-    issue = _issue(
+    _key, found = _issue(
         "ACME-1",
         _att("10", "door.png"),
         {"id": "not-a-number", "filename": "x.png"},
         {"id": "11"},
         "nonsense",
     )
-    found = ja.issue_attachments(issue)
     assert [(a.id, a.filename, a.mime_type) for a in found] == [
         ("10", "door.png", "image/png")
     ]

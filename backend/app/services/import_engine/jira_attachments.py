@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import tempfile
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -209,7 +209,7 @@ Downloader = Callable[[str, int, BinaryIO], Awaitable[int]]
 
 
 async def download_images(
-    issues: list[Any],
+    attached: Iterable[tuple[str, list[Attachment]]],
     *,
     download: Downloader,
     store: AssetSink,
@@ -218,9 +218,11 @@ async def download_images(
     files_allowed: bool = False,
     tick: Callable[[], Awaitable[None]] | None = None,
 ) -> ImageReport:
-    """Fetch every issue's images, within the per-image cap and a total budget.
+    """Fetch every item's images, within the per-image cap and a total budget.
 
-    ``download`` is the site call, writing each file to a temporary one, and
+    ``attached`` pairs each item's key (an issue's, a task's) with what it
+    has attached; the report files what came by that key. ``download`` is the
+    site call, writing each file to a temporary one, and
     ``store`` takes it from there as soon as it has arrived. An image the site
     will not hand over is counted and skipped — one broken attachment is not
     a reason to lose the project — but being throttled stops the fetch, as it
@@ -230,9 +232,8 @@ async def download_images(
     """
     report = ImageReport()
     spent = 0
-    for issue in issues:
-        key = str(issue.get("key") or "").strip() if isinstance(issue, dict) else ""
-        for attachment in issue_attachments(issue):
+    for key, attachments in attached:
+        for attachment in attachments:
             is_image = attachment.mime_type in IMAGE_TYPES
             if attachment.mime_type in REFUSED_TYPES or (
                 not is_image

@@ -456,7 +456,14 @@ async def fetch_project_envelope(
         page_images = jira_attachments.ImageReport()
         if download is not None and image_budget is not None and store is not None:
             page_images = await jira_attachments.download_images(
-                page,
+                [
+                    (
+                        str(issue.get("key") or "").strip(),
+                        jira_attachments.issue_attachments(issue),
+                    )
+                    for issue in page
+                    if isinstance(issue, dict)
+                ],
                 download=download,
                 store=store,
                 budget_bytes=image_budget.bytes_left,
