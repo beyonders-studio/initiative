@@ -1,7 +1,7 @@
 /**
  * The queue files and dropped folders go up in: each folder found or made
  * once, its parent first, before its files; then every file put in its
- * collection and linked in one request each.
+ * collection and linked in one request each, whichever page is open.
  */
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -41,8 +41,12 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 const file = (name: string) => new File(["x"], name);
 
 describe("useCollectionUploader", () => {
-  it("makes each folder once, adds to one already there, and links every file at once", async () => {
+  it("makes each folder once, adds to one already there, links every file at once, and outlives its page", async () => {
     const made: FolderCreate[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const added: CollectionFilesAdd[] = [];
     const linked: RelationshipBulkCreate[] = [];
     server.use(
@@ -60,13 +64,14 @@ describe("useCollectionUploader", () => {
       }),
       communityHttp.post("/relationships/bulk", async ({ request }) => {
         linked.push((await request.json()) as RelationshipBulkCreate);
+        await held;
         return HttpResponse.json({ updated_count: 4 });
       })
     );
-    const { result } = renderHook(() => useCollectionUploader(), { wrapper });
+    const page = renderHook(() => useCollectionUploader(), { wrapper });
 
     act(() =>
-      result.current.enqueue({
+      page.result.current.enqueue({
         initiativeId: 1,
         files: [
           { file: file("notes.pdf"), folders: [] },
@@ -81,8 +86,16 @@ describe("useCollectionUploader", () => {
       })
     );
 
-    await waitFor(() => expect(result.current.done).toBe(4));
+    // Opening a file leaves the page; the drop goes on, and the next page shows it.
+    page.unmount();
+    const { result } = renderHook(() => useCollectionUploader(), { wrapper });
+
     await waitFor(() => expect(linked).toHaveLength(1));
+    // Every file is up, but the drop is under way until they are linked.
+    expect(result.current.done).toBe(4);
+    expect(result.current.active).toBe(true);
+    release();
+    await waitFor(() => expect(result.current.active).toBe(false));
     // "Trip" is the "trip" already there; "Day 1" is made inside it, once.
     expect(made).toEqual([{ initiative_id: 1, tool: "file", name: "Day 1", parent_id: 5 }]);
     const where = Object.fromEntries(mocks.uploads.map((sent) => [sent.name, sent.folder_id]));

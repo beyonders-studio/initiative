@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import { addCollectionFiles, createFolder, listFolders } from "@/api/generated/files/files";
 import {
@@ -39,6 +39,7 @@ export interface UploadBatch {
 /** A batch under way: its files' folders as they are found or made, and the
  *  files made that are not yet in its collection or linked. */
 interface Running extends UploadBatch {
+  communityId: number;
   folders: Map<string, Promise<number>>;
   beside?: Promise<FolderRead[]>;
   made: { jobId: number; fileId: number }[];
@@ -86,7 +87,6 @@ export const folderName = (name: string): string =>
  *  its case, or one made there. Made meanwhile by somebody else, it is looked
  *  for again. */
 const findOrMake = async (
-  communityId: number,
   batch: Running,
   parentId: number | null,
   name: string
@@ -94,7 +94,7 @@ const findOrMake = async (
   const lower = name.toLowerCase();
   const known = async (fresh: boolean) => {
     if (fresh || !batch.beside) {
-      batch.beside = listFolders(communityId, {
+      batch.beside = listFolders(batch.communityId, {
         initiative_id: batch.initiativeId,
         tool: Tool.file,
       }).then(itemsOf);
@@ -107,7 +107,7 @@ const findOrMake = async (
   const there = await known(false);
   if (there !== undefined) return there;
   try {
-    const made = await createFolder(communityId, {
+    const made = await createFolder(batch.communityId, {
       initiative_id: batch.initiativeId,
       tool: Tool.file,
       name,
@@ -121,6 +121,132 @@ const findOrMake = async (
     }
     throw error;
   }
+};
+
+// Kept outside React: a drop goes on going up while somebody opens one of its
+// files or goes to another page, and the Files list and a collection's page
+// show the same queue.
+let jobs: UploadJob[] = [];
+/** Files going up now. */
+let running = 0;
+/** Batches whose files are going into their collection and being linked. */
+let settling = 0;
+const listeners = new Set<() => void>();
+
+const summarize = () => ({
+  jobs,
+  total: jobs.length,
+  done: jobs.filter((job) => job.status === "done").length,
+  failed: jobs.filter((job) => job.status === "failed"),
+  // Under way until its last files are in their collection and linked, not
+  // only uploaded.
+  active: settling > 0 || jobs.some((job) => job.status === "queued" || job.status === "uploading"),
+});
+let snapshot = summarize();
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+const changed = () => {
+  snapshot = summarize();
+  for (const listener of listeners) listener();
+};
+
+const mark = (ids: number[], change: Partial<UploadJob>) => {
+  jobs = jobs.map((job) => (ids.includes(job.id) ? { ...job, ...change } : job));
+  changed();
+};
+
+/** Put what was made in its collection and link it, then show it. */
+const finish = async (batch: Running) => {
+  const made = batch.made.splice(0);
+  const fileIds = made.map(({ fileId }) => fileId);
+  try {
+    if (fileIds.length > 0 && batch.collection) {
+      await addCollectionFiles(batch.communityId, batch.collection.id, {
+        file_ids: fileIds,
+        properties: batch.collection.properties,
+      });
+    }
+    if (fileIds.length > 0 && batch.links.length > 0) {
+      await relateMany(batch.communityId, EndpointKind.file, fileIds, batch.links);
+    }
+  } catch (error) {
+    mark(
+      made.map(({ jobId }) => jobId),
+      { status: "failed", error: getErrorMessage(error, "files:create.uploadError") }
+    );
+  } finally {
+    settling -= 1;
+    changed();
+  }
+  void invalidate(q.allFiles(), q.allFolders(), q.relationships());
+};
+
+const upload = async (job: UploadJob) => {
+  const { batch } = job;
+  let change: Partial<UploadJob>;
+  try {
+    // Each folder it came in, found or made in turn, the top one first.
+    let folderId = batch.folderId;
+    for (const raw of job.folders) {
+      const name = folderName(raw);
+      // A name made only of what a folder cannot hold leaves its files in
+      // the folder above.
+      if (!name) continue;
+      const key = `${folderId}/${name.toLowerCase()}`;
+      let folder = batch.folders.get(key);
+      if (!folder) {
+        folder = findOrMake(batch, folderId, name);
+        batch.folders.set(key, folder);
+      }
+      folderId = await folder;
+    }
+    const made = await uploadOne(batch.communityId, {
+      file: job.file,
+      name: batch.name ?? nameWithoutExtension(job.file.name),
+      initiative_id: batch.initiativeId,
+      folder_id: folderId ?? undefined,
+      grants: batch.grants,
+    });
+    batch.made.push({ jobId: job.id, fileId: made.id });
+    change = { status: "done" };
+  } catch (error) {
+    change = { status: "failed", error: getErrorMessage(error, "files:create.uploadError") };
+  }
+  batch.left -= 1;
+  const settle = batch.made.length >= SETTLE_EVERY || batch.left === 0;
+  // Counted before the file shows as done, so the last one does not end the
+  // drop while its collection and links are still to come.
+  if (settle) settling += 1;
+  mark([job.id], change);
+  if (settle) await finish(batch);
+};
+
+/** Whenever there is room and something queued, start it. */
+const pump = () => {
+  const starting = jobs
+    .filter((job) => job.status === "queued")
+    .slice(0, Math.max(0, CONCURRENCY - running));
+  if (starting.length === 0) return;
+  running += starting.length;
+  mark(
+    starting.map((job) => job.id),
+    { status: "uploading" }
+  );
+  for (const job of starting) {
+    void upload(job).finally(() => {
+      running -= 1;
+      pump();
+    });
+  }
+};
+
+const dismiss = () => {
+  jobs = [];
+  changed();
 };
 
 /**
@@ -140,12 +266,13 @@ const findOrMake = async (
  * adds to a folder already there.
  */
 export function useCollectionUploader() {
-  const [jobs, setJobs] = useState<UploadJob[]>([]);
+  const queue = useSyncExternalStore(
+    subscribe,
+    () => snapshot,
+    () => snapshot
+  );
   const { maxUploadBytes } = useAppConfig();
   const communityId = useActiveCommunityId();
-  const community = useRef(communityId);
-  community.current = communityId;
-  const running = useRef(0);
 
   const enqueue = useCallback(
     (batch: UploadBatch) => {
@@ -153,12 +280,13 @@ export function useCollectionUploader() {
         maxUploadBytes === null || file.size <= maxUploadBytes;
       const run: Running = {
         ...batch,
+        communityId,
         folders: new Map(),
         made: [],
         left: batch.files.filter(fits).length,
       };
-      setJobs((current) => [
-        ...current,
+      jobs = [
+        ...jobs,
         ...batch.files.map(
           (dropped): UploadJob => ({
             id: nextId++,
@@ -169,113 +297,14 @@ export function useCollectionUploader() {
               : { status: "failed" as const, tooLarge: true }),
           })
         ),
-      ]);
+      ];
+      changed();
+      pump();
     },
-    [maxUploadBytes]
+    [communityId, maxUploadBytes]
   );
 
-  const mark = useCallback((ids: number[], change: Partial<UploadJob>) => {
-    setJobs((current) =>
-      current.map((job) => (ids.includes(job.id) ? { ...job, ...change } : job))
-    );
-  }, []);
-
-  /** Put what was made in its collection and link it, then show it. */
-  const finish = useCallback(
-    async (batch: Running) => {
-      const made = batch.made.splice(0);
-      const fileIds = made.map(({ fileId }) => fileId);
-      try {
-        if (fileIds.length > 0 && batch.collection) {
-          await addCollectionFiles(community.current, batch.collection.id, {
-            file_ids: fileIds,
-            properties: batch.collection.properties,
-          });
-        }
-        if (fileIds.length > 0 && batch.links.length > 0) {
-          await relateMany(community.current, EndpointKind.file, fileIds, batch.links);
-        }
-      } catch (error) {
-        mark(
-          made.map(({ jobId }) => jobId),
-          { status: "failed", error: getErrorMessage(error, "files:create.uploadError") }
-        );
-      }
-      void invalidate(q.allFiles(), q.allFolders(), q.relationships());
-    },
-    [mark]
-  );
-
-  const upload = useCallback(
-    async (job: UploadJob) => {
-      const { batch } = job;
-      try {
-        // Each folder it came in, found or made in turn, the top one first.
-        let folderId = batch.folderId;
-        for (const raw of job.folders) {
-          const name = folderName(raw);
-          // A name made only of what a folder cannot hold leaves its files in
-          // the folder above.
-          if (!name) continue;
-          const key = `${folderId}/${name.toLowerCase()}`;
-          let folder = batch.folders.get(key);
-          if (!folder) {
-            folder = findOrMake(community.current, batch, folderId, name);
-            batch.folders.set(key, folder);
-          }
-          folderId = await folder;
-        }
-        const made = await uploadOne(community.current, {
-          file: job.file,
-          name: batch.name ?? nameWithoutExtension(job.file.name),
-          initiative_id: batch.initiativeId,
-          folder_id: folderId ?? undefined,
-          grants: batch.grants,
-        });
-        batch.made.push({ jobId: job.id, fileId: made.id });
-        mark([job.id], { status: "done" });
-      } catch (error) {
-        mark([job.id], {
-          status: "failed",
-          error: getErrorMessage(error, "files:create.uploadError"),
-        });
-      }
-      batch.left -= 1;
-      if (batch.made.length >= SETTLE_EVERY || batch.left === 0) await finish(batch);
-    },
-    [finish, mark]
-  );
-
-  // The pump: whenever there is room and something queued, start it.
-  useEffect(() => {
-    const queued = jobs.filter((job) => job.status === "queued");
-    if (queued.length === 0 || running.current >= CONCURRENCY) return;
-    const starting = queued.slice(0, CONCURRENCY - running.current);
-    running.current += starting.length;
-    mark(
-      starting.map((job) => job.id),
-      { status: "uploading" }
-    );
-    for (const job of starting) {
-      void upload(job).finally(() => {
-        running.current -= 1;
-        // Re-run the pump for whatever is still queued.
-        setJobs((current) => [...current]);
-      });
-    }
-  }, [jobs, upload, mark]);
-
-  const counts = useMemo(() => {
-    const total = jobs.length;
-    const done = jobs.filter((j) => j.status === "done").length;
-    const failed = jobs.filter((j) => j.status === "failed");
-    const active = jobs.some((j) => j.status === "queued" || j.status === "uploading");
-    return { total, done, failed, active };
-  }, [jobs]);
-
-  const dismiss = useCallback(() => setJobs([]), []);
-
-  return { jobs, enqueue, dismiss, ...counts };
+  return { ...queue, enqueue, dismiss };
 }
 
 /** The queue a dialog hands its files to. */
