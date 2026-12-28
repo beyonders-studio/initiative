@@ -404,9 +404,20 @@ async def create_file(
 _GRANTS = TypeAdapter(list[ResourceGrantSchema])
 
 
-def _upload_sharing(raw: str) -> FileUploadSharing:
+async def _upload_sharing(
+    grants: str | None = Form(
+        None,
+        description="Who it is shared with, as ``PUT …/grants`` takes it, in "
+        "JSON. Left out, the initiative's members may read it.",
+    ),
+) -> FileUploadSharing:
+    """An upload's sharing, read with its request as a body is: a person an
+    installed plug-in names in it is its reference, resolved here, before the
+    route runs."""
+    if grants is None:
+        return FileUploadSharing()
     try:
-        return FileUploadSharing(grants=_GRANTS.validate_json(raw))
+        return FileUploadSharing(grants=_GRANTS.validate_json(grants))
     except ValidationError as exc:
         raise RequestValidationError(
             [
@@ -432,6 +443,7 @@ def _upload_sharing(raw: str) -> FileUploadSharing:
                 KindMessages.CREATE_PERMISSION_REQUIRED,
                 KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
             ],
             404: [
                 FolderMessages.NOT_FOUND,
@@ -443,6 +455,7 @@ def _upload_sharing(raw: str) -> FileUploadSharing:
             413: [FileMessages.FILE_TOO_LARGE],
             422: [
                 KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
                 SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
             ],
             503: [FileMessages.SCANNER_UNAVAILABLE],
@@ -457,6 +470,8 @@ async def upload_file(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FilesWrite,
+    # After the install's scope, which resolves the references it names.
+    sharing: Annotated[FileUploadSharing, Depends(_upload_sharing)],
     name: str = Form(...),
     initiative_id: int = Form(...),
     folder_id: int | None = Form(
@@ -468,16 +483,10 @@ async def upload_file(
     upload_id: str | None = Form(
         None, description="A finished resumable upload, in place of ``file``."
     ),
-    grants: str | None = Form(
-        None,
-        description="Who it is shared with, as ``PUT …/grants`` takes it, in "
-        "JSON. Left out, the initiative's members may read it.",
-    ),
 ) -> FileRead:
     """Upload a file: sent with the request as ``file``, or sent in pieces
     before it as a resumable upload, named by ``upload_id``. A name a file in
     its folder has already is numbered, as a move numbers it: "photo (1)"."""
-    sharing = FileUploadSharing() if grants is None else _upload_sharing(grants)
     resource_access.refuse_plugin_sharing(guild_context, sharing, "grants")
     initiative = await resource_access.prepare_create(
         session, Tool.file, initiative_id, current_user, guild_context

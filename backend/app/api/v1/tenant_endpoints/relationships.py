@@ -406,6 +406,7 @@ async def create_relationship(
 @router.post(
     "/bulk",
     response_model=BulkResponse,
+    status_code=status.HTTP_201_CREATED,
     responses=refuses(
         {
             400: [*LINK_CODES, RelationshipMessages.BAD_ENDPOINT],

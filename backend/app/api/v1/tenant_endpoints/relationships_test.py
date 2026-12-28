@@ -336,7 +336,7 @@ async def test_many_things_are_linked_at_once_every_link_or_none(
     assert await linked(f"task:{task.id}") == []
 
     made = await bulk(project, {"type": "task", "id": task.id})
-    assert made.status_code == 200, made.text
+    assert made.status_code == 201, made.text
     assert made.json() == {"updated_count": 3}
     ids = sorted(f.id for f in files)
     assert await linked(f"project:{a.project.id}") == ids

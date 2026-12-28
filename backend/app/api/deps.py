@@ -1687,10 +1687,22 @@ def _strings_in(value: Any) -> list[str]:
     return found
 
 
+def _json_strings(value: str) -> list[str]:
+    """Every string in a value that is JSON itself, none in one that is not."""
+    # JSON may lead with whitespace, as the filter parser reads it.
+    if value.lstrip(" \t\n\r")[:1] not in ("[", "{"):
+        return []
+    try:
+        return _strings_in(json.loads(value))
+    except ValueError:
+        return []
+
+
 async def named_refs(request: Request) -> list[str]:
     """The references an installed plug-in's request names: in its path, its query
-    string (inside a value that is JSON too, as a list's filters are) and its
-    JSON body, a mention in its text included.
+    string (inside a value that is JSON too, as a list's filters are), its
+    JSON body, a mention in its text included, and a form's values that are
+    JSON, as an upload's sharing is.
 
     Read before FastAPI validates any of them, so the standing statement can
     resolve them in the same round trip. Starlette keeps the body it read, so
@@ -1700,13 +1712,14 @@ async def named_refs(request: Request) -> list[str]:
     values: list[str] = [str(v) for v in request.path_params.values()]
     for _, value in request.query_params.multi_items():
         values.append(value)
-        # JSON may lead with whitespace, as the filter parser reads it.
-        if value.lstrip(" \t\n\r")[:1] in ("[", "{"):
-            try:
-                values.extend(_strings_in(json.loads(value)))
-            except ValueError:
-                pass
+        values.extend(_json_strings(value))
     content_type = request.headers.get("content-type", "")
+    if content_type.startswith(
+        ("multipart/form-data", "application/x-www-form-urlencoded")
+    ):
+        for _, field in (await request.form()).multi_items():
+            if isinstance(field, str):
+                values.extend(_json_strings(field))
     if "json" in content_type and await request.body():
         try:
             strings = _strings_in(await request.json())
