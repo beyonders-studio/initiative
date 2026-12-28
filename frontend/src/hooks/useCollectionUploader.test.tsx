@@ -28,14 +28,16 @@ vi.mock("@/hooks/useActiveCommunityId", () => ({
   useActiveCommunityId: () => mocks.community,
 }));
 vi.mock("@/hooks/useAppConfig", () => ({ useAppConfig: () => ({ maxUploadBytes: null }) }));
-vi.mock("@/hooks/useFiles", () => ({
+vi.mock("@/api/files", () => ({
   uploadOne: async (_community: number, sent: (typeof mocks.uploads)[number]) => {
     mocks.uploads.push({ name: sent.name, folder_id: sent.folder_id, grants: sent.grants });
     return { id: 100 + mocks.uploads.length };
   },
 }));
 
-import { folderName, forgetUploads, useCollectionUploader } from "./useCollectionUploader";
+import { folderName, forgetUploads } from "@/lib/uploadQueue";
+
+import { useCollectionUploader } from "./useCollectionUploader";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>

@@ -35,7 +35,6 @@ import type { Token, UserCreate, UserRead } from "@/api/generated/initiativeAPI.
 import { readMe } from "@/api/generated/users/users";
 import { clearAllWhiteboardSceneCaches } from "@/components/tools/files/whiteboardSceneCache";
 import { forgetMessagesOnThisDevice, serveAccount } from "@/crypto/messaging";
-import { forgetUploads } from "@/hooks/useCollectionUploader";
 import { clearJustSignedIn, markJustSignedIn } from "@/lib/authTransition";
 import { getErrorCode, getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
@@ -63,6 +62,7 @@ import { stepUpWithPasskey as presentPasskeyForStepUp } from "@/lib/passkeys";
 import { forgetPhoneWidgets } from "@/lib/phoneWidgets";
 import { forgetPushOnThisDevice } from "@/lib/pushRegistration";
 import { queryClient } from "@/lib/queryClient";
+import { forgetUploads } from "@/lib/uploadQueue";
 import { clearUploadToken } from "@/lib/uploadToken";
 import { prefetchViewPreferences } from "@/lib/viewPreferences";
 
