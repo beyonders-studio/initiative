@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Every line of a revision this branch adds runs in a test.
+#
+# The added revisions are measured alone while alembic/migrations_test.py runs,
+# which builds a fresh database and walks the chain down and back up, with
+# each test file that names a revision. A line none of them ran fails the
+# check. A step that acts only on rows a database already holds runs on no
+# empty database, so its test gives it such a row: 0.86.0's migration 0678
+# first ran its UPDATE on prod, and stopped it at start. A line no test can
+# reach says why beside `# pragma: no cover`.
+#
+# Usage: scripts/ci/migration-lines
+#
+# BASE_REF is what "added" compares against, as in scripts/ci/check: origin/dev
+# by default, the pull request's base in CI. Needs backend/.venv and the test
+# database (backend/CLAUDE.md, "Tests").
+
+set -euo pipefail
+
+cd "$(dirname "$0")/../../backend"
+BASE_REF="${BASE_REF:-origin/dev}"
+
+mapfile -t added < <(
+  git diff --relative --no-renames --name-only --diff-filter=A "$BASE_REF...HEAD" -- alembic/versions \
+    | grep '\.py$' || true
+)
+if ((${#added[@]} == 0)); then
+  echo "No revision added."
+  exit 0
+fi
+
+tests=(alembic/migrations_test.py)
+include=()
+for file in "${added[@]}"; do
+  include+=("$PWD/$file")
+  # A test names a revision by its file (load_revision) or by its id.
+  id=$(basename "$file" | cut -d_ -f1-2)
+  mapfile -t named < <(git grep -l -F "$id" -- '*_test.py' || true)
+  tests+=("${named[@]}")
+done
+mapfile -t tests < <(printf '%s\n' "${tests[@]}" | sort -u)
+printf -v measured '%s,' "${include[@]}"
+measured="${measured%,}"
+
+echo "Revisions: ${added[*]}"
+echo "Tests: ${tests[*]}"
+data="$(mktemp)"
+trap 'rm -f "$data"' EXIT
+# The repository's .coveragerc measures app/ alone; these flags replace it.
+COVERAGE_FILE="$data" uv run --no-sync coverage run --rcfile=/dev/null --include="$measured" \
+  -m pytest -n 0 -q -p no:cacheprovider "${tests[@]}"
+if ! COVERAGE_FILE="$data" uv run --no-sync coverage report --rcfile=/dev/null \
+  --include="$measured" --show-missing --fail-under=100; then
+  msg="A line of an added revision ran in no test (Missing, above): give the test that names the revision a row that reaches it, or say beside '# pragma: no cover' why none can."
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::error::$msg"; else echo "$msg"; fi
+  exit 1
+fi

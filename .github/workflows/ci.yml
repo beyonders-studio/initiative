@@ -519,6 +519,12 @@ jobs:
           uv run python -m pytest -m seam app/db/seam_conformance_test.py -n 2 --tb=short \
             | tee "$RUNNER_TEMP/pytest-seam.log"
 
+      - name: Every line of an added revision runs in a test
+        if: matrix.shard == 1 && github.event_name == 'pull_request' && needs.changes.outputs.alembic != 'false'
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: scripts/ci/migration-lines
+
       - name: Summarise the test run
         # The result, failures grouped by worker, and the slowest tests, on the
         # run's summary page.
