@@ -19,6 +19,7 @@ import { InitiativeMark } from "@/components/icons/InitiativeMark";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { useBillingPortal } from "@/hooks/useBillingPortal";
 import { useCommunities } from "@/hooks/useCommunities";
+import { useServerUrl } from "@/hooks/useCopyLink";
 import { useHeldSurfaces } from "@/hooks/useCustomRoles";
 import { holdsBillingSeat } from "@/lib/billingSummary";
 import { toast } from "@/lib/mascotToast";
@@ -47,6 +48,7 @@ export const CommunityContextMenu = ({
   const { t } = useTranslation(["communities", "nav"]);
   const { switchCommunity, activeCommunityId } = useCommunities();
   const { canSell, openPortal } = useBillingPortal();
+  const toUrl = useServerUrl();
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
 
   // A suspended community offers nothing to open, and its membership cannot
@@ -72,7 +74,7 @@ export const CommunityContextMenu = ({
       mutationFn: async () => {
         const data = await createCommunityInvite(community.id, {});
         void invalidate(q.communityInvites(community.id));
-        await navigator.clipboard.writeText(`${window.location.origin}/invite/${data.code}`);
+        await navigator.clipboard.writeText(toUrl(`/invite/${encodeURIComponent(data.code)}`));
       },
       errorKey: "communities:failedToCreateInvite",
     },

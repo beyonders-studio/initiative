@@ -95,6 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Jira fields arrive as properties.** A Jira project's fields come in as the new project's own **Properties**, not as fields of the whole initiative.
 - **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
+- **Invite links from the apps open.** An invite link made in the desktop or mobile app starts with your server's address, where it started with `capacitor://` and opened nothing.
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
 - **WebP pictures in Word exports.** A WebP picture in a document shows in its Word copy, where there was only its alt text.
 - **Double-click to write in a shape.** In Chrome and Edge, what you type after double-clicking an empty shape goes in the shape.

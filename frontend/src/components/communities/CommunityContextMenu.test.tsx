@@ -10,6 +10,7 @@
  * the item leads there instead.
  */
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildCommunity, communityCan } from "@/__tests__/factories";
@@ -41,7 +42,10 @@ const setup = (overrides: Partial<CommunityRead>) => {
         <button type="button">Alpha</button>
       </CommunityContextMenu>
     ),
-    { communities: { communities: [], activeCommunityId: community.id } }
+    {
+      communities: { communities: [], activeCommunityId: community.id },
+      server: { getServerOrigin: () => "https://initiative.example.com" },
+    }
   );
   return community;
 };
@@ -67,6 +71,21 @@ describe("CommunityContextMenu invite action", () => {
 
     const item = await screen.findByRole("menuitem", { name: "Invite members" });
     expect(item).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("copies a link on the server's address, not the app's own", async () => {
+    mintInvite.mockResolvedValue({ code: "abc123" });
+    userEvent.setup(); // Stands in for the clipboard jsdom lacks.
+    setup({ max_users: null });
+
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Invite members" }));
+
+    await waitFor(async () =>
+      expect(await navigator.clipboard.readText()).toBe(
+        "https://initiative.example.com/invite/abc123"
+      )
+    );
   });
 
   it("disables it, and says why, once every seat is taken", async () => {
