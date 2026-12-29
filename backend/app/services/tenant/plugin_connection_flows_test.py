@@ -22,7 +22,6 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urlparse
 
-import cryptography.fernet
 import httpx2
 import jwt
 import pytest
@@ -34,7 +33,13 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
-from app.core.encryption import SALT_PLUGIN_CONFIG, decrypt_field, encrypt_field
+from app.core.encryption import (
+    SALT_PLUGIN_CONFIG,
+    SALT_PLUGIN_CONNECTION_FLOW,
+    _get_fernet,
+    decrypt_field,
+    encrypt_field,
+)
 from app.core.messages import (
     AccessGrantMessages,
     AuthMessages,
@@ -620,7 +625,6 @@ class TestMemberFlow:
         session,
         vendor,
         registration,
-        monkeypatch,
     ):
         """A tampered or expired state, the vendor saying no, and a callback in
         a browser where somebody else or nobody is signed in are refused
@@ -650,10 +654,14 @@ class TestMemberFlow:
 
         start = await _start(client, a, plugin, "account")
         code = vendor.authorize(start["code_challenge"])
-        later = time.time() + 11 * 60
-        with monkeypatch.context() as patched:
-            patched.setattr(cryptography.fernet.time, "time", lambda: later)
-            landing = await _callback(client, a, state=start["state"], code=code)
+        # The same state, minted 11 minutes ago: past its 10.
+        stale = _get_fernet(
+            SALT_PLUGIN_CONNECTION_FLOW, settings.SECRET_KEY
+        ).encrypt_at_time(
+            decrypt_field(start["state"], SALT_PLUGIN_CONNECTION_FLOW).encode(),
+            current_time=int(time.time()) - 11 * 60,
+        )
+        landing = await _callback(client, a, state=stale.decode(), code=code)
         assert landing["outcome"] == "expired"
 
         for browser in (other, None):
