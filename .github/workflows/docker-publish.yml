@@ -331,6 +331,7 @@ jobs:
     with:
       name: release
       labels: true
+      scan: true
       signing-environment: ota-release
       build-args: |
         VERSION=${{ needs.decide.outputs.version }}

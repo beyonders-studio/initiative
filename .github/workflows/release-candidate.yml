@@ -1,7 +1,7 @@
 name: Release Candidate
 
 # A release's image, built once from its release branch and signed with the
-# release key. It is published as unchecked-<tree>, walked from every release
+# release key. It is published as unchecked-<tree>, scanned, walked from every release
 # in both setups (upgrade.yml), and tagged candidate-<tree> once that passes.
 # The walk and the tag name the build by its digest, so another build of the
 # same tree moving unchecked-<tree> cannot change what is checked or tagged.
@@ -62,6 +62,7 @@ jobs:
     with:
       name: candidate
       labels: true
+      scan: true
       signing-environment: ota-release
       build-args: |
         VERSION=${{ needs.identify.outputs.version }}
