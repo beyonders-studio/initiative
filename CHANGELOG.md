@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-29
+
 ### Added
 
 - **Right-click menus everywhere.** Right-click a task, a file and more, or press and hold it on a phone, for what its **⋯** offers, or for everything you've picked. The desktop app adds a browser's menu for text, links and pictures.
