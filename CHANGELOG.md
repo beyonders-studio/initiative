@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Upgrading to 0.86 finishes.** A server where a saved view, document or post named one of an initiative's fields stopped at start, at migration `20261226_0678`, and now upgrades.
+- **Every server upgrades to 0.86,** including one where a saved view, document or post names one of an initiative's fields.
 
 ## [0.86.0] - 2026-12-29
 
