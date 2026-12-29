@@ -78,6 +78,8 @@ describe("CommunityActivityFeed", () => {
 
   it("puts each change under its day, and shows what a move took an item from", async () => {
     const day = (ago: number) => new Date(Date.now() - ago * 24 * 60 * 60 * 1000).toISOString();
+    // Noon where the test runs, so the card names that day in any time zone.
+    const noon = (month: number, date: number) => new Date(2027, month - 1, date, 12).toISOString();
     const [todo, doing] = ["To do", "In progress"].map((name, id) => ({
       ...buildTask().task_status,
       id: id + 1,
@@ -100,12 +102,12 @@ describe("CommunityActivityFeed", () => {
         verbs: ["scheduled"],
         latest_changed: ["start_date"],
         task: buildTask({
-          start_date: "2027-01-15T12:00:00.000Z",
-          due_date: "2027-02-20T12:00:00.000Z",
+          start_date: noon(1, 15),
+          due_date: noon(2, 20),
         }),
         was: {
           task_status: null,
-          start_date: "2027-01-08T12:00:00.000Z",
+          start_date: noon(1, 8),
           due_date: null,
           start_at: null,
         },
