@@ -23,18 +23,21 @@ permissions:
 
 jobs:
   upgrade:
-    name: Upgrade From Release (${{ matrix.arch }})
-    # Every boot is of an image built for the runner's architecture. arm64
-    # upgrades from the newest release in one setup, on the runs that walk.
+    name: Upgrade From Release (${{ matrix.setup }}, ${{ matrix.arch }})
+    # A runner for each setup: a release's image serves on one fixed port, on
+    # the host's network. Every boot is of an image built for the runner's
+    # architecture. arm64 upgrades from the newest release in one setup, on
+    # the runs that walk.
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.mode == 'walk' && '["amd64", "arm64"]' || '["amd64"]') }}
+        setup: [explicit, one-url]
+        arch: [amd64]
+        include: ${{ fromJSON(inputs.mode == 'walk' && '[{"setup":"one-url","arch":"arm64"}]' || '[]') }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
-    # Two servers per setup, because roles are cluster-wide: the release's
-    # database and a fresh install of this tree, compared once both are built.
-    # The explicit-logins run uses 5432/5433, the one-URL run 5434/5435.
+    # Two servers, because roles are cluster-wide: the release's database and a
+    # fresh install of this tree, compared once both are built.
     services:
       upgraded:
         image: postgres:17
@@ -55,30 +58,6 @@ jobs:
           POSTGRES_PASSWORD: initiative
         ports:
           - 5433:5432
-        options: >-
-          --health-cmd "pg_isready -U initiative"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      upgraded-one-url:
-        image: postgres:17
-        env:
-          POSTGRES_USER: initiative
-          POSTGRES_PASSWORD: initiative
-        ports:
-          - 5434:5432
-        options: >-
-          --health-cmd "pg_isready -U initiative"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      fresh-one-url:
-        image: postgres:17
-        env:
-          POSTGRES_USER: initiative
-          POSTGRES_PASSWORD: initiative
-        ports:
-          - 5435:5432
         options: >-
           --health-cmd "pg_isready -U initiative"
           --health-interval 10s
@@ -154,8 +133,7 @@ jobs:
         # (upgrade_from_release.py, _explicit_logins). Billing sets its plans,
         # as on every deployment that runs billing beside it (--billing), so
         # each upgrade migrates a billing-managed database.
-        id: explicit
-        if: matrix.arch == 'amd64'
+        if: matrix.setup == 'explicit'
         env:
           MODE: ${{ inputs.mode }}
         run: |
@@ -163,32 +141,37 @@ jobs:
           cd backend
           uv run python scripts/upgrade_from_release.py --image initiative:ci --billing \
             $([[ "$MODE" == "walk" ]] && echo --walk) \
+            --snapshot "$RUNNER_TEMP/explicit.json" \
             --server postgresql://initiative:initiative@localhost:5432 \
             --fresh-server postgresql://initiative:initiative@localhost:5433
 
       - name: Upgrade a release's database to this tree (one DATABASE_URL)
         # How docker-compose.example.yml runs it: the app derives its logins
-        # from one owner URL, with no billing. Its fresh install must be the
-        # same database as the explicit run's, roles and privileges included
-        # (billing's answer aside), so a fix reaches both
-        # setups alike. Runs even when the explicit run failed, so each setup
-        # reports on its own, and compares with it only when it passed.
-        if: ${{ !cancelled() }}
+        # from one owner URL, with no billing.
+        if: matrix.setup == 'one-url'
         env:
           MODE: ${{ matrix.arch == 'amd64' && inputs.mode || 'hop' }}
-          EXPLICIT: ${{ steps.explicit.outcome }}
         run: |
           cd backend
           uv run python scripts/upgrade_from_release.py --image initiative:ci --one-url \
             $([[ "$MODE" == "walk" ]] && echo --walk) \
-            $([[ "$EXPLICIT" == "success" ]] && echo --same-as postgresql://initiative:initiative@localhost:5433) \
-            --server postgresql://initiative:initiative@localhost:5434 \
-            --fresh-server postgresql://initiative:initiative@localhost:5435
+            --snapshot "$RUNNER_TEMP/one-url.json" \
+            --server postgresql://initiative:initiative@localhost:5432 \
+            --fresh-server postgresql://initiative:initiative@localhost:5433
+
+      - name: Keep the fresh install's structure
+        if: matrix.arch == 'amd64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fresh-install-${{ matrix.setup }}
+          path: ${{ runner.temp }}/${{ matrix.setup }}.json
+          retention-days: 1
+          overwrite: true
 
       - name: The dev seed fills a fresh install
         # The fresh install the explicit run built, given a first owner for the
         # seed to sign its data with by the image's own init_db.
-        if: matrix.arch == 'amd64'
+        if: matrix.setup == 'explicit'
         env:
           DATABASE_URL: postgresql+asyncpg://app_provisioner:app_provisioner@localhost:5433/initiative
           DATABASE_URL_APP: postgresql+asyncpg://app_user:app_user@localhost:5433/initiative
@@ -216,3 +199,27 @@ jobs:
             exit 1
           fi
           echo "The image reached nothing outside the runner."
+
+  same:
+    name: Both setups make the same database
+    # Roles and privileges included (billing's answer aside), so a fix reaches
+    # both setups alike.
+    needs: upgrade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-backend
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fresh-install-*
+          merge-multiple: true
+          path: ${{ runner.temp }}
+
+      - name: Compare the fresh installs
+        run: |
+          cd backend
+          uv run python scripts/compare_fresh_installs.py \
+            "$RUNNER_TEMP/one-url.json" "$RUNNER_TEMP/explicit.json"
