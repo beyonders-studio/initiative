@@ -84,6 +84,18 @@ jobs:
             echo "No earlier run tested this tree."
           fi
 
+      - name: Look for a release candidate that walked this tree
+        # Release Candidate tags candidate-<tree> once every release has been
+        # upgraded to it, so the push that merges a release has nothing left to
+        # walk. Without the tag, or if the lookup fails, the push walks.
+        id: candidate
+        if: github.event_name == 'push'
+        run: |
+          candidate="ghcr.io/${GITHUB_REPOSITORY,,}:candidate-$(git rev-parse 'HEAD^{tree}' | cut -c1-12)"
+          if docker buildx imagetools inspect "$candidate" >/dev/null; then
+            echo "walked=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Diff against the base
         id: diff
         env:
@@ -97,6 +109,7 @@ jobs:
           FORK: ${{ github.repository != 'beyonders-studio/initiative' }}
           BEFORE: ${{ github.event.before }}
           TESTED: ${{ steps.tested.outputs.tested }}
+          WALKED: ${{ steps.candidate.outputs.walked }}
         run: |
           # A pull request diffs against its base branch. A push diffs against
           # where the branch stood before it, so every commit of a multi-commit
@@ -254,13 +267,16 @@ jobs:
           # Upgrading a database a release wrote, by booting the images. A pull
           # request into dev upgrades from the newest release; every
           # integration push walks each release since the baseline's in turn. A
-          # release pull request is walked by Release Candidate, on the image
-          # it will publish.
+          # release is walked by Release Candidate, on the image it will
+          # publish: its pull request, and the push that merges it.
           upgrade() {
             if [[ "$EVENT" == "pull_request" && "$BASE_REF" == "main" && "$HEAD_REF" == release/v* \
                 && "$SAME_REPO" == "true" ]]; then
               out upgrade false
               echo "Release — Release Candidate walks every release on the image it publishes"
+            elif [[ "$WALKED" == "true" ]]; then
+              out upgrade false
+              echo "Release Candidate walked every release to this exact tree — skipping"
             elif [[ "$EVENT" != "pull_request" || "$BASE_REF" == "main" ]]; then
               out upgrade walk
               echo "Integration push or pull request into main — walking every release"
