@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Fullscreen, undo and redo come back after a find.** In a narrow document or sheet, an empty find box closes when you click back into the page.
+- **Find no longer hides Fullscreen.** In a narrow document or sheet, an empty find box closes when you click back into the page, bringing back undo, redo and Fullscreen.
 
 ## [0.86.1] - 2026-12-29
 

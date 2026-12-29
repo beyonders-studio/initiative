@@ -288,12 +288,16 @@ export const Ribbon = ({
             {tucked && !finding ? null : (
               <div
                 className={cn("flex flex-1", !tucked && "justify-center")}
-                // An empty find gives the row's end back once focus goes to
-                // the page. Its options menu opens outside this box.
+                // An empty find gives the row's end back once focus goes
+                // elsewhere. Its options menu opens outside this box.
                 onBlur={(event) => {
-                  const to = event.relatedTarget as Element | null;
+                  const box = event.currentTarget;
                   if (find.query || find.replacing) return;
-                  if (event.currentTarget.contains(to) || to?.closest("[role=menu]")) return;
+                  if (
+                    box.contains(event.relatedTarget) ||
+                    box.querySelector("[aria-expanded=true]")
+                  )
+                    return;
                   setFinding(false);
                 }}
               >
