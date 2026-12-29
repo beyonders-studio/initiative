@@ -37,11 +37,10 @@ and fails when:
   installs get the new body, and upgraded ones never do;
 * a second start of the fresh install changes its structure. A start repairs
   what is out of date, so one that changes a current database undoes what the
-  migrations set;
-* with ``--same-as``, the fresh install differs from the one another run built
-  in the other setup. One URL and explicit logins are two ways of giving the
-  app the same database, and they must end up with the same one, roles and
-  privileges included.
+  migrations set.
+
+``--snapshot`` saves the fresh install's structure, for
+``compare_fresh_installs.py`` to hold the two setups' to each other.
 
 "Structure" is every schema's tables, columns, constraints, indexes, triggers,
 policies, functions, grants and default privileges, and the app's roles: their
@@ -101,6 +100,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -1058,6 +1058,20 @@ def _fail(title: str, lines: list[str]) -> None:
     sys.exit(1)
 
 
+def _pull_ahead(images: list[str]) -> None:
+    """Pull ``images`` in order while the walk boots the ones before them. A
+    pull that fails is the boot's to report: ``docker run`` pulls what is
+    missing."""
+
+    def pull() -> None:
+        for image in images:
+            subprocess.run(
+                ["docker", "pull", "-q", image], capture_output=True, check=False
+            )
+
+    threading.Thread(target=pull, daemon=True).start()
+
+
 def _boot_keeping_rows(
     label: str,
     server: str,
@@ -1096,9 +1110,9 @@ def main() -> None:
         help="boot every release and the current tree as a deployment billing sets plans for",
     )
     parser.add_argument(
-        "--same-as",
-        metavar="SERVER",
-        help="owner URL of the other setup's fresh-install server, to match exactly",
+        "--snapshot",
+        type=Path,
+        help="where to save the fresh install's structure, as JSON",
     )
     parser.add_argument(
         "--image", required=True, help="this tree's image, built and loaded locally"
@@ -1133,6 +1147,7 @@ def main() -> None:
     asyncio.run(_recreate_database(args.server))
     asyncio.run(_recreate_database(args.fresh_server))
 
+    _pull_ahead([_release_image(tag) for tag in releases])
     for index, tag in enumerate(releases):
         _boot_keeping_rows(
             tag,
@@ -1221,14 +1236,11 @@ def main() -> None:
             "install keeps across restarts",
             problems,
         )
-    if args.same_as:
-        other = _other_setup(fresh, asyncio.run(_schemas(args.same_as)), shape)
-        if other:
-            _fail(f"A fresh install with {shape} differs from the other setup's", other)
+    if args.snapshot:
+        args.snapshot.write_text(json.dumps(fresh))
     print(
         f"Upgraded {' → '.join(releases)} → {args.image} ({shape}); "
-        "matches a fresh install, and a restart changes nothing"
-        + ("; the fresh install matches the other setup's." if args.same_as else ".")
+        "matches a fresh install, and a restart changes nothing."
     )
 
 
