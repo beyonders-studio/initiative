@@ -29,6 +29,8 @@ The path depends on **where the table lives**:
 
 7. **Verify after migration** as `app_user` (not the superuser): for a shared/platform table, confirm each tier hits its ceiling (a missing policy silently returns zero rows; a wrong one leaks). For guild content, `SET ROLE guild_<id>` and confirm only that guild's schema is reachable.
 
+8. **Every line of a revision you add runs in a test.** `scripts/ci/migration-lines` (CI's `Every line of an added revision runs in a test`) measures each revision the branch adds while `alembic/migrations_test.py` walks the chain and each `_test.py` naming the revision runs, and fails on a line none ran. The walk starts from an empty database, so a step that acts only on rows a database already holds (an `UPDATE`, a backfill, a rewrite of saved views) needs a test that loads the revision with `load_revision` from [`app/testing/later_revisions.py`](../../../backend/app/testing/later_revisions.py), downgrades, inserts such a row, and upgrades again: [`tags_fields_migration_test.py`](../../../backend/app/db/tags_fields_migration_test.py) is the reference. A line no test can reach says why beside `# pragma: no cover`.
+
 ## When a merged revision was edited
 
 A revision runs **once** per database and is then stamped, so an edit in place
