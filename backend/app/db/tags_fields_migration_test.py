@@ -4,6 +4,7 @@ downgrade makes them fields again."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from alembic.migration import MigrationContext
@@ -239,6 +240,18 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
         f" WHERE id = {occurrence.id}"
     )
     assert await rows(overridden) == [(["properties", "tags", "title"],)]
+    # A view sorted by the field, which the way up rewrites in place.
+    [(stage_field,)] = await rows(
+        f"SELECT id FROM {schema}.metadata_definitions WHERE name = 'Stage'"
+    )
+    await (await session.connection()).execute(
+        text(
+            f"INSERT INTO {schema}.view_preferences (user_id, scope_key, value, updated_at)"
+            " VALUES (:user, 'tasks', CAST(:value AS jsonb), now())"
+        ),
+        {"user": user.id, "value": json.dumps({"sort": f"property:{stage_field}"})},
+    )
+    await session.commit()
 
     await session.run_sync(_in(schema, _REVISION._upgrade))
     await session.run_sync(_in(schema, _later(True)))
@@ -259,3 +272,7 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
         ("Sprint", "project", project.id)
     ]
     assert await rows(overridden) == [(["tags", "title"],)]
+    [(stage_tag,)] = await rows(f"SELECT id FROM {schema}.tags WHERE name = 'Stage'")
+    assert await rows(f"SELECT value FROM {schema}.view_preferences") == [
+        ({"sort": f"tag:{stage_tag}"},)
+    ]
