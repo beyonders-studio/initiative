@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.1] - 2026-12-29
+
+### Fixed
+
+- **Upgrading to 0.86 finishes.** A server where a saved view, document or post named one of an initiative's fields stopped at start, at migration `20261226_0678`, and now upgrades.
+
 ## [0.86.0] - 2026-12-29
 
 ### Added
@@ -72,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Metadata is tags.** An initiative's metadata becomes its own tags, values and all, under **Tags** in its settings. Renaming, recoloring or deleting a tag takes a community admin, or one of the initiative's managers for its own tags. A dashboard widget that added up that metadata reads **Tag values** now: switch its data to them.
-- **Plug-in API 13.0.** Plug-ins install and update only from releases built with initiative-plugin-sdk 13, which calls a plug-in's values its properties and gives tags their values. GitHub 11.0.0, Counters 3.0.0 and Shopify 3.0.0 are built for it.
+- **Plug-in API 13.0.** This release serves plug-in API 13.0, so a plug-in installs or updates only from a release built with initiative-plugin-sdk 13, in which tags hold values and what a plug-in keeps on items is its properties. A plug-in no longer asks for access to **Properties**: it reaches a tool's properties with its access to that tool. Automations and other plug-ins that keep values on items need their release built for it, as GitHub 11.0.0, Counters 3.0.0 and Shopify 3.0.0 are.
 - **Act on a community's activity.** The newest day comes first, led by what matters most to you, and cards show what changed, colored by the kind of news. A dashed card is waiting on you, with what to do next on it, such as **Mark done** or **Approve**.
 
   ![A community's activity under Today: a task and an approval waiting with their buttons, comments in blue and a finished task in green](docs/images/releases/activity-feed.webp)
@@ -91,7 +97,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Less space under tables.** What follows a table in a document or wiki sits at its usual distance, on the page and in PDFs, so some pages end a little later.
 - **Values that don't update are marked.** An imported cell whose function we don't have shows the value its file was saved with, now with an orange corner to say so. `MMULT`, `MDETERM`, `MUNIT`, `BAHTTEXT` and `DBCS` no longer work, and show `#NAME?` in sheets that use them.
 - **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example. An error code now has the same HTTP status on every route, so some statuses changed: a query that can't run is a `422`, and a file that's too large a `413`.
-- **Plug-in API 13.0.** This release serves plug-in API 13.0, so a plug-in installs or updates only from a release built with initiative-plugin-sdk 13, in which tags hold values and what a plug-in keeps on items is its properties. A plug-in no longer asks for access to **Properties**: it reaches a tool's properties with its access to that tool. Automations and other plug-ins that keep values on items need their release built for it.
 
 ### Fixed
 

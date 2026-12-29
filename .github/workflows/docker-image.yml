@@ -30,6 +30,11 @@ on:
         required: false
         type: string
         default: ""
+      scan:
+        description: Scan the merged image and fail, unsigned, on a HIGH or CRITICAL finding that has a fix.
+        required: false
+        type: boolean
+        default: false
     outputs:
       image:
         description: The image repository pushed to (ghcr.io/<owner>/initiative), without a tag.
@@ -171,6 +176,10 @@ jobs:
       image: ${{ steps.name.outputs.image }}
       digest: ${{ steps.inspect.outputs.digest }}
     steps:
+      # .trivyignore and trivy-secret.yaml, which the scan below reads.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.scan
+
       - name: Name the image
         id: name
         # GHCR repository names are lowercase; the owner's login may not be.
@@ -232,6 +241,21 @@ jobs:
             | [.manifests[] | select(.platform.os != "unknown")] as $img
             | ($img | length) > 0 and ($att | length) == ($img | length)' > /dev/null \
             || { echo "::error::$IMAGE_NAME@$DIGEST lacks an attestation manifest for each platform"; exit 1; }
+
+      - name: Scan the image
+        # Security's image scan, of the image a release publishes rather than
+        # a build of its own. The amd64 image, as there.
+        if: inputs.scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/amd64
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_NAME }}@${{ steps.inspect.outputs.digest }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
 
       - name: Install cosign
         if: steps.inspect.outputs.digest != ''

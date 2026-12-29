@@ -200,7 +200,7 @@ jobs:
             elif [[ "$EVENT" != "pull_request" ]]; then
               out frontend true
               echo "Integration push — running the full frontend suite"
-            elif [[ -n "$(changed frontend/ .github/actions/setup-frontend/)" ]]; then
+            elif [[ -n "$(changed frontend/ .github/actions/setup-frontend/ .github/workflows/ci.yml)" ]]; then
               out frontend true
               echo "Frontend changes detected"
             else
@@ -264,12 +264,14 @@ jobs:
             elif [[ "$EVENT" != "pull_request" || "$BASE_REF" == "main" ]]; then
               out upgrade walk
               echo "Integration push or pull request into main — walking every release"
-            elif [[ -n "$(changed .github/workflows/ci.yml .github/actions/setup-backend/ \
+            elif [[ -n "$(changed .github/workflows/ci.yml .github/workflows/upgrade.yml \
+                .github/actions/setup-backend/ \
                 Dockerfile .dockerignore backend/entrypoint.sh backend/start.sh \
                 backend/app/main.py backend/alembic/ \
                 backend/app/db/ backend/app/models/ backend/app/core/ \
                 backend/app/testing/ backend/scripts/upgrade_seed.py \
-                backend/scripts/upgrade_from_release.py backend/pyproject.toml \
+                backend/scripts/upgrade_from_release.py \
+                backend/scripts/compare_fresh_installs.py backend/pyproject.toml \
                 backend/uv.lock scripts/seed/ scripts/seed_dev_data.py)" ]]; then
               out upgrade hop
               echo "Schema, boot or image changed — upgrading from the newest release"
@@ -592,10 +594,16 @@ jobs:
     with:
       mode: ${{ needs.changes.outputs.upgrade || 'hop' }}
 
-  frontend-lint-and-test:
-    name: Frontend Lint & Tests
+  frontend-shards:
+    name: Frontend Tests (${{ matrix.shard }} of 3)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
+    # A third of the test files on each runner; the other checks run in the
+    # first.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -604,21 +612,38 @@ jobs:
       - uses: ./.github/actions/setup-frontend
 
       - name: Lint
+        if: matrix.shard == 1
         run: scripts/ci/check biome
 
       - name: TypeScript Check
+        if: matrix.shard == 1
         run: scripts/ci/check tsc
 
       - name: Render the front door ahead
         # The image renders it too (Dockerfile): a page that no longer renders
         # outside a browser fails here first.
+        if: matrix.shard == 1
         working-directory: frontend
         run: pnpm build:prerender
 
       - name: Run tests
         run: |
           cd frontend
-          pnpm test:run
+          pnpm test:run --shard=${{ matrix.shard }}/3
+
+  frontend-lint-and-test:
+    name: Frontend Lint & Tests
+    # The check branch protection asks for: every third passed.
+    needs: [changes, frontend-shards]
+    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every third passed
+        env:
+          RESULT: ${{ needs.frontend-shards.result }}
+        run: '[[ "$RESULT" == success ]]'
 
   check-generated-types:
     name: Check Generated Types
