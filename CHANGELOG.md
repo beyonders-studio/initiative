@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.1] - 2026-12-29
+
 ### Fixed
 
 - **Every server upgrades to 0.86,** including one where a saved view, document or post names one of an initiative's fields.
