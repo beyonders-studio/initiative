@@ -146,6 +146,10 @@ class BackendModeTest(unittest.TestCase):
     def test_a_change_outside_the_backend_runs_the_core(self) -> None:
         self.assertMode(["frontend/src/main.tsx"], "core")
 
+    def test_a_change_to_ci_runs_the_frontend_tests(self) -> None:
+        outputs = detect([".github/workflows/ci.yml"])
+        self.assertEqual(outputs.get("frontend"), "true")
+
     def test_documentation_skips_the_backend(self) -> None:
         outputs = detect(["docs/en/index.md", "CHANGELOG.md"])
         self.assertEqual(outputs.get("backend"), "false")
