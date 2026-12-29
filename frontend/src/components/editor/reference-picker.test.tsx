@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { $createParagraphNode, $createTextNode, $getRoot, type LexicalEditor } from "lexical";
 import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -46,15 +46,17 @@ function Harness({ subject }: { subject?: string }) {
 /** Type into the document the way a person would, via the editor's own API —
  *  `userEvent` cannot drive a Lexical contenteditable under jsdom. */
 function type(text: string) {
-  editor.update(
-    () => {
-      const paragraph = $createParagraphNode();
-      const node = $createTextNode(text);
-      paragraph.append(node);
-      $getRoot().clear().append(paragraph);
-      node.select(text.length, text.length);
-    },
-    { discrete: true }
+  act(() =>
+    editor.update(
+      () => {
+        const paragraph = $createParagraphNode();
+        const node = $createTextNode(text);
+        paragraph.append(node);
+        $getRoot().clear().append(paragraph);
+        node.select(text.length, text.length);
+      },
+      { discrete: true }
+    )
   );
 }
 

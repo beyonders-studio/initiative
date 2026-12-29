@@ -112,6 +112,7 @@ const project = () =>
     tool_id: 7,
     title: "Riverside kickoff",
     snippet: "the <riverside> stage build",
+    folder_path: ["Venues", "North"],
   });
 
 const comment = () =>
@@ -159,6 +160,7 @@ describe("the community search page", () => {
     );
     const hit = screen.getByRole("link", { name: /Riverside kickoff/ });
     expect(hit).toHaveAttribute("href", "/c/1/i/5/projects/7");
+    expect(within(hit).getByText("Venues / North")).toBeInTheDocument();
     // What matched is marked up inside the snippet rather than shown with the
     // delimiters the database wrapped it in.
     expect(within(hit).getByText("riverside")).toBeInTheDocument();

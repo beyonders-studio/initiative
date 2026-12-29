@@ -29,6 +29,7 @@ import { getOpenCreateTaskWizard } from "@/components/tasks/CreateTaskWizard";
 import { useFeedback } from "@/components/tickets/FeedbackDialog";
 import { useSecurityReporting } from "@/components/tickets/ReportSecurityProblem";
 import { getOpenCreateToolWizard } from "@/components/tools/CreateToolWizard";
+import { FolderPath } from "@/components/tools/folders/FolderPath";
 import { MentionText } from "@/components/user/MentionText";
 import { useAuth } from "@/hooks/useAuth";
 import { useCommunities } from "@/hooks/useCommunities";
@@ -425,6 +426,7 @@ export function CommandCenter() {
                     <div className="truncate">
                       <MentionText text={hit.title} disableLink />
                     </div>
+                    <FolderPath names={hit.folder_path} />
                     {hit.snippet && snippetMatches(hit.snippet) && (
                       <SearchSnippet snippet={hit.snippet} className="line-clamp-1 text-xs" />
                     )}

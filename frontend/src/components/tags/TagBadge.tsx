@@ -1,12 +1,16 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { X } from "lucide-react";
-import { memo } from "react";
+import { memo, type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
+import { tagLabel } from "@/lib/tags";
+import { ContextMenu, ContextMenuTrigger } from "@/ui/context-menu";
 import type { FieldRendererProps } from "@/ui/layouts/fields";
 import { colorCss, colorInk } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
+
+import { TagContextMenu } from "./TagMenu";
 
 interface TagBadgeProps {
   tag: TagSummary;
@@ -32,8 +36,11 @@ export function TagBadge({
 }: TagBadgeProps) {
   const { t } = useTranslation("tags");
   const navigate = useNavigate();
+  const label = tagLabel(tag);
   const handleClick = onClick ?? (to && nested ? () => void navigate({ to }) : undefined);
   const isClickable = !!handleClick || !!to;
+  // A chip that opens its tag has the tag's menu, mounted once first opened.
+  const [menuOpened, setMenuOpened] = useState(false);
 
   // No character cap: the badge is `max-w-full` and its label is `truncate`,
   // so the browser cuts the name exactly where the room runs out and nowhere
@@ -71,57 +78,63 @@ export function TagBadge({
     </button>
   ) : null;
 
+  let chip: ReactElement;
   if (to && !nested) {
     // When onRemove is also set, wrap in a span so the button isn't nested inside the link
-    if (removeButton) {
-      return (
-        <span className={sharedClassName} style={sharedStyle} title={tag.name}>
-          <Link to={to} className="truncate hover:underline">
-            {tag.name}
-          </Link>
-          {removeButton}
-        </span>
-      );
-    }
-    return (
-      <Link to={to} className={sharedClassName} style={sharedStyle} title={tag.name}>
-        <span className="truncate">{tag.name}</span>
+    chip = removeButton ? (
+      <span className={sharedClassName} style={sharedStyle} title={label}>
+        <Link to={to} className="truncate hover:underline">
+          {label}
+        </Link>
+        {removeButton}
+      </span>
+    ) : (
+      <Link to={to} className={sharedClassName} style={sharedStyle} title={label}>
+        <span className="truncate">{label}</span>
       </Link>
     );
-  }
-
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Only add onClick if it's interactive, and handle keyboard events for accessibility
-    <span
-      role={isClickable ? "button" : undefined}
-      tabIndex={isClickable ? 0 : undefined}
-      onClick={
-        handleClick
-          ? (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              handleClick();
-            }
-          : undefined
-      }
-      onKeyDown={
-        handleClick
-          ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
+  } else {
+    chip = (
+      // biome-ignore lint/a11y/noStaticElementInteractions: Only add onClick if it's interactive, and handle keyboard events for accessibility
+      <span
+        role={isClickable ? "button" : undefined}
+        tabIndex={isClickable ? 0 : undefined}
+        onClick={
+          handleClick
+            ? (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 handleClick();
               }
-            }
-          : undefined
-      }
-      className={sharedClassName}
-      style={sharedStyle}
-      title={tag.name}
-    >
-      <span className="truncate">{tag.name}</span>
-      {removeButton}
-    </span>
+            : undefined
+        }
+        onKeyDown={
+          handleClick
+            ? (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleClick();
+                }
+              }
+            : undefined
+        }
+        className={sharedClassName}
+        style={sharedStyle}
+        title={label}
+      >
+        <span className="truncate">{label}</span>
+        {removeButton}
+      </span>
+    );
+  }
+
+  if (!to) return chip;
+  return (
+    <ContextMenu onOpenChange={(open) => open && setMenuOpened(true)}>
+      <ContextMenuTrigger asChild>{chip}</ContextMenuTrigger>
+      {menuOpened ? <TagContextMenu tag={tag} to={to} /> : null}
+    </ContextMenu>
   );
 }
 
@@ -146,10 +159,7 @@ export function TagBadgeList({ tags, limit = 3, tagHref, nested, className }: Ta
         <TagBadge key={tag.id} tag={tag} size="sm" to={tagHref?.(tag)} nested={nested} />
       ))}
       {hidden.length > 0 && (
-        <span
-          className="text-muted-foreground text-xs"
-          title={hidden.map((tag) => tag.name).join(", ")}
-        >
+        <span className="text-muted-foreground text-xs" title={hidden.map(tagLabel).join(", ")}>
           {t("badge.more", { count: hidden.length })}
         </span>
       )}

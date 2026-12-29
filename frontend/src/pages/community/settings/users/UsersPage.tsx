@@ -48,7 +48,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { formatDate, formatDateTime } from "@/ui/lib/formatDate";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { FormSkeleton, SkeletonRegion, TableSkeleton } from "@/ui/page-skeletons";
-import { RowActionsMenu } from "@/ui/row-actions-menu";
+import { RowActionsContextMenu, RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
 import { Switch } from "@/ui/switch";
@@ -287,6 +287,60 @@ export const UsersPage = () => {
   // somebody set here, so the column shows once someone on the page has one.
   const showsNames = rows.some((row) => row.display_name?.trim());
 
+  /** A member's actions, from the row's ⋯ and from a right click on the row. */
+  const memberActions = (communityMember: UserCommunityMember) => {
+    const isSelf = communityMember.id === user?.id;
+    // Timeouts are for members and guests: an administrator keeps the
+    // settings, where it could be lifted again.
+    const timesOut = held.writes && !isSelf && !isAdminRole(communityMember.community_role);
+    return (
+      <>
+        <DropdownMenuItem onSelect={() => exportUserCsv(communityMember)}>
+          <Download className="h-4 w-4" />
+          {t("users.exportUser")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setNamingMember(communityMember)}>
+          <IdCard className="h-4 w-4" />
+          {t("displayName.adminAction")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setTransferTarget({ member: communityMember })}>
+          <HandCoins className="h-4 w-4" />
+          {t("transferOwnership.action")}
+        </DropdownMenuItem>
+        {timesOut && communityMember.timed_out_until ? (
+          <DropdownMenuItem onSelect={() => liftTimeout.mutate({ userId: communityMember.id })}>
+            <TimerOff className="h-4 w-4" />
+            {t("timeOut.lift")}
+          </DropdownMenuItem>
+        ) : null}
+        {timesOut && !communityMember.timed_out_until ? (
+          <DropdownMenuItem
+            onSelect={() =>
+              setTimingOut({
+                id: communityMember.id,
+                name: getUserDisplayName(communityMember),
+              })
+            }
+          >
+            <Timer className="h-4 w-4" />
+            {t("timeOut.action")}
+          </DropdownMenuItem>
+        ) : null}
+        {/* Removing somebody from the community is the destructive one, and
+            the only one you cannot aim at yourself. */}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="text-destructive"
+          onSelect={() => handleDeleteUser(communityMember.id, getUserDisplayName(communityMember))}
+          disabled={isSelf}
+        >
+          <UserMinus className="h-4 w-4" />
+          {t("users.removeFromCommunity")}
+        </DropdownMenuItem>
+      </>
+    );
+  };
+
   const userColumns: AppColumnDef<UserCommunityMember>[] = [
     {
       accessorKey: "id",
@@ -494,64 +548,11 @@ export const UsersPage = () => {
           {
             id: "actions",
             header: t("users.actionsColumn"),
-            cell: ({ row }) => {
-              const communityMember = row.original;
-              const isSelf = communityMember.id === user?.id;
-              // Timeouts are for members and guests: an administrator keeps the
-              // settings, where it could be lifted again.
-              const timesOut =
-                held.writes && !isSelf && !isAdminRole(communityMember.community_role);
-              return (
-                <RowActionsMenu subject={getUserDisplayName(communityMember)}>
-                  <DropdownMenuItem onSelect={() => exportUserCsv(communityMember)}>
-                    <Download className="h-4 w-4" />
-                    {t("users.exportUser")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setNamingMember(communityMember)}>
-                    <IdCard className="h-4 w-4" />
-                    {t("displayName.adminAction")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setTransferTarget({ member: communityMember })}>
-                    <HandCoins className="h-4 w-4" />
-                    {t("transferOwnership.action")}
-                  </DropdownMenuItem>
-                  {timesOut && communityMember.timed_out_until ? (
-                    <DropdownMenuItem
-                      onSelect={() => liftTimeout.mutate({ userId: communityMember.id })}
-                    >
-                      <TimerOff className="h-4 w-4" />
-                      {t("timeOut.lift")}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {timesOut && !communityMember.timed_out_until ? (
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        setTimingOut({
-                          id: communityMember.id,
-                          name: getUserDisplayName(communityMember),
-                        })
-                      }
-                    >
-                      <Timer className="h-4 w-4" />
-                      {t("timeOut.action")}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {/* Removing somebody from the community is the destructive one, and
-                the only one you cannot aim at yourself. */}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-destructive"
-                    onSelect={() =>
-                      handleDeleteUser(communityMember.id, getUserDisplayName(communityMember))
-                    }
-                    disabled={isSelf}
-                  >
-                    <UserMinus className="h-4 w-4" />
-                    {t("users.removeFromCommunity")}
-                  </DropdownMenuItem>
-                </RowActionsMenu>
-              );
-            },
+            cell: ({ row }) => (
+              <RowActionsMenu subject={getUserDisplayName(row.original)}>
+                {memberActions(row.original)}
+              </RowActionsMenu>
+            ),
           } satisfies AppColumnDef<UserCommunityMember>,
         ]
       : []),
@@ -621,6 +622,13 @@ export const UsersPage = () => {
           columns={userColumns}
           data={rows}
           getRowId={(row) => String(row.id)}
+          rowMenu={
+            managesMembers
+              ? (communityMember) => (
+                  <RowActionsContextMenu>{memberActions(communityMember)}</RowActionsContextMenu>
+                )
+              : undefined
+          }
           enableFilterInput
           filterInputPlaceholder={t("users.filterByHandle")}
           enablePagination

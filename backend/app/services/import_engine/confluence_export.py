@@ -726,9 +726,23 @@ def _signed(url: str) -> bool:
 
 
 #: What an ordinary element keeps of its attributes: enough for a table's
-#: spans, a link's address and a picture's size.
+#: spans, a link's address, a picture's size, what a link names a heading by,
+#: and how it looks.
 _KEPT_ATTRS = frozenset(
-    {"href", "src", "alt", "title", "colspan", "rowspan", "width", "height", "start"}
+    {
+        "href",
+        "src",
+        "alt",
+        "title",
+        "colspan",
+        "rowspan",
+        "width",
+        "height",
+        "start",
+        "id",
+        "style",
+        "data-highlight-colour",
+    }
 )
 
 

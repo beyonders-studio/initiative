@@ -7,6 +7,108 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-29
+
+### Added
+
+- **Right-click menus everywhere.** Right-click a task, a file and more, or press and hold it on a phone, for what its **⋯** offers, or for everything you've picked. The desktop app adds a browser's menu for text, links and pictures.
+- **Keep things in folders.** Drag projects, files, dashboards, wikis, contacts and forms into folders, which show under each thing's name in lists and search. You see a folder when you can open something in it.
+
+  ![An initiative's files with the Folders and Tags panel beside them, open on Maps and the Castle Ravenloft folder inside it](docs/images/releases/file-folders.webp)
+
+- **Upload many files or whole folders.** Drop them on **Files** or a collection, pick who can open them and what they're attached to, and they go up together, each folder becoming a folder in Files. A name already in the folder gets a number: "IMG_0001 (1)".
+
+  ![The New file dialog holding 5 files from the folder Vallaki handouts, going into the Vallaki folder and attached to Barovia Arc](docs/images/releases/bulk-upload.webp)
+
+- **Tags that hold a value.** A tag can hold a date, a number, a choice, a person and more, set on each thing it's on, and belongs to the community or to one initiative. A choice tag lists each choice as a row, such as "Approval: Draft".
+
+  ![A task's tags, one holding the choice Difficulty: Deadly, above the initiative's Deadline, Owner and XP Reward](docs/images/releases/tags-hold-values.webp)
+  ![The tag picker searched for Difficulty, listing each of its choices as a row, with the task's choice ticked](docs/images/releases/tag-picker-choices.webp)
+  ![An initiative's settings on the Tags tab, listing its tags with each one's type and how many things carry it](docs/images/releases/initiative-tags.webp)
+
+- **Save a task as a task type.** In a task's **⋯**, **Save as task type** gives new tasks its layout, description, checklist, priority and repeat. **Copy from a project** brings the type to your other projects.
+- **Ask somebody to approve a task.** Under **Approval**, ask whoever has to sign off, and the task can't be finished or moved to another project until each of them selects **Approve**. **Request changes** takes a comment that goes on the task, and cards and tables show how many have approved.
+- **Import from Asana.** **Import…** on the **Data** tab of Community settings reads an Asana workspace with a personal access token. Portfolios become initiatives, and projects keep their sections, fields, subtasks, dependencies, comments, attachments, status and status updates. Goals become Progress widgets on a **Goals** dashboard.
+- **Write a widget's number in.** A **Chart**, **Stat** or **Progress** widget's number can be written in by hand rather than queried: pick **Written in** under **Data** in **Configure**. Each number keeps the day it was written, so a **Chart** draws them over time and says whether you're on track for its target.
+- **Edit Pages and Numbers files.** **Edit** on one turns it into a document or a spreadsheet, a sheet for each of its tables, formulas included. They and Keynote files you upload from now on show with documents, spreadsheets and presentations; upload an older one again as a new version.
+- **Properties on every tool.** Any tool in an initiative, such as a project, a file or a calendar, can hold properties of its own: add one under the tool's name. Calendars, wikis and tool plug-ins also give their events, pages and rows properties, as projects do their tasks: add those under **Properties** in the tool's settings.
+
+  ![A project's page with its own Session night property, Fridays at seven, under its name and Add property below it](docs/images/releases/tool-own-properties.webp)
+
+- **Text after a plug-in setting's box.** A plug-in can show text after one of its settings, such as `.myshopify.com` after the Shopify plug-in's **Store**, so you type only the store's name.
+
+- **More than 400 spreadsheet functions.** `SUMIFS`, `COUNTIFS`, `XLOOKUP`, `FILTER`, `SORT`, `UNIQUE`, `PMT`, `IRR`, `SUBTOTAL` and many more now work, in dashboards and exports too. `FILTER`, `SORT` and `UNIQUE` fill the cells below and beside them.
+- **Headers, footers and page numbers.** **Insert** has ready-made ones with your community's name and icon, the file's name or the page number, or double-click the top or bottom of a page to write your own. PDF and Word files carry them, and Word files you convert bring theirs.
+
+  ![A document's Insert tab with Header open on small pages, each showing a ready-made header](docs/images/releases/document-headers.webp)
+
+- **Footnotes in documents.** **Insert › Footnote** in a document puts a number in the text and its note at the foot of that page, numbered for you in order. PDF, Word and Markdown files carry them, and Word and OpenDocument files you convert keep theirs.
+- **Line up pictures on a grid.** **View › Page grid** in a document draws lines over its pages, as far apart as you pick. Pictures and shapes you move or resize snap to them; hold **Alt** to place one freely.
+
+  ![A document's View menu open on Page grid at half an inch, over a page with three shapes lined up on its lines](docs/images/releases/page-grid.webp)
+
+- **Layers for pictures and shapes.** In a document, wiki page or post, **Layers** lists what's over and under the text: drag to reorder, or rename, hide and lock. Select several and choose **Group** to move them as one. PDF and Word files keep the order, and Word, OpenDocument and Pages groups stay groups when you convert them.
+
+  ![A shape's tab and the Layers list beside a document: a crest of three shapes in one group, over a banner behind the text](docs/images/releases/layers.webp)
+
+- **Picture and Shape tabs.** Select a picture or shape for its own tab of tools. **Format** beside the page has its fill, outline, size, rotation and shadow, and with several selected it lines them up.
+
+  ![The Format tab beside a document, with a star's fill, outline, text wrapping, size and position](docs/images/releases/shape-format.webp)
+
+- **Dates that keep themselves current.** **Insert › Blocks › Date & Time** in a document shows today's date written several ways. Tick **Update automatically** and it's always today's.
+- **Insert symbols by name.** **Insert › Symbol** in a document, or `/symbol` anywhere you write, finds bullets, Greek letters, math signs, arrows and more by name or Unicode code. The one you pick goes in as ordinary text. **Symbol** and **Shapes** both have a row of groups to jump by.
+
+  ![A document's Insert tab with Symbol open at its math signs, the not equal sign's name and code below](docs/images/releases/symbols.webp)
+
+- **Pick a list's bullets.** In a document's **Home** tab, the arrow beside **Bulleted list** has circles, squares, arrows and check marks, and any symbol or picture you'd rather use. PDF and Word exports keep them.
+
+  ![A document's Bullet style menu open beside a list whose bullets are a picture, and one inside it with arrows](docs/images/releases/bullets.webp)
+
+- **Start a numbered list at any number.** In a document's **Home** tab, open the arrow beside **Numbered list** and pick **Start at…**. PDF, Word and Markdown exports keep the number, and so does converting a Word or OpenDocument file.
+
+  ![A document's Number style menu open on Start at…, its second list carrying on from 4 after a paragraph](docs/images/releases/list-start.webp)
+  ![The Start numbering at dialog with 4 typed in](docs/images/releases/list-start-dialog.webp)
+
+### Changed
+
+- **Metadata is tags.** An initiative's metadata becomes its own tags, values and all, under **Tags** in its settings. Renaming, recoloring or deleting a tag takes a community admin, or one of the initiative's managers for its own tags. A dashboard widget that added up that metadata reads **Tag values** now: switch its data to them.
+- **Plug-in API 13.0.** Plug-ins install and update only from releases built with initiative-plugin-sdk 13, which calls a plug-in's values its properties and gives tags their values. GitHub 11.0.0, Counters 3.0.0 and Shopify 3.0.0 are built for it.
+- **Act on a community's activity.** The newest day comes first, led by what matters most to you, and cards show what changed, colored by the kind of news. A dashed card is waiting on you, with what to do next on it, such as **Mark done** or **Approve**.
+
+  ![A community's activity under Today: a task and an approval waiting with their buttons, comments in blue and a finished task in green](docs/images/releases/activity-feed.webp)
+
+- **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
+- **Status and tags on calendars and wikis.** A calendar, while it's the one in view, and a wiki's page tree show its status and tags at the top, as other tools do.
+- **Documents show their pages.** In **View** › **Layout** › **Page layout**, a document is laid out on separate sheets of its paper size, with the space between them, rather than on one long sheet. A table's header row repeats at the top of each page it runs onto.
+
+  ![A document in Page layout, its equipment table going on to a second page under the same header row](docs/images/releases/table-header-repeat.webp)
+- **PDFs match the page.** A PDF of a document or wiki comes out as **Page layout** shows it: the same text size, line spacing and page ends, with its blank lines, italics and callout icons. It's no longer smaller and tighter, so it can take more pages, and it prints only the headers and footers you write, not your community's name and a page count.
+- **Imported documents keep their look.** Converted Word, OpenDocument and Pages files and imported Confluence spaces keep their fonts, spacing and bullets, with text boxes as shapes. Colors become the nearest ready-made ones, which suit light and dark pages.
+
+  ![A Word file converted to a document: red headings, candle bullets, text wrapped around a picture, and two columns](docs/images/releases/imported-look.webp)
+  ![A converted Word file with two text boxes beside its text, one outlined and one blue with round corners](docs/images/releases/imported-boxes.webp)
+
+- **Less space under tables.** What follows a table in a document or wiki sits at its usual distance, on the page and in PDFs, so some pages end a little later.
+- **Values that don't update are marked.** An imported cell whose function we don't have shows the value its file was saved with, now with an orange corner to say so. `MMULT`, `MDETERM`, `MUNIT`, `BAHTTEXT` and `DBCS` no longer work, and show `#NAME?` in sheets that use them.
+- **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example. An error code now has the same HTTP status on every route, so some statuses changed: a query that can't run is a `422`, and a file that's too large a `413`.
+- **Plug-in API 13.0.** This release serves plug-in API 13.0, so a plug-in installs or updates only from a release built with initiative-plugin-sdk 13, in which tags hold values and what a plug-in keeps on items is its properties. A plug-in no longer asks for access to **Properties**: it reaches a tool's properties with its access to that tool. Automations and other plug-ins that keep values on items need their release built for it.
+
+### Fixed
+
+- **Jira fields arrive as properties.** A Jira project's fields come in as the new project's own **Properties**, not as fields of the whole initiative.
+- **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
+- **Invite links from the apps open.** An invite link made in the desktop or mobile app starts with your server's address, where it started with `capacitor://` and opened nothing.
+- **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
+- **WebP pictures in Word exports.** A WebP picture in a document shows in its Word copy, where there was only its alt text.
+- **Double-click to write in a shape.** In Chrome and Edge, what you type after double-clicking an empty shape goes in the shape.
+- **Drag pictures at the left edge.** In **Page layout**, a paragraph's drag handle sits in the margin, so dragging a picture there moves the picture.
+- **Captions in exports.** A picture's caption is under it in PDF, Word and Markdown copies.
+- **Space above text beside a layer.** A PDF or Word file keeps a paragraph's space above it when a picture or shape behind or in front of the text comes first in it.
+- **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
+- **Taken initiative names on rename.** Renaming an initiative to the name of a private one you aren't in says the name is taken.
+- **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, stays open while the table finishes loading.
+- **Search and pickers are quick in large communities.** Common words and what a picker offers before you type, such as when linking a task, no longer take seconds to appear.
+
 ## [0.85.0] - 2026-12-23
 
 ### Added

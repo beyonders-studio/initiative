@@ -259,14 +259,16 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
             a,
             "POST",
             COUNTER,
-            {"parent_id": group["id"], "name": "HP", "tag_ids": [tag.id]},
+            {"parent_id": group["id"], "name": "HP", "tags": [{"tag_id": tag.id}]},
         )
     ).json()
     assert [each["name"] for each in counter["tags"]] == ["Boss"]
-    changed = await call(a, "PATCH", f"{GROUP}/{group['id']}", {"tag_ids": [tag.id]})
+    changed = await call(
+        a, "PATCH", f"{GROUP}/{group['id']}", {"tags": [{"tag_id": tag.id}]}
+    )
     assert changed.status_code == 200, changed.text
     assert [each["id"] for each in changed.json()["tags"]] == [tag.id]
-    changed = await call(a, "PATCH", f"{COUNTER}/{counter['id']}", {"tag_ids": []})
+    changed = await call(a, "PATCH", f"{COUNTER}/{counter['id']}", {"tags": []})
     assert changed.json()["tags"] == []
 
     # A list narrows by a tag and by its text, and sorts by a field, as a
@@ -323,6 +325,23 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
 
     theirs, mine = await kept_by(member.user.id), await kept_by(a.user.id)
     binned = await kept_by(member.user.id)
+    # A person field's picker lists who can open the row, the tool's or an
+    # item's in it, as a built-in tool's does; a kind that is no tool is not.
+    item = await call(a, "POST", COUNTER, {"parent_id": theirs, "name": "AC"})
+    for kind, row_id in ((GROUP, theirs), (COUNTER, item.json()["id"])):
+        found = await client.get(
+            a.g("/users/search"),
+            headers=a.headers,
+            params={"tool": kind, "resource_id": row_id},
+        )
+        assert found.status_code == 200, found.text
+        assert member.user.id in {each["id"] for each in found.json()["items"]}
+    refused = await client.get(
+        a.g("/users/search"),
+        headers=a.headers,
+        params={"tool": "task", "resource_id": 1},
+    )
+    assert refused.status_code == 404, refused.text
     trashed = await client.delete(
         a.g(f"/plugin-tools/{GROUP}/{binned}"), headers=a.headers
     )
@@ -417,6 +436,31 @@ async def test_an_installed_plugin_reaches_the_tool_by_its_scopes(
         bulk, headers=install_headers(installed, [write]), json=edit
     )
     assert response.status_code == 200, response.text
+
+    # A row's own property is defined and filled in under the same write scope.
+    defined = await client.post(
+        guild_url(installed.guild.id, "/property-definitions"),
+        headers=install_headers(installed, [write]),
+        json={
+            "name": "Venue",
+            "type": "text",
+            "owner": GROUP,
+            "owner_id": made["id"],
+            "own": True,
+        },
+    )
+    assert defined.status_code == 201, defined.text
+    values = guild_url(installed.guild.id, f"/properties/{GROUP}/{made['id']}")
+    venue = {"values": [{"property_id": defined.json()["id"], "value": "Hall"}]}
+    response = await client.put(
+        values, headers=install_headers(installed, [read]), json=venue
+    )
+    assert response.status_code == 403, response.text
+    response = await client.put(
+        values, headers=install_headers(installed, [write]), json=venue
+    )
+    assert response.status_code == 200, response.text
+    assert [each["value"] for each in response.json()["items"]] == ["Hall"]
 
     response = await client.post(
         url,
@@ -637,7 +681,7 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
         "POST", GROUP, {"initiative_id": a.initiative.id, "name": "Other"}
     )
     for kind, row in ((GROUP, group), (COUNTER, counter)):
-        await call("PATCH", f"{kind}/{row['id']}", {"tag_ids": [tag.id]})
+        await call("PATCH", f"{kind}/{row['id']}", {"tags": [{"tag_id": tag.id}]})
         linked = await client.post(
             a.g("/relationships"),
             headers=a.headers,

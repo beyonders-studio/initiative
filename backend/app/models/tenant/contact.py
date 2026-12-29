@@ -16,6 +16,7 @@ from app.models.tenant._mixins import (
     SoftDeleteMixin,
     attach_actions,
 )
+from app.models.tenant.folder import attach_folder
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.models.tenant.initiative import Initiative
@@ -105,3 +106,4 @@ class Contact(
 
 
 attach_actions(Contact, Tool.contact)
+attach_folder(Contact, Tool.contact)

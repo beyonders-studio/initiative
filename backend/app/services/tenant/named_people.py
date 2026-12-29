@@ -62,9 +62,10 @@ from app.models.tenant.initiative import (
     InitiativeRoleModel,
     InitiativeRule,
 )
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.resource_grant import ResourceGrant
-from app.models.tenant.task import Task, TaskAssignee
+from app.models.tenant.tag import Tag, TagValue
+from app.models.tenant.task import Task, TaskApproval, TaskAssignee
 from app.services.membership import live_membership_clause
 from app.services.platform.users import guild_members, visible_to_other_people
 from app.services.tenant.initiative_tools import member_permission_sql, tool_on_sql
@@ -282,6 +283,9 @@ async def roster_session(
     """
     context = guild_context(session)
     if install_context(session) is None and not (whole and context and context.guest):
+        # What the request has written, the sharing of a row it has just made
+        # among it, is read with it: its sessions don't flush on their own.
+        await session.flush()
         yield session
         return
     guild_id = routed_guild_id(session)
@@ -364,6 +368,15 @@ PERSON_REFS: dict[str, tuple[PersonRef, ...]] = {
                 sa_select(Task.id).where(Task.project_id == pid)
             ),
         ),
+        # An approval outlives its approver, and holds the task until somebody
+        # asks another.
+        PersonRef(
+            TaskApproval.user_id,
+            lambda pid: TaskApproval.task_id.in_(
+                sa_select(Task.id).where(Task.project_id == pid)
+            ),
+            clears=True,
+        ),
     ),
     Tool.calendar: (
         PersonRef(
@@ -376,13 +389,21 @@ PERSON_REFS: dict[str, tuple[PersonRef, ...]] = {
 }
 
 
+#: Where people are named in a value: a property's, and a tag's.
+_VALUES: tuple[type[PropertyValue | TagValue], ...] = (PropertyValue, TagValue)
+
 #: A value that names a person, rather than a signature, which records who
-#: signed and keeps them.
-_NAMING = MetadataValue.property_id.not_in(
-    sa_select(MetadataDefinition.id).where(
-        MetadataDefinition.type == MetadataType.signature
-    )
-)
+#: signed and keeps them, in each of :data:`_VALUES`.
+_NAMING: dict[Any, ColumnElement[bool]] = {
+    PropertyValue: PropertyValue.property_id.not_in(
+        sa_select(PropertyDefinition.id).where(
+            PropertyDefinition.type == PropertyType.signature
+        )
+    ),
+    TagValue: TagValue.tag_id.not_in(
+        sa_select(Tag.id).where(Tag.type == PropertyType.signature)
+    ),
+}
 
 
 def _inside(tool: ToolRecord, table: Table) -> Callable[[int], Select]:
@@ -404,14 +425,17 @@ def _installed_refs(tool: ToolRecord) -> tuple[PersonRef, ...]:
     inside = {name: _inside(tool, table) for name, table in tables.items()}
     kinds = ((tool.kind, tool.table.name), *((k.value, k.table) for k in tool.children))
 
-    def property_within(gid: int) -> ColumnElement[bool]:
-        return _NAMING & or_(
-            *(
-                and_(
-                    MetadataValue.entity_type == kind,
-                    MetadataValue.entity_id.in_(inside[name](gid)),
+    def value_within(model: Any) -> Callable[[int], ColumnElement[bool]]:
+        return lambda gid: (
+            _NAMING[model]
+            & or_(
+                *(
+                    and_(
+                        model.entity_type == kind,
+                        model.entity_id.in_(inside[name](gid)),
+                    )
+                    for kind, name in kinds
                 )
-                for kind, name in kinds
             )
         )
 
@@ -426,15 +450,18 @@ def _installed_refs(tool: ToolRecord) -> tuple[PersonRef, ...]:
             for column in table.c
             if column.info.get("field") == "user_reference"
         ),
-        PersonRef(MetadataValue.value_user_id, property_within, clears=True),
+        *(
+            PersonRef(model.value_user_id, value_within(model), clears=True)
+            for model in _VALUES
+        ),
     )
 
 
-def _property_ref(tool: Tool | ToolRecord) -> PersonRef | None:
-    """A person-valued property on anything ``tool`` governs: the tool row
-    itself and every sub-tool row inside it, read from the properties seam. A
-    collection is governed by no one row, so it is not among them."""
-    from app.services.tenant.metadata import PROPERTY_LINKS
+def _value_refs(tool: Tool | ToolRecord) -> tuple[PersonRef, ...]:
+    """A person-valued property or tag on anything ``tool`` governs: the tool
+    row itself and every sub-tool row inside it, read from the properties
+    seam. A collection is governed by no one row, so it is not among them."""
+    from app.services.tenant.properties import PROPERTY_LINKS
 
     specs = [
         spec
@@ -442,34 +469,38 @@ def _property_ref(tool: Tool | ToolRecord) -> PersonRef | None:
         if spec.tool == tool.value and spec.shared
     ]
     if not specs:
-        return None
+        return ()
 
-    def within(gid: int) -> ColumnElement[bool]:
-        return _NAMING & or_(
-            *(
-                and_(
-                    MetadataValue.entity_type == spec.target,
-                    MetadataValue.entity_id == gid
-                    if spec.via is None
-                    else MetadataValue.entity_id.in_(
-                        sa_select(spec.model.id).where(
-                            getattr(spec.model, spec.via) == gid
-                        )
-                    ),
+    def within(model: Any) -> Callable[[int], ColumnElement[bool]]:
+        return lambda gid: (
+            _NAMING[model]
+            & or_(
+                *(
+                    and_(
+                        model.entity_type == spec.target,
+                        model.entity_id == gid
+                        if spec.via is None
+                        else model.entity_id.in_(
+                            sa_select(spec.model.id).where(
+                                getattr(spec.model, spec.via) == gid
+                            )
+                        ),
+                    )
+                    for spec in specs
                 )
-                for spec in specs
             )
         )
 
-    return PersonRef(MetadataValue.value_user_id, within, clears=True)
+    return tuple(
+        PersonRef(model.value_user_id, within(model), clears=True) for model in _VALUES
+    )
 
 
 def person_refs(tool: Tool | ToolRecord) -> tuple[PersonRef, ...]:
     """Every person column on content inside ``tool``'s rows."""
     if isinstance(tool, ToolRecord) and tool.installed:
         return _installed_refs(tool)
-    prop = _property_ref(tool)
-    return (*PERSON_REFS.get(tool.value, ()), *((prop,) if prop is not None else ()))
+    return (*PERSON_REFS.get(tool.value, ()), *_value_refs(tool))
 
 
 async def named_on(session: AsyncSession, governing: Governing) -> set[int]:
@@ -491,11 +522,11 @@ async def named_on(session: AsyncSession, governing: Governing) -> set[int]:
 async def sweep_collections(
     session: AsyncSession, collections: Iterable[Any]
 ) -> set[int]:
-    """Take everyone who can open no file in a collection off its values, and
-    answer who that was. A collection is governed by its files rather than one
+    """Take everyone who can open no file in a collection off its values, its
+    properties' and its tags', and answer who that was. A collection is governed by its files rather than one
     row (:meth:`Governing.of_collection`), so the whole set is read at once."""
     from app.models.tenant.collection import Collection
-    from app.services.tenant.metadata import link_for
+    from app.services.tenant.properties import link_for
 
     rows = list(collections)
     if not rows:
@@ -503,38 +534,36 @@ async def sweep_collections(
     guild_id = routed_guild_id(session)
     if guild_id is None:
         raise RuntimeError("people are named on content inside a community")
-    on = (MetadataValue.entity_type == link_for(Collection).target) & _NAMING
-    unreadable = or_(
-        *(
-            and_(
-                MetadataValue.entity_id == row.id,
-                MetadataValue.value_user_id.not_in(
-                    readers_of(Governing.of_collection(row), guild_id)
-                ),
-            )
-            for row in rows
-        )
-    )
-    async with roster_session(session) as reader:
-        gone = (
-            await reader.exec(
-                select(MetadataValue.entity_id, MetadataValue.value_user_id).where(
-                    on, MetadataValue.value_user_id.is_not(None), unreadable
+    swept: set[int] = set()
+    for model in _VALUES:
+        on = (model.entity_type == link_for(Collection).target) & _NAMING[model]
+        unreadable = or_(
+            *(
+                and_(
+                    model.entity_id == row.id,
+                    model.value_user_id.not_in(
+                        readers_of(Governing.of_collection(row), guild_id)
+                    ),
                 )
+                for row in rows
             )
-        ).all()
-    if gone:
-        await session.exec(
-            sa_update(MetadataValue)
-            .where(
-                on,
-                ids_in(
-                    tuple_(MetadataValue.entity_id, MetadataValue.value_user_id), gone
-                ),
-            )
-            .values(value_user_id=None)
         )
-    return {user_id for _, user_id in gone}
+        async with roster_session(session) as reader:
+            gone = (
+                await reader.exec(
+                    select(model.entity_id, model.value_user_id).where(
+                        on, model.value_user_id.is_not(None), unreadable
+                    )
+                )
+            ).all()
+        if gone:
+            await session.exec(
+                sa_update(model)
+                .where(on, ids_in(tuple_(model.entity_id, model.value_user_id), gone))
+                .values(value_user_id=None)
+            )
+        swept.update(user_id for _, user_id in gone)
+    return swept
 
 
 async def sweep(session: AsyncSession, governing: Governing) -> set[int]:

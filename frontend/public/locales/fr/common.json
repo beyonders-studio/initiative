@@ -149,6 +149,7 @@
     "title": "Paramètres",
     "tabDetails": "Détails",
     "tabAccess": "Accès",
+    "tabProperties": "Propriétés",
     "tabAdvanced": "Avancé",
     "namePlaceholder": "Saisissez un nom",
     "descriptionPlaceholder": "Description optionnelle",
@@ -157,7 +158,6 @@
     "tags": "Étiquettes",
     "tagsDescription": "Ajoutez des étiquettes pour organiser et filtrer.",
     "tagsNoAccess": "Vous avez besoin d'un accès en écriture pour gérer les étiquettes.",
-    "propertiesDescription": "Valeurs des métadonnées définies par cette initiative.",
     "comments": "Commentaires",
     "commentsDescription": "Autorisez les commentaires sur cet élément. Si vous les désactivez, tout ce qui a déjà été publié est conservé et réapparaît lorsque vous les réactivez.",
     "commentsToggle": "Activer les commentaires",
@@ -218,6 +218,13 @@
     "emptyTemplatesTitle": "Aucun modèle pour l'instant",
     "emptyTemplatesBody": "Marquez un élément comme modèle dans ses paramètres pour le réutiliser plus tard."
   },
+  "itemMenu": {
+    "open": "Ouvrir",
+    "openInNewTab": "Ouvrir dans un nouvel onglet",
+    "copyText": "Copier le texte",
+    "textCopied": "Texte copié",
+    "textCopyFailed": "Impossible de copier le texte"
+  },
   "toolbar": {
     "filters": "Filtres",
     "filtersActive_one": "Filtres ({{count}} actif)",
@@ -228,6 +235,7 @@
     "view": "Affichage",
     "viewGrid": "Grille",
     "viewList": "Liste",
+    "viewFolders": "Dossiers",
     "viewTags": "Étiquettes",
     "details": "Détails"
   },
@@ -438,5 +446,40 @@
     "priorDenials_other": "Refusée {{count}} fois auparavant",
     "approve": "Approuver",
     "deny": "Refuser"
+  },
+  "folders": {
+    "heading": "Dossiers",
+    "new": "Nouveau dossier",
+    "newInside": "Nouveau dossier à l'intérieur",
+    "all": "Tout",
+    "unfiled": "Hors dossier",
+    "expand": "Afficher le contenu de {{name}}",
+    "collapse": "Masquer le contenu de {{name}}",
+    "name": "Nom",
+    "create": "Créer le dossier",
+    "rename": "Renommer",
+    "renameTitle": "Renommer ce dossier",
+    "move": "Déplacer",
+    "moveTitle": "Déplacer {{name}}",
+    "moveDescription": "Déplacer ne change pas qui peut ouvrir le contenu.",
+    "search": "Rechercher des dossiers",
+    "noneFound": "Aucun dossier trouvé",
+    "top": "Hors d'un autre dossier",
+    "movedTo_one": "Déplacé vers {{name}}",
+    "movedTo_other": "{{count}} éléments déplacés vers {{name}}",
+    "movedOut_one": "Sorti de son dossier",
+    "movedOut_other": "{{count}} éléments sortis de leurs dossiers",
+    "dragging_one": "{{count}} sélectionné",
+    "dragging_other": "{{count}} sélectionnés",
+    "trash": "Mettre à la corbeille",
+    "trashTitle": "Mettre {{name}} à la corbeille ?",
+    "trashDescription": "Ce qu'il contient y va aussi. Ce que vous ne pouvez pas supprimer reste, dans le dossier où se trouvait celui-ci. Vous pouvez restaurer le dossier depuis la corbeille avant la fin de la période de conservation.",
+    "trashed": "Dossier mis à la corbeille",
+    "empty": "Rien dans ce dossier pour l'instant",
+    "error": "Impossible de modifier le dossier",
+    "folder": "Dossier",
+    "moveItems": "Déplacer vers un dossier",
+    "moveItemsTitle_one": "Déplacer vers un dossier",
+    "moveItemsTitle_other": "Déplacer {{count}} éléments vers un dossier"
   }
 }

@@ -598,6 +598,9 @@ def search_sources(tools: ToolSet) -> dict[str, SearchSource]:
         # Reaching the query at all means being in the guild, which is the
         # whole gate for a tag.
         "tags": SearchSource(SearchEntityType.tag.value, title="name"),
+        # Found by name and reached as its own row is; which of them a reader
+        # is shown is ``services.tenant.folders.visible_ids``'s to say.
+        "folders": SearchSource(SearchEntityType.folder.value, title="name"),
         # What people said on the content above. Out of the default scope: it
         # is the highest-volume table in a busy guild, and a caller that wants
         # it says so — which is what the results page's own tab does.
@@ -651,7 +654,7 @@ NOT_SEARCHABLE: dict[str, str] = {
     "revisions": "an item's history, not content",
     "plugin_event_outbox": "plug-in events awaiting delivery, not content",
     "resource_grants": "sharing rows carry no text",
-    "metadata_definitions": "field config, reached from the tool it configures",
+    "properties": "field config, reached from the tool it configures",
     "webhook_subscriptions": "integration config",
     "intake_bindings": "routing config, reached from the settings page",
     "invite_grants": "an invite's terms, reached from the invite",
@@ -673,6 +676,7 @@ NOT_SEARCHABLE: dict[str, str] = {
     "post_polls": "the question a notice asks, reached from the notice",
     "post_poll_options": "a poll's choices, reached from the notice",
     "calendar_event_answers": "one invitee's answer, reached from the event",
+    "task_approvals": "who is asked to approve a task, reached from the task",
     "form_versions": "a form's questions, reached from the form",
     "initiatives": "structural; discovery is the join surface, not search",
     "event_reminder_dispatches": "scheduler bookkeeping",

@@ -63,7 +63,16 @@
     "uploaded": "File uploaded.",
     "createError": "Unable to create file.",
     "uploadError": "Unable to upload file.",
-    "somePermissionsFailed": "File created, but some permissions could not be applied."
+    "somePermissionsFailed": "File created, but some permissions could not be applied.",
+    "dropManyPrompt": "Drop files or folders here, or",
+    "many": {
+      "count_one": "{{count}} file",
+      "count_other": "{{count}} files",
+      "folders_one": "From the folder {{names}}",
+      "folders_other": "From the folders {{names}}"
+    },
+    "uploadMany_one": "Upload {{count}} file",
+    "uploadMany_other": "Upload {{count}} files"
   },
   "createWizard": {
     "title": "Add file",
@@ -194,6 +203,7 @@
     "maxRowsReached": "Inserting here would push cells past the last row a spreadsheet can have.",
     "maxColumnsReached": "Inserting here would push cells past the last column a spreadsheet can have.",
     "sortMergedBlocked": "Unmerge the cells that span more than one row before sorting.",
+    "savedValue": "This formula uses a function we don't have. It can show the value saved in the file it came from, which doesn't update.",
     "cutUnderWidget": "Move the widget off these cells before moving them.",
     "widget": {
       "insert": "Widget"
@@ -305,13 +315,15 @@
     "toSheet": {
       "xlsx": "It becomes a spreadsheet you can edit here. Its sheets, values, formulas, fills, borders and number formats come over; charts, pictures and macros don't.",
       "ods": "It becomes a spreadsheet you can edit here. Its sheets, values and formulas come over; formatting stays behind.",
+      "numbers": "It becomes a spreadsheet you can edit here. Each table becomes a sheet, with its values, formulas, fills and number formats. Charts, pictures and text boxes don't come over, and a file from an old version of Numbers brings its values only.",
       "values": "It becomes a spreadsheet you can edit here. Its sheets and values come over. Formulas come over as the values they show, and formatting stays behind.",
       "table": "It becomes a spreadsheet you can edit here, its rows and columns as one sheet."
     },
     "toDocument": {
       "markdown": "It becomes a document you can edit here. Headings, lists, tables, links and text formatting come over.",
       "text": "It becomes a document you can edit here, its text as paragraphs.",
-      "word": "It becomes a document you can edit here. Headings, text formatting, lists, tables, links and pictures come over. Page layout, headers and footers, footnotes, comments and text boxes don't, and tracked changes come over accepted."
+      "word": "It becomes a document you can edit here. Headings, colors, fonts, spacing, lists, tables, links, pictures, text boxes and footnotes come over, with the paper, the margins and a Word file's headers and footers. Comments don't, and tracked changes come over accepted.",
+      "pages": "It becomes a document you can edit here. Text formatting, fonts, colors, lists, tables, links, pictures, text boxes, footnotes, headers and footers come over, and so do headings that use Pages' English style names. Page layout, comments and charts don't."
     },
     "replaces": "The uploaded file and its earlier versions are replaced. Export gets a file back out whenever you need one.",
     "confirm": "Convert",
@@ -347,7 +359,7 @@
     "syncing": "Syncing whiteboard…"
   },
   "createFirst": "Start writing",
-  "dropToUpload": "Drop to upload a file",
+  "dropToUpload": "Drop to upload files or folders",
   "error": "Something went wrong",
   "newFile": "New file",
   "noFiles": "No files yet",
@@ -423,9 +435,6 @@
     "ownOrder": "Collection order",
     "newestFirst": "Newest first",
     "oldestFirst": "Oldest first",
-    "views": {
-      "label": "View"
-    },
     "groups": {
       "untagged": "Untagged",
       "count_one": "{{count}} file",
@@ -437,7 +446,8 @@
       "finished_other": "{{count}} files added",
       "finishedWithFailures": "{{done}} added, {{failed}} could not be",
       "dismiss": "Dismiss",
-      "tooLarge": "larger than this server takes"
+      "tooLarge": "larger than this server takes",
+      "title": "Upload to {{name}}"
     },
     "backToFiles": "Back to Files",
     "notFound": "Collection not found",
@@ -447,12 +457,7 @@
     "error": "Couldn't change the collection",
     "properties": {
       "description": "What each file in this collection can hold here: its values belong to this collection, not to the file.",
-      "create": "New property",
-      "edit": "Edit property",
-      "delete": "Delete property",
-      "deleteTitle": "Delete this property?",
       "deleteBody": "This removes the property and every file's value of it in this collection.",
-      "none": "No properties yet",
       "heading": "In this collection",
       "saveError": "Couldn't save the value",
       "of": "{{name}}'s properties"
@@ -480,6 +485,7 @@
       "title": "What {{name}} asks for",
       "description": "Each file put in this collection starts with these values.",
       "confirm": "Continue"
-    }
+    },
+    "uploadFolder": "Upload folder"
   }
 }

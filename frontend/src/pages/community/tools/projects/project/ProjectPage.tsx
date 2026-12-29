@@ -1,6 +1,6 @@
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { FilePlus } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type TaskListRead, Tool } from "@/api/generated/initiativeAPI.schemas";
@@ -18,6 +18,7 @@ import { useProject, useProjectTaskStatuses } from "@/hooks/useProjects";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { getHttpStatus } from "@/lib/errorMessage";
+import { EndpointKind } from "@/lib/relationships";
 import { taskRoute, toolListRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { ProjectDetailSkeleton } from "@/ui/page-skeletons";
@@ -57,6 +58,11 @@ const ProjectRelationships = ({
 }: ProjectRelationshipsProps) => {
   const { t } = useTranslation("projects");
   const [createOpen, setCreateOpen] = useState(false);
+  // A file made here is linked to the project, and can be linked to more.
+  const startingLinks = useMemo(
+    () => [{ type: EndpointKind.project, id: projectId, title: projectName }],
+    [projectId, projectName]
+  );
 
   return (
     <>
@@ -78,7 +84,7 @@ const ProjectRelationships = ({
         open={createOpen}
         onOpenChange={setCreateOpen}
         initiativeId={initiativeId}
-        projectId={projectId}
+        links={startingLinks}
       />
     </>
   );

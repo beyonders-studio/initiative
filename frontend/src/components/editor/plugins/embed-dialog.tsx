@@ -315,7 +315,7 @@ function TaskSettings({
   const { t: fieldName } = useTranslation(LAYOUT_NAMESPACES);
   const { data: projects } = useAllProjects({ initiative_id: query.initiative_id });
   const { data: statuses = [] } = useProjectTaskStatuses(query.project_id);
-  // One project's tasks can show its metadata too.
+  // One project's tasks can show its properties too.
   const { data: definitions = NO_DEFINITIONS } = useOwnedDefinitions({
     initiativeId: query.initiative_id,
     owner: query.project_id === null ? undefined : { kind: "project", id: query.project_id },

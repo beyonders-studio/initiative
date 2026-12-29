@@ -21,7 +21,7 @@ from app.models.platform.user import User
 from app.models.tenant.dashboard import Dashboard
 from app.schemas.tenant.dashboard import DashboardUpdate
 from app.services.tenant import attachments as attachments_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import view_as
 from app.services.tenant.dashboard_definition import (
@@ -37,6 +37,7 @@ def dashboard_loader_options() -> list:
         selectinload(Dashboard.grants),
         selectinload(Dashboard.initiative),
         undefer(Dashboard.actions),
+        undefer(Dashboard.folder_id),
     ]
 
 
@@ -70,7 +71,7 @@ async def get_dashboard_hydrated(
     )
     if dashboard is not None:
         await tags_service.annotate_tags(session, [dashboard])
-        await metadata_service.annotate_properties(session, [dashboard])
+        await properties_service.annotate_properties(session, [dashboard])
     return dashboard
 
 

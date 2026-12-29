@@ -44,7 +44,8 @@
   "bindingSource": {
     "query": "SQL query",
     "plugin": "Plug-in data",
-    "item": "One item"
+    "item": "One item",
+    "values": "Written in"
   },
   "gallery": {
     "title": "Widget gallery",
@@ -100,13 +101,24 @@
     "followDatesHint": "The dashboard's Date range gives this read its first and last day.",
     "datesFirst": "First day",
     "datesLast": "Last day",
-    "all_property": "No metadata or property",
+    "all_property": "No property",
     "sqlHelp": "A read-only SELECT over this community's data. It runs as you, so it returns what you can already see. sheet('Budget', 'Sheet1!A1:D') reads a range of a spreadsheet, and plugin('acme.shop', 'orders') reads data from a plug-in.",
     "summaryThing": "Shows",
     "summarySection": "Part",
     "summaryWholePage": "The whole page",
     "summaryFirstSheet": "The first sheet",
     "summarySectionMissing": "No longer on the page"
+  },
+  "written": {
+    "source": "Number",
+    "queried": "Queried",
+    "writtenIn": "Written in",
+    "today": "Today's number",
+    "todayHint": "Saved with today's date. Write a new one whenever it changes.",
+    "earlier": "Written earlier",
+    "remove": "Remove the number from {{day}}",
+    "day": "Day",
+    "value": "Value"
   },
   "picker": {
     "title": "Add a widget",
@@ -147,8 +159,8 @@
     "description": "Description",
     "updated_at": "Updated",
     "created_by": "Created by",
-    "property": "Metadata or property",
-    "property_id": "Metadata or property",
+    "property": "Property",
+    "property_id": "Property",
     "value_text": "Text",
     "value_number": "Number",
     "value_boolean": "Checkbox",
@@ -157,7 +169,8 @@
     "value_user_id": "Person",
     "value_json": "Choices",
     "entity_type": "Item type",
-    "entity_id": "Item"
+    "entity_id": "Item",
+    "tag_id": "Tag"
   },
   "filterBuilder": {
     "add": "Add filter",
@@ -291,8 +304,10 @@
     "projects": "Projects",
     "calendar_events": "Calendar events",
     "task_statuses": "Task statuses",
-    "metadata_values": "Metadata and property values",
-    "metadata_definitions": "Metadata and properties",
+    "property_values": "Property values",
+    "properties": "Properties",
+    "tags": "Tags",
+    "tag_values": "Tag values",
     "relationships": "Links",
     "task_types": "Task types",
     "task_assignees": "Task assignees",
@@ -392,6 +407,7 @@
       "previous-year": "Previous year",
       "previous-year-weekday": "Previous year, same weekdays"
     },
-    "notCompared": "Not compared: these dates reach past today"
+    "notCompared": "Not compared: these dates reach past today",
+    "all_property": "No property"
   }
 }

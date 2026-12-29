@@ -38,6 +38,7 @@ def validate_assets(
         "browser/index.html",
         "browser/THIRD_PARTY_NOTICES.txt",
         "editor/editor.js",
+        "editor/formulas.wasm",
         "ota/bundle.zip",
         "ota/bundle.sha256",
         "ota/statement.json",

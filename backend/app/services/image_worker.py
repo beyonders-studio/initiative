@@ -18,6 +18,10 @@ says, in its own format and with all its metadata, the orientation now
 upright; and ``"display"``, a WebP no longer than that edge, drawn as a
 thumbnail is. An animation gets neither, since a copy would keep one frame.
 
+A request with ``"word": <edge>`` asks for the picture as Word can show it, no
+longer than that edge: ``{"word"}``, a base64 JPEG, or a PNG where it is
+see-through. An animation is its first frame.
+
 A picture with more than ``<pixels>`` pixels is refused before it is
 decoded, and the process's address space is bounded where the platform
 allows it; a decode that runs out of memory is answered with
@@ -43,8 +47,9 @@ def _encoded(picture: Image.Image, format: str, **options: Any) -> str:
     return base64.b64encode(out.getvalue()).decode("ascii")
 
 
-def _smaller(picture: Image.Image, edge: int) -> str:
-    """``picture`` no longer than ``edge`` on its longest side, as a WebP."""
+def _smaller(picture: Image.Image, edge: int, *, word: bool = False) -> str:
+    """``picture`` no longer than ``edge`` on its longest side, as a WebP, or
+    for ``word`` as a JPEG, or a PNG where it is see-through."""
     # WebP takes RGB or RGBA; palette and greyscale pictures are converted
     # first, keeping a palette's transparency, so they are resampled smoothly.
     # The colour profile stays unless converting leaves it describing other
@@ -55,12 +60,16 @@ def _smaller(picture: Image.Image, edge: int) -> str:
         picture = picture.convert("RGBA" if clear else "RGB")
         icc_profile = None
     picture.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+    if word and picture.mode == "RGBA":
+        return _encoded(picture, "PNG", icc_profile=icc_profile)
+    if word:
+        return _encoded(picture, "JPEG", quality=90, icc_profile=icc_profile)
     return _encoded(picture, "WEBP", quality=80, method=4, icc_profile=icc_profile)
 
 
 def answer(request: dict[str, Any], edge: int) -> dict[str, Any]:
     """What one request answers: a thumbnail, the original, an uploaded
-    picture's copies, or an error."""
+    picture's copies, one Word can show, or an error."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -96,6 +105,8 @@ def answer(request: dict[str, Any], edge: int) -> dict[str, Any]:
                     if max(picture.size) > display:
                         copies["display"] = _smaller(picture, display)
                     return copies
+                if word := request.get("word"):
+                    return {"word": _smaller(picture, word, word=True)}
                 width, height = picture.size
                 if max(picture.size) <= edge and not request.get("always"):
                     return {"original": True, "width": width, "height": height}

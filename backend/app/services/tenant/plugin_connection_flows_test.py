@@ -22,7 +22,6 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urlparse
 
-import cryptography.fernet
 import httpx2
 import jwt
 import pytest
@@ -34,10 +33,17 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
-from app.core.encryption import SALT_PLUGIN_CONFIG, decrypt_field, encrypt_field
+from app.core.encryption import (
+    SALT_PLUGIN_CONFIG,
+    SALT_PLUGIN_CONNECTION_FLOW,
+    _get_fernet,
+    decrypt_field,
+    encrypt_field,
+)
 from app.core.messages import (
     AccessGrantMessages,
     AuthMessages,
+    CommonMessages,
     GuildPluginMessages,
     NativeMessages,
     PluginChannelMessages,
@@ -65,11 +71,11 @@ from app.models.platform.plugin_service_registration import (
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_secret import GuildPluginSecret
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.plugin_event_outbox import PluginEventOutbox
 from app.models.tenant.plugin_hook_delivery import PluginHookDelivery
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.plugin_schedule_run import PluginScheduleRun
+from app.models.tenant.property import PropertyType
 from app.services.marketplace import declarative as declarative_service
 from app.services.marketplace import (
     expressions,
@@ -82,7 +88,6 @@ from app.services.marketplace.registration_lookup import (
     invalidate_registrations,
     load_registrations,
 )
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import (
     plugin_connection_flows,
     plugin_connections,
@@ -90,6 +95,7 @@ from app.services.tenant import (
     plugin_revocation,
     plugin_schedules,
 )
+from app.services.tenant import properties as properties_service
 from app.services.tenant.connection_flow_state import code_challenge
 from app.services.tenant.plugin_config import GRANT
 from app.services.tenant.plugin_connections import load_connection_secrets
@@ -619,7 +625,6 @@ class TestMemberFlow:
         session,
         vendor,
         registration,
-        monkeypatch,
     ):
         """A tampered or expired state, the vendor saying no, and a callback in
         a browser where somebody else or nobody is signed in are refused
@@ -649,10 +654,14 @@ class TestMemberFlow:
 
         start = await _start(client, a, plugin, "account")
         code = vendor.authorize(start["code_challenge"])
-        later = time.time() + 11 * 60
-        with monkeypatch.context() as patched:
-            patched.setattr(cryptography.fernet.time, "time", lambda: later)
-            landing = await _callback(client, a, state=start["state"], code=code)
+        # The same state, minted 11 minutes ago: past its 10.
+        stale = _get_fernet(
+            SALT_PLUGIN_CONNECTION_FLOW, settings.SECRET_KEY
+        ).encrypt_at_time(
+            decrypt_field(start["state"], SALT_PLUGIN_CONNECTION_FLOW).encode(),
+            current_time=int(time.time()) - 11 * 60,
+        )
+        landing = await _callback(client, a, state=stale.decode(), code=code)
         assert landing["outcome"] == "expired"
 
         for browser in (other, None):
@@ -2381,7 +2390,7 @@ class TestCheckedTypedConnection:
         second = await self._save(client, seat, plugin, {"key": "ck_2"})
 
         assert second.status_code == 409
-        assert second.json()["code"] == GuildPluginMessages.CONNECTION_NOT_CHECKED
+        assert second.json()["code"] == CommonMessages.CONTENT_CHANGED
         stored = await _reload(session, seat.guild.id, plugin.id)
         assert not stored.config and not stored.secret_fields
         await post_commit.settle_all()
@@ -2861,7 +2870,7 @@ class TestDeclarativePlugins:
         assert await _events(session, guild_id) == [opened]
         assert vendor.hooks == []
 
-        apply_changes = metadata_service.apply_changes
+        apply_changes = properties_service.apply_changes
         failed = False
 
         async def failing_once(*args, **kwargs):
@@ -2881,7 +2890,7 @@ class TestDeclarativePlugins:
 
         for serial, (module, name, patched) in enumerate(
             (
-                (metadata_service, "apply_changes", failing_once),
+                (properties_service, "apply_changes", failing_once),
                 (expressions, "holds", once_busy),
             ),
             start=3,
@@ -3083,7 +3092,7 @@ class TestDeclarativePlugins:
         )
         await session.commit()
         repo = await create_property_definition(
-            session, None, plugin=plugin, key="github.repo", type=MetadataType.json
+            session, None, plugin=plugin, key="github.repo", type=PropertyType.json
         )
         for holder in (linked, also_linked):
             await create_property_value(session, holder, repo, value_json="acme/web")
@@ -3095,7 +3104,7 @@ class TestDeclarativePlugins:
                 None,
                 plugin=plugin,
                 key="github.pulls",
-                type=MetadataType.link,
+                type=PropertyType.link,
                 list=True,
                 shown_on=["task"],
             ),
@@ -3104,7 +3113,7 @@ class TestDeclarativePlugins:
             value_text=pull["url"],
             state={"status": "open", "review": "approved"},
         )
-        monkeypatch.setattr(metadata_service, "FIND_LIMIT", 1)
+        monkeypatch.setattr(properties_service, "FIND_LIMIT", 1)
         body, headers = vendor.webhook(
             {**_issue(), "task": task.id, "hidden": hidden.id}
         )
@@ -3665,7 +3674,7 @@ class TestDeclarativeSchedules:
             session,
             task,
             await create_property_definition(
-                session, None, plugin=plugin, key="github.repo", type=MetadataType.json
+                session, None, plugin=plugin, key="github.repo", type=PropertyType.json
             ),
             value_json="acme/web",
         )

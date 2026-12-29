@@ -282,7 +282,7 @@ export const TicketComposer = ({
     return null;
   };
 
-  const drop = useFileDrop(taking, add);
+  const drop = useFileDrop(taking, (dropped) => add(dropped.map(({ file }) => file)));
   // A pasted screenshot is attached; pasted text is written as usual.
   const onPaste = (event: ClipboardEvent) => {
     const pasted = Array.from(event.clipboardData.files);

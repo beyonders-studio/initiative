@@ -1,17 +1,18 @@
 /**
  * What a collection's lists show of each file: the file's own fields, the
- * collection's metadata and the initiative's properties, drawn through the
+ * collection's properties and the initiative's tags, drawn through the
  * same fields, cards and columns a project's lists draw tasks with.
  */
 
 import { memo } from "react";
 
-import type {
-  CollectionFileSummary,
-  FileSummary,
-  PropertyDefinitionRead,
+import {
+  type CollectionFileSummary,
+  type FileSummary,
+  Tool,
 } from "@/api/generated/initiativeAPI.schemas";
 import { FileTypeBadge } from "@/components/tools/files/fileColumns";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { at, detailLayoutSpec, type Region } from "@/ui/layouts/detailLayout";
 import type { ListShape } from "@/ui/layouts/draft";
 import {
@@ -23,14 +24,22 @@ import {
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { formatBytes } from "@/ui/lib/fileUtils";
 import { cn } from "@/ui/lib/utils";
-import { listedValue, nonEmptyPropertySummaries } from "@/ui/properties/propertyHelpers";
+import {
+  listedValue,
+  nonEmptyPropertySummaries,
+  type PropertyDefinition,
+} from "@/ui/properties/propertyHelpers";
 
 // A file's own fields hold the file, or its size, as their value.
 const NameField = memo(function NameField({ value, variant }: FieldRendererProps) {
-  return (
-    <p className={cn("min-w-0 truncate", variant === "card" ? "font-medium text-sm" : "text-sm")}>
-      {(value as FileSummary).name}
-    </p>
+  const file = value as CollectionFileSummary;
+  return variant === "card" ? (
+    <div className="min-w-0">
+      <p className="truncate font-medium text-sm">{file.name}</p>
+      <RowFolderPath tool={Tool.file} initiativeId={file.initiative_id} folderId={file.folder_id} />
+    </div>
+  ) : (
+    <p className="min-w-0 truncate text-sm">{file.name}</p>
   );
 });
 
@@ -96,7 +105,7 @@ export const FILE_LIST_SHAPE: ListShape = {
 const field = (id: string): LayoutNode => ({ type: "field", props: { field: id } });
 
 /** A file opened from a collection as shipped: its name, then the
- *  collection's metadata and the properties it holds. */
+ *  collection's properties and the properties it holds. */
 const FILE_DETAIL_REGIONS: Record<Region, LayoutNode[]> = {
   header: [field("name")],
   main: [at(1, { type: "section", children: [{ type: "properties" }] })],
@@ -104,8 +113,8 @@ const FILE_DETAIL_REGIONS: Record<Region, LayoutNode[]> = {
 };
 
 /** A file opened from a collection: its own fields, which it does not edit,
- *  can be placed beside the collection's metadata and the initiative's
- *  properties. */
+ *  can be placed beside the collection's properties and the initiative's
+ *  tags. */
 export const FILE_LAYOUT = detailLayoutSpec({
   kind: "file",
   shipped: FILE_DETAIL_REGIONS,
@@ -122,15 +131,15 @@ export const FILE_LAYOUT = detailLayoutSpec({
 
 /**
  * Everything a collection's list can show of a file: its own fields, then the
- * collection's metadata (its values in the collection's list), then the
- * initiative's properties (its own values). Two that share a name are told
+ * collection's properties (its values in the collection's list), then the
+ * initiative's tags (its own values). Two that share a name are told
  * apart in their labels, as properties are.
  */
 export const collectionFileFields = (
-  metadata: PropertyDefinitionRead[],
-  properties: PropertyDefinitionRead[]
+  collectionProperties: PropertyDefinition[],
+  properties: PropertyDefinition[]
 ): Map<string, FieldDef<CollectionFileSummary>> => {
-  const own = new Set(metadata.map((definition) => definition.id));
+  const own = new Set(collectionProperties.map((definition) => definition.id));
   const fields: FieldDef<CollectionFileSummary>[] = [
     ...Object.entries(FILE_FIELDS).map(
       ([id, { read, ...field }]): FieldDef<CollectionFileSummary> => ({
@@ -143,12 +152,19 @@ export const collectionFileFields = (
         ...field,
       })
     ),
-    ...propertyFields<CollectionFileSummary>([...metadata, ...properties], (file, definition) =>
-      listedValue(own.has(definition.id) ? file.metadata : file.properties, definition)
+    ...propertyFields<CollectionFileSummary>(
+      [...collectionProperties, ...properties],
+      (file, definition) =>
+        listedValue(
+          !definition.tag && own.has(definition.id)
+            ? { properties: file.collection_properties }
+            : file,
+          definition
+        )
     ).map((field) => ({
       ...field,
       plain: true,
-      // A collection requires its own metadata, not what the file holds.
+      // A collection requires its own properties, not what the file holds.
       requireable: field.requireable && own.has(Number(field.property?.id)),
     })),
   ];
@@ -157,10 +173,11 @@ export const collectionFileFields = (
 
 /**
  * How many lines a card draws under a file's picture, which draws each field
- * and row on one line: one for each field it shows a value of, one for each
- * property where it shows them all, and a row as many as its tallest part
- * (properties in a row share its line). What a wall that places files without
- * measuring them reserves for the card.
+ * and row on one line: one for each field it shows a value of, and one more
+ * for the folders under the name of a file in one; one for each property
+ * where it shows them all; and a row as many as its tallest part (properties
+ * in a row share its line). What a wall that places files without measuring
+ * them reserves for the card.
  */
 export const cardLines = (
   node: LayoutNode,
@@ -170,8 +187,10 @@ export const cardLines = (
 ): number => {
   switch (node.type) {
     case "field": {
-      const field = fields.get(String(node.props?.field));
-      return field && !isEmptyValue(field.value(item)) ? 1 : 0;
+      const id = String(node.props?.field);
+      const field = fields.get(id);
+      if (!field || isEmptyValue(field.value(item))) return 0;
+      return id === "name" && item.folder_id !== null ? 2 : 1;
     }
     case "properties": {
       const count = nonEmptyPropertySummaries(item.properties).length;

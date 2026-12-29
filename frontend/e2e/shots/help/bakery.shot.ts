@@ -32,7 +32,7 @@ test("orders project", async ({ page }) => {
 test("task", async ({ page }) => {
   await openOrder(page, await openBakery(page));
   // The last thing in the column of fields.
-  const fields = page.getByRole("button", { name: "Add property or metadata" });
+  const fields = page.getByRole("button", { name: "Add property" });
   await shootHelp(page, "projects/task", await pageDownTo(page, (await bottomOf(fields)) + 32));
 });
 

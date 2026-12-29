@@ -1,7 +1,8 @@
 /**
  * A tool plug-in's row on its own page, drawn from the detail layout its table
- * declared: its name and declared fields, each with its kind's editor, the
- * initiative's properties, and the parts every tool's page has.
+ * declared: its name and declared fields, each with its kind's editor, its
+ * tool's properties and the tags holding a value, and the parts every tool's
+ * page has.
  */
 
 import { type ComponentType, type ReactNode, useContext } from "react";
@@ -96,11 +97,15 @@ const TagsEditor = ({ item, label }: EditorProps) => {
   const home = useRowHome();
   return (
     <TagsField
+      id={item.id}
       label={label}
       tags={item.tags}
-      save={home.saves.useSave(label)}
+      saves={home.saves}
       readOnly={home.readOnly}
       placeholder={t("picker.defaultPlaceholder")}
+      initiativeId={home.initiativeId}
+      canOpen={home.canOpen}
+      updatedAt={item.updated_at}
     />
   );
 };
@@ -360,6 +365,11 @@ export const toolDetail = (
       saves: context.saves,
       readOnly: context.readOnly,
       initiativeId: context.initiativeId,
+      // A row right under the tool's own carries the tool's properties.
+      owner:
+        table.parent === table.tool && row.parent_id !== null
+          ? { kind: table.tool, id: row.parent_id }
+          : undefined,
       canOpen: { tool: table.kind, id: row.id },
       links: {
         entity: { id: row.id, initiative_id: context.initiativeId },

@@ -147,14 +147,16 @@ const downloadNames = (tool: string, name: string, formats: ExportFormatOption[]
  * is for, which exports on its own in the formats a wiki is read in.
  */
 export function useExportAsMenu(
-  tool: Tool,
+  tool: string,
   item: ExportableItem | undefined,
   page?: ExportablePage
 ): ReactNode {
   const { t } = useTranslation("exports");
   // A page alone is a document to read, with no importable file of its own.
   const offered = page
-    ? genericFormatOptions((toolExportFormats(tool) ?? []).filter((format) => format !== "json"))
+    ? genericFormatOptions(
+        (toolExportFormats(tool as Tool) ?? []).filter((format) => format !== "json")
+      )
     : item && itemExportFormats(tool, item);
   const { stem, named } = downloadNames(tool, page?.title ?? item?.name ?? "", offered ?? []);
   const { busy, exportAs } = useExportFormat({

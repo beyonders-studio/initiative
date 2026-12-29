@@ -12,6 +12,7 @@ from typing import Any
 from openpyxl.utils import get_column_letter
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.editor_nodes import with_nodes
 from app.core.identity_boundary import STORED_MENTION
 from app.core.messages import QueryMessages
 from app.core.references import (
@@ -22,7 +23,7 @@ from app.core.references import (
 )
 from app.db.session import GuildContext
 from app.models.platform.user import User
-from app.models.tenant.metadata import PLUGIN_ONLY_TYPES, MetadataType
+from app.models.tenant.property import PLUGIN_ONLY_TYPES, PropertyType
 from app.schemas.tenant.summary import (
     SummaryField,
     SummaryTable,
@@ -127,11 +128,11 @@ def _property(prop: Any, locale: str) -> list[SummaryField]:
     if prop.value is None or prop.value == []:
         return []
     kind = prop.type
-    if kind in (MetadataType.date, MetadataType.datetime):
-        type_, value = ("day" if kind is MetadataType.date else "date"), ms(prop.value)
-    elif kind is MetadataType.checkbox:
+    if kind in (PropertyType.date, PropertyType.datetime):
+        type_, value = ("day" if kind is PropertyType.date else "date"), ms(prop.value)
+    elif kind is PropertyType.checkbox:
         type_, value = "boolean", bool(prop.value)
-    elif kind is MetadataType.multi_select:
+    elif kind is PropertyType.multi_select:
         labels = {option.value: option.label for option in prop.options or ()}
         type_, value = "names", [labels.get(each, each) for each in prop.value]
     else:
@@ -182,10 +183,7 @@ def _words(node: Any) -> Any:
         return text_node(
             name if name.startswith("@") else f"@{name}", node.get("format") or 0
         )
-    children = node.get("children")
-    if isinstance(children, list):
-        return {**node, "children": [_words(child) for child in children]}
-    return node
+    return with_nodes(node, _words)
 
 
 async def page(asked: Asked, content: Any) -> tuple[dict[str, Any], str | None]:

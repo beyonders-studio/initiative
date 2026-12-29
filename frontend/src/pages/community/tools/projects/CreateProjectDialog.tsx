@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { type FolderRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { CreateToolDialog } from "@/components/tools/CreateToolDialog";
 import { ProjectDateFields } from "@/components/tools/projects/ProjectDateFields";
 import { useTemplateProjects } from "@/hooks/useProjects";
@@ -18,6 +18,8 @@ const NO_TEMPLATE_VALUE = "template-none";
 type CreateProjectDialogProps = DialogProps & {
   initiativeId: number;
   onSuccess: (project: { id: number }) => void;
+  /** The folder the list is open on, which the project goes in. */
+  folder?: FolderRead | null;
 };
 
 /**
@@ -29,6 +31,7 @@ export const CreateProjectDialog = ({
   onOpenChange,
   initiativeId,
   onSuccess,
+  folder,
 }: CreateProjectDialogProps) => {
   const { t } = useTranslation("projects");
   const [icon, setIcon] = useState("");
@@ -69,6 +72,7 @@ export const CreateProjectDialog = ({
       }}
       initiativeId={initiativeId}
       onSuccess={onSuccess}
+      folder={folder}
       extra={{
         payload: {
           is_template: isTemplateProject,

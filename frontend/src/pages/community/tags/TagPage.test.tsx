@@ -10,6 +10,7 @@ import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import {
+  buildFolder,
   buildPage,
   buildProject,
   buildTag,
@@ -25,6 +26,14 @@ import { SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { TagPage } from "./TagPage";
 
 const tag = buildTag({ id: 3, name: "Urgent" });
+
+const house = buildFolder({ tool: Tool.project, initiative_id: 5, name: "Old house" });
+const wiring = buildFolder({
+  tool: Tool.project,
+  initiative_id: 5,
+  name: "Wiring",
+  parent_id: house.id,
+});
 
 const wikiPage = buildTaggedEntity({
   entity_type: SearchEntityType.wiki_page,
@@ -48,9 +57,12 @@ const serveTag = () => {
     communityHttp.get("/projects", ({ request }) => {
       asked.projects = new URL(request.url).searchParams;
       return HttpResponse.json(
-        buildPage([buildProject({ id: 7, name: "Rewiring", initiative_id: 5 })])
+        buildPage([
+          buildProject({ id: 7, name: "Rewiring", initiative_id: 5, folder_id: wiring.id }),
+        ])
       );
     }),
+    communityHttp.get("/folders", () => HttpResponse.json({ items: [house, wiring] })),
     communityHttp.get("/tasks", () =>
       HttpResponse.json(
         buildTaskListResponse([
@@ -84,6 +96,10 @@ describe("TagPage", () => {
 
     const projects = await screen.findByRole("link", { name: /Rewiring/ });
     expect(projects).toHaveAttribute("href", "/c/1/i/5/projects/7");
+    // Under its name, the folders it is in.
+    expect(
+      await within(projects.closest("tr") as HTMLElement).findByText("Old house / Wiring")
+    ).toBeInTheDocument();
     expect(asked.projects?.getAll("tag_ids")).toEqual(["3"]);
     // A tag page spans initiatives: the list is the community's, not one's.
     expect(asked.projects?.has("initiative_id")).toBe(false);

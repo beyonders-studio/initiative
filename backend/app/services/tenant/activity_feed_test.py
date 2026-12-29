@@ -3,7 +3,7 @@ ordered for the reader, and the catch-up written from it."""
 
 import json
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 
 from sqlalchemy import text
 from sqlmodel import select
@@ -15,14 +15,17 @@ from app.core.user_display import handle_of
 from app.db.request_context import SystemGuild
 from app.db.session import clear_rls_context, set_rls_context
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.calendar_event import RSVPStatus
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
 from app.schemas.ai_settings import AIProvider, ConnectionScope, ResolvedAISettings
 from app.services import ai_context, ai_generation, ai_provider
-from app.services.tenant import activity_feed, personal_items
+from app.services.tenant import activity_details, activity_feed, personal_items
 from app.services.tenant.activity_feed import FeedView
 from app.services.tenant.personal_items import Mark
 from app.testing import (
+    create_calendar,
+    create_calendar_event,
     create_comment,
     create_project,
     create_resource_grant,
@@ -81,9 +84,9 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
     member the project is not shared with sees none of it.
 
     Yours is what the reader is assigned to, made or changed; Comments is
-    what somebody commented on; a tool narrows to its own. Unsubscribed, the
-    newer change leads; subscribing to the older item, or the project it is
-    in, puts it first."""
+    what somebody commented on; a tool narrows to its own. The newer change
+    leads. Ranked for the reader, subscribing to the older item, or the project
+    it is in, puts it first."""
     a, b = await _start(session, acting_user)
     outsider = await acting_user(
         guild_role=CommunityRole.member,
@@ -151,9 +154,11 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
     newer = await create_task(session, other)
     await _by(session, a.guild.id, a.user.id)
 
-    async def tasks() -> list[int]:
+    async def tasks(days_in: tzinfo | None = None) -> list[int]:
         return [
-            e.entity_id for e in await _feed(reading_as, b) if e.entity_type == "task"
+            e.entity_id
+            for e in await _feed(reading_as, b, days_in=days_in)
+            if e.entity_type == "task"
         ]
 
     async def mark(kind: str, entity_id: int, on: bool) -> None:
@@ -166,9 +171,195 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
     assert await tasks() == [newer.id, older.id]
     await mark("task", older.id, True)
     assert await tasks() == [older.id, newer.id]
+
+    # Within a day what is the reader's leads until hours tell against it, and
+    # which day a change falls on is the reader's to say.
+    async def changed(entity_id: int, at: datetime) -> None:
+        await _log(
+            session,
+            a.guild.id,
+            "UPDATE event_outbox SET occurred_at = :at"
+            " WHERE resource_type = 'tasks' AND resource_id = :id",
+            at=at,
+            id=entity_id,
+        )
+
+    evening = datetime.now(UTC).replace(hour=20, minute=0) - timedelta(days=2)
+    await changed(newer.id, evening)
+    await changed(older.id, evening - timedelta(hours=6))
+    assert await tasks(UTC) == [older.id, newer.id]
+    assert await tasks(timezone(timedelta(hours=9))) == [newer.id, older.id]
+    await changed(older.id, evening - timedelta(hours=18))
+    assert await tasks(UTC) == [newer.id, older.id]
+    assert await tasks() == [older.id, newer.id]
     await mark("task", older.id, False)
     await mark("project", a.project.id, True)
     assert await tasks() == [older.id, newer.id]
+
+
+async def test_a_plug_ins_change_makes_an_entry(session, acting_user, reading_as):
+    """A plug-in's change is the plug-in's, whoever it acted for. A sync past
+    the plug-ins' own limit leaves people's changes in. Its own values are its
+    report on the item. What it did for the reader makes no entry; a feed
+    without plug-ins has people's alone."""
+    a, b = await _start(session, acting_user)
+
+    async def by_plugin(install: int, person: int | None) -> None:
+        await _log(
+            session,
+            a.guild.id,
+            "UPDATE event_outbox SET actor_install_id = :install,"
+            " actor_user_id = :person"
+            " WHERE actor_user_id IS NULL AND actor_install_id IS NULL",
+            install=install,
+            person=person,
+        )
+
+    both = await create_task(session, a.project)
+    await _by(session, a.guild.id, a.user.id)
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE event_outbox SET occurred_at = now() - interval '3 days'",
+    )
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE tasks SET title = 'Synced' WHERE id = :task",
+        task=both.id,
+    )
+    await by_plugin(7, None)
+    synced = await create_task(session, a.project)
+    await by_plugin(8, a.user.id)
+    await create_task(session, a.project, title="Made for the reader")
+    await by_plugin(8, b.user.id)
+    valued = await create_task(session, a.project, title="Values")
+    await by_plugin(8, None)
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE event_outbox SET action = 'updated', changed = '{plugin_values}'"
+        " WHERE resource_type = 'tasks' AND resource_id = :task",
+        task=valued.id,
+    )
+    await route_session_to_guild(session, a.guild.id)
+    await session.exec(
+        text(
+            "INSERT INTO event_outbox (txn_id, occurred_at, actor_install_id,"
+            " initiative_id, resource_type, resource_id, action, changed, parents,"
+            " dac_tool, dac_id)"
+            " SELECT txn_id, now(), 8, initiative_id, resource_type, resource_id,"
+            " 'updated', '{title}', parents, dac_tool, dac_id"
+            " FROM event_outbox, generate_series(1, :count)"
+            " WHERE resource_type = 'tasks' AND resource_id = :task"
+            " AND action = 'created'"
+        ).bindparams(task=synced.id, count=activity_feed.CANDIDATE_CHANGES)
+    )
+    await session.commit()
+    clear_rls_context(session)
+
+    entries = {e.entity_id: e for e in await _feed(reading_as, b)}
+    assert set(entries) >= {both.id, synced.id}
+    first, second = entries[both.id], entries[synced.id]
+    assert [p.id for p in first.actors] == [a.user.id]
+    assert (first.latest_verb, first.latest_install) == ("created", None)
+    assert second.latest_install == 8
+    assert (second.actors, second.installs, second.actor_count) == ([], [8], 1)
+
+    (alone,) = await _feed(reading_as, b, plugins=False)
+    assert (alone.entity_id, alone.installs) == (both.id, [])
+
+
+async def test_a_plug_ins_values_are_its_report(session, acting_user, reading_as):
+    """What a plug-in keeps on an item is news in the feed, named by no field."""
+    a, b = await _start(session, acting_user)
+    task = await create_task(session, a.project)
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE event_outbox SET actor_install_id = 8, action = 'updated',"
+        " changed = '{plugin_values}' WHERE resource_type = 'tasks'",
+    )
+    (entry,) = await _feed(reading_as, b)
+    assert (entry.entity_id, entry.verbs, entry.fields) == (task.id, ["reported"], [])
+    assert await _feed(reading_as, b, plugins=False) == []
+
+
+async def test_a_card_shows_the_item_and_what_its_move_took_it_from(
+    session, acting_user, reading_as
+):
+    """A task comes as its list row, an event with the reader's own answer, a
+    comment in its words. What a move took an item from is told only to
+    whoever can edit it, and not where the reader has moved it since."""
+    a, b = await _start(session, acting_user)
+    calendar = await create_calendar(session, a.initiative, a.user)
+    await create_resource_grant(session, calendar, user=b.user)
+    event = await create_calendar_event(session, calendar, a.user, attendees=[b.user])
+    first, then = datetime(2027, 1, 8, tzinfo=UTC), datetime(2027, 1, 15, tzinfo=UTC)
+    task = await create_task(
+        session, a.project, title="Book the hall", assignees=[b.user], due_date=first
+    )
+    await create_comment(session, a.user, task=task, content="Is it free?")
+    await _by(session, a.guild.id, a.user.id)
+
+    async def move(to: datetime, by: int) -> None:
+        await _log(
+            session,
+            a.guild.id,
+            "UPDATE tasks SET due_date = :due WHERE id = :task",
+            due=to,
+            task=task.id,
+        )
+        await _by(session, a.guild.id, by)
+        await _log(
+            session,
+            a.guild.id,
+            "UPDATE revisions SET editors = ARRAY[:who]::int[] WHERE editors = '{}'",
+            who=by,
+        )
+
+    async def cards(person):
+        s = await reading_as(person.user.id, person.guild.id)
+        entries, _more = await activity_feed.feed(s, reader_id=person.user.id)
+        return {
+            card.entity_type.value: card
+            for card in await activity_details.cards(
+                s, entries, reader_id=person.user.id
+            )
+        }
+
+    await move(then, a.user.id)
+    shown = await cards(b)
+    card = shown["task"]
+    assert card.task is not None and card.task.due_date == then
+    assert [person.id for person in card.task.assignees] == [b.user.id]
+    assert card.comment is not None and card.comment.content == "Is it free?"
+    assert (card.latest_verb, card.latest_changed) == ("scheduled", ["due_date"])
+    assert card.was is None
+    assert shown["calendar_event"].entity_id == event.id
+    assert shown["calendar_event"].event.rsvp_status == RSVPStatus.pending
+
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE resource_grants SET level = 'write'"
+        " WHERE resource_type = 'project' AND user_id = :who",
+        who=b.user.id,
+    )
+    # Two things changed together are told together, whichever was logged last.
+    await _log(
+        session,
+        a.guild.id,
+        "WITH gone AS (DELETE FROM task_assignees WHERE task_id = :task)"
+        " UPDATE tasks SET title = 'Book it' WHERE id = :task",
+        task=task.id,
+    )
+    await _by(session, a.guild.id, a.user.id)
+    card = (await cards(b))["task"]
+    assert card.latest_changed == ["assignees", "title"]
+    assert card.editable and card.was is not None and card.was.due_date == first
+    await move(first, b.user.id)
+    assert (await cards(b))["task"].was is None
 
 
 async def test_an_entry_names_what_changed_since_a_moment(
@@ -300,7 +491,7 @@ async def test_a_catch_up_tells_only_what_the_reader_can_see(
     assert response.json() == {
         "items": [],
         "page": 1,
-        "page_size": 20,
+        "page_size": 10,
         "has_next": False,
     }
 
@@ -407,7 +598,7 @@ async def test_a_catch_up_tells_as_much_as_its_budget_holds(
         task=task.id,
     )
     await _by(session, a.guild.id, a.user.id)
-    # A plug-in's change makes no entry, so it is not told.
+    # A catch-up tells what people did, so a plug-in's change is not told.
     await _log(
         session,
         a.guild.id,

@@ -1,6 +1,15 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ExternalLink, LayoutList as LayoutsIcon, Plus, Tags, Trash2, Upload } from "lucide-react";
 import {
+  ExternalLink,
+  FolderUp,
+  LayoutList as LayoutsIcon,
+  Plus,
+  Tags,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import {
+  type ChangeEvent,
   forwardRef,
   type ReactNode,
   useCallback,
@@ -23,18 +32,21 @@ import {
   type TimelineBucket,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
-import { BulkAccessSection } from "@/components/access/BulkAccessSection";
+import { useBulkAccess } from "@/components/access/BulkAccessSection";
 import { HiddenFilesRequest } from "@/components/access/RequestAccess";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
+import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
 import {
-  asksForMetadata,
-  RequiredMetadataDialog,
-} from "@/components/tools/files/collections/RequiredMetadataDialog";
+  asksForProperties,
+  RequiredPropertiesDialog,
+} from "@/components/tools/files/collections/RequiredPropertiesDialog";
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
 import { COLLECTION_SORT_FIELDS } from "@/components/tools/files/fileColumns";
+import { UploadProgress } from "@/components/tools/files/UploadProgress";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
+import { CopyLinkEntry, menuGroups } from "@/components/tools/ItemMenuEntries";
 import { detailLayoutLooks } from "@/components/tools/projects/projectTasksConfig";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest } from "@/components/tools/ToolChest";
@@ -45,6 +57,7 @@ import {
   toolListParams,
 } from "@/components/tools/ToolFilterFields";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
+import { useToolItemMenu } from "@/components/tools/ToolItemMenu";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -65,10 +78,11 @@ import { useCounterSteps } from "@/hooks/useLayoutEnv";
 import { type ListViewSpec, NO_PART_VIEW, useListView, viewKey } from "@/hooks/useListView";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
-import { propertySaves, useProperties } from "@/hooks/useProperties";
+import { useProperties } from "@/hooks/useProperties";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useKnownTagIds } from "@/hooks/useTags";
 import { instanceTarget, useInstanceLayouts, useSaveLayouts } from "@/hooks/useToolLayouts";
+import { tagSaves } from "@/hooks/useToolTags";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { sortParam } from "@/lib/filters/listParams";
 import { FILE_DETAIL } from "@/lib/layouts/fileLayout";
@@ -80,7 +94,12 @@ import type { ToolIndexRow } from "@/pages/community/tools/ToolIndexPage";
 import { TABLE_SORT_FIELDS, ToolIndexTable } from "@/pages/community/tools/ToolIndexTable";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { DropdownMenuItem } from "@/ui/dropdown-menu";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/ui/dropdown-menu";
 import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DropOverlay } from "@/ui/file-drop";
 import { Label } from "@/ui/label";
@@ -93,7 +112,7 @@ import { listLayoutLooks } from "@/ui/layouts/looks";
 import { formatPeriod } from "@/ui/lib/formatDate";
 import { browserTimezone } from "@/ui/lib/timezones";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
-import { useFileDrop } from "@/ui/lib/useFileDrop";
+import { canPickFolders, type DroppedFile, pickedFiles, useFileDrop } from "@/ui/lib/useFileDrop";
 import { cn } from "@/ui/lib/utils";
 import { Lightbox, type LightboxItem } from "@/ui/lightbox";
 import { LoadMore } from "@/ui/load-more";
@@ -104,19 +123,19 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { StatusMessage } from "@/ui/status-message";
 
 import { type CollectionList, CollectionListView } from "./collectionLists";
-import { UploadProgress } from "./UploadProgress";
 import { useFileOrder } from "./useFileOrder";
 
 interface CollectionDropzoneHandle {
-  /** Open the file dialog — for a button somewhere else on the page. */
-  open: () => void;
+  /** Open the file dialog, or the folder one — for a button somewhere else on
+   *  the page. */
+  open: (folder?: boolean) => void;
 }
 
 interface CollectionDropzoneProps {
   /** Whether dropping does anything. A reader who may not change the
    *  collection sees the wall and no overlay. */
   enabled: boolean;
-  onFiles: (files: File[]) => void;
+  onFiles: (files: DroppedFile[]) => void;
   className?: string;
   children: ReactNode;
 }
@@ -128,35 +147,54 @@ interface CollectionDropzoneProps {
  * files dragged from a folder land wherever the cursor is, and the cursor is
  * over the wall.
  *
- * The same component owns the file input, so "Upload files" and a drop go
- * through one `onFiles`.
+ * The same component owns the file inputs, so "Upload files", "Upload
+ * folder" and a drop go through one `onFiles`.
  */
 const CollectionDropzone = forwardRef<CollectionDropzoneHandle, CollectionDropzoneProps>(
   ({ enabled, onFiles, className, children }, ref) => {
     const { t } = useTranslation("files");
     const inputRef = useRef<HTMLInputElement | null>(null);
+    const folderRef = useRef<HTMLInputElement | null>(null);
     const drop = useFileDrop(enabled, onFiles);
 
-    useImperativeHandle(ref, () => ({ open: () => inputRef.current?.click() }), []);
+    useImperativeHandle(
+      ref,
+      () => ({ open: (folder) => (folder ? folderRef : inputRef).current?.click() }),
+      []
+    );
+    const take = (event: ChangeEvent<HTMLInputElement>) => {
+      const files = pickedFiles(event.target.files);
+      // The same file twice in a row is a new choice, not a repeat.
+      event.target.value = "";
+      if (files.length > 0) onFiles(files);
+    };
 
     return (
       <div className={cn("relative", className)} {...drop.handlers}>
         {children}
         {enabled && (
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              // The same file twice in a row is a new choice, not a repeat.
-              event.target.value = "";
-              if (files.length > 0) onFiles(files);
-            }}
-          />
+          <>
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              onChange={take}
+            />
+            <input
+              ref={(input) => {
+                folderRef.current = input;
+                if (input) input.webkitdirectory = true;
+              }}
+              type="file"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              onChange={take}
+            />
+          </>
         )}
         {drop.dragging && <DropOverlay icon={Upload} label={t("collections.dropPrompt")} tall />}
       </div>
@@ -165,8 +203,37 @@ const CollectionDropzone = forwardRef<CollectionDropzoneHandle, CollectionDropzo
 );
 CollectionDropzone.displayName = "CollectionDropzone";
 
+/** Nothing being uploaded. */
+const NO_FILES: DroppedFile[] = [];
+
 /** A file as the wall and the table both list it. */
 type FileRow = CollectionFileSummary & { card: null };
+
+/** A file's right-click menu in a collection: the file's own menu, and last,
+ *  for whoever may change the collection, taking it out of it. */
+const CollectionFileMenu = ({ file, onRemove }: { file: FileSummary; onRemove?: () => void }) => {
+  const { t } = useTranslation("files");
+  const { items, dialogs } = useToolItemMenu(Tool.file, file, {
+    to: toolDetailRoute(Tool.file, file.initiative_id, file.id),
+  });
+  return (
+    <>
+      <ContextMenuContent>
+        {items}
+        {onRemove ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive" onSelect={onRemove}>
+              <Trash2 />
+              {t("collections.removeFrom")}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </ContextMenuContent>
+      {dialogs}
+    </>
+  );
+};
 
 /** What the Files list is narrowed by, which a collection's files are too. */
 type FileFilters = ToolListFilters<typeof Tool.file>;
@@ -217,12 +284,12 @@ export function CollectionPage() {
   const collection = collectionQuery.data;
   const initiativeId = useCanonicalInitiativeId(collection?.initiative_id);
   const canEdit = Boolean(collection?.can.edit);
-  // The collection's metadata is the collection's to change; a file's own
+  // The collection's properties are the collection's to change; a file's own
   // properties are the file's.
   const stepCounter = useCounterSteps<CollectionFileSummary>(
     ContentKind.file,
     useCallback(
-      (item, summary) => (summary.collection_id !== null ? canEdit : item.can.edit),
+      (item, summary) => (summary.owner === "collection" ? canEdit : item.can.edit),
       [canEdit]
     )
   );
@@ -254,14 +321,14 @@ export function CollectionPage() {
   const definition = (listLayout?.definition ?? {}) as ListLayoutDefinitionInput;
 
   // What the list can show of each file: its own fields, the collection's
-  // metadata and the initiative's properties, each scale as the list says.
+  // properties and the initiative's tags, each scale as the list says.
   const { data: properties = [] } = useProperties({
     initiativeId: collection?.initiative_id,
     enabled: collection !== undefined,
   });
   const allFields = useMemo(
-    () => collectionFileFields(collection?.metadata ?? [], properties),
-    [collection?.metadata, properties]
+    () => collectionFileFields(collection?.file_properties ?? [], properties),
+    [collection?.file_properties, properties]
   );
   const fields = useMemo(
     () => withDisplays(allFields, definition.displays),
@@ -269,6 +336,8 @@ export function CollectionPage() {
   );
   const wall = list !== undefined && list !== "table";
   const groupByTags = view.grouping.includes("tags");
+  // Masonry and grid can be grouped by tag, from the View menu.
+  const groupable = list === "masonry" || list === "grid";
   const { setGrouping, setFilters: keepFilters, setSorting } = view;
 
   const [searchText, setSearchText] = useState("");
@@ -346,7 +415,7 @@ export function CollectionPage() {
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = feed;
 
   // Putting files in: dropped or uploaded, or picked from the initiative's.
-  const uploader = useCollectionUploader(collection);
+  const uploader = useCollectionUploader();
   const dropzoneRef = useRef<CollectionDropzoneHandle | null>(null);
   const [choosing, setChoosing] = useState(false);
   const inCollection = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
@@ -405,6 +474,43 @@ export function CollectionPage() {
       toast.success(t("collections.removed", { count: fileIds.length }));
     },
   });
+  const removePicked = () => remove.mutate(selection.selectedItems.map((row) => row.id));
+  const bulk = useBulkAccess({
+    selection,
+    tool: Tool.file,
+    invalidate: () => void feed.refetch(),
+    actions: [
+      canEdit
+        ? {
+            button: (
+              <Button
+                key="remove"
+                variant="outline"
+                size="sm"
+                disabled={selection.selectedItems.length === 0}
+                pending={remove.isPending}
+                onClick={removePicked}
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("collections.removeFrom")}
+              </Button>
+            ),
+            item: (
+              <DropdownMenuItem
+                key="remove"
+                className="text-destructive"
+                disabled={remove.isPending}
+                onSelect={removePicked}
+              >
+                <Trash2 />
+                {t("collections.removeFrom")}
+              </DropdownMenuItem>
+            ),
+            destructive: true,
+          }
+        : null,
+    ],
+  });
 
   // Pictures open in the lightbox over the wall, by id rather than by index,
   // so a page arriving underneath does not swap the one somebody is looking
@@ -416,38 +522,40 @@ export function CollectionPage() {
     (file: FileSummary) => gp(toolDetailRoute(Tool.file, file.initiative_id, file.id)),
     [gp]
   );
-  // Any other file, where the collection has metadata, opens beside the
+  // Any other file, where the collection has properties, opens beside the
   // wall with its values there, and from there on its own page.
   const [besideId, setBesideId] = useState<number | null>(null);
   const besideFile = rows.find((row) => row.id === besideId);
-  const hasMetadata = (collection?.metadata.length ?? 0) > 0;
+  const hasProperties = (collection?.file_properties.length ?? 0) > 0;
   // A file beside the wall, or under a picture, is drawn as the collection's
   // file detail lays it out, measured against where it is drawn.
   const fileLayout = detailLayoutOf(layoutsQuery.data, "file") as StoredRegions | null;
   // What its file page requires of files going in: asked for once, before
   // they go, for all of them.
   const required = useMemo(() => requiredKeys(fileLayout), [fileLayout]);
-  const [goingIn, setGoingIn] = useState<{ files?: File[]; fileIds?: number[] } | null>(null);
-  const putIn = (
-    going: { files?: File[]; fileIds?: number[] },
-    metadata?: PropertyValueInput[]
-  ) => {
-    if (going.files) uploader.enqueue(going.files, metadata);
-    if (going.fileIds) addFile.mutate({ fileIds: going.fileIds, metadata });
-  };
-  const offer = (going: { files?: File[]; fileIds?: number[] }) => {
-    if (collection && asksForMetadata(collection, required)) {
+  const [goingIn, setGoingIn] = useState<number[] | null>(null);
+  const putIn = (fileIds: number[], values?: PropertyValueInput[]) =>
+    addFile.mutate({ fileIds, properties: values });
+  const offer = (fileIds: number[]) => {
+    if (collection && asksForProperties(collection, required)) {
       setChoosing(false);
-      setGoingIn(going);
+      setGoingIn(fileIds);
     } else {
-      putIn(going);
+      putIn(fileIds);
     }
   };
+  // Files dropped or picked go up through Files' dialog, which asks those
+  // values with who may open them and what they are linked to.
+  const [uploading, setUploading] = useState<DroppedFile[] | null>(null);
+  const uploadingInto = useMemo(
+    () => (collection ? { collection, required } : undefined),
+    [collection, required]
+  );
   // The file whose values are open, beside the wall or under its picture, in
   // the mode the reader has it in.
   const fileMode = useItemMode(
     ContentKind.file,
-    (hasMetadata && (besideId ?? openId)) || 0,
+    (hasProperties && (besideId ?? openId)) || 0,
     canEdit
   );
   const fileContext = collection
@@ -472,13 +580,13 @@ export function CollectionPage() {
     (file: FileSummary, options: GridToggleOptions) => {
       if (selection.active) selection.toggle(file as FileRow, options);
       else if (file.kind === FileKind.image) setOpenId(file.id);
-      else if (hasMetadata) setBesideId(file.id);
+      else if (hasProperties) setBesideId(file.id);
       else void navigate({ to: fileRoute(file) });
     },
-    [selection.active, selection.toggle, navigate, fileRoute, hasMetadata]
+    [selection.active, selection.toggle, navigate, fileRoute, hasProperties]
   );
   // A table row's name opens it as the walls do, once the collection has
-  // metadata of its own; until then it goes to the file's page.
+  // properties of its own; until then it goes to the file's page.
   const openRow = useCallback((row: ToolIndexRow) => onActivate(row as FileRow, {}), [onActivate]);
   const lightboxItems = useMemo<LightboxItem[]>(
     () =>
@@ -523,6 +631,56 @@ export function CollectionPage() {
     );
   }
 
+  // A right click or a long press on a file, on a wall or in the table. On a
+  // picked file, the selection's; on another, that file's own.
+  const fileMenu = (file: FileSummary) =>
+    selecting && selectedIds.has(file.id) && bulk.menu ? (
+      bulk.menu
+    ) : (
+      <CollectionFileMenu
+        file={file}
+        onRemove={canEdit ? () => remove.mutate([file.id]) : undefined}
+      />
+    );
+  const listView = list ? (
+    <CollectionListView
+      kind={list}
+      definition={definition}
+      fields={fields}
+      files={rows}
+      groupByTags={groupByTags}
+      buckets={timelineQuery.data?.buckets}
+      onJump={onJump}
+      onActivate={onActivate}
+      selecting={selecting}
+      isSelected={isSelected}
+      onMove={
+        movable
+          ? (file, beside, after) => order.move({ fileId: file.id, beside: beside.id, after })
+          : undefined
+      }
+      onDragging={order.onDragging}
+      stepCounter={stepCounter}
+      table={(columns) => (
+        <ToolIndexTable
+          tool={Tool.file}
+          initiativeId={initiativeId ?? 0}
+          rows={rows}
+          laidOut={columns}
+          onOpen={hasProperties ? openRow : undefined}
+          rowMenu={(row) => fileMenu(row as FileRow)}
+          virtualize
+          reorderable={movable}
+          selection={selection}
+          sorting={view.sorting}
+          onSortingChange={setSorting}
+          columnVisibility={view.columns}
+          onColumnVisibilityChange={view.setColumns}
+        />
+      )}
+    />
+  ) : null;
+
   const listOptions = shown.map((layout) => ({
     value: layout.kind as CollectionList,
     label: t(listLayoutLooks[layout.kind].labelKey as never),
@@ -541,8 +699,7 @@ export function CollectionPage() {
               entity={collection}
               kind={{
                 archivable: "collection",
-                properties: propertySaves[ContentKind.collection],
-                saveTags: (ids) => update.mutateAsync({ tag_ids: ids }),
+                saves: tagSaves[ContentKind.collection],
               }}
             />
           }
@@ -564,31 +721,22 @@ export function CollectionPage() {
           activeCount: activeFilterCount,
         }}
         view={
-          list && listOptions.length > 1
+          list && (listOptions.length > 1 || groupable)
             ? {
                 value: list,
                 onChange: (next) => view.rememberLayout(next),
                 options: listOptions,
-                label: t("collections.views.label"),
+                items: groupable ? (
+                  <DropdownMenuCheckboxItem
+                    checked={groupByTags}
+                    onCheckedChange={(on) => setGrouping(on ? ["tags"] : [])}
+                  >
+                    <Tags className="h-4 w-4" />
+                    {t("collections.groupByTag")}
+                  </DropdownMenuCheckboxItem>
+                ) : null,
               }
             : undefined
-        }
-        trailing={
-          list === "masonry" || list === "grid" ? (
-            <Button
-              // The same shape as the filter button beside it: outline when
-              // off, secondary when on, label hidden on a narrow row.
-              variant={groupByTags ? "secondary" : "outline"}
-              size="sm"
-              className="h-9 gap-2"
-              aria-pressed={groupByTags}
-              aria-label={t("collections.groupByTag")}
-              onClick={() => setGrouping(groupByTags ? [] : ["tags"])}
-            >
-              <Tags className="h-4 w-4" />
-              <span className="hidden sm:inline">{t("collections.groupByTag")}</span>
-            </Button>
-          ) : null
         }
         onEnterSelection={!selecting && rows.length > 0 ? selection.enter : undefined}
         actions={
@@ -599,31 +747,42 @@ export function CollectionPage() {
             </Button>
           ) : null
         }
-        menuItems={
-          canEdit || layoutsQuery.data?.can_configure ? (
-            <>
-              {canEdit ? (
-                <DropdownMenuItem onSelect={() => dropzoneRef.current?.open()}>
-                  <Upload className="h-4 w-4" />
-                  {t("collections.uploadFiles")}
-                </DropdownMenuItem>
-              ) : null}
-              {layoutsQuery.data?.can_configure && collection ? (
-                <DropdownMenuItem onSelect={() => setLayoutsOpen(true)}>
-                  <LayoutsIcon className="h-4 w-4" />
-                  {t("layouts:tab")}
-                </DropdownMenuItem>
-              ) : null}
-              {history.item}
-              {canEdit ? (
-                <DropdownMenuItem onSelect={() => setTrashing(true)}>
-                  <Trash2 className="h-4 w-4" />
-                  {t("collections.trash")}
-                </DropdownMenuItem>
-              ) : null}
-            </>
-          ) : null
-        }
+        menuItems={menuGroups([
+          [
+            canEdit ? (
+              <DropdownMenuItem key="upload" onSelect={() => dropzoneRef.current?.open()}>
+                <Upload />
+                {t("collections.uploadFiles")}
+              </DropdownMenuItem>
+            ) : null,
+            canEdit && canPickFolders ? (
+              <DropdownMenuItem key="uploadFolder" onSelect={() => dropzoneRef.current?.open(true)}>
+                <FolderUp />
+                {t("collections.uploadFolder")}
+              </DropdownMenuItem>
+            ) : null,
+            layoutsQuery.data?.can_configure && collection ? (
+              <DropdownMenuItem key="layouts" onSelect={() => setLayoutsOpen(true)}>
+                <LayoutsIcon />
+                {t("layouts:tab")}
+              </DropdownMenuItem>
+            ) : null,
+            history.item,
+          ],
+          [<CopyLinkEntry key="link" kind={ContentKind.collection} id={collectionId} />],
+          [
+            canEdit ? (
+              <DropdownMenuItem
+                key="trash"
+                className="text-destructive"
+                onSelect={() => setTrashing(true)}
+              >
+                <Trash2 />
+                {t("collections.trash")}
+              </DropdownMenuItem>
+            ) : null,
+          ],
+        ])}
       />
 
       <ToolFilterPanel
@@ -676,25 +835,8 @@ export function CollectionPage() {
         </ToolFilterFields>
       </ToolFilterPanel>
 
-      <BulkAccessSection
-        selection={selection}
-        tool={Tool.file}
-        invalidate={() => void feed.refetch()}
-        actions={
-          canEdit ? (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={selection.selectedItems.length === 0}
-              pending={remove.isPending}
-              onClick={() => remove.mutate(selection.selectedItems.map((row) => row.id))}
-            >
-              <Trash2 className="h-4 w-4" />
-              {t("collections.removeFrom")}
-            </Button>
-          ) : null
-        }
-      />
+      {bulk.bar}
+      {bulk.dialogs}
 
       <UploadProgress
         jobs={uploader.jobs}
@@ -723,8 +865,8 @@ export function CollectionPage() {
 
       <CollectionDropzone
         ref={dropzoneRef}
-        enabled={canEdit && !choosing}
-        onFiles={(files) => offer({ files })}
+        enabled={canEdit && !choosing && uploading === null}
+        onFiles={setUploading}
         className="min-h-40 rounded-xl"
       >
         {feed.isLoading || layoutsQuery.isLoading ? (
@@ -750,42 +892,17 @@ export function CollectionPage() {
               </>
             ) : null}
           </div>
+        ) : list === "table" ? (
+          listView
         ) : list ? (
-          <CollectionListView
-            kind={list}
-            definition={definition}
-            fields={fields}
-            files={rows}
-            groupByTags={groupByTags}
-            buckets={timelineQuery.data?.buckets}
-            onJump={onJump}
-            onActivate={onActivate}
-            selecting={selecting}
-            isSelected={isSelected}
-            onMove={
-              movable
-                ? (file, beside, after) => order.move({ fileId: file.id, beside: beside.id, after })
-                : undefined
-            }
-            onDragging={order.onDragging}
-            stepCounter={stepCounter}
-            table={(columns) => (
-              <ToolIndexTable
-                tool={Tool.file}
-                initiativeId={initiativeId ?? 0}
-                rows={rows}
-                laidOut={columns}
-                onOpen={hasMetadata ? openRow : undefined}
-                virtualize
-                reorderable={movable}
-                selection={selection}
-                sorting={view.sorting}
-                onSortingChange={setSorting}
-                columnVisibility={view.columns}
-                onColumnVisibilityChange={view.setColumns}
-              />
-            )}
-          />
+          <ContextMenuArea
+            menu={(key) => {
+              const file = rows.find((row) => String(row.id) === key);
+              return file ? fileMenu(file) : null;
+            }}
+          >
+            <div>{listView}</div>
+          </ContextMenuArea>
         ) : null}
         {/* The bottom of the list asks for the next page as it comes into view. */}
         <LoadMore
@@ -824,7 +941,7 @@ export function CollectionPage() {
         index={Math.max(openIndex, 0)}
         onIndexChange={(index) => setOpenId(pictures[index]?.id ?? null)}
         onNearEnd={onNearEnd}
-        panel={lightboxFile && hasMetadata ? drawFile(lightboxFile) : undefined}
+        panel={lightboxFile && hasProperties ? drawFile(lightboxFile) : undefined}
         actions={
           lightboxFile ? (
             <Button
@@ -875,7 +992,7 @@ export function CollectionPage() {
           exclude={inCollection}
           open={choosing}
           onOpenChange={setChoosing}
-          onPick={(fileId) => offer({ fileIds: [fileId] })}
+          onPick={(fileId) => offer([fileId])}
           pending={addFile.isPending}
           text={{
             title: t("collections.addFiles"),
@@ -885,15 +1002,27 @@ export function CollectionPage() {
         />
       ) : null}
       {collection ? (
-        <RequiredMetadataDialog
+        <CreateFileDialog
+          open={uploading !== null}
+          onOpenChange={(open) => {
+            if (!open) setUploading(null);
+          }}
+          initiativeId={collection.initiative_id}
+          initialFiles={uploading ?? NO_FILES}
+          queue={uploader.enqueue}
+          collection={uploadingInto}
+        />
+      ) : null}
+      {collection ? (
+        <RequiredPropertiesDialog
           collection={collection}
           keys={required}
           open={goingIn !== null}
           onOpenChange={(open) => {
             if (!open) setGoingIn(null);
           }}
-          onConfirm={(metadata) => {
-            if (goingIn) putIn(goingIn, metadata);
+          onConfirm={(values) => {
+            if (goingIn) putIn(goingIn, values);
             setGoingIn(null);
           }}
         />

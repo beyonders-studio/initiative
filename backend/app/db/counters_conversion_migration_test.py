@@ -137,7 +137,7 @@ async def _as_released(session: AsyncSession, schema: str) -> None:
             f" FROM {s}.counters c JOIN {s}.counter_groups g ON g.id = c.counter_group_id"
         ),
         (
-            f"CREATE POLICY counted_read ON {s}.metadata_values AS RESTRICTIVE FOR SELECT"
+            f"CREATE POLICY counted_read ON {s}.property_values AS RESTRICTIVE FOR SELECT"
             f" USING (entity_type <> 'counter' OR EXISTS"
             f" (SELECT 1 FROM {s}.counted WHERE counted.id = entity_id))"
         ),

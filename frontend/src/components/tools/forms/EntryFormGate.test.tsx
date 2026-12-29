@@ -14,7 +14,7 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { type FormResponseWrite, MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { type FormResponseWrite, PropertyType } from "@/api/generated/initiativeAPI.schemas";
 
 import { EntryFormGate } from "./EntryFormGate";
 
@@ -23,7 +23,7 @@ const owing = () => {
   const answered: FormResponseWrite[] = [];
   const question = buildFormQuestion({
     required: true,
-    definition: { id: 501, name: "How did you find us?", type: MetadataType.text },
+    definition: { id: 501, name: "How did you find us?", type: PropertyType.text },
   });
   server.use(
     communityHttp.get("/entry-form", () =>

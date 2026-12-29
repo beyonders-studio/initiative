@@ -16,13 +16,12 @@ from app.schemas.base import (
 from app.schemas.platform.user import UserPublic
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
+from app.schemas.tenant.folder import FolderOnCreate, FolderSummaryBase
 from app.schemas.tenant.initiative import InitiativeSummary
 from app.schemas.tenant.ownership import OwnerPluginSummary, owner_profile
-from app.schemas.tenant.property import PropertiesOnCreate
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
 from app.schemas.tenant.task_status import TaskStatusRead
 from app.schemas.tenant.task_type import TaskTypeRead
-from app.schemas.tenant.tool import ToolSummaryBase
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.db.guild_standing import ActorContext
@@ -43,7 +42,7 @@ class ProjectBase(SanitizedBaseModel):
     """The day it ends."""
 
 
-class ProjectCreate(ProjectBase, PropertiesOnCreate):
+class ProjectCreate(ProjectBase, FolderOnCreate):
     name: TitleStr
     initiative_id: int | None = None
     is_template: bool = False
@@ -83,7 +82,7 @@ class ProjectCan(ToolCan):
     """Configure the project: pin it, and set its views and which it opens on."""
 
 
-class ProjectRead(ProjectBase, ToolSummaryBase[ProjectCan]):
+class ProjectRead(ProjectBase, FolderSummaryBase[ProjectCan]):
     initiative_id: int
     # ``validate_by_name`` so ``derived_fields`` can set ``owner``,
     # ``owner_plugin``, ``task_statuses`` and ``task_types`` by name; their aliases keep

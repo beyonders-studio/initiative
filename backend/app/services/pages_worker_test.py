@@ -1,0 +1,210 @@
+"""A Pages file since 2013, which is Apple's messages."""
+
+from __future__ import annotations
+
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+from docling.backend.iwork import archives, pages_iwa
+from docling.backend.iwork.archives import IWAObject, safe_fields
+from numbers_parser.generated.TSDArchives_pb2 import GroupArchive
+from numbers_parser.generated.TSWPArchives_pb2 import (
+    CharacterStyleArchive,
+    FootnoteReferenceAttachmentArchive,
+    NumberAttachmentArchive,
+    ParagraphStyleArchive,
+    ShapeInfoArchive,
+    ShapeStyleArchive,
+    StorageArchive,
+)
+
+from app.services import pages_worker
+
+
+def test_a_run_looks_as_its_paragraphs_style_then_its_own_say() -> None:
+    parent = ParagraphStyleArchive()
+    says = parent.char_properties
+    says.font_name, says.font_size, says.bold = "AvenirNext-DemiBold", 12, False
+    says.font_color.model, says.font_color.w = says.font_color.white, 0
+
+    child = ParagraphStyleArchive()
+    child.super.parent.identifier = 1
+    says = child.char_properties
+    says.font_size = 20
+    says.font_color.model = says.font_color.cmyk
+    says.font_color.c, says.font_color.m = 0, 1
+    says.font_color.y, says.font_color.k = 1, 0.5
+
+    own = CharacterStyleArchive()
+    says = own.char_properties
+    says.bold, says.superscript, says.background_color_null = False, 1, True
+
+    storage = StorageArchive()
+    for table, starts in (
+        (storage.table_para_style, ((0, 2), (9, 1))),
+        (storage.table_char_style, ((4, 3), (6, None))),
+    ):
+        for at, style in starts:
+            entry = table.entries.add(character_index=at)
+            if style:
+                entry.object.identifier = style
+
+    kinds = (
+        (parent, archives.TSWP_PARAGRAPH_STYLE),
+        (child, archives.TSWP_PARAGRAPH_STYLE),
+        (own, archives.TSWP_CHARACTER_STYLE),
+    )
+    objects = {
+        at: IWAObject(at, kind, style.SerializePartialToString())
+        for at, (style, kind) in enumerate(kinds, 1)
+    }
+    runs = pages_worker._iwa_storage_runs(
+        safe_fields(storage.SerializePartialToString()), objects
+    )
+
+    base = {"font": "Avenir Next", "bold": True, "size": 12, "color": "#000000"}
+    paragraph = base | {"size": 20, "color": "#800000"}
+    script = {"bold": False, "super": True, "sub": False, "fill": ""}
+    assert runs.characters == [
+        (0, paragraph),
+        (4, paragraph | script),
+        (6, paragraph),
+        (9, base),
+    ]
+
+
+def _field(number: int, value: int | bytes) -> bytes:
+    """One field of a message Apple's published definitions leave out."""
+
+    def varint(n: int) -> bytes:
+        return bytes([n]) if n < 128 else bytes([n & 127 | 128]) + varint(n >> 7)
+
+    if isinstance(value, int):
+        return varint(number << 3) + varint(value)
+    return varint(number << 3 | 2) + varint(len(value)) + value
+
+
+def test_notes_boxes_headers_and_page_numbers_are_where_they_stand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    objects: dict[int, IWAObject] = {}
+
+    def add(kind: int, message: Any) -> bytes:
+        """Adds an object, and gives the reference to it."""
+        payload = (
+            message
+            if isinstance(message, bytes)
+            else message.SerializePartialToString()
+        )
+        objects[len(objects) + 1] = IWAObject(len(objects) + 1, kind, payload)
+        return _field(1, len(objects))
+
+    def text(words: str, **tables: list[tuple[int, bytes]]) -> bytes:
+        storage = StorageArchive(text=[words])
+        for table, entries in tables.items():
+            for at, reference in entries:
+                entry = getattr(storage, table).entries.add(character_index=at)
+                entry.object.ParseFromString(reference)
+        return add(archives.TSWP_STORAGE_ARCHIVE, storage)
+
+    note = FootnoteReferenceAttachmentArchive()
+    note.contained_storage.ParseFromString(text("\ufffc A leaf."))
+    page = NumberAttachmentArchive()
+    page.super.kind = page.super.kKindPageNumber
+
+    parent, style = ShapeStyleArchive(), ShapeStyleArchive()
+    fill = parent.super.shape_properties.fill.color
+    fill.model, fill.r = fill.rgb, 1
+    style.super.super.parent.ParseFromString(add(2025, parent))
+    stroke = style.super.shape_properties.stroke
+    stroke.color.model, stroke.width = stroke.color.rgb, 2
+    box = ShapeInfoArchive()
+    box.owned_storage.ParseFromString(text("Boxed"))
+    box.super.style.ParseFromString(add(2025, style))
+    box.super.pathsource.scalar_path_source.type = 0
+    geometry = box.super.super.geometry
+    geometry.size.width, geometry.size.height, geometry.angle = 100, 50, 30
+
+    def both(header: list[bytes], footer: list[bytes]) -> bytes:
+        said = [_field(1, each) for each in header] + [_field(2, f) for f in footer]
+        return add(pages_iwa.TP_HEADERS_AND_FOOTERS, b"".join(said))
+
+    number = [(0, add(2043, page))]
+    master = (
+        # Only the first page has its own.
+        _field(18, 1)
+        + _field(23, both([text("Cover")], []))
+        + _field(24, both([text("Unused")], []))
+        + _field(
+            25, both([text(""), text("Mid")], [text("\ufffc", table_attachment=number)])
+        )
+    )
+    body = text(
+        # The file counts an emoji as two, and so a character of its own that
+        # looks like a mark.
+        "Tea \U0001f375\U000f0000\ufffc is\nhot",
+        table_footnote=[(8, add(archives.TSWP_NOTE, note))],
+        table_section=[(0, add(pages_iwa.TP_PAGE_MASTER, master))],
+    )
+    plate = ShapeInfoArchive()
+    plate.super.pathsource.scalar_path_source.type = 0
+    geometry = plate.super.super.geometry
+    geometry.position.x, geometry.position.y = 5, 6
+    geometry.size.width, geometry.size.height = 10, 20
+    group, outer = GroupArchive(), GroupArchive()
+    group.children.add().ParseFromString(add(archives.TSWP_SHAPE_INFO, plate))
+    where = group.super.geometry
+    where.position.x, where.position.y, where.size.width, where.size.height = 1, 2, 3, 4
+    outer.children.add().ParseFromString(add(archives.TSD_GROUP, group))
+    # The lowest is first, whatever its number.
+    boxed = _field(1, add(archives.TSWP_SHAPE_INFO, box))
+    drawables = add(10010, _field(1, add(archives.TSD_GROUP, outer)) + boxed)
+    add(pages_iwa.TP_DOCUMENT_ARCHIVE, _field(4, body) + _field(20, drawables))
+    monkeypatch.setattr(pages_iwa, "read_objects", lambda *_: objects)
+    file = tmp_path / "a.pages"
+    with zipfile.ZipFile(file, "w") as package:
+        package.writestr("Index/Document.iwa", b"")
+
+    def plain(*runs: object) -> dict[str, object]:
+        return {"runs": list(runs), "heading": None, "list": None}
+
+    def part(name: str, pages: str, place: str, *runs: object) -> dict[str, object]:
+        blocks = [plain(*runs)]
+        return {"part": name, "pages": pages, "place": place, "blocks": blocks}
+
+    [first, *rest] = pages_worker.answer({"path": str(file)}, 10**6, 100)["blocks"]
+    noted = first["runs"][1]["note"]
+    assert first == plain(
+        ["Tea \U0001f375\ufffd", None, None],
+        {"note": noted, "look": None},
+        [" is", None, None],
+    )
+    seen = {"width": 10, "height": 20, "angle": 0, "preset": "roundRect"}
+    assert rest == [
+        plain(["hot", None, None]),
+        {
+            "group": True,
+            "blocks": [
+                {"at": [6, 8, 10, 20], "blocks": [{"shape": seen, "blocks": []}]}
+            ],
+        },
+        {
+            "shape": {
+                "width": 100,
+                "height": 50,
+                "angle": 30,
+                "preset": "roundRect",
+                "fill": "#ff0000",
+                "outline": "#000000",
+                "weight": 2,
+            },
+            "blocks": [plain(["Boxed", None, None])],
+        },
+        part("header", "first", "left", ["Cover", None, None]),
+        part("header", "default", "center", ["Mid", None, None]),
+        part("footer", "default", "left", {"field": "PAGE", "look": None}),
+        {"page": {"titlePg": True, "evenAndOddHeaders": False}, "blocks": []},
+        {"note": noted, "blocks": [plain(["A leaf.", None, None])]},
+    ]

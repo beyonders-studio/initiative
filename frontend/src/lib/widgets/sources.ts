@@ -7,7 +7,8 @@
  * installed listing's own widget binds: one of its endpoints, whose parameters
  * are declared in its manifest and checked at fetch time — the two slots here
  * are the ones a *definition* fills: which plug-in, and which of its sources.
- * An **item** is one thing, which the summary widget shows in full.
+ * An **item** is one thing, which the summary widget shows in full. **Values**
+ * are a widget's number written in by hand, each with the day it was written.
  *
  * The backend deliberately does not declare binding parameters: they belong to
  * the fetcher that consumes them, and mirroring them server-side would mean
@@ -48,7 +49,13 @@ export interface ItemParam extends BaseParam {
   kind: "item";
 }
 
-export type SourceParam = TextParam | SqlParam | ItemParam;
+/** Numbers written in by hand, today's replacing what was written earlier
+ *  today. */
+export interface ValuesParam extends BaseParam {
+  kind: "values";
+}
+
+export type SourceParam = TextParam | SqlParam | ItemParam | ValuesParam;
 
 export interface SourceDescriptor {
   /** Singular noun for one row, for counts and empty states. Rendered through
@@ -75,6 +82,10 @@ export const SOURCES: Record<WidgetSource, SourceDescriptor> = {
   item: {
     rowNoun: "row",
     params: [{ kind: "item", key: "ref", required: true }],
+  },
+  values: {
+    rowNoun: "row",
+    params: [{ kind: "values", key: "values" }],
   },
 };
 

@@ -16,6 +16,7 @@
       "names": {
         "backup": "Initiative backup",
         "atlassian": "Jira & Confluence",
+        "asana": "Asana",
         "todoist": "Todoist",
         "ticktick": "TickTick",
         "vikunja": "Vikunja"
@@ -23,6 +24,7 @@
       "descriptions": {
         "backup": "A .zip exported from Initiative, put back as it was.",
         "atlassian": "Projects and spaces read straight from your Atlassian site.",
+        "asana": "Portfolios and projects read straight from your Asana workspace.",
         "todoist": "A project exported as CSV.",
         "ticktick": "A backup CSV holding every list.",
         "vikunja": "The data.json from a Vikunja export."
@@ -88,7 +90,7 @@
     "people": {
       "prompt": "Who are these people here?",
       "note": "Pick who each person is here. Exact handle matches are filled in; leave one blank to keep just their name.",
-      "access": "Anyone assigned, invited or named in metadata is added to the initiative if you manage it, and gets access to what's imported.",
+      "access": "Anyone assigned, invited or named in a tag is added to the initiative if you manage it, and gets access to what's imported.",
       "comments_one": "{{count}} comment",
       "comments_other": "{{count}} comments",
       "unmapped": "Nobody here",
@@ -176,6 +178,77 @@
       "crossLinks_one": "{{count}} link between an issue and a page, joined up",
       "crossLinks_other": "{{count}} links between issues and pages, joined up"
     },
+    "asana": {
+      "connect": {
+        "prompt": "Connect to your Asana account.",
+        "tokenLabel": "Personal access token",
+        "tokenLink": "Create one in Asana's developer console",
+        "failed": "We couldn't connect to Asana."
+      },
+      "choose": {
+        "workspaceLabel": "Workspace",
+        "portfoliosLabel": "Portfolios you own",
+        "projectCount_one": "{{count}} project",
+        "projectCount_other": "{{count}} projects",
+        "portfoliosInside_one": "{{count}} portfolio inside",
+        "portfoliosInside_other": "{{count}} portfolios inside",
+        "portfoliosHint": "Each portfolio you tick becomes a new initiative, and so does each portfolio inside it. Their projects come with them.",
+        "portfoliosUnavailable": "Asana doesn't list portfolios in this workspace: they come with its Advanced plan.",
+        "projectsOnly": "Its projects can still come across.",
+        "tasks_one": "{{count}} task",
+        "tasks_other": "{{count}} tasks",
+        "archived": "archived",
+        "initiativeHint": "Where the projects you tick on their own arrive.",
+        "nothingHere": "This token can't see anything to bring in this workspace.",
+        "note": "Each project arrives as a new project. Nothing is written until you've reviewed what we found."
+      },
+      "fetch": {
+        "title": "Reading your Asana workspace…",
+        "progress": "{{tasks}} tasks from {{projects}} projects read so far"
+      },
+      "review": {
+        "portfolios_one": "{{count}} portfolio, as a new initiative",
+        "portfolios_other": "{{count}} portfolios, each as a new initiative",
+        "posts_one": "{{count}} status update, as a post",
+        "posts_other": "{{count}} status updates, as posts",
+        "goals_one": "{{count}} goal, as a Progress widget on a Goals dashboard",
+        "goals_other": "{{count}} goals, as Progress widgets on a Goals dashboard",
+        "linksOutside_one": "{{count}} link to a task you didn't pick",
+        "linksOutside_other": "{{count}} links to tasks you didn't pick",
+        "skippedTasks_one": "{{count}} task we couldn't read",
+        "skippedTasks_other": "{{count}} tasks we couldn't read",
+        "note": "Starting the import writes all of this: each portfolio into a new initiative, and the projects ticked on their own into the initiative you picked. Cancel throws it away.",
+        "leftBehind": {
+          "time_entries_one": "Time entries on {{count}} task; its total arrives as Time tracked (hours)",
+          "time_entries_other": "Time entries on {{count}} tasks; their totals arrive as Time tracked (hours)",
+          "followers_one": "Followers on {{count}} task",
+          "followers_other": "Followers on {{count}} tasks",
+          "likes_one": "{{count}} like on a task",
+          "likes_other": "{{count}} likes on tasks",
+          "approval_answers_one": "Answers on {{count}} approval task, which arrives done",
+          "approval_answers_other": "Answers on {{count}} approval tasks, which arrive done",
+          "other_project_values_one": "Section and field values {{count}} task has in its other projects",
+          "other_project_values_other": "Section and field values {{count}} tasks have in their other projects",
+          "contribution_weights_one": "Contribution weights set by hand on {{count}} goal",
+          "contribution_weights_other": "Contribution weights set by hand on {{count}} goals",
+          "cross_initiative_links_one": "{{count}} link that would cross into another initiative",
+          "cross_initiative_links_other": "{{count}} links that would cross into another initiative",
+          "projects_in_other_portfolios_one": "{{count}} project in more than one ticked portfolio, which arrives only with the first",
+          "projects_in_other_portfolios_other": "{{count}} projects in more than one ticked portfolio, which arrive only with the first",
+          "goals_without_work_one": "{{count}} goal whose projects and tasks aren't coming across",
+          "goals_without_work_other": "{{count}} goals whose projects and tasks aren't coming across",
+          "posts_not_allowed_one": "{{count}} status update, since the initiative you picked takes no posts from you",
+          "posts_not_allowed_other": "{{count}} status updates, since the initiative you picked takes no posts from you",
+          "goals_not_allowed_one": "{{count}} goal, since the initiative you picked takes no dashboards from you",
+          "goals_not_allowed_other": "{{count}} goals, since the initiative you picked takes no dashboards from you"
+        }
+      },
+      "errors": {
+        "IMPORT_SOURCE_AUTH": "Asana refused that token. Check it's a personal access token that hasn't been revoked.",
+        "IMPORT_SOURCE_UNREACHABLE": "We couldn't reach Asana, or couldn't read its answer. Try again in a few minutes.",
+        "IMPORT_SUPERADMIN_REQUIRED": "Only a superadmin can bring portfolios, because each becomes a new initiative."
+      }
+    },
     "jira": {
       "review": {
         "prompt": "Here's what we found. Nothing has been written yet.",
@@ -191,8 +264,8 @@
         "files_other": "{{count}} attached files, each as a file on its task ({{size}})",
         "sprints_one": "{{count}} sprint on {{calendars}} calendar(s)",
         "sprints_other": "{{count}} sprints on {{calendars}} calendar(s)",
-        "propertiesTitle": "Fields that become metadata",
-        "propertiesHint": "Untick any you don't want added to this initiative.",
+        "propertiesTitle": "Fields that become properties",
+        "propertiesHint": "Untick any you don't want added to the new projects.",
         "propertyCount_one": "{{count}} task",
         "propertyCount_other": "{{count}} tasks",
         "leftBehindTitle": "Not coming across",
@@ -266,8 +339,7 @@
         "addresses": "Address",
         "websites": "Website",
         "organization": "Organization",
-        "tags": "Tags",
-        "properties": "Properties"
+        "tags": "Tags"
       }
     }
   },
@@ -312,6 +384,8 @@
       "expired": "Expired"
     },
     "source": {
+      "asana": "Asana",
+      "atlassian": "Jira & Confluence",
       "backup": "Backup",
       "initiative-project": "Project",
       "initiative-file": "File",

@@ -35,7 +35,8 @@
     "tag": "Étiquette",
     "comment": "Commentaire",
     "post": "Publication",
-    "collection": "Collection"
+    "collection": "Collection",
+    "folder": "Dossier"
   },
   "switchHint": "Tab pour changer",
   "closeMatches": "Rien ne correspond exactement à « {{query}} ». Voici ce qui s’en rapproche le plus.",

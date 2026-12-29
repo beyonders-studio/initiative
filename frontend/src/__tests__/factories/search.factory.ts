@@ -75,6 +75,7 @@ export function buildTaggedEntity(overrides: Partial<TaggedEntity> = {}): Tagged
     initiative_id: hit.initiative_id ?? null,
     tool: hit.tool ?? null,
     tool_id: hit.tool_id ?? null,
+    folder_path: null,
     tool_title: `Tool ${counter}`,
     updated_at: null,
     ...overrides,

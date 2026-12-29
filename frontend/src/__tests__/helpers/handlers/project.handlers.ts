@@ -16,4 +16,10 @@ export const projectHandlers = [
   communityHttp.post("/projects/reorder", () => {
     return HttpResponse.json({ ok: true });
   }),
+
+  // A project by id; a literal route under /projects is not one.
+  communityHttp.get("/projects/:id", ({ params }) => {
+    const id = Number(params.id);
+    return Number.isFinite(id) ? HttpResponse.json(buildProject({ id })) : undefined;
+  }),
 ];

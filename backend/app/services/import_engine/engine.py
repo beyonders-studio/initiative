@@ -26,7 +26,7 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.messages import ImportEngineMessages
+from app.core.messages import ImportEngineMessages, InitiativeMessages
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.db import gucs
 from app.db.advisory_locks import LockNamespace, advisory_lock
@@ -113,9 +113,7 @@ async def load_target_initiative(
         )
     ).one_or_none()
     if initiative is None:
-        raise ImportEngineError(
-            ImportEngineMessages.IMPORT_INVALID_PARAMS, status_code=404
-        )
+        raise ImportEngineError(InitiativeMessages.NOT_FOUND, status_code=404)
 
     # Tool master switch, from the community's tool whose create permission
     # the importer names — never by string surgery on the permission key. The
@@ -399,9 +397,7 @@ def _spool_to_file(source: BinaryIO, max_bytes: int) -> Path:
                     break
                 total += len(chunk)
                 if total > max_bytes:
-                    raise ImportEngineError(
-                        ImportEngineMessages.IMPORT_TOO_LARGE, status_code=413
-                    )
+                    raise ImportEngineError(ImportEngineMessages.IMPORT_TOO_LARGE)
                 handle.write(chunk)
     except BaseException:
         path.unlink(missing_ok=True)

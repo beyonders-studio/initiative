@@ -33,6 +33,7 @@ __all__ = [
     "sheet_values",
     "shutdown",
     "widget_tables",
+    "write_dates",
 ]
 
 _BACKEND = Path(__file__).resolve().parents[2]
@@ -197,6 +198,13 @@ def draw_shapes(shapes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rectangle for a name the editor does not know (``serverEditor.ts``).
     Blocks: for a caller already off the event loop, as a renderer is."""
     return _answer({"op": "draw_shapes", "shapes": shapes})["shapes"]
+
+
+def write_dates(dates: list[dict[str, str]], now: str) -> list[str]:
+    """Date fields as the page writes them, for an export: each
+    ``{"format", "lang"}`` at ``now``, the ISO time on its reader's clock.
+    Blocks, as :func:`draw_shapes` does."""
+    return _answer({"op": "write_dates", "dates": dates, "now": now})["dates"]
 
 
 async def widget_tables(

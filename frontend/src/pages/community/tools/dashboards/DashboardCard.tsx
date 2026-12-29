@@ -8,6 +8,7 @@ import {
 } from "@/api/generated/initiativeAPI.schemas";
 import { TagBadgeList } from "@/components/tags/TagBadge";
 import { DashboardCanvas } from "@/components/tools/dashboards/DashboardCanvas";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { useWidgetCatalog } from "@/hooks/useDashboards";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toolDetailRoute } from "@/lib/tools";
@@ -92,6 +93,11 @@ export const DashboardCard = ({ dashboard }: { dashboard: DashboardSummary }) =>
             {dashboard.name}
           </Link>
         </h3>
+        <RowFolderPath
+          tool={Tool.dashboard}
+          initiativeId={dashboard.initiative_id}
+          folderId={dashboard.folder_id}
+        />
         {dashboard.description ? (
           <p className="line-clamp-2 text-muted-foreground text-sm">{dashboard.description}</p>
         ) : null}

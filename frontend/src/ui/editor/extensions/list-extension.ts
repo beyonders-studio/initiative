@@ -1,4 +1,4 @@
-import { effect } from "@lexical/extension";
+import { effect, getExtensionDependencyFromEditor } from "@lexical/extension";
 import {
   $getListDepth,
   $insertList,
@@ -26,7 +26,9 @@ import {
   KEY_DOWN_COMMAND,
 } from "lexical";
 
+import { type ImagesConfig, ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
+import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
 
 const MAX_DEPTH = 7;
 
@@ -93,6 +95,23 @@ const numberFormatState = createState("numberFormat", {
   parse: (value): NumberFormat | undefined => NUMBER_FORMATS.find((format) => format === value),
 });
 
+/** What a bulleted list's level is marked with: a character, or a picture. */
+export type Bullet = string | { src: string };
+
+/** A saved bullet, or none where it is no bullet this draws. */
+export const parseBullet = (value: unknown): Bullet | undefined => {
+  if (typeof value === "string") return /^[^\s\p{C}]$/u.test(value) ? value : undefined;
+  const src = (value as { src?: unknown } | null | undefined)?.src;
+  return typeof src === "string" && sanitizeUrl(src) !== BLOCKED_URL ? { src } : undefined;
+};
+
+/** A list level's chosen bullet, kept on its list; without one it has the
+ *  theme's disc. */
+const bulletState = createState("bullet", {
+  parse: parseBullet,
+  isEqual: (a, b) => a === b || (typeof a === "object" && typeof b === "object" && a.src === b.src),
+});
+
 /** The list the selection starts in. */
 export const $selectedList = (): ListNode | null => {
   const selection = $getSelection();
@@ -108,19 +127,54 @@ export const $setNumberFormat = (list: ListNode, format: NumberFormat) =>
 const $numberFormat = (list: ListNode) =>
   list.getListType() === "number" ? $getState(list, numberFormatState) : undefined;
 
-/** Draw a list's format over the one the theme gives its depth, which is
- *  marked important. */
-function drawFormat(element: HTMLElement, format: NumberFormat | undefined) {
-  if (format) element.style.setProperty("list-style-type", format, "important");
-  else element.style.removeProperty("list-style-type");
+/** The bulleted list the selection starts in, made of what is selected where
+ *  that is in none. */
+export const $selectedBulletList = (): ListNode | null => {
+  if ($selectedList()?.getListType() !== "bullet") $insertList("bullet");
+  return $selectedList();
+};
+
+/** Mark a list with `bullet`, or with the theme's again. */
+export const $setBullet = (list: ListNode, bullet: Bullet | undefined) =>
+  $setState(list, bulletState, bullet);
+
+/** The bullet a list chose, which only a bulleted list has. */
+export const $bullet = (list: ListNode) =>
+  list.getListType() === "bullet" ? $getState(list, bulletState) : undefined;
+
+/** Draw a list's own numbers or bullets over the ones the theme gives its
+ *  depth, which are marked important. A picture is drawn by the theme, at the
+ *  height of the text: CSS's `list-style-image` can't be sized. */
+function $drawMarkers(
+  element: HTMLElement,
+  list: ListNode,
+  resolveSrc: ImagesConfig["resolveSrc"]
+) {
+  const bullet = $bullet(list);
+  const { style } = element;
+  // The spaces stand in for the gap a disc has.
+  const type =
+    typeof bullet === "string"
+      ? `"${bullet.replace(/["\\]/, "\\$&")}\u00a0\u00a0"`
+      : $numberFormat(list);
+  if (type) style.setProperty("list-style-type", type, "important");
+  else style.removeProperty("list-style-type");
+
+  const picture = typeof bullet === "object" ? resolveSrc(bullet.src, "display") : null;
+  element.toggleAttribute("data-picture-bullet", picture !== null);
+  if (picture === null) style.removeProperty("--picture-bullet");
+  else {
+    const address = picture.replace(/["\\\p{Cc}]/gu, encodeURIComponent);
+    style.setProperty("--picture-bullet", `url("${address}")`);
+  }
 }
 
 /** Lists as a word processor has them: no deeper than {@link MAX_DEPTH}, made
- *  and ended from the keyboard, and each numbered level counting its own way,
- *  drawn and copied out. */
+ *  and ended from the keyboard, and each level counting its own way or with a
+ *  bullet of its own, drawn and copied out. */
 export const DocumentListExtension = defineExtension({
   name: "@initiative/lists",
-  dependencies: [SuggestionsExtension],
+  dependencies: [ImagesExtension, SuggestionsExtension],
   html: {
     export: new Map([
       [
@@ -128,7 +182,8 @@ export const DocumentListExtension = defineExtension({
         (editor, node) => {
           const output = (node as ListNode).exportDOM(editor);
           if (isHTMLElement(output.element)) {
-            drawFormat(output.element, $numberFormat(node as ListNode));
+            const { resolveSrc } = getExtensionDependencyFromEditor(editor, ImagesExtension).config;
+            $drawMarkers(output.element, node as ListNode, resolveSrc);
           }
           return output;
         },
@@ -137,6 +192,7 @@ export const DocumentListExtension = defineExtension({
   },
   register: (editor, _config, state) => {
     const { mode } = state.getDependency(SuggestionsExtension).output;
+    const { resolveSrc } = state.getDependency(ImagesExtension).config;
     return mergeRegister(
       editor.registerCommand(
         INDENT_CONTENT_COMMAND,
@@ -151,7 +207,7 @@ export const DocumentListExtension = defineExtension({
               const list = $getNodeByKey(key);
               const dom = editor.getElementByKey(key);
               if (mutation !== "destroyed" && $isListNode(list) && dom) {
-                drawFormat(dom, $numberFormat(list));
+                $drawMarkers(dom, list, resolveSrc);
               }
             }
           }),

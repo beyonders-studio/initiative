@@ -186,14 +186,14 @@ class WikiAdapter(DocumentAdapter):
         """The wiki and its pages, with no filed files. An initiative or
         community backup writes those as entries of their own and places them
         in the wiki from there. The pages come in reading order."""
-        from app.services.tenant import metadata as metadata_service
+        from app.services.tenant import properties as properties_service
         from app.services.tenant import tags as tags_service
         from app.services.tenant.wikis import load_pages
 
         wiki = await super().fetch(session, user, guild_id, wiki_id, access=access)
         pages = await load_pages(session, wiki.id, page_order=wiki.page_order)
         await tags_service.annotate_tags(session, pages)
-        await metadata_service.annotate_properties(session, pages)
+        await properties_service.annotate_properties(session, pages)
         return wiki, pages, []
 
     async def reach(
@@ -333,14 +333,19 @@ def build_wiki_file_item(
     wiki: Wiki, pages: list[WikiPage], ctx: BuildContext
 ) -> RenderItem:
     """The wiki as one file, in the format asked for, drawn in its theme."""
-    from app.services.export.i18n import et, export_locale
-    from app.services.export.lexical import blocks_from_editor_state
+    from app.services.export.lexical import (
+        HEADER_SETUP,
+        blocks_from_editor_state,
+        page_setup,
+    )
 
-    loc = export_locale(ctx.user)
     stem = export_stem(wiki.name, ctx.date)
     theme = ctx.theme_of(wiki)
     # Each page starts a page of its own in a PDF or a Word file.
     blocks: list[dict[str, Any]] = []
+    # One file has one set of headers and footers: the first page's that has any.
+    headers: list[dict[str, Any]] = []
+    setup: dict[str, Any] = {}
     assets: dict[str, dict[str, Any]] = {}
     widgets = ctx.prepared or DocumentWidgets()
     for page, depth in _reading_order([page for page in pages if not page.is_draft]):
@@ -352,18 +357,22 @@ def build_wiki_file_item(
         )
         if blocks:
             blocks.append({"type": "pagebreak"})
-        blocks.extend(page_blocks)
+        own = [block for block in page_blocks if block["type"] == "headerfooter"]
+        if own and not headers:
+            headers = own
+            page_set = page_setup(page.content["root"].get("$"))
+            setup = {key: page_set[key] for key in HEADER_SETUP if key in page_set}
+        blocks.extend(block for block in page_blocks if block["type"] != "headerfooter")
         for asset in page_assets:
             assets.setdefault(asset["key"], asset)
     return RenderItem(
         key=stem,
         data={
-            # Title and footer are the wiki's own name (user data).
             "title": wiki.name,
-            "footer": wiki.name,
-            "page_of": et("pageOf", loc),
+            "now": ctx.clock,
+            "page": setup,
             "stem": stem,
-            "blocks": blocks,
+            "blocks": [*blocks, *headers],
             "assets": list(assets.values()),
             "theme": theme.model_dump(mode="json"),
         },

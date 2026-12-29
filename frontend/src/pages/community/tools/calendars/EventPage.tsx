@@ -1,6 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Copy, Loader2, MoreHorizontal, Trash2, Unlink } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -11,7 +10,6 @@ import {
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
 import { SendButton } from "@/components/access/SendTo";
-import { isRepeating, occurrenceTarget } from "@/components/calendar/eventCalendarEntry";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { useScopePrompt } from "@/components/recurrence/OccurrenceScopeDialog";
@@ -20,13 +18,7 @@ import { SubscribeButton } from "@/components/tools/SubscribeButton";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolBreadcrumb } from "@/components/tools/ToolBreadcrumb";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import {
-  eventSaves,
-  useCalendarEvent,
-  useDeleteCalendarEvent,
-  useDuplicateCalendarEvent,
-  useOccurrenceAction,
-} from "@/hooks/useCalendarEvents";
+import { eventSaves, useCalendarEvent } from "@/hooks/useCalendarEvents";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
@@ -36,23 +28,14 @@ import { useRouteId } from "@/hooks/useRouteId";
 import { sharedTarget, useToolLayouts } from "@/hooks/useToolLayouts";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { EVENT_DETAIL } from "@/lib/layouts/eventLayout";
-import { usePluginMenuActions } from "@/lib/layouts/plugins";
-import { toast } from "@/lib/mascotToast";
 import { eventRoute, toolDetailRoute, toolListRoute } from "@/lib/tools";
-import { Button } from "@/ui/button";
-import { ConfirmDialog } from "@/ui/confirm-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
 import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
 import { DetailPageSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
+
+import { EventPageMenu } from "./EventMenu";
 
 /**
  * An event's detail: every field of it, each saved on its own where the reader
@@ -91,27 +74,8 @@ export function EventPage() {
     leaving.current = true;
     void navigate({ to });
   };
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const deleteEvent = useDeleteCalendarEvent({
-    onSuccess: () => {
-      toast.success(t("eventDeleted"));
-      leave(leaveTo);
-    },
-  });
   const toEvent = (moved: Pick<CalendarEventRead, "id" | "calendar_id">) =>
     leave(gp(eventRoute(initiativeId, moved.calendar_id, moved.id)));
-  const duplicateEvent = useDuplicateCalendarEvent({
-    onSuccess: (copy) => {
-      toast.success(t("common:subToolDuplicate.done"));
-      toEvent(copy);
-    },
-  });
-  const detach = useOccurrenceAction(event?.series_id ?? eventId ?? 0, "detach", {
-    onSuccess: (detached) => {
-      toast.success(t("occurrence.detached"));
-      toEvent(detached);
-    },
-  });
 
   // A repeating event's occurrence, or one with a row of its own: a change
   // asks which occurrences it is for.
@@ -132,7 +96,6 @@ export function EventPage() {
   const layoutsQuery = useToolLayouts(
     event?.initiative_id != null ? sharedTarget(Tool.calendar, event.initiative_id) : null
   );
-  const pluginActions = usePluginMenuActions("calendar_event", eventId ?? 0, event?.initiative_id);
   const restore = useFieldRestore(eventSaves(occurrence), eventId ?? 0);
   const history = useVersionHistoryMenu({
     kind: ContentKind.calendar_event,
@@ -167,35 +130,9 @@ export function EventPage() {
   const shownEnd = new Date(
     Date.parse(shownStart) + Date.parse(event.end_at) - Date.parse(event.start_at)
   ).toISOString();
-  const repeating = isRepeating(event);
   // The occurrence a change here is about, by its start in the series.
   const occurrenceStart = event.original_start ?? shownStart;
 
-  const handleDelete = async () => {
-    if (!repeating) {
-      setDeleteConfirmOpen(true);
-      return;
-    }
-    const scope = await scopePrompt.ask("delete");
-    if (scope) {
-      deleteEvent.mutate({ eventId, ...occurrenceTarget(event, scope, occurrenceStart) });
-    }
-  };
-
-  // Opened at one date of a repeating event: that date alone, or the series.
-  const handleDuplicate = async () => {
-    const scope =
-      event.recurrence && occurrence
-        ? await scopePrompt.ask("duplicate", { scopes: ["this", "all"] })
-        : "all";
-    if (scope)
-      duplicateEvent.mutate({
-        eventId,
-        occurrence: scope === "this" ? occurrenceStart : undefined,
-      });
-  };
-
-  const menuPending = duplicateEvent.isPending || detach.isPending;
   const actions = (
     <div className="flex items-center gap-1">
       {canWrite ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : null}
@@ -220,63 +157,13 @@ export function EventPage() {
         communityId={event.community_id}
         onGone={() => leave(leaveTo)}
       />
-      {canWrite || pluginActions.items.length > 0 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={t("common:toolbar.moreActions")}
-              aria-busy={menuPending}
-            >
-              {menuPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <MoreHorizontal className="h-4 w-4" />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {canWrite ? (
-              <>
-                <DropdownMenuItem
-                  disabled={duplicateEvent.isPending}
-                  onSelect={() => void handleDuplicate()}
-                >
-                  <Copy className="h-4 w-4" />
-                  {t("common:subToolDuplicate.action")}
-                </DropdownMenuItem>
-                {repeating ? (
-                  <DropdownMenuItem
-                    disabled={detach.isPending}
-                    onSelect={() => detach.mutate(occurrenceStart)}
-                  >
-                    <Unlink className="h-4 w-4" />
-                    {t("occurrence.detach")}
-                  </DropdownMenuItem>
-                ) : null}
-                {history.item}
-              </>
-            ) : null}
-            {canWrite && pluginActions.items.length > 0 ? <DropdownMenuSeparator /> : null}
-            {pluginActions.items}
-            {canWrite ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  disabled={deleteEvent.isPending}
-                  onSelect={() => void handleDelete()}
-                >
-                  <Trash2 className="h-4 w-4" />
-                  {t("deleteEvent")}
-                </DropdownMenuItem>
-              </>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
+      <EventPageMenu
+        event={event}
+        occurrence={occurrence}
+        history={history.item}
+        leave={(to) => leave(gp(to))}
+        onDeleted={() => leave(leaveTo)}
+      />
     </div>
   );
 
@@ -306,18 +193,7 @@ export function EventPage() {
           actions,
         }}
       />
-      {pluginActions.dialog}
       {history.sheet}
-      <ConfirmDialog
-        open={deleteConfirmOpen}
-        onOpenChange={setDeleteConfirmOpen}
-        title={t("deleteEvent")}
-        description={t("deleteEventConfirm")}
-        confirmLabel={t("deleteEvent")}
-        onConfirm={() => deleteEvent.mutate({ eventId })}
-        isLoading={deleteEvent.isPending}
-        destructive
-      />
       {scopePrompt.dialog}
     </div>
   );

@@ -34,6 +34,12 @@ class CommonMessages:
     #: transport (``app.core.body_limit``) before any handler runs.
     REQUEST_TOO_LARGE = "REQUEST_TOO_LARGE"
 
+    #: An update set a field that always holds something to ``null``.
+    FIELD_CANNOT_BE_NULL = "FIELD_CANNOT_BE_NULL"
+
+    #: A name holds a character that starts a mention or a tag.
+    RESERVED_SIGIL_IN_NAME = "RESERVED_SIGIL_IN_NAME"
+
     #: An update named a description that is no longer the stored one.
     DESCRIPTION_CHANGED = "DESCRIPTION_CHANGED"
     #: A write named a version of the content that is no longer current.
@@ -259,8 +265,10 @@ class GuildMessages:
     #: The guild's roster no longer holds the seat that configures it, so the
     #: restore has to name the account that will.
     COMMUNITY_RESTORE_SEAT_REQUIRED = "COMMUNITY_RESTORE_SEAT_REQUIRED"
-    #: ``deleted`` is reached by deleting a guild and left by restoring it,
-    #: never by setting the status control to it.
+    #: ``deleted`` is reached by deleting a guild, never by setting the status
+    #: control to it.
+    COMMUNITY_DELETE_NOT_A_STATUS = "COMMUNITY_DELETE_NOT_A_STATUS"
+    #: ...and left by restoring it, not by a change of status.
     COMMUNITY_STATUS_NOT_SETTABLE = "COMMUNITY_STATUS_NOT_SETTABLE"
     #: Suspending a community, or lifting its suspension, needs a live
     #: ``moderate`` grant on it.
@@ -287,6 +295,10 @@ class GuildMessages:
     NOT_A_GUEST = "NOT_A_GUEST"
     GUEST_TIME_ENDED = "GUEST_TIME_ENDED"
     GUEST_GRANT_NOT_FOUND = "GUEST_GRANT_NOT_FOUND"
+    #: An item an invite gives without its kind, id and level, or with a role.
+    INVITE_GRANT_INCOMPLETE = "INVITE_GRANT_INCOMPLETE"
+    #: Items go on a guest invite, initiative roles on a member one.
+    INVITE_GRANT_WRONG_FOR_INVITE = "INVITE_GRANT_WRONG_FOR_INVITE"
     # The community banned this person; no way in admits them until it is lifted.
     BANNED_FROM_COMMUNITY = "BANNED_FROM_COMMUNITY"
     # A timeout is for members and guests: an administrator keeps the settings
@@ -496,11 +508,15 @@ class TaskMessages:
     NO_LATER_OCCURRENCE = "TASK_NO_LATER_OCCURRENCE"
     #: A task cannot be part of itself or of one of its own parts.
     PARENT_IS_PART = "TASK_PARENT_IS_PART"
+    #: Somebody asked to approve it has not, or has left: it is not done, and
+    #: does not move to another project, until they have.
+    AWAITING_APPROVAL = "TASK_AWAITING_APPROVAL"
 
 
 class ChecklistMessages:
     ITEM_NOT_FOUND = "CHECKLIST_ITEM_NOT_FOUND"
     DUPLICATE_ITEM_ID = "CHECKLIST_DUPLICATE_ITEM_ID"
+    INVALID_ITEM_ID = "INVALID_CHECKLIST_ITEM_ID"
     TEXT_EMPTY = "CHECKLIST_TEXT_EMPTY"
     TOO_LONG = "CHECKLIST_TOO_LONG"
     #: The line names only people or things, which leaves no title for a task.
@@ -614,6 +630,11 @@ class TagMessages:
     # Shared by every set-tags / bulk-tags surface: one or more of the
     # submitted tag ids does not resolve to an active tag in this guild.
     INVALID_TAG_IDS = "INVALID_TAG_IDS"
+    MERGE_INTO_ITSELF = "TAG_MERGE_INTO_ITSELF"
+    #: Tags merged are of one type, and money in one currency.
+    MERGE_TYPES_DIFFER = "TAG_MERGE_TYPES_DIFFER"
+    #: The tag to merge is on something the request may not edit.
+    MERGE_VALUE_NOT_EDITABLE = "TAG_MERGE_VALUE_NOT_EDITABLE"
 
 
 class PropertyMessages:
@@ -628,13 +649,14 @@ class PropertyMessages:
     CURRENCY_REQUIRED = "PROPERTY_CURRENCY_REQUIRED"
     #: A counter's minimum is at most its maximum.
     COUNTER_MIN_GREATER_THAN_MAX = "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX"
-    #: Properties merged into one metadata field are of one type, and money in
-    #: one currency.
+    #: Properties made one tag are of one type, and money in one currency.
     PROMOTE_TYPES_DIFFER = "PROPERTY_PROMOTE_TYPES_DIFFER"
     #: A value to move sits on something the request may not edit.
     PROMOTE_VALUE_NOT_EDITABLE = "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
     #: A signature is written only by a person signing as themselves.
     SIGNER_ONLY = "PROPERTY_SIGNER_ONLY"
+    #: A community's own tool, in no initiative, holds no properties.
+    COMMUNITY_TOOL = "PROPERTY_COMMUNITY_TOOL"
 
 
 class AttachmentMessages:
@@ -674,6 +696,7 @@ class FileMessages:
     NOT_CONVERTIBLE = "FILE_NOT_CONVERTIBLE"
     TOO_LARGE_TO_CONVERT = "FILE_TOO_LARGE_TO_CONVERT"
     UNREADABLE_TEXT = "FILE_UNREADABLE_TEXT"
+    PASSWORD_PROTECTED = "FILE_PASSWORD_PROTECTED"
     TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED"
     REFUSED_BY_SCAN = "FILE_REFUSED_BY_SCAN"
     SCANNER_UNAVAILABLE = "FILE_SCANNER_UNAVAILABLE"
@@ -1471,6 +1494,17 @@ class PostMessages:
     POLL_NOT_PUBLISHED = "POST_POLL_NOT_PUBLISHED"
 
 
+class FolderMessages:
+    #: No such folder, or none the reader is shown: the two read alike.
+    NOT_FOUND = "FOLDER_NOT_FOUND"
+    #: Its name is unique among the folders beside it.
+    NAME_ALREADY_EXISTS = "FOLDER_NAME_ALREADY_EXISTS"
+    INSIDE_ITSELF = "FOLDER_INSIDE_ITSELF"
+    TOO_DEEP = "FOLDER_TOO_DEEP"
+    #: Things are moved within one initiative at a time.
+    ONE_INITIATIVE = "FOLDER_ONE_INITIATIVE"
+
+
 class CollectionMessages:
     #: A file named for a collection is not one of its initiative's files the
     #: reader can open.
@@ -2032,24 +2066,24 @@ class PluginChannelMessages:
     #: A config state outside what a plug-in may report.
     INVALID_CONFIG_STATE = "PLUGIN_CHANNEL_INVALID_CONFIG_STATE"
 
-    # --- metadata ---
-    #: A metadata key that is not a lowercase letter followed by lowercase
+    # --- properties ---
+    #: A property key that is not a lowercase letter followed by lowercase
     #: letters, digits, ``_`` and ``.``, or is longer than the cap.
-    METADATA_KEY_INVALID = "PLUGIN_CHANNEL_METADATA_KEY_INVALID"
+    PROPERTY_KEY_INVALID = "PLUGIN_CHANNEL_PROPERTY_KEY_INVALID"
     #: One value is larger, as JSON, than a value may be.
-    METADATA_VALUE_TOO_LARGE = "PLUGIN_CHANNEL_METADATA_VALUE_TOO_LARGE"
+    PROPERTY_VALUE_TOO_LARGE = "PLUGIN_CHANNEL_PROPERTY_VALUE_TOO_LARGE"
     #: The write would leave more keys, or more bytes, on the item or the
     #: install than it may hold.
-    METADATA_LIMIT_REACHED = "PLUGIN_CHANNEL_METADATA_LIMIT_REACHED"
+    PROPERTY_LIMIT_REACHED = "PLUGIN_CHANNEL_PROPERTY_LIMIT_REACHED"
     #: No item of that kind and id that the install can read.
-    METADATA_ITEM_NOT_FOUND = "PLUGIN_CHANNEL_METADATA_ITEM_NOT_FOUND"
+    PROPERTY_ITEM_NOT_FOUND = "PLUGIN_CHANNEL_PROPERTY_ITEM_NOT_FOUND"
     #: A change upserts or removes elements of a key that is not a list field
     #: on the item's kind, or sets a list field to what is not a list of
     #: elements.
-    METADATA_LIST_MISMATCH = "PLUGIN_CHANNEL_METADATA_LIST_MISMATCH"
+    PROPERTY_LIST_MISMATCH = "PLUGIN_CHANNEL_PROPERTY_LIST_MISMATCH"
     #: A value that is not one of its key's kind: a field's, as the pinned
     #: version declares it.
-    METADATA_VALUE_INVALID = "PLUGIN_CHANNEL_METADATA_VALUE_INVALID"
+    PROPERTY_VALUE_INVALID = "PLUGIN_CHANNEL_PROPERTY_VALUE_INVALID"
 
 
 class WebhookSubscriptionMessages:

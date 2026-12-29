@@ -12,6 +12,8 @@ from fastapi import APIRouter, Depends
 from sqlmodel import select
 
 from app.api.deps import GuildContextDep, RLSSessionDep, require_surface
+from app.api.refusals import refuses
+from app.core.messages import FormMessages
 from app.db.guild_standing import GuildContext
 from app.models.platform.guild import AdminSurface
 from app.models.tenant.guild_setting import GuildSetting
@@ -57,7 +59,11 @@ async def read_entry_form(
     return await _read(session, await _settings(session), guild_context)
 
 
-@router.put("", response_model=EntryFormRead)
+@router.put(
+    "",
+    response_model=EntryFormRead,
+    responses=refuses({422: [FormMessages.ASKED_FORM_INVALID]}),
+)
 async def set_entry_form(
     entry_in: EntryFormUpdate, session: RLSSessionDep, guild_context: MembersWrite
 ) -> EntryFormRead:

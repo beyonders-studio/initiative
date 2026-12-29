@@ -17,6 +17,18 @@
     "copied": "¡Copiado!",
     "unavailable": "No se pudo copiar: cópialo a mano"
   },
+  "contextMenu": {
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "cut": "Cortar",
+    "paste": "Pegar",
+    "pasteAsPlainText": "Pegar como texto sin formato",
+    "addToDictionary": "Añadir al diccionario",
+    "openInBrowser": "Abrir en el navegador",
+    "copyLink": "Copiar enlace",
+    "copyImage": "Copiar imagen",
+    "saveImageAs": "Guardar imagen como…"
+  },
   "secret": {
     "saved": "Guardado",
     "replace": "Reemplazar",
@@ -59,7 +71,10 @@
   },
   "fileDrop": {
     "release": "Suéltalo aquí",
-    "unsupported": "Ese tipo de archivo no se puede subir aquí."
+    "unsupported": "Ese tipo de archivo no se puede subir aquí.",
+    "unreadable": "No se pudieron leer esos archivos.",
+    "chooseFiles": "Elegir archivos",
+    "chooseFolder": "Elegir una carpeta"
   },
   "imagePicker": {
     "chooseImage": "Elegir una imagen",
@@ -501,7 +516,7 @@
   "presetShapes": {
     "find": "Buscar una forma",
     "noMatch": "Ninguna forma coincide con la búsqueda.",
-    "recent": "Recientes",
+    "all": "Formas",
     "groups": {
       "lines": "Líneas",
       "rectangles": "Rectángulos",
@@ -703,6 +718,27 @@
       "actionButtonBlank": "Botón de acción: en blanco"
     }
   },
+  "gallery": {
+    "recent": "Recientes",
+    "jump": "Ir a un grupo"
+  },
+  "symbols": {
+    "find": "Buscar un símbolo por nombre o código",
+    "noMatch": "Ningún símbolo coincide con la búsqueda.",
+    "all": "Símbolos",
+    "code": "Código de carácter: {{code}}",
+    "groups": {
+      "punctuation": "Puntuación y viñetas",
+      "currency": "Monedas",
+      "math": "Matemáticas",
+      "arrows": "Flechas",
+      "shapes": "Formas",
+      "signs": "Signos y marcas",
+      "greek": "Griego",
+      "letters": "Letras con acento",
+      "cyrillic": "Cirílico"
+    }
+  },
   "find": {
     "searchPlaceholder": "Buscar",
     "replacePlaceholder": "Reemplazar con",
@@ -726,5 +762,17 @@
     "all": "Todos: {{name}}",
     "increase": "{{name}}: más",
     "decrease": "{{name}}: menos"
+  },
+  "layers": {
+    "label": "Capas",
+    "text": "Texto",
+    "name": "Nombre",
+    "rename": "Haz doble clic para cambiar el nombre",
+    "move": "Mover {{name}}",
+    "parts": "Partes de {{name}}",
+    "hide": "Ocultar {{name}}",
+    "show": "Mostrar {{name}}",
+    "lock": "Bloquear {{name}}",
+    "unlock": "Desbloquear {{name}}"
   }
 }

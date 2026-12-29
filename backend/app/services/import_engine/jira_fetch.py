@@ -37,13 +37,11 @@ from app.services.import_engine import jira_attachments, jira_mapping, jira_spri
 from app.services.import_engine import limits as import_limits
 from app.services.import_engine.atlassian import (
     AtlassianCredential,
-    Heartbeat,
-    Walk,
     get_file,
     get_json,
-    throttled,
 )
 from app.services.import_engine.contract import ImportEngineError
+from app.services.import_engine.source_api import Heartbeat, Walk, throttled
 
 logger = logging.getLogger(__name__)
 
@@ -458,7 +456,14 @@ async def fetch_project_envelope(
         page_images = jira_attachments.ImageReport()
         if download is not None and image_budget is not None and store is not None:
             page_images = await jira_attachments.download_images(
-                page,
+                [
+                    (
+                        str(issue.get("key") or "").strip(),
+                        jira_attachments.issue_attachments(issue),
+                    )
+                    for issue in page
+                    if isinstance(issue, dict)
+                ],
                 download=download,
                 store=store,
                 budget_bytes=image_budget.bytes_left,
@@ -704,7 +709,7 @@ async def fetch_projects(
             report.dropped_nodes += mapped.dropped_nodes
             report.skipped_issues += mapped.skipped_rows
             # Summed across projects: the same field on two boards is one
-            # property in the initiative they land in.
+            # line of the review, though each project gets its own property.
             for name, (ptype, count) in mapped.properties.items():
                 _type, total = report.properties.get(name, (ptype, 0))
                 report.properties[name] = (ptype, total + count)

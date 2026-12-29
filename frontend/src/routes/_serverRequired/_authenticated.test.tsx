@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -181,7 +181,7 @@ describe("a Home widget popped out of the desktop app", () => {
     show({ communities: [buildCommunity()] });
 
     expect(await within(page.body).findByText("Order more tea")).toBeInTheDocument();
-    closePopOut(MAIN_VIEW_ID, "tasks");
+    act(() => closePopOut(MAIN_VIEW_ID, "tasks"));
     frame.remove();
   });
 });

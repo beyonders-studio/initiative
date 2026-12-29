@@ -17,10 +17,11 @@
  * body does, so it shows whether a keystroke redrew more than the input.
  */
 
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/__tests__/helpers/render";
+import { FakeWorker, startEngineForTests } from "@/lib/spreadsheet/formula-engine.testing";
 
 const toolbarRenders = vi.hoisted(() => ({ count: 0 }));
 vi.mock("@/components/tools/files/spreadsheet/SpreadsheetToolbar", () => ({
@@ -99,6 +100,8 @@ describe("a hidden row", () => {
 
 describe("a cell being edited", () => {
   it("redraws only its input as it is typed, and takes a clicked cell into the formula", async () => {
+    startEngineForTests();
+    vi.stubGlobal("Worker", FakeWorker);
     await renderSheet({});
 
     fireEvent.doubleClick(screen.getByText("Test2"));
@@ -115,6 +118,8 @@ describe("a cell being edited", () => {
     expect(input.value).toBe("=A1");
 
     fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByText("…")).toBeInTheDocument();
+    act(() => FakeWorker.started[0].answer());
     // A1 itself, and A2 showing what its formula computes.
     expect(screen.getAllByText("Test1")).toHaveLength(2);
     expect(screen.queryByText("Test2")).not.toBeInTheDocument();

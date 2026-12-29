@@ -30,6 +30,7 @@ export function buildContact(overrides: Partial<ContactRead> = {}): ContactRead 
     can: ownerCan(),
     comments_enabled: true,
     tags: [],
+    folder_id: null,
     properties: [],
     grants: [],
     ...overrides,

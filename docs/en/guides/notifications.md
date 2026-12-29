@@ -56,7 +56,7 @@ A notification you've read stays here for 30 days, then clears itself out. Unrea
 | **Assigned to you** | You're given a task or invited to something, or something you're on changes, is canceled or is about to start. |
 | **Subscribed** | Somebody changes, comments on or reacts to something you [subscribe to](your-space.md#subscribing), which includes everything you made, and the reminders you set on tasks. |
 | **New in your communities** | A post goes up, you're added to an initiative or a project, or your request to join one is answered. |
-| **Waiting on you** | Somebody's waiting on your decision: a request to join, a request for access, a plug-in asking for something. |
+| **Waiting on you** | Somebody's waiting on your decision: a task to [approve](projects-and-tasks.md#ask-somebody-to-approve-a-task), a request to join, a request for access, a plug-in asking for something. |
 | **Moderation** | A community's moderators took down something you wrote, or warned you about it. |
 | **Messages and connections** | Somebody messaged you, asked to connect, or accepted. You're told who and how many, never what a message says. |
 | **Exports and imports** | An export or import you asked for has finished. |

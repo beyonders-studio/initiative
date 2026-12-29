@@ -8,7 +8,7 @@ import {
 } from "@dnd-kit/core";
 import { Link } from "@tanstack/react-router";
 import { CircleChevronRight, Home } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -24,11 +24,16 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/si
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { Button } from "@/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
+import { ContextMenuArea } from "@/ui/context-menu";
 import { colorCss } from "@/ui/lib/colors";
 import { fileIcon } from "@/ui/lib/fileIcon";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { useMoveTransition } from "@/ui/lib/useMoveTransition";
 import { cn } from "@/ui/lib/utils";
+
+/** Set while a row's menu (`renderRowMenu`) is drawn as its right-click
+ *  menu, rather than as the control at the row's end. */
+export const AsRightClickMenu = createContext(false);
 
 /**
  * What names a row in a drag.
@@ -319,6 +324,7 @@ const WikiPageRow = ({
         <div
           ref={draggable.setNodeRef}
           data-move-key={key}
+          data-menu-item={key}
           {...draggable.listeners}
           {...draggable.attributes}
           className={cn(
@@ -436,7 +442,9 @@ interface WikiPageTreeProps {
   hrefOf: (page: WikiPageSummary) => string;
   /**
    * What a row offers at its end — drawn by the caller, because what can be
-   * done to a page is the caller's business and not this component's.
+   * done to a page is the caller's business and not this component's. A
+   * right click or a long press on the row draws it again under
+   * {@link AsRightClickMenu}, as the row's right-click menu.
    */
   renderRowMenu?: (page: WikiPageSummary) => ReactNode;
   /**
@@ -705,7 +713,7 @@ export const WikiPageTree = ({
     );
   }
 
-  return (
+  const drawn = (
     <nav ref={tree} className={className} aria-label={t("pages.title")}>
       <DndContext
         sensors={sensors}
@@ -724,5 +732,18 @@ export const WikiPageTree = ({
         </DragOverlay>
       </DndContext>
     </nav>
+  );
+  if (!renderRowMenu) return drawn;
+  return (
+    <ContextMenuArea
+      menu={(key) => {
+        const page = rowFor(key);
+        return page ? (
+          <AsRightClickMenu.Provider value>{renderRowMenu(page)}</AsRightClickMenu.Provider>
+        ) : null;
+      }}
+    >
+      {drawn}
+    </ContextMenuArea>
   );
 };

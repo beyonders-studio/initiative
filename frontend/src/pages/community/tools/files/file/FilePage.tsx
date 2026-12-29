@@ -24,11 +24,12 @@ import { fileBody } from "@/components/tools/files/detail/fileBodies";
 import { ReadOnlyFileBody } from "@/components/tools/files/detail/ReadOnlyFileBody";
 import { clearWhiteboardSceneCache } from "@/components/tools/files/whiteboardSceneCache";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
-import { ItemMenu } from "@/components/tools/ItemMenu";
 import { useThemeMenu } from "@/components/tools/ThemeMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useAuth } from "@/hooks/useAuth";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
@@ -761,9 +762,13 @@ export const FilePage = () => {
           ) : undefined
         }
         titleExtras={
-          // The file's page has no menu of its own beside its name.
-          <ItemMenu>{history.item}</ItemMenu>
+          <ToolItemPageMenu
+            tool={Tool.file}
+            item={{ ...file, content: contentForSave }}
+            history={history.item}
+          />
         }
+        properties={<ToolProperties tool={ContentKind.file} entity={file} readOnly={!editing} />}
         chest={
           <ToolChest
             tool={Tool.file}

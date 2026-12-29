@@ -280,6 +280,18 @@ const onMutation = (editor: LexicalEditor) => (mutations: Map<NodeKey, NodeMutat
     }
   });
 
+/** Draw the spacing of `editor`'s blocks, each of `kinds`: the page's, or a
+ *  shape's text, which has an editor of its own. */
+export const drawSpacing = (
+  editor: LexicalEditor,
+  kinds: readonly Klass<LexicalNode>[] = TEXT_BLOCKS
+) =>
+  mergeRegister(
+    ...kinds.map((klass) =>
+      editor.registerMutationListener(klass, onMutation(editor), { skipInitialization: false })
+    )
+  );
+
 /**
  * Paragraph spacing: kept on each text block, drawn on it, and carried to
  * the paragraph Enter starts, as a word processor carries a paragraph's
@@ -304,11 +316,7 @@ export const ParagraphSpacingExtension = defineExtension({
   },
   register: (editor) =>
     mergeRegister(
-      ...TEXT_BLOCKS.map((klass) =>
-        editor.registerMutationListener(klass, onMutation(editor), {
-          skipInitialization: false,
-        })
-      ),
+      drawSpacing(editor),
       editor.registerCommand(
         INSERT_PARAGRAPH_COMMAND,
         () => {

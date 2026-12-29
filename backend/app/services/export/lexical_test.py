@@ -2,12 +2,15 @@
 
 import io
 import json
+import re
 import zipfile
 
+from app.core.file_types import FileType
 from app.core.palette import PRESET_HEX
 from app.schemas.color import theme_hex
 from app.schemas.tenant.brand import Theme
 from app.services import editor_engine
+from app.services.export import lexical
 from app.services.export.lexical import (
     blocks_from_editor_state,
     draw_shapes,
@@ -15,7 +18,10 @@ from app.services.export.lexical import (
     page_setup,
     render_docx,
     render_markdown,
+    write_dates,
 )
+from app.services.import_engine.confluence_storage import storage_to_lexical
+from app.services.tenant.document_import import read_document
 
 GUILD = 7
 THEME = Theme.model_validate(
@@ -364,6 +370,39 @@ def test_docx_renders_and_embeds_image():
     assert any("still exported" in t for t in texts)
     assert any("☑ done" in t for t in texts)
     assert len(document.inline_shapes) == 1  # the embedded upload image
+
+
+def test_a_pictures_caption_is_under_it_where_it_shows_one():
+    caption = _state([{"type": "paragraph", "children": [_text("The hall")]}])
+    image = {
+        "type": "image",
+        "src": f"/uploads/{GUILD}/hall.png",
+        "altText": "",
+        "caption": {"editorState": caption},
+        "showCaption": True,
+    }
+    words = {"text": "The hall", "italic": True}
+
+    def exported(node: dict) -> list[dict]:
+        paragraph = {"type": "paragraph", "format": "center", "children": [node]}
+        return blocks_from_editor_state(_state([paragraph]), guild_id=GUILD)[0]
+
+    picture, under = exported(image)[:2]
+    assert picture["type"] == "image"
+    assert under == {"type": "paragraph", "runs": [words], "align": "center"}
+    assert words not in [
+        run
+        for b in exported({**image, "showCaption": False})
+        for run in b.get("runs", [])
+    ]
+
+    cell = {
+        "type": "tablecell",
+        "children": [{"type": "paragraph", "children": [image]}],
+    }
+    table = {"type": "table", "children": [{"type": "tablerow", "children": [cell]}]}
+    (block,) = blocks_from_editor_state(_state([table]), guild_id=GUILD)[0]
+    assert block["rows"][0][0][1:] == [{"text": "\n"}, words]
 
 
 def test_image_resize_carried_and_honored_in_docx():
@@ -1193,12 +1232,19 @@ def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
         [
             _numbered("a", "b"),
             {"type": "paragraph", "children": [link]},
-            {**_numbered("c"), "$": {"numberFormat": "lower-alpha"}},
+            {**_numbered("c"), "start": 3, "$": {"numberFormat": "lower-alpha"}},
             {"type": "list", "listType": "check", "children": [check]},
         ]
     )
     blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
     assert blocks[2]["number_format"] == "lower-alpha"
+    # Two in a row are numbered apart, or Markdown reads them as one.
+    row = _state([{**_numbered("x"), "start": 3}, {**_numbered("y"), "start": 7}])
+    apart, _ = blocks_from_editor_state(row, guild_id=GUILD)
+    markdown, _, _ = render_markdown({"title": "", "blocks": apart}, lambda key: b"")
+    assert markdown.decode() == "3. x\n\n7) y\n"
+    markdown, _, _ = render_markdown({"title": "", "blocks": blocks}, lambda key: b"")
+    assert "3. c" in markdown.decode().splitlines()
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
     document = docx.Document(io.BytesIO(out))
     a, b, linked, c, done = document.paragraphs
@@ -1215,9 +1261,88 @@ def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
         for count in (counts[0], counts[2])
     ]
     assert formats == [[], ["lowerLetter"]]
+    starts = [
+        numbering.xpath(f'./w:num[@w:numId="{count}"]//w:startOverride/@w:val')
+        for count in (counts[0], counts[2])
+    ]
+    assert starts == [["1"], ["3"]]
     target = linked._p.find(qn("w:hyperlink")).get(qn("r:id"))
     assert document.part.rels[target].target_ref == "https://example.com"
     assert (done.style.name, done.text) == ("List Paragraph", "☑ done")
+
+
+def test_word_draws_a_lists_own_bullets():
+    """A character in the list's level, a picture among the file's picture
+    bullets, once however many lists it marks; a picture it can't read, one
+    from elsewhere and anything else leave the usual bullet."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    def bulleted(bullet):
+        listed = {**_numbered("x"), "listType": "bullet"}
+        return {**listed, "$": {"bullet": bullet}}
+
+    raven, gone = (f"/uploads/{GUILD}/{name}.png" for name in ("raven", "gone"))
+    bullets = [
+        "➢",
+        {"src": raven},
+        {"src": raven},
+        {"src": gone},
+        {"src": "https://example.com/a.png"},
+        "words",
+    ]
+    blocks, assets = blocks_from_editor_state(
+        _state([bulleted(bullet) for bullet in bullets]), guild_id=GUILD
+    )
+    assert [block.get("bullet") for block in blocks] == [
+        {"symbol": "➢"},
+        {"asset": "raven.png"},
+        {"asset": "raven.png"},
+        {"asset": "gone.png"},
+        None,
+        None,
+    ]
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    out = render_docx(
+        {"title": "", "blocks": blocks, "assets": assets},
+        lambda key: {"raven.png": picture.getvalue()}[key],
+    )
+    document = docx.Document(io.BytesIO(out))
+    numbering = document.part.numbering_part.element
+    # They come before every list, as the format has them.
+    assert numbering[0].tag == qn("w:numPicBullet")
+    assert len(numbering.findall(qn("w:numPicBullet"))) == 1
+    (relation,) = (
+        image.get(qn("r:id")) for image in numbering[0].iter() if image.get(qn("r:id"))
+    )
+    assert (
+        document.part.numbering_part.related_parts[relation].blob == picture.getvalue()
+    )
+
+    def level(paragraph):
+        num_pr = paragraph._p.pPr.numPr
+        if num_pr is None:
+            return None
+        (found,) = numbering.xpath(
+            f'./w:num[@w:numId="{num_pr.numId.val}"]/w:lvlOverride/w:lvl'
+        )
+        return (
+            found.find(qn("w:lvlText")).get(qn("w:val")),
+            [i.get(qn("w:val")) for i in found.findall(qn("w:lvlPicBulletId"))],
+        )
+
+    # Markdown has one bullet, so there is no picture to send along.
+    _, content_type, _ = render_markdown(
+        {"blocks": blocks, "assets": assets}, lambda key: b""
+    )
+    assert content_type.startswith("text/markdown")
+
+    first, second, third, *usual = map(level, document.paragraphs)
+    assert first == ("➢", [])
+    assert second[1] == third[1] == ["0"]
+    assert usual == [None, None, None]
 
 
 def test_a_table_cells_cell_style_reaches_word_in_the_theme():
@@ -1588,6 +1713,14 @@ def test_a_drawn_shape_is_an_svg_and_a_word_preset(monkeypatch):
     assert len(list(body.iter(qn("a:outerShdw")))) == 1
     (words,) = body.iter(qn("w:txbxContent"))
     assert [text.text for text in words.iter(qn("w:t"))] == ["Hi"]
+    # Centered, unless they say otherwise.
+    assert [jc.get(qn("w:val")) for jc in words.iter(qn("w:jc"))] == ["center"]
+    (shape,) = [block for block in blocks if block["type"] == "shape"]
+    shape["blocks"][0] |= {"align": "left", "spacing": {"line": 1}}
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    (words,) = docx.Document(io.BytesIO(out)).element.body.iter(qn("w:txbxContent"))
+    assert [jc.get(qn("w:val")) for jc in words.iter(qn("w:jc"))] == ["left"]
+    assert [each.get(qn("w:line")) for each in words.iter(qn("w:spacing"))] == ["240"]
 
 
 def test_a_shape_the_editor_cannot_draw_is_its_words(monkeypatch):
@@ -1775,3 +1908,239 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     ]
     assert breaks == [("more", "textWrapping", "all")]
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
+
+
+def test_layers_keep_their_order_and_groups_and_hidden_ones_are_left_out(monkeypatch):
+    """In the order the editor's layers have them, a group one Word group, and
+    read back from Word as they were."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    monkeypatch.setattr(editor_engine, "draw_shapes", lambda shapes: [dict(DRAWN)])
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+
+    def layer(kind: str, x: int, **format_: object) -> dict:
+        node = _wrapped(kind, {"mode": "front", "x": x, "y": 10})
+        node["$"] |= format_
+        return node | {"fill": "#ff0000"}
+
+    badge = {"id": "badge", "name": "Badge"}
+    children = [
+        layer("top", 0, order=3),
+        layer("shape", 50, order=2, group=badge, altText="A star"),
+        layer("low", 80, order=1, group=badge),
+        layer("hidden", 0, hidden=True),
+        _text("over"),
+    ]
+    state = _state(
+        [{"type": "paragraph", "children": children, "$": {"spaceBefore": 4}}]
+    )
+    alone = {"type": "paragraph", "children": [layer("shape", 0)]}
+    assert blocks_from_editor_state(_state([alone]), guild_id=GUILD)[0][-1] == {
+        "type": "paragraph",
+        "runs": [],
+    }
+    blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
+    assert [(b["type"], b.get("wrap")) for b in blocks] == [
+        ("image", {"mode": "front", "x": 0, "y": 10, "order": 3}),
+        ("shape", {"mode": "front", "x": 50, "y": 10, "order": 2, "group": "badge"}),
+        ("image", {"mode": "front", "x": 80, "y": 10, "order": 1, "group": "badge"}),
+        ("paragraph", None),
+    ]
+    assert blocks[-1]["spacing"] == {"before": 4}
+    assert "hidden" not in editor_markdown(state)
+
+    draw_shapes(blocks)
+    out = render_docx(
+        {"title": "", "blocks": blocks, "assets": assets}, lambda _: picture.getvalue()
+    )
+    body = docx.Document(io.BytesIO(out)).element.body
+    top, group = body.iter(qn("wp:anchor"))
+    assert int(top.get("relativeHeight")) > int(group.get("relativeHeight"))
+    parts = group.find(f".//{{{lexical._WPG}}}wgp")[2:]
+    assert [part.tag for part in parts] == [qn("pic:pic"), f"{{{lexical._WPS}}}wsp"]
+    assert parts[1][0].get("descr") == "A star"
+
+    read = read_document(FileType.docx, out).xhtml
+    found = re.findall(r"<ac:(image|shape) [^>]*?data-wrap[^>]*>", read)
+    places = [
+        tuple(
+            (re.search(rf'data-{key}="([^"]*)"', tag) or [None, None])[1]
+            for key in ("x", "y", "group", "order")
+        )
+        for tag in re.findall(r"<ac:(?:image|shape) [^>]*>", read)
+    ]
+    assert found == ["image", "image", "shape"]
+    assert places == [
+        ("0", "10", None, "3072"),
+        ("80", "10", "g1", "1024"),
+        ("50", "10", "g1", "2048"),
+    ]
+
+
+def test_a_wrapped_pictures_caption_goes_with_it():
+    """Out of the line, the two of them go in a text box in Word; without the
+    picture, the caption is there still."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    line = {"type": "paragraph", "children": [_text("The mill")]}
+    caption = {"editorState": {"root": {"type": "root", "children": [line]}}}
+    captioned = {"caption": caption, "showCaption": True}
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+
+    def missing(key: str) -> bytes:
+        raise FileNotFoundError(key)
+
+    for wrap in ({"mode": "left"}, {"mode": "front", "x": 5, "y": 5}):
+        children = [_wrapped("a", wrap) | captioned, _text("beside")]
+        state = _state([{"type": "paragraph", "children": children}])
+        blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
+        assert [(b["type"], b.get("caption")) for b in blocks] == [
+            ("image", "The mill"),
+            ("paragraph", None),
+        ]
+        assert "*The mill*" in editor_markdown(state)
+
+        data = {"title": "", "blocks": blocks, "assets": assets}
+        out = render_docx(data, lambda key: picture.getvalue())
+        body = docx.Document(io.BytesIO(out)).element.body
+        (anchor,) = body.iter(qn("wp:anchor"))
+        (inside,) = anchor.iter(qn("w:txbxContent"))
+        assert [p.find(f".//{qn('pic:pic')}") is not None for p in inside] == [
+            True,
+            False,
+        ]
+        assert "".join(t.text for t in inside.iter(qn("w:t"))) == "The mill"
+        # It is at the start of the paragraph beside it.
+        assert len(body.findall(qn("w:p"))) == 1
+
+        out = render_docx(data, missing)
+        paragraphs = docx.Document(io.BytesIO(out)).paragraphs
+        assert [p.text.strip() for p in paragraphs][-2:] == ["The mill", "beside"]
+
+
+def test_headers_and_footers_are_words_own_fields():
+    """A document's headers and footers, with the page numbers and dates in
+    them, go to Word as its own and come back as they were; Markdown, which
+    has no pages, leaves them out."""
+    import docx
+
+    def field(name, **more):
+        text = _text("\u200b", 1)
+        return {**text, "type": "field", "$": {"field": name, **more}}
+
+    def part(which, pages, *children):
+        paragraph = {"type": "paragraph", "children": list(children)}
+        state = {"part": which, "pages": pages}
+        return {"type": "headerfooter", "$": state, "children": [paragraph]}
+
+    date = field("DATE", date={"format": "d. MMMM yyyy", "lang": "de"})
+    state = _state(
+        [
+            # A state's defaults are not written: this is every page's header,
+            # and its field a page number.
+            {**part("", "", {**field(""), "$": {}}), "$": {}},
+            part("footer", "first", date, _text(" of "), field("NUMPAGES")),
+            {"type": "paragraph", "children": [_text("Body")]},
+        ]
+    )
+    setup = {"titlePg": True, "evenAndOddHeaders": True, "pgNumType": {"start": 3}}
+    assert page_setup(setup) == setup
+    assert page_setup({"titlePg": 1, "pgNumType": {"start": -1}}) == {}
+
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    write_dates(blocks, "2026-12-05T09:00:00")
+    assert [block["type"] for block in blocks] == ["paragraph", *["headerfooter"] * 2]
+    assert blocks[2]["blocks"][0]["runs"][0]["text"] == "5. Dezember 2026"
+    assert editor_markdown(state) == "Body"
+
+    columns = {"type": "columns", "widths": [50, 50], "columns": [[], []]}
+    made = render_docx({"blocks": [columns, *blocks], "page": setup}, lambda key: b"")
+    first, *rest = docx.Document(io.BytesIO(made)).sections
+    assert first.different_first_page_header_footer
+    # Columns lay out on the same page, so they start no pages of their own.
+    assert rest and not any(each.different_first_page_header_footer for each in rest)
+
+    read = read_document(FileType.docx, made)
+    spaced = "margin-top: 0px; margin-bottom: 14.55px; line-height: 115%"
+    assert read.page.items() >= setup.items()
+    assert read.headers == [
+        (
+            "header",
+            "default",
+            f'<div><p style="{spaced}"><strong><span data-field="PAGE" /></strong></p></div>',
+        ),
+        (
+            "footer",
+            "first",
+            (
+                f'<div><p style="{spaced}"><strong><span data-field="DATE"'
+                ' data-format="d. MMMM yyyy" lang="de" /></strong> of <strong><span data-field="NUMPAGES" />'
+                "</strong></p></div>"
+            ),
+        ),
+    ]
+
+
+def test_a_footnote_goes_out_and_comes_back_with_its_words():
+    """Its words are Markdown's own footnote and Word's, whichever block its
+    number is in, and are read back from the Word file."""
+
+    def note(*lines):
+        paragraphs = [{"type": "paragraph", "children": [_text(x)]} for x in lines]
+        held = {"type": "footnotetext", "children": paragraphs}
+        return {"type": "footnote", "$slots": {"note": held}}
+
+    cell = {"type": "paragraph", "children": [_text("Cell"), note("Third.")]}
+    state = _state(
+        [
+            {
+                "type": "paragraph",
+                "children": [_text("One"), note("First.", "More."), _text(" and on.")],
+            },
+            {"type": "heading", "tag": "h2", "children": [_text("Two"), note("Next.")]},
+            {
+                "type": "table",
+                "children": [
+                    {
+                        "type": "tablerow",
+                        "children": [{"type": "tablecell", "children": [cell]}],
+                    }
+                ],
+            },
+        ]
+    )
+    written = editor_markdown(state)
+    assert "One[^1] and on.\n\n### Two[^2]" in written and "| Cell[^3] |" in written
+    assert written.endswith("[^1]: First.\n\n    More.\n\n[^2]: Next.\n\n[^3]: Third.")
+
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    made = render_docx({"blocks": blocks}, lambda key: b"")
+    read = storage_to_lexical(read_document(FileType.docx, made).xhtml).content
+    assert editor_markdown(read) == written
+
+
+def test_a_footnotes_lines_stay_under_it_in_markdown():
+    words = [
+        {
+            "type": "paragraph",
+            "children": [_text("One"), {"type": "linebreak"}, _text("two")],
+        },
+        {
+            "type": "code",
+            "children": [_text("a"), {"type": "linebreak"}, _text("b")],
+        },
+    ]
+    held = {"type": "footnotetext", "children": words}
+    note = {"type": "footnote", "$slots": {"note": held}}
+    written = editor_markdown(
+        _state([{"type": "paragraph", "children": [_text("Text"), note]}])
+    )
+    first, *rest = written.split("[^1]: ")[1].split("\n")
+    assert first == "One  " and "    two" in rest and "    b" in rest
+    assert all(not line or line.startswith("    ") for line in rest)

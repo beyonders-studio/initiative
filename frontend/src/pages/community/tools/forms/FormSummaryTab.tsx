@@ -5,7 +5,7 @@ import {
   type FormQuestionAnswers,
   type FormQuestionRead,
   type FormRead,
-  MetadataType,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useFormSummary, useFormVersion } from "@/hooks/useForms";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
@@ -28,14 +28,14 @@ const optionLines = (
 ): OptionLine[] => {
   const counts = new Map((answers?.options ?? []).map((option) => [option.value, option.count]));
   const { type, options } = question.definition;
-  if (type === MetadataType.select || type === MetadataType.multi_select) {
+  if (type === PropertyType.select || type === PropertyType.multi_select) {
     return (options ?? []).map((option) => ({
       value: option.value,
       label: option.label,
       count: counts.get(option.value) ?? 0,
     }));
   }
-  if (type === MetadataType.checkbox) {
+  if (type === PropertyType.checkbox) {
     return ["true", "false"].map((value) => ({
       value,
       label: value === "true" ? box.checked : box.unchecked,

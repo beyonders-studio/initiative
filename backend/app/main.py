@@ -57,6 +57,7 @@ from app.core.security import (
 )
 from app.core.smart_chips import SmartChipKind
 from app.core.static_files import BuiltFilesMiddleware
+from app.core.tools import Tool
 from app.core.version import __version__
 from app.db.errors import INSUFFICIENT_PRIVILEGE_SQLSTATE, dbapi_sqlstate
 from app.db.frozen import FROZEN_PARENT_CONSTRAINT, frozen_refusal
@@ -275,16 +276,21 @@ async def lifespan(app: FastAPI):
 
         await post_commit.settle_all()
         # The expression evaluators of declarative plug-ins, the document
-        # editor, the image, workbook and PDF workers, if any started.
+        # editor, the image, workbook, Pages and PDF workers, if any started.
         from app.services import editor_engine
         from app.services.export import typst_pool
         from app.services.marketplace import expressions
-        from app.services.tenant import spreadsheet_import, thumbnails
+        from app.services.tenant import (
+            document_import,
+            spreadsheet_import,
+            thumbnails,
+        )
 
         expressions.shutdown()
         editor_engine.shutdown()
         thumbnails.shutdown()
         spreadsheet_import.shutdown()
+        document_import.shutdown()
         typst_pool.shutdown()
 
 
@@ -637,7 +643,7 @@ async def serve_upload_file(
         await establish_guild_access(session, current_user, guild_id)
     except GuildAccessError as exc:
         if exc.detail == GuildMessages.COMMUNITY_ACCESS_DENIED:
-            raise HTTPException(status_code=404) from exc
+            raise Tool.file.not_found() from exc
         raise_for_guild_access(exc)
     fname = FilePath(filename).name
     # A copy's name is derived here from the file's own, never taken from the
@@ -655,7 +661,7 @@ async def serve_upload_file(
         ).all()
     )
     if fname not in found:
-        raise HTTPException(status_code=404)
+        raise Tool.file.not_found()
     if names[-1] in found:
         filename = names[-1]
 
@@ -692,7 +698,7 @@ async def serve_upload_file(
         filename, byte_range=requested_range(request.headers.get("range"))
     )
     if blob is None:
-        raise HTTPException(status_code=404)
+        raise Tool.file.not_found()
     logger.info("upload_served filename=%s user=%d", filename, current_user.id)
     return build_upload_response(blob, media_type=stored_type, headers=headers)
 

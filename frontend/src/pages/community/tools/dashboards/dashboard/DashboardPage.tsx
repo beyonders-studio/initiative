@@ -11,10 +11,11 @@ import { DashboardCanvas } from "@/components/tools/dashboards/DashboardCanvas";
 import { WidgetConfigDialog } from "@/components/tools/dashboards/WidgetConfigDialog";
 import { WidgetPicker } from "@/components/tools/dashboards/WidgetPicker";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
-import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { DashboardControlsProvider } from "@/hooks/useDashboardControls";
 import { useDashboardEditor } from "@/hooks/useDashboardEditor";
@@ -115,6 +116,7 @@ export function DashboardPage() {
             settingsTo={
               canEdit ? toolSettingsRoute(Tool.dashboard, initiativeId, dashboard.id) : undefined
             }
+            properties={<ToolProperties tool={ContentKind.dashboard} entity={dashboard} />}
             chest={
               <ToolChest tool={Tool.dashboard} entity={dashboard}>
                 <DashboardControlsBar
@@ -154,8 +156,9 @@ export function DashboardPage() {
             }
             title={dashboard.name}
             onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
-            // A dashboard's page has no menu of its own beside its name.
-            titleExtras={<ItemMenu>{history.item}</ItemMenu>}
+            titleExtras={
+              <ToolItemPageMenu tool={Tool.dashboard} item={dashboard} history={history.item} />
+            }
           >
             {dashboard.description && (
               <p className="text-muted-foreground text-sm">{dashboard.description}</p>

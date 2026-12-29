@@ -3,6 +3,7 @@
 export {
   app,
   BrowserWindow,
+  clipboard,
   Menu,
   Notification,
   nativeImage,

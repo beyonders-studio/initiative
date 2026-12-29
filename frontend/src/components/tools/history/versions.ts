@@ -8,6 +8,7 @@
  */
 
 import type { RevisionRead } from "@/api/generated/initiativeAPI.schemas";
+import type { SignatureValue } from "@/ui/properties/propertyHelpers";
 
 import { isBodySave } from "./bodies";
 
@@ -176,6 +177,9 @@ export interface Changes {
   /** Each property value that changed, by its property's id: what it held
    *  before and after, null for none. */
   properties: Map<number, { from: unknown; to: unknown }>;
+  /** Each tag's value that changed, by the tag's id, as `properties`: null
+   *  where it held none or the tag was not on it, which `filed` tells. */
+  tags: Map<number, { from: unknown; to: unknown }>;
   uploads: Upload[];
   /** Whether a row of it drawn nowhere here changed. */
   other: boolean;
@@ -202,9 +206,17 @@ const VALUE_COLUMNS = [
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** A value row's value: the one value column it fills, null for none. */
+/** A value row's value: the one value column it fills, null for none. A
+ *  signing alone keeps a name and a time together, and reads back as the
+ *  server reads a signature. */
 const heldValue = (row: Row): unknown =>
-  VALUE_COLUMNS.map((column) => row[column]).find((value) => value != null) ?? null;
+  typeof row.value_text === "string" && typeof row.value_datetime === "string"
+    ? ({
+        user: typeof row.value_user_id === "number" ? { id: row.value_user_id } : null,
+        name: row.value_text,
+        signed_at: row.value_datetime,
+      } satisfies SignatureValue)
+    : (VALUE_COLUMNS.map((column) => row[column]).find((value) => value != null) ?? null);
 
 /** An update's moves, `[column, old, new]`. */
 const movesOf = (revision: RevisionRead): [string, unknown, unknown][] =>
@@ -248,6 +260,10 @@ const filedBy = (revision: RevisionRead, row: Row, item: ItemRef): Filed | null 
       }),
     };
   }
+  if (source === "tag_values") {
+    const id = numberIn(row, "tag_id");
+    return id === null ? null : { source, kind: "tag", id, ...there };
+  }
   if (Object.hasOwn(PEOPLE_ON, source)) {
     const id = numberIn(row, "user_id");
     return id === null ? null : { source, kind: "user", id, ...there };
@@ -270,6 +286,7 @@ export const changesIn = (revisions: readonly RevisionRead[], item: ItemRef): Ch
     fields: new Map(),
     filed: new Map(),
     properties: new Map(),
+    tags: new Map(),
     uploads: [],
     other: false,
   };
@@ -285,18 +302,22 @@ export const changesIn = (revisions: readonly RevisionRead[], item: ItemRef): Ch
       }
       continue;
     }
-    if (source === "metadata_values") {
-      const property = numberIn(row, "property_id");
-      if (property === null) continue;
+    if (source === "property_values" || source === "tag_values") {
+      const tag = source === "tag_values";
+      const id = numberIn(row, tag ? "tag_id" : "property_id");
+      if (id === null) continue;
       const [from, to] =
         action === "created"
           ? [null, heldValue(row)]
           : action === "deleted"
             ? [heldValue(row), null]
             : [heldValue(before(revision, row)), heldValue(row)];
-      const first = changes.properties.get(property);
-      changes.properties.set(property, { from: first ? first.from : from, to });
-      continue;
+      const values = tag ? changes.tags : changes.properties;
+      const first = values.get(id);
+      values.set(id, { from: first ? first.from : from, to });
+      // A tag that came or went is filed on it too; one whose value moved
+      // stayed.
+      if (!tag || action === "updated") continue;
     }
     if (source === "file_versions") {
       if (action !== "updated") {
@@ -324,8 +345,8 @@ export const changesIn = (revisions: readonly RevisionRead[], item: ItemRef): Ch
     if (same(from, to)) changes.fields.delete(column);
   }
   for (const [key, end] of changes.filed) if (end.was === end.is) changes.filed.delete(key);
-  for (const [property, { from, to }] of changes.properties) {
-    if (same(from, to)) changes.properties.delete(property);
+  for (const values of [changes.properties, changes.tags]) {
+    for (const [id, { from, to }] of values) if (same(from, to)) values.delete(id);
   }
   return changes;
 };
@@ -338,6 +359,9 @@ export interface Held {
   filed: Filed[];
   /** Each property value changed since, at what it held: null for none. */
   properties: Map<number, unknown>;
+  /** Each tag's value changed since, at what it held: null where it held
+   *  none or the tag was not on it, which `filed` tells. */
+  tags: Map<number, unknown>;
 }
 
 /** What `item` held at `version`, from its revisions read so far (newest
@@ -355,6 +379,7 @@ export const heldAt = (
     fields: Object.fromEntries([...since.fields].map(([column, { from }]) => [column, from])),
     filed: [...since.filed.values()],
     properties: new Map([...since.properties].map(([property, { from }]) => [property, from])),
+    tags: new Map([...since.tags].map(([tag, { from }]) => [tag, from])),
   };
 };
 
@@ -376,4 +401,4 @@ export const setAt = (
 };
 
 /** Whether a filed end is a tag on the item. */
-export const isTag = (end: Filed): boolean => end.source === "relationships" && end.kind === "tag";
+export const isTag = (end: Filed): boolean => end.source === "tag_values";

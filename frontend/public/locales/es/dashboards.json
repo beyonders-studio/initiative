@@ -44,7 +44,8 @@
   "bindingSource": {
     "query": "Consulta SQL",
     "plugin": "Datos del complemento",
-    "item": "Un elemento"
+    "item": "Un elemento",
+    "values": "Escrito a mano"
   },
   "gallery": {
     "title": "Galería de widgets",
@@ -100,13 +101,24 @@
     "followDatesHint": "El rango de fechas del panel le da a esta lectura su primer y último día.",
     "datesFirst": "Primer día",
     "datesLast": "Último día",
-    "all_property": "Sin metadatos ni propiedad",
+    "all_property": "Sin propiedad",
     "sqlHelp": "Un SELECT de solo lectura sobre los datos de esta comunidad. Se ejecuta como tú, así que devuelve lo que ya puedes ver. sheet('Budget', 'Sheet1!A1:D') lee un rango de una hoja de cálculo, y plugin('acme.shop', 'orders') lee datos de un complemento.",
     "summaryThing": "Muestra",
     "summarySection": "Parte",
     "summaryWholePage": "La página entera",
     "summaryFirstSheet": "La primera hoja",
     "summarySectionMissing": "Ya no está en la página"
+  },
+  "written": {
+    "source": "Número",
+    "queried": "Consultado",
+    "writtenIn": "Escrito a mano",
+    "today": "Número de hoy",
+    "todayHint": "Se guarda con la fecha de hoy. Escribe uno nuevo cada vez que cambie.",
+    "earlier": "Escritos antes",
+    "remove": "Quitar el número del {{day}}",
+    "day": "Día",
+    "value": "Valor"
   },
   "picker": {
     "title": "Añadir un widget",
@@ -147,8 +159,8 @@
     "description": "Descripción",
     "updated_at": "Actualizado",
     "created_by": "Creado por",
-    "property": "Metadatos o propiedad",
-    "property_id": "Metadatos o propiedad",
+    "property": "Propiedad",
+    "property_id": "Propiedad",
     "value_text": "Texto",
     "value_number": "Número",
     "value_boolean": "Casilla",
@@ -157,7 +169,8 @@
     "value_user_id": "Persona",
     "value_json": "Opciones",
     "entity_type": "Tipo de elemento",
-    "entity_id": "Elemento"
+    "entity_id": "Elemento",
+    "tag_id": "Etiqueta"
   },
   "filterOp": {
     "eq": "es",
@@ -291,8 +304,10 @@
     "projects": "Proyectos",
     "calendar_events": "Eventos del calendario",
     "task_statuses": "Estados de tarea",
-    "metadata_values": "Valores de metadatos y propiedades",
-    "metadata_definitions": "Metadatos y propiedades",
+    "property_values": "Valores de propiedades",
+    "properties": "Propiedades",
+    "tags": "Etiquetas",
+    "tag_values": "Valores de etiquetas",
     "relationships": "Vínculos",
     "task_types": "Tipos de tarea",
     "task_assignees": "Asignaciones de tareas",
@@ -392,6 +407,7 @@
       "previous-year": "Año anterior",
       "previous-year-weekday": "Año anterior, mismos días de la semana"
     },
-    "notCompared": "Sin comparación: estas fechas van más allá de hoy"
+    "notCompared": "Sin comparación: estas fechas van más allá de hoy",
+    "all_property": "Sin propiedad"
   }
 }

@@ -12,7 +12,7 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import type { GroupingState } from "@tanstack/react-table";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -20,7 +20,6 @@ import type {
   LayoutGrouping,
   ListLayoutDefinitionInputDisplays,
   ListTasksParams,
-  PropertyDefinitionRead,
   TaskListRead,
   TaskStatusRead,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -38,6 +37,7 @@ import { pluginFields, pluginParts, usePluginsOnItems } from "@/lib/layouts/plug
 import { TASK_LIST_SHAPE, taskFields } from "@/lib/layouts/tasks";
 import { mayEdit, type ProjectTask } from "@/lib/partOfProject";
 import { Badge } from "@/ui/badge";
+import { ContextMenuArea } from "@/ui/context-menu";
 import { GroupBySelect } from "@/ui/data-table";
 import { cardOf } from "@/ui/layouts/draft";
 import { withDisplays } from "@/ui/layouts/fields";
@@ -46,12 +46,14 @@ import { type LayoutContext, type LayoutNode, namesField } from "@/ui/layouts/tr
 import { formatDateTime } from "@/ui/lib/formatDate";
 import { useMoveTransition } from "@/ui/lib/useMoveTransition";
 import { cn } from "@/ui/lib/utils";
+import type { PropertyDefinition } from "@/ui/properties/propertyHelpers";
 
 import { KanbanBands } from "./KanbanBands";
 import { type ColumnFill, KanbanColumn } from "./KanbanColumn";
 import { priorityVariant } from "./projectTasksConfig";
 import { TaskAssigneeList } from "./TaskAssigneeList";
-import { type BoardActions, BoardActionsContext, TaskCardActions } from "./TaskQuickActions";
+import { TaskCardActions, TaskContextMenu } from "./TaskMenu";
+import { type BoardActions, BoardActionsContext } from "./TaskQuickActions";
 import { resolveKanbanDropTarget } from "./taskOrdering";
 
 type ProjectTasksKanbanViewProps = {
@@ -83,7 +85,7 @@ type ProjectTasksKanbanViewProps = {
   isArchivingDoneTasks?: boolean;
   /** The properties the cards can show. When given, the board asks for none,
    *  nor for plug-ins: a listing's preview has no initiative to ask. */
-  propertyDefinitions?: PropertyDefinitionRead[];
+  propertyDefinitions?: PropertyDefinition[];
   /** The view's card, where it has its own. */
   /** The project's own card; none draws the shipped one. */
   card?: LayoutNode | null;
@@ -162,7 +164,7 @@ export const ProjectTasksKanbanView = ({
   // new place; one dragged is left to the drag.
   const groupedTasks = useMoveTransition(givenGroups, cardPlaces, activeTask === null);
 
-  // The project's metadata and its initiative's properties, which the cards
+  // The project's properties and its initiative's tags, which the cards
   // can show. What a card shows is its view's card.
   const { data: fetchedDefinitions = NO_DEFINITIONS } = useOwnedDefinitions({
     initiativeId,
@@ -344,6 +346,28 @@ export const ProjectTasksKanbanView = ({
     }
   };
 
+  // A right click or a long press on a card opens what its ⋯ does, on a
+  // board that offers one.
+  const withMenu = (board: ReactElement) =>
+    boardActions ? (
+      <ContextMenuArea
+        menu={(key) => {
+          const task = tasks.find((each) => String(each.id) === key);
+          return task ? (
+            <TaskContextMenu
+              task={task}
+              canEdit={mayEdit(task, canEditTasks)}
+              board={boardActions}
+            />
+          ) : null;
+        }}
+      >
+        {board}
+      </ContextMenuArea>
+    ) : (
+      board
+    );
+
   const taskStatusesLength = taskStatuses.length;
   // Basis rather than min-width: it is what the collapse animates.
   const columnBasis = cn(
@@ -371,56 +395,58 @@ export const ProjectTasksKanbanView = ({
         onDragEnd={handleDragEnd}
         onDragCancel={onDragCancel}
       >
-        <div
-          ref={scrollContainerRef}
-          className={cn(
-            "scrollbar-thin cursor-grab overflow-x-auto pb-4",
-            bands && "max-h-[75vh] overflow-y-auto"
-          )}
-          data-kanban-scroll-container
-        >
-          {active && bands ? (
-            <KanbanBands
-              bands={bands}
-              grouping={active.grouping}
-              statuses={taskStatuses}
-              counts={counts}
-              fillOf={fillOf}
-              collapsedStatusIds={collapsedStatusIds}
-              onToggleCollapse={onToggleCollapse}
-              canWrite={canReorderTasks}
-              view={view}
-              columnBasis={columnBasis}
-              onArchiveDoneTasks={onArchiveDoneTasks}
-              isArchiving={isArchivingDoneTasks}
-            />
-          ) : (
-            <div className="flex gap-4">
-              {taskStatuses.map((status) => {
-                const isCollapsed = collapsedStatusIds.has(status.id);
-                return (
-                  <KanbanColumn
-                    key={status.id}
-                    status={status}
-                    tasks={groupedTasks[status.id] ?? []}
-                    canWrite={canReorderTasks}
-                    view={view}
-                    collapsed={isCollapsed}
-                    onToggleCollapse={onToggleCollapse}
-                    taskCount={groupedTasks[status.id]?.length ?? 0}
-                    fill={fillOf(status.id)}
-                    className={cn(
-                      "max-h-[70vh] min-h-[70vh] shrink-0 transition-[flex-basis,flex-grow] duration-200",
-                      isCollapsed ? "grow-0 basis-12" : columnBasis
-                    )}
-                    onArchiveDoneTasks={onArchiveDoneTasks}
-                    isArchiving={isArchivingDoneTasks}
-                  />
-                );
-              })}
-            </div>
-          )}
-        </div>
+        {withMenu(
+          <div
+            ref={scrollContainerRef}
+            className={cn(
+              "scrollbar-thin cursor-grab overflow-x-auto pb-4",
+              bands && "max-h-[75vh] overflow-y-auto"
+            )}
+            data-kanban-scroll-container
+          >
+            {active && bands ? (
+              <KanbanBands
+                bands={bands}
+                grouping={active.grouping}
+                statuses={taskStatuses}
+                counts={counts}
+                fillOf={fillOf}
+                collapsedStatusIds={collapsedStatusIds}
+                onToggleCollapse={onToggleCollapse}
+                canWrite={canReorderTasks}
+                view={view}
+                columnBasis={columnBasis}
+                onArchiveDoneTasks={onArchiveDoneTasks}
+                isArchiving={isArchivingDoneTasks}
+              />
+            ) : (
+              <div className="flex gap-4">
+                {taskStatuses.map((status) => {
+                  const isCollapsed = collapsedStatusIds.has(status.id);
+                  return (
+                    <KanbanColumn
+                      key={status.id}
+                      status={status}
+                      tasks={groupedTasks[status.id] ?? []}
+                      canWrite={canReorderTasks}
+                      view={view}
+                      collapsed={isCollapsed}
+                      onToggleCollapse={onToggleCollapse}
+                      taskCount={groupedTasks[status.id]?.length ?? 0}
+                      fill={fillOf(status.id)}
+                      className={cn(
+                        "max-h-[70vh] min-h-[70vh] shrink-0 transition-[flex-basis,flex-grow] duration-200",
+                        isCollapsed ? "grow-0 basis-12" : columnBasis
+                      )}
+                      onArchiveDoneTasks={onArchiveDoneTasks}
+                      isArchiving={isArchivingDoneTasks}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
         <DragOverlay>
           {activeTask ? <TaskDragOverlay task={activeTask} card={card} /> : null}
         </DragOverlay>

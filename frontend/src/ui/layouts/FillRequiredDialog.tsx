@@ -22,7 +22,7 @@ type FillProps<I extends DetailItem, C, P> = {
    *  project. */
   item: I;
   context: C;
-  /** The properties and metadata its new place offers; undefined until they
+  /** The properties its new place offers; undefined until they
    *  are read. A required one among `keys` that is not among them was
    *  deleted, and is not asked for. */
   definitions: PropertyDefinition[] | undefined;

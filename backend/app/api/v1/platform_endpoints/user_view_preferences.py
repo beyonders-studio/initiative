@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 from sqlmodel import select
 
 from app.api.deps import UserSessionDep, get_current_active_user
+from app.api.refusals import refuses
 from app.core.messages import ViewPreferenceMessages
 from app.models.platform.user import User
 from app.models.platform.user_view_preference import UserViewPreference
@@ -58,7 +59,11 @@ async def list_view_preferences(
     return UserViewPreferencesMap(items={row.scope_key: row.value for row in rows})
 
 
-@router.put("/{scope_key}", status_code=status.HTTP_204_NO_CONTENT)
+@router.put(
+    "/{scope_key}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({400: [ViewPreferenceMessages.VIEW_KEPT_IN_THE_COMMUNITY]}),
+)
 async def put_view_preference(
     scope_key: ScopeKeyPath,
     payload: UserViewPreferenceWrite,

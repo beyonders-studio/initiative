@@ -46,7 +46,7 @@ from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.initiative import Initiative, PermissionKey
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.schemas.tenant.import_envelopes import (
     EnvelopePropertyValue,
     FormEnvelope,
@@ -314,13 +314,13 @@ async def write_form_contents(
             definition = asked.get(key)
             if definition is None:
                 continue
-            if definition.type is MetadataType.signature:
+            if definition.type is PropertyType.signature:
                 written.signatures += 1
                 continue
             columns = _answer_columns(value, definition, member_handles, people)
             if columns is None:
                 if (
-                    definition.type is MetadataType.user_reference
+                    definition.type is PropertyType.user_reference
                     and value.value_handle
                 ):
                     written.unmatched.add(value.value_handle)
@@ -328,7 +328,7 @@ async def write_form_contents(
             if (user_id := columns.get("value_user_id")) is not None:
                 written.named.setdefault(user_id, value.value_handle or "")
             session.add(
-                MetadataValue(
+                PropertyValue(
                     entity_type=_RESPONSE,
                     entity_id=response.id,
                     property_id=definition.id,
@@ -354,7 +354,7 @@ async def write_form_contents(
 
 def _answer_columns(
     value: EnvelopePropertyValue,
-    definition: MetadataDefinition,
+    definition: PropertyDefinition,
     member_handles: dict[str, int],
     people: PeopleMap,
 ) -> dict[str, Any] | None:
@@ -367,9 +367,9 @@ def _answer_columns(
     if columns is None:
         return None
     offered = {option.get("value") for option in definition.options or ()}
-    if definition.type is MetadataType.select:
+    if definition.type is PropertyType.select:
         return columns if columns["value_text"] in offered else None
-    if definition.type is MetadataType.multi_select:
+    if definition.type is PropertyType.multi_select:
         picked = columns["value_json"]
         if not isinstance(picked, list) or not all(
             isinstance(each, str) and each in offered for each in picked

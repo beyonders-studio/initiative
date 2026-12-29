@@ -467,6 +467,105 @@ async def test_the_trash_lists_each_tree_once_and_restores_it_whole(
     assert await live_comments() == {comment_id for _, comment_id in threads.values()}
 
 
+async def test_a_trashed_tag_or_initiative_lets_go_of_its_name(
+    session: AsyncSession, client
+):
+    """A tag or an initiative in the trash holds no name: another is made with
+    it in any case, and it comes back numbered when its name was taken
+    meanwhile, or as it was when nobody took it."""
+    from app.models.platform.guild import CommunityRole
+    from app.models.tenant.tag import Tag
+    from app.testing.factories import create_guild_membership, get_auth_headers
+
+    user = await create_user(session)
+    guild = await create_guild(session, creator=user)
+    await create_guild_membership(
+        session, user=user, guild=guild, role=CommunityRole.admin
+    )
+    headers = get_auth_headers(user)
+    base = f"/api/v1/c/{guild.id}"
+
+    async def make(path: str, name: str) -> int:
+        response = await client.post(
+            f"{base}/{path}", headers=headers, json={"name": name}
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    tags = [await make("tags", name) for name in ("Alpha", "Beta")]
+    for tag_id in tags:
+        response = await client.delete(f"{base}/tags/{tag_id}", headers=headers)
+        assert response.status_code == 204, response.text
+    initiative = await create_initiative(session, guild, user, name="Ops")
+    await soft_delete_entity(
+        session, initiative, deleted_by_user_id=user.id, retention_days=30
+    )
+    await session.commit()
+    await make("tags", "alpha")
+    await make("initiatives", "ops")
+
+    for kind, row_id in (
+        ("tag", tags[0]),
+        ("tag", tags[1]),
+        ("initiative", initiative.id),
+    ):
+        response = await client.post(
+            f"{base}/trash/{kind}/{row_id}/restore", headers=headers
+        )
+        assert response.status_code == 200, response.text
+    names = await session.exec(
+        select_including_deleted(Tag.name).where(Tag.id.in_(tags)).order_by(Tag.id)
+    )
+    assert names.all() == ["Alpha-2", "Beta"]
+    restored = await session.exec(
+        select_including_deleted(Initiative.name).where(Initiative.id == initiative.id)
+    )
+    assert restored.one() == "Ops-2"
+
+
+async def test_a_private_initiative_keeps_its_name_from_whoever_cant_see_it(
+    session: AsyncSession, client
+):
+    """An initiative's name is unique across the community, a private one's
+    too, though it reads as absent to anybody not in it: a manager who is not
+    in it gets theirs back from the trash under its name numbered, and can't
+    rename one onto it."""
+    from app.core.messages import InitiativeMessages
+    from app.models.platform.guild import CommunityRole
+    from app.testing.factories import create_guild_membership, get_auth_headers
+
+    admin = await create_user(session)
+    guild = await create_guild(session, creator=admin)
+    await create_guild_membership(
+        session, user=admin, guild=guild, role=CommunityRole.admin
+    )
+    manager = await create_user(session)
+    await create_guild_membership(session, user=manager, guild=guild)
+    trashed = await create_initiative(session, guild, manager, name="Hidden")
+    await soft_delete_entity(
+        session, trashed, deleted_by_user_id=manager.id, retention_days=30
+    )
+    await session.commit()
+    await create_initiative(session, guild, admin, name="Hidden")
+    live = await create_initiative(session, guild, manager, name="Ops")
+
+    base = f"/api/v1/c/{guild.id}"
+    headers = get_auth_headers(manager)
+    renamed = await client.patch(
+        f"{base}/initiatives/{live.id}", headers=headers, json={"name": "HIDDEN"}
+    )
+    assert renamed.status_code == 409, renamed.text
+    assert renamed.json()["code"] == InitiativeMessages.NAME_EXISTS
+    restored = await client.post(
+        f"{base}/trash/initiative/{trashed.id}/restore", headers=headers
+    )
+    assert restored.status_code == 200, restored.text
+    name = await session.exec(
+        select_including_deleted(Initiative.name).where(Initiative.id == trashed.id)
+    )
+    assert name.one() == "Hidden-2"
+
+
 async def test_trash_listings_page_newest_first(session: AsyncSession, client):
     """Both trash listings are windows over one order, newest first, and walking
     their pages meets every row once. ``/me/trash`` cuts its pages from the
@@ -537,21 +636,27 @@ async def _file(
     """A row of ``model`` filed under ``parent`` through ``edge``. ``built`` holds
     the rows above ``parent``, by model, for a child that names one of them."""
     from app.core.tools import Tool
+    from app.models.platform.guild import Guild
     from app.models.tenant._mixins import tool_models
     from app.models.tenant.calendar_event import CalendarEvent
     from app.models.tenant.collection import Collection
     from app.models.tenant.comment import Comment
+    from app.models.tenant.folder import Folder
     from app.models.tenant.form import FormResponse
+    from app.models.tenant.tag import Tag
     from app.models.tenant.wiki import Wiki, WikiPage
     from app.testing.factories import (
         TOOL_FACTORIES,
         create_calendar_event,
         create_collection,
         create_comment,
+        create_folder,
         create_form_response,
+        create_tag,
         create_task,
         create_wiki_page,
     )
+    from app.testing.schema_harness import guild_of
 
     models = tool_models()
     tool = next((t for t in Tool if models.get(t.plural) is model), None)
@@ -571,6 +676,8 @@ async def _file(
         return await create_calendar_event(session, parent, user)
     if model is Collection:
         return await create_collection(session, parent, user)
+    if model is Folder:
+        return await create_folder(session, parent, user)
     if model is WikiPage:
         if edge.column == "wiki_id":
             return await create_wiki_page(session, parent, user)
@@ -579,6 +686,9 @@ async def _file(
         )
     if model is FormResponse:
         return await create_form_response(session, parent, user)
+    if model is Tag:
+        guild = await session.get(Guild, guild_of(parent))
+        return await create_tag(session, guild, initiative=parent)
     if model is Comment and edge.kind is not None:
         return await create_comment(session, user, **{edge.kind: parent})
     raise AssertionError(f"this test has no way to file a {model.__name__}")
@@ -634,7 +744,8 @@ async def test_nothing_comes_back_under_something_still_in_the_trash(
     or it would be live under something in the bin. An archive over both, which
     stamps a child that can carry one, does not change that. Runs over every
     edge of the trash tree, each case in an initiative of its own, so a new edge
-    is held to it."""
+    is held to it, but for what is in a folder: that comes back into the nearest
+    folder still there (``folders_test.py``)."""
     from app.models.platform.guild import CommunityRole
     from app.services.tenant.archive import archive_entity, unarchive_entities
     from app.testing.factories import create_guild_membership, get_auth_headers
@@ -649,6 +760,8 @@ async def test_nothing_comes_back_under_something_still_in_the_trash(
 
     offenders = []
     for parent_table, children in CASCADE_CHILDREN.items():
+        if parent_table.name == "folders":
+            continue
         for edge in children:
             parent_model, child_model = _model(parent_table), _model(edge.table)
             for archived in (False, True):

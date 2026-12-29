@@ -2,7 +2,6 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 
-import { DropdownMenuLabel } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import {
@@ -28,8 +27,9 @@ import {
   SPACING_LIMITS,
 } from "@/ui/editor/extensions/paragraph-spacing-extension";
 import type { PageView } from "@/ui/editor/page-view";
+import { Arrange } from "@/ui/editor/plugins/ribbon/object-groups";
 import { $caretSpacing } from "@/ui/editor/plugins/toolbar/spacing-toolbar-plugin";
-import { useColumnActions, useWrapActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { useColumnActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { useLengthUnit } from "@/ui/lib/length";
 import { RibbonChoices, RibbonField, type RibbonGroup, RibbonMenu, RibbonRows } from "@/ui/ribbon";
 import { RibbonIcon, TwoTone } from "@/ui/ribbon-icons";
@@ -256,28 +256,6 @@ const ParagraphGroup = () => {
   );
 };
 
-/** Word's Wrap Text, while a picture or a shape is selected, saying why where
- *  it can only be in line. */
-const WrapMenu = () => {
-  const { t } = useTranslation("editor");
-  const wrap = useWrapActions();
-  return (
-    <RibbonMenu
-      icon={<RibbonIcon name="wrap" />}
-      label={t("wrap.command")}
-      title={wrap ? undefined : t("wrap.selectFirst")}
-      disabled={!wrap}
-    >
-      {wrap?.[0]?.disabled ? (
-        <DropdownMenuLabel className="max-w-60 font-normal text-muted-foreground text-xs">
-          {t("wrap.nested")}
-        </DropdownMenuLabel>
-      ) : null}
-      <RibbonChoices choices={wrap ?? []} />
-    </RibbonMenu>
-  );
-};
-
 /** Layout: the page, and how paragraphs and pictures sit on it. */
 export function useLayoutGroups(view: PageView): RibbonGroup[] {
   const { t } = useTranslation("editor");
@@ -289,6 +267,6 @@ export function useLayoutGroups(view: PageView): RibbonGroup[] {
   return [
     group("pageSetup", <PageSetupGroup view={view} />),
     group("paragraph", <ParagraphGroup />),
-    group("arrange", <WrapMenu />),
+    group("arrange", <Arrange />),
   ];
 }

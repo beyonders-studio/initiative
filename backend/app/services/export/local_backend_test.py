@@ -323,10 +323,16 @@ async def test_file_pdf_prints_on_the_documents_page():
     assert [round(side) for side in first.mediabox[2:]] == [842, 595]
     at = left(first)
     assert at["PLAIN"] == [36]
-    assert at["INDENTED"] == [36 + 50]
+    assert at["INDENTED"] == [36 + 55]
     # As narrow as what it holds, then two columns over the whole width.
     contents, window = at["R"]
     assert contents < 100 and window > 842 / 2
+    # Too wide for the page, its columns share it as their longest lines do.
+    row = [[{"text": first + " word" * n}] for first, n in (("ONE", 40), ("TWO", 120))]
+    (wide,) = await pages([{"type": "table", "rows": [row], "auto_fit": "contents"}])
+    two = min(x for words, at in left(wide).items() if "TWO" in words for x in at)
+    # A quarter of it, and the space at the cell's edge.
+    assert two - 72 == pytest.approx(468 / 4 + 11, abs=8)
     assert "NEXT" in second.extract_text()
     assert [round(s) for s in (await pages())[0].mediabox[2:]] == [612, 792]
     # Equal on every side, the page gives its margins back as one length,
@@ -365,6 +371,31 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
                                 [[{"picture": {"asset": "gone.png", "alt": "CELLALT"}}]]
                             ],
                         },
+                        {
+                            "type": "callout",
+                            "variant": "note",
+                            "color": "#64748b",
+                            "blocks": [
+                                {
+                                    "type": "list",
+                                    "bullet": {"symbol": "➢"},
+                                    "items": [
+                                        {
+                                            "runs": [{"text": "OUTER"}],
+                                            "children": [
+                                                {
+                                                    "type": "list",
+                                                    "bullet": {"asset": "gone.png"},
+                                                    "items": [
+                                                        {"runs": [{"text": "INNER"}]}
+                                                    ],
+                                                }
+                                            ],
+                                        }
+                                    ],
+                                }
+                            ],
+                        },
                         {"type": "paragraph", "runs": [{"text": "AFTERWARDS"}]},
                     ],
                     "assets": [{"key": "gone.png", "name": "gone.png"}],
@@ -376,7 +407,70 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
     assert "GONEALT" in text  # degraded to alt text
     assert "CELLALT" in text
+    # A list's own bullet: one there is drawn, one gone is the usual one.
+    assert "➢" in text and "INNER" in text
     assert "AFTERWARDS" in text  # rest of the file survived
+
+
+async def test_word_shows_a_webp_and_its_bullet(monkeypatch, tmp_path, caplog):
+    """Word holds no WebP: one in the page, and one a list has for its bullet,
+    go in as a picture it can show; bytes that are no picture leave the alt
+    text."""
+    import io
+
+    import docx
+    from PIL import Image
+
+    from app.core.config import settings
+    from app.services.export.lexical import blocks_from_editor_state
+    from app.services.storage import get_guild_storage
+    from app.services.tenant import thumbnails
+
+    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
+    webp = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(webp, format="WEBP")
+    stored = {"pic.webp": webp.getvalue(), "broken.webp": webp.getvalue()[:40]}
+    for name, data in stored.items():
+        get_guild_storage(1).write(name, data, content_type="image/webp")
+    images = [
+        {"type": "image", "src": f"/uploads/1/{name}", "altText": name}
+        for name in stored
+    ]
+    bulleted = {
+        "type": "list",
+        "listType": "bullet",
+        "$": {"bullet": {"src": "/uploads/1/pic.webp"}},
+        "children": [{"type": "listitem", "children": []}],
+    }
+    blocks, assets = blocks_from_editor_state(
+        {"root": {"type": "root", "children": [*images, bulleted]}}, guild_id=1
+    )
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="docx",
+        batch=(
+            RenderItem(
+                key="doc", data={"title": "", "blocks": blocks, "assets": assets}
+            ),
+        ),
+    )
+    try:
+        (artifact,) = await LocalRenderBackend().render(request)
+    finally:
+        thumbnails.shutdown()
+    document = docx.Document(io.BytesIO(artifact.content))
+    shown, broken, _listed = document.paragraphs
+    assert len(shown._p.xpath(".//pic:pic")) == 1
+    assert broken.text == "broken.webp"
+    assert "picture_not_drawn_for_word broken.webp" in caplog.text
+    types = [
+        image.content_type
+        for part in (document.part, document.part.numbering_part)
+        for image in part.related_parts.values()
+        if image.content_type.startswith("image/")
+    ]
+    assert types == ["image/jpeg", "image/jpeg"]
 
 
 def _in_a_table_cell(picture: dict) -> dict:
@@ -392,7 +486,7 @@ def _in_a_table_cell(picture: dict) -> dict:
 async def test_file_pdf_draws_a_formatted_picture():
     """A picture bordered, see-through, shadowed, turned and flipped compiles
     as its picture inside the SVG frame drawn around it, in a table cell
-    too."""
+    too; and one a list has for its bullet, beside its item."""
     import io
 
     from PIL import Image
@@ -400,8 +494,9 @@ async def test_file_pdf_draws_a_formatted_picture():
 
     from app.services.export.lexical import blocks_from_editor_state
 
-    picture = io.BytesIO()
+    picture, bullet = io.BytesIO(), io.BytesIO()
     Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    Image.new("RGB", (20, 20), "blue").save(bullet, format="PNG")
     look = {"outline": "#00ff00", "dash": "dash", "fillOpacity": 0.5}
     turn = {"rotation": 45, "flipHorizontal": True}
     blocks, _assets = blocks_from_editor_state(
@@ -416,6 +511,12 @@ async def test_file_pdf_draws_a_formatted_picture():
                     _in_a_table_cell(
                         {"type": "image", "src": "/uploads/1/pic.png", "$": look | turn}
                     ),
+                    {
+                        "type": "list",
+                        "listType": "bullet",
+                        "$": {"bullet": {"src": "/uploads/1/dot.png"}},
+                        "children": [{"type": "listitem", "children": []}],
+                    },
                 ],
             }
         },
@@ -430,12 +531,15 @@ async def test_file_pdf_draws_a_formatted_picture():
             RenderItem(
                 key="doc",
                 data={"title": "T", "blocks": blocks},
-                assets_inline={"pic.png": picture.getvalue()},
+                assets_inline={
+                    "pic.png": picture.getvalue(),
+                    "dot.png": bullet.getvalue(),
+                },
             ),
         ),
     )
     artifacts = await LocalRenderBackend().render(request)
-    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 3
+    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 4
 
 
 async def test_file_pdf_stretches_only_an_unlocked_picture():
@@ -480,9 +584,44 @@ async def test_file_pdf_stretches_only_an_unlocked_picture():
     drawn = re.findall(
         r"(\S+) 0 0 (\S+) \S+ \S+ cm\s*/\S+ Do", page.get_contents().get_data().decode()
     )
-    # 200 by 50 px at the page's 0.625 pt a px; locked, the picture's 2:1;
-    # in the cell, as wide as its 100px less 6pt a side, at 4:1.
-    assert drawn == [("125", "31.25"), ("125", "62.5"), ("50.5", "12.625")]
+    # 200 by 50 px at the page's 11pt for 16px; locked, the picture's 2:1; in
+    # the cell, as wide as its 100px less 16.5px a side, at 4:1.
+    sizes = [tuple(float(side) * 16 / 11 for side in size) for size in drawn]
+    assert sizes == [
+        pytest.approx(size, abs=0.01) for size in ((200, 50), (200, 100), (67, 16.75))
+    ]
+
+
+async def test_file_pdf_sets_lines_as_the_page_does():
+    """A paragraph's lines are 28px apart and 24px over the next, at 11pt for
+    16px, and one with no words is a blank line."""
+    import io
+
+    from pypdf import PdfReader
+
+    words = [
+        [{"text": "ONE"}, {"text": "\n"}, {"text": "TWO"}],
+        [],
+        [{"text": "THREE"}],
+    ]
+    blocks = [{"type": "paragraph", "runs": runs} for runs in words]
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(RenderItem(key="doc", data={"title": "T", "blocks": blocks}),),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    down: dict[str, float] = {}
+
+    def visit(text, cm, tm, _font, _size):
+        down.setdefault(text.strip(), tm[5] * cm[3] + cm[5])
+
+    PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text(
+        visitor_text=visit
+    )
+    assert down["ONE"] - down["TWO"] == pytest.approx(28 * 11 / 16, abs=0.01)
+    assert down["TWO"] - down["THREE"] == pytest.approx(2 * 52 * 11 / 16, abs=0.01)
 
 
 async def test_file_pdf_carries_a_tall_widget_over_pages():
@@ -693,7 +832,6 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
                 key="doc",
                 data={
                     "title": "T",
-                    "brand": {"name": "Acme"},
                     "theme": {
                         "name": "Classic",
                         "colors": {"primary": "#1f3a5f"},
@@ -756,7 +894,6 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
         "Cousine",
         "DejaVuSans",
         "FiraSans",
-        "Outfit",
     } <= families
 
 
@@ -924,8 +1061,10 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
             words.strip(), tm[4] * cm[0] + cm[4]
         )
     )
-    # Columns nobody resized share the page evenly, as the editor draws them.
-    assert left["RIGHTCELL"] == pytest.approx(float(page.mediabox.width) / 2, abs=10)
+    # Columns nobody resized share the page evenly, as the editor draws them,
+    # their words 16.5px in.
+    middle = float(page.mediabox.width) / 2
+    assert left["RIGHTCELL"] == pytest.approx(middle + 16.5 * 11 / 16, abs=0.1)
     for word in (
         "CALLOUTBODY",
         "INNERTIP",
@@ -1104,9 +1243,9 @@ async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
 
     from pypdf import PdfReader
 
-    artifacts = await LocalRenderBackend().render(_wrapping(33))
+    artifacts = await LocalRenderBackend().render(_wrapping(19))
     first, second = PdfReader(io.BytesIO(artifacts[0].content)).pages
-    assert "Line 32" in first.extract_text()
+    assert "Line 18" in first.extract_text()
     assert "BESIDE" not in first.extract_text()
     assert (len(first.images), len(second.images)) == (0, 2)
     assert "BESIDE" in second.extract_text()
@@ -1189,3 +1328,133 @@ async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_p
         if name.startswith("word/media/")
     }
     assert sizes == {(100, 300), (200, 100)}
+
+
+def _part(part, pages, *runs):
+    return {
+        "type": "headerfooter",
+        "part": part,
+        "pages": pages,
+        "blocks": [{"type": "paragraph", "runs": list(runs)}],
+    }
+
+
+async def test_file_pdf_prints_its_own_headers_and_footers():
+    """Each page has the header and the footer that are for it, and the app
+    adds none of its own; a tall one takes its room from the text."""
+    import io
+
+    from pypdf import PdfReader
+
+    lines = [{"type": "paragraph", "runs": [{"text": f"Line{n}."}]} for n in range(60)]
+    number = ({"text": "", "field": "PAGE"}, {"text": "/"})
+    parts = [
+        _part("header", "default", {"text": "ODD"}),
+        _part("header", "even", {"text": "EVEN"}),
+        _part("header", "first", *[{"text": "\n"}] * 9, {"text": "COVER"}),
+        _part("footer", "default", *number, {"text": "", "field": "NUMPAGES"}),
+        # A picture stays in the line; one gone from storage is its alt text.
+        _part(
+            "footer",
+            "even",
+            {"picture": {"type": "image", "asset": "gone.png", "alt": "Logo"}},
+            {"text": "", "field": "FILENAME"},
+        ),
+    ]
+    page = {"titlePg": True, "evenAndOddHeaders": True, "pgNumType": {"start": 5}}
+
+    async def pages(blocks):
+        data = {
+            "title": "Plan",
+            "footer": "X",
+            "brand": {"name": "Acme"},
+            "assets": [{"key": "gone.png", "name": "gone.png"}],
+        }
+        artifacts = await LocalRenderBackend().render(
+            RenderRequest(
+                guild_id=1,
+                template_id="document",
+                format="pdf",
+                batch=(
+                    RenderItem(
+                        key="doc", data={**data, "page": page, "blocks": blocks}
+                    ),
+                ),
+            )
+        )
+        reader = PdfReader(io.BytesIO(artifacts[0].content))
+        return ["".join(each.extract_text().split()) for each in reader.pages]
+
+    bare = await pages(lines)
+    assert bare[0].startswith("Line0.") and bare[0].endswith(".")
+    cover, even, odd, *_ = drawn = await pages([*lines, *parts])
+    assert "COVER" in cover and "ODD" not in cover
+    assert cover.count("Line") < bare[0].count("Line") == even.count("Line")
+    assert "EVEN" in even and "LogoPlan" in even and "ODD" not in even
+    assert "ODD" in odd and f"7/{len(drawn)}" in odd
+    assert "Acme" not in "".join(drawn)
+
+
+@pytest.mark.parametrize(
+    "spacing",
+    [{}, {"before": 0, "after": 11, "line": 1.1}, {"before": 30, "left": 40}],
+)
+async def test_file_pdf_puts_a_footnote_at_the_foot_of_its_numbers_page(spacing):
+    """Wherever on the page the line with its number falls, the last of the
+    page too, and in the first lines of a paragraph kept with the next."""
+    import io
+
+    from pypdf import PdfReader
+
+    blocks = []
+    for n in range(150):
+        note = {
+            "type": "paragraph",
+            "runs": [{"text": f"Note{n}. " * (n % 4 * 12 + 1)}],
+        }
+        runs = [
+            {"text": f"Text{n}. "},
+            {"text": "", "footnote": [note]},
+            {"text": "word " * (n * 37 % 90)},
+        ]
+        blocks.append({"type": "paragraph", "runs": runs, "spacing": spacing})
+    artifacts = await LocalRenderBackend().render(
+        RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(RenderItem(key="doc", data={"title": "Plan", "blocks": blocks}),),
+        )
+    )
+    pages = [
+        page.extract_text()
+        for page in PdfReader(io.BytesIO(artifacts[0].content)).pages
+    ]
+    for n in range(150):
+        (page,) = [page for page in pages if f"Text{n}." in page]
+        assert page.count(f"Note{n}.") == n % 4 * 12 + 1
+        assert page.index(f"Text{n}.") < page.index(f"Note{n}.")
+
+
+async def test_file_pdf_keeps_a_paragraphs_space_after_out_of_its_other_pages():
+    """It comes after the last line, and takes no room from a page before."""
+    import io
+
+    from pypdf import PdfReader
+
+    async def first_page(spacing: dict) -> str:
+        runs = [{"text": "word " * 1500}]
+        blocks = [{"type": "paragraph", "runs": runs, "spacing": spacing}]
+        artifacts = await LocalRenderBackend().render(
+            RenderRequest(
+                guild_id=1,
+                template_id="document",
+                format="pdf",
+                batch=(
+                    RenderItem(key="doc", data={"title": "Plan", "blocks": blocks}),
+                ),
+            )
+        )
+        return PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
+
+    assert await first_page({"after": 300}) == await first_page({})

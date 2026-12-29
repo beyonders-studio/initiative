@@ -13,13 +13,13 @@ from app.core.messages import ImportEngineMessages
 from app.core.user_display import handle_of
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.form import Form, FormAnswersPer, FormResponse, FormVersion
-from app.models.tenant.metadata import MetadataDefinition
+from app.models.tenant.property import PropertyDefinition
 from app.services.export.adapters.form_test import (
     _actors,
     _export,
     form_with_two_versions,
 )
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant.forms import sections_of
 from app.testing import (
     create_form_response,
@@ -102,8 +102,8 @@ async def test_a_form_comes_back_with_its_versions_questions_and_answers_or_is_r
         definition.id: definition
         for definition in (
             await session.exec(
-                select(MetadataDefinition).where(
-                    col(MetadataDefinition.form_version_id).in_(
+                select(PropertyDefinition).where(
+                    col(PropertyDefinition.form_version_id).in_(
                         [v.id for v in versions]
                     )
                 )
@@ -154,7 +154,7 @@ async def test_a_form_comes_back_with_its_versions_questions_and_answers_or_is_r
         (None, None),
     ]
     assert all(r.submitted_at is not None for r in responses)
-    answers = await metadata_service.summaries_by_id(
+    answers = await properties_service.summaries_by_id(
         session, "form_response", [r.id for r in responses], answers=True
     )
     ada, bea = ({s.name: s.value for s in answers[r.id]} for r in responses)

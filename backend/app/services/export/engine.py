@@ -41,7 +41,7 @@ from app.services.export.contract import (
     RenderRequest,
 )
 from app.services.export.local_backend import LocalRenderBackend
-from app.services.import_engine.atlassian import HEARTBEAT_SECONDS
+from app.services.import_engine.source_api import HEARTBEAT_SECONDS
 from app.services.storage import (
     ReadableBlob,
     StorageBackend,

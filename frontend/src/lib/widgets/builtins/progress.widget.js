@@ -292,14 +292,18 @@ function render(data, config, context) {
     );
   }
 
-  // One bar for everything: the parts summed against the whole they are of.
+  // One bar for everything: the parts summed against the whole they are of. A
+  // running number already counts everything before each row, so its latest
+  // row is the whole of it.
+  const runs = data.columns?.[valueAt]?.running === true;
   let value = 0;
   let whole = 0;
-  for (const row of rows) {
+  for (const row of runs ? rows.slice(-1) : rows) {
     value += number(row, valueAt);
     whole += totalAt !== undefined ? number(row, totalAt) : 0;
   }
-  if (totalAt === undefined) whole = value;
+  // Without a total, a target is where the bar ends.
+  if (totalAt === undefined) whole = goal ? Math.max(value, goal.value) : value;
   return {
     v: 1,
     scene: aimedMeter(

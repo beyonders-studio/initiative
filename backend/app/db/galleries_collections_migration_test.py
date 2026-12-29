@@ -403,25 +403,29 @@ async def test_a_gallery_becomes_a_collection_of_files(session) -> None:
         )
     ) == sorted(
         [
-            ("collection", gallery, "tagged_with", "tag", tag.id, 17, 13),
-            ("file", dunes_file, "tagged_with", "tag", tag.id, 6, 13),
             ("project", project.id, "references", "file", sunset_file, 10, 6),
             # Swapped, so the lower node still comes first.
             ("project", project.id, "attached", "collection", gallery, 10, 17),
         ]
     )
+    # The tags they carried are on what each became.
+    assert sorted(
+        await _rows(
+            session, f"SELECT entity_type, entity_id, tag_id FROM {s}.tag_values"
+        )
+    ) == sorted([("collection", gallery, tag.id), ("file", dunes_file, tag.id)])
     # Made as the Gallery shape: a Caption field of its own, holding each
     # caption that says something, which its lists show as the gallery did.
     ((caption, name, kind),) = await _rows(
         session,
-        f"SELECT id, name, CAST(type AS text) FROM {s}.metadata_definitions "
-        "WHERE collection_id = :g",
+        f"SELECT id, name, CAST(type AS text) FROM {s}.properties "
+        "WHERE owner = 'collection' AND owner_id = :g",
         g=gallery,
     )
     assert (name, kind) == ("Caption", "text")
     assert await _rows(
         session,
-        f"SELECT entity_type, entity_id, value_text FROM {s}.metadata_values "
+        f"SELECT entity_type, entity_id, value_text FROM {s}.property_values "
         "WHERE property_id = :p",
         p=caption,
     ) == [("file", sunset_file, "Golden hour")]

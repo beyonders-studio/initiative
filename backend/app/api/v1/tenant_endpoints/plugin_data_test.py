@@ -54,8 +54,8 @@ from app.models.platform.user import UserRole
 from app.models.tenant.dashboard import DashboardViewMode
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.initiative import InitiativeMember, InitiativeRule
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
 from app.models.tenant.plugin_placement import PluginPlacement
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task
 from app.services.marketplace import plugin_data as plugin_data_service
@@ -1648,9 +1648,9 @@ async def _action_board(
 async def _kept(session: AsyncSession) -> dict:
     """The plug-ins' values, by key, each as its column keeps it."""
     rows = await session.exec(
-        select(MetadataDefinition.key, MetadataValue)
-        .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
-        .where(MetadataDefinition.install_id.is_not(None))
+        select(PropertyDefinition.key, PropertyValue)
+        .join(PropertyValue, PropertyValue.property_id == PropertyDefinition.id)
+        .where(PropertyDefinition.install_id.is_not(None))
     )
     return {
         key: next(
@@ -1721,11 +1721,11 @@ async def test_an_action_calls_the_plugin_for_the_viewer_only_where_it_may(
         await route_session_to_guild(session, member.guild.id)
         task = await session.get(Task, tasks["shared"])
         for key, kind, listed, shown, value in (
-            ("issue", MetadataType.number, False, ["task"], {"value_number": 7}),
-            ("etag", MetadataType.json, False, [], {"value_json": 7}),
+            ("issue", PropertyType.number, False, ["task"], {"value_number": 7}),
+            ("etag", PropertyType.json, False, [], {"value_json": 7}),
             (
                 "pulls",
-                MetadataType.json,
+                PropertyType.json,
                 True,
                 ["task"],
                 {"ref": "812", "value_json": {}},
@@ -1908,7 +1908,7 @@ async def test_a_declarative_action_keeps_what_the_vendor_answers_where_it_may_r
         None,
         plugin=plugin,
         key="links",
-        type=MetadataType.link,
+        type=PropertyType.link,
         list=True,
         shown_on=["task"],
     )
@@ -1965,7 +1965,7 @@ async def test_a_declarative_action_changes_the_values_once_answered(
                     None,
                     plugin=plugin,
                     key="issue",
-                    type=MetadataType.number,
+                    type=PropertyType.number,
                     shown_on=["task"],
                 ),
                 value_number=5,

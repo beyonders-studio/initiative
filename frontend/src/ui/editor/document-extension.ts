@@ -32,9 +32,12 @@ import { BlockCursorExtension } from "@/ui/editor/extensions/block-cursor-extens
 import { CalloutExtension } from "@/ui/editor/extensions/callout-extension";
 import { EmojisExtension } from "@/ui/editor/extensions/emojis-extension";
 import { ExcalidrawExtension } from "@/ui/editor/extensions/excalidraw-extension";
+import { FootnoteExtension } from "@/ui/editor/extensions/footnote-extension";
+import { HeaderFooterExtension } from "@/ui/editor/extensions/header-footer-extension";
 import { HeadingAnchorExtension } from "@/ui/editor/extensions/heading-anchor-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { KeywordsExtension } from "@/ui/editor/extensions/keywords-extension";
+import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
 import { LayoutExtension } from "@/ui/editor/extensions/layout-extension";
 import { LinkSanitizeExtension } from "@/ui/editor/extensions/link-sanitize-extension";
 import { DocumentListExtension } from "@/ui/editor/extensions/list-extension";
@@ -133,6 +136,8 @@ export function documentExtension({
       CheckListExtension,
       HorizontalRuleExtension,
       PageSetupExtension,
+      HeaderFooterExtension,
+      FootnoteExtension,
       ClearEditorExtension,
       DecoratorTextExtension,
       CodeExtension,
@@ -144,6 +149,7 @@ export function documentExtension({
       CalloutExtension,
       ExcalidrawExtension,
       ShapesExtension,
+      LayersExtension,
       StatusExtension,
       TableCellFormatExtension,
       ParagraphSpacingExtension,

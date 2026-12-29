@@ -3,7 +3,7 @@
 A form is a tool row like any other, with its own sharing: reading it is
 filling it in and seeing your own responses, writing it is changing it and
 seeing everyone's. What it asks is a list of sections of questions, and each
-question is a property its version owns (``MetadataDefinition.form_version_id``),
+question is a property its version owns (``PropertyDefinition.form_version_id``),
 so a published version's wording, types and options never change under the
 responses that answered them.
 """
@@ -39,6 +39,7 @@ from app.models.tenant._mixins import (
     SoftDeleteMixin,
     attach_actions,
 )
+from app.models.tenant.folder import attach_folder
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.models.tenant.initiative import Initiative
@@ -156,6 +157,7 @@ class Form(
 
 
 attach_actions(Form, Tool.form)
+attach_folder(Form, Tool.form)
 
 
 class FormVersion(CreatedByMixin, table=True):
@@ -165,7 +167,7 @@ class FormVersion(CreatedByMixin, table=True):
     ``questions`` is the form's shape: a list of sections, each with a title,
     a description and, optionally, the choice question and options that show
     it, and each holding questions. A question names the property it asks
-    (one of this version's ``metadata_definitions``), whether it is required,
+    (one of this version's ``properties``), whether it is required,
     its help text, and its ``key``, which every version of the question
     shares (``app.schemas.tenant.form.FormSection``).
     """
@@ -212,7 +214,7 @@ class FormResponse(
 ):
     """One person's answers to one version of a form.
 
-    The answers are values of the version's questions (``metadata_values`` on
+    The answers are values of the version's questions (``property_values`` on
     ``("form_response", id)``). A response is read by the person who gave it
     and by the form's writers; only its respondent writes it, and a writer may
     send it back to them as a draft or clear it. Archiving it seals it.

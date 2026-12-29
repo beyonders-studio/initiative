@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildPropertyDefinition } from "@/__tests__/factories";
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { TASK_LAYOUT, TASK_LIST_SHAPE, taskFields } from "@/lib/layouts/tasks";
 
 import { pageParts, type StoredRegions, storedLayout } from "./detailLayout";
@@ -110,13 +110,21 @@ describe("what the editor allows", () => {
       fields
     ).map((each) => each.id);
 
-    expect(ids).toEqual(["assignees", "startDate", "priority", "comments", "tags", "property:12"]);
+    expect(ids).toEqual([
+      "assignees",
+      "approvals",
+      "startDate",
+      "priority",
+      "comments",
+      "tags",
+      "property:12",
+    ]);
   });
 
   it("requires what a person fills in, and nothing a counter's page holds", () => {
     const withCheckbox = taskFields([
       buildPropertyDefinition({ id: 12, name: "Effort" }),
-      buildPropertyDefinition({ id: 13, name: "Done", type: MetadataType.checkbox }),
+      buildPropertyDefinition({ id: 13, name: "Done", type: PropertyType.checkbox }),
     ]);
     const can = (node: LayoutNode, parts = TASK_LAYOUT.requiredParts) =>
       canRequire(node, withCheckbox, parts);
@@ -199,6 +207,7 @@ describe("a task detail laid out", () => {
       "status",
       "priority",
       "assignees",
+      "approvals",
       "dates",
       "recurrence",
       "tags",

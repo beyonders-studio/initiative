@@ -16,6 +16,7 @@ from app.core.file_types import FileType, is_stored
 from app.core.messages import CommonMessages, FileMessages
 from app.core.references import unlink_references
 from app.core.search import SearchEntityType
+from app.core.tools import Tool
 from app.db import post_commit
 from app.db.session import routed_guild_id
 from app.models.platform.user import User
@@ -26,8 +27,9 @@ from app.services.tenant import attachments as attachments_service
 from app.services.tenant import body_states, content_references, file_versions
 from app.services.tenant import collections as collections_service
 from app.services.tenant import comments as comments_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import ownership as ownership_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.collaboration import (
     collaboration_manager,
@@ -142,6 +144,7 @@ def list_loader_options() -> list:
         selectinload(File.initiative),
         undefer(File.actions),
         undefer(File.smart_link_url),
+        undefer(File.folder_id),
         selectinload(File.grants).selectinload(ResourceGrant.user),
     ]
 
@@ -168,7 +171,7 @@ async def get_file_hydrated(
     file = (await session.exec(statement)).one_or_none()
     if file:
         await tags_service.annotate_tags(session, [file])
-        await metadata_service.annotate_properties(session, [file])
+        await properties_service.annotate_properties(session, [file])
         await comments_service.annotate_comment_counts(session, [file], kind="file")
         await ownership_service.annotate_owner_plugins(session, [file])
         held = await collections_service.collection_ids_of(session, [file.id])
@@ -336,7 +339,10 @@ async def update_file(
             session,
             File.name,
             name,
-            File.initiative_id == file.initiative_id,
+            *folders_service.beside(
+                file.initiative_id,
+                await folders_service.folder_of(session, Tool.file, file.id),
+            ),
             File.id != file.id,
             detail=FileMessages.NAME_ALREADY_EXISTS,
         )

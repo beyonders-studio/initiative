@@ -27,6 +27,7 @@ import { useTranslation } from "react-i18next";
 
 import { useWriteQueryWithAi } from "@/api/generated/ai/ai";
 import {
+  BindingSource,
   FileType,
   type QueryBuildRequest,
   type QuerySheetDescription,
@@ -81,6 +82,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { QueryBuilder } from "./QueryBuilder";
 import { SqlEditor } from "./SqlEditor";
 import { SummaryThingField } from "./SummaryThingField";
+import { WrittenValuesField } from "./WrittenValuesField";
 
 export interface WidgetConfigDialogProps {
   widget: PlacedWidget | null;
@@ -138,14 +140,14 @@ export function WidgetConfigDialog({
     }));
 
   /**
-   * Which source a widget binds is decided by its type, so there is no choice
-   * to offer.
+   * Which source a widget binds is decided by its type, with one choice: a
+   * widget drawing a number has it queried, or written in by hand.
    *
    * An installed plug-in's widget, a namespaced `plugin:<uid>:<widget>` type,
    * binds `plugin` — that is what the namespaced type means — and resolves its
    * install and its reads from that install's pinned definition, not from the
-   * built-in catalog. Every built-in widget binds `query`, and reads a plug-in's
-   * data through a statement that calls `plugin()`.
+   * built-in catalog. Every other built-in widget binds `query`, and reads a
+   * plug-in's data through a statement that calls `plugin()`.
    */
   const isPlugin = isPluginWidgetType(widget?.type ?? "");
   // A plug-in widget's install, and the installs a statement may read.
@@ -299,14 +301,20 @@ export function WidgetConfigDialog({
    * covers is the few hundred milliseconds after the last keystroke.
    */
   const [queryStatus, setQueryStatus] = useState<QueryStatus>("ok");
-  const unsaveable = incomplete || queryStatus !== "ok";
+  const unsaveable = incomplete || (source === "query" && queryStatus !== "ok");
 
   const save = () => {
     if (unsaveable) return;
+    // Switching between queried and written in keeps both on the form, so
+    // switching back loses nothing; only the chosen one is saved.
+    const { values, ...queried } = binding;
+    const written = source === BindingSource.values;
     onSave({
       title: title.trim() || undefined,
-      binding,
+      binding: written ? { source, values: values ?? [] } : queried,
       options: Object.keys(options).length ? options : undefined,
+      // Its columns are always a day and a value, which inference fills.
+      ...(written ? { mapping: undefined } : {}),
     });
     onOpenChange(false);
   };
@@ -337,12 +345,39 @@ export function WidgetConfigDialog({
               <h3 className="font-medium text-sm">{t("dashboards:config.sectionBinding")}</h3>
             </section>
 
+            {entry?.sources.includes(BindingSource.values) && (
+              <Field label={t("dashboards:written.source")}>
+                <Select
+                  value={source}
+                  onValueChange={(next) => setBindingValue({ source: next as BindingSource })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={BindingSource.query}>
+                      {t("dashboards:written.queried")}
+                    </SelectItem>
+                    <SelectItem value={BindingSource.values}>
+                      {t("dashboards:written.writtenIn")}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
+
             {/* A plug-in widget's own controls replace these. The registry's two
                 slots for it are `plugin_uid` and `endpoint_id`, and neither is a
                 thing to type: one comes from the widget's type, the other is a
                 choice among the reads the plug-in declares. */}
             {(isPlugin ? [] : params).map((param) =>
-              param.kind === "item" ? (
+              param.kind === "values" ? (
+                <WrittenValuesField
+                  key={param.key as string}
+                  binding={binding}
+                  onChange={setBindingValue}
+                />
+              ) : param.kind === "item" ? (
                 <SummaryThingField
                   key={param.key as string}
                   binding={binding}
@@ -576,11 +611,13 @@ function BindingPreview({
   const shape = shapeFor(widget.type, catalogQuery.data);
   const data = live.data;
   const rows = data.source === "rows";
-  const slots = rows ? resolveMapping(data.columns, shape, widget.mapping) : undefined;
+  // A number written in saves without the mapping, so it previews without it.
+  const mapping = binding.source === "values" ? undefined : widget.mapping;
+  const slots = rows ? resolveMapping(data.columns, shape, mapping) : undefined;
   // A statement that does not return the shape this widget draws falls back to
   // the table, exactly as the placed tile does — the pane says it draws what
   // the tile will draw, so the two cannot differ on this either.
-  const drawable = !rows || canDraw(data.columns, shape, widget.mapping);
+  const drawable = !rows || canDraw(data.columns, shape, mapping);
 
   return (
     <aside className="space-y-2">

@@ -188,7 +188,8 @@ class InstalledToolImporter(NamesPeopleInPassing):
                 raise ImportEngineError(
                     ImportEngineMessages.IMPORT_INVALID_ENVELOPE
                 ) from exc
-            own = {"id": row_id, "initiative_id": target_initiative.id}
+            # With the row it is under, whose properties it holds.
+            own = {**placed, "id": row_id, "initiative_id": target_initiative.id}
             if context is not None and any(
                 has_source_references(values.get(column.name))
                 for column in text_columns(located.table)
@@ -280,7 +281,7 @@ async def _layout_remap(
     were carried, a property it names by its old id is left out."""
     from pydantic import ValidationError
 
-    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.property import PropertyType
     from app.schemas.tenant.project_export import ProjectExportPropertyDefinition
     from app.services.tenant.layout_community import CommunityNames, placed_community
 
@@ -291,22 +292,21 @@ async def _layout_remap(
         except ValidationError:
             continue
     await props.declare(declared)
-    placed = {
-        place: props.bound_id(definition.name, definition.type)
-        for place, definition in enumerate(declared, start=1)
-    }
+    placed, promoted = props.placed(declared)
     return tool_layouts.Remap(
         statuses=lambda _: None,
         properties=placed.get,
+        promoted=promoted,
         community=False,
         people=frozenset(
             place
             for place, definition in enumerate(declared, start=1)
-            if definition.type == MetadataType.user_reference
+            if definition.type == PropertyType.user_reference
         ),
         **await placed_community(
             session,
             CommunityNames.of(env),
+            initiative_id=props.initiative_id,
             people=people,
             member_handles=member_handles,
         ),

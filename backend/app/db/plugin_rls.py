@@ -107,6 +107,9 @@ _SIDE_EFFECTS: frozenset[str] = frozenset(
         # An initiative's pins, written by the trigger that pins a tool as it
         # is made and unpins one moved elsewhere.
         "initiative_pins",
+        # How many things each tag is on: read by the tags' read policy, and
+        # written by the trigger on tag_values.
+        "tag_uses",
     }
 )
 
@@ -116,18 +119,25 @@ _NAMED: dict[str, PluginTableAccess] = {
     # Part of Files, with no sharing of their own.
     "collections": _scoped("files"),
     "collection_files": _scoped("files"),
+    # A folder, and what is in it, takes the scope of its tool, per row.
+    "folders": PluginTableAccess(PluginTableKind.scoped),
+    "folder_items": PluginTableAccess(PluginTableKind.scoped),
     "relationships": _scoped("relationships"),
     "tags": _scoped("tags"),
     "initiatives": _scoped("initiatives"),
     "initiative_roles": _scoped("initiatives"),
-    # Also readable with any tool's scope, so a plug-in setting a value on an
-    # item can read the definitions it chooses from, and an install's own
-    # with none (``guild_ddl._plugin_predicates``).
-    "metadata_definitions": _scoped("properties"),
+    # No scope of its own: read with any tool's scope, so a plug-in setting a
+    # value on an item can read the definitions it chooses from, written with
+    # the scope of the tool that owns it, and an install's own with none
+    # (``guild_ddl._properties_scope``).
+    "properties": PluginTableAccess(PluginTableKind.scoped),
     # No scope of its own: a value takes the scope of the tool that governs the
     # row it is on, per row, and an install reaches its own on itself with
-    # none (``guild_ddl._metadata_values_scope``).
-    "metadata_values": PluginTableAccess(PluginTableKind.scoped),
+    # none (``guild_ddl._property_values_scope``).
+    "property_values": PluginTableAccess(PluginTableKind.scoped),
+    # The tags' scope and the scope of the tool that governs the row a tag is
+    # on, per row (``guild_ddl._tag_values_scope``).
+    "tag_values": PluginTableAccess(PluginTableKind.scoped),
     "initiative_members": _scoped("members"),
     "webhook_subscriptions": PluginTableAccess(PluginTableKind.subscriptions),
     **{

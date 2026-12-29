@@ -17,6 +17,18 @@
     "copied": "Copied!",
     "unavailable": "Could not copy — copy it by hand"
   },
+  "contextMenu": {
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "paste": "Paste",
+    "pasteAsPlainText": "Paste as plain text",
+    "addToDictionary": "Add to dictionary",
+    "openInBrowser": "Open in browser",
+    "copyLink": "Copy link",
+    "copyImage": "Copy image",
+    "saveImageAs": "Save image as…"
+  },
   "secret": {
     "saved": "Saved",
     "replace": "Replace",
@@ -59,7 +71,10 @@
   },
   "fileDrop": {
     "release": "Drop it here",
-    "unsupported": "That kind of file can't be uploaded here."
+    "unsupported": "That kind of file can't be uploaded here.",
+    "unreadable": "Those files couldn't be read.",
+    "chooseFiles": "Choose files",
+    "chooseFolder": "Choose a folder"
   },
   "imagePicker": {
     "chooseImage": "Choose an image",
@@ -501,7 +516,7 @@
   "presetShapes": {
     "find": "Find a shape",
     "noMatch": "No shape matches your search.",
-    "recent": "Recent",
+    "all": "Shapes",
     "groups": {
       "lines": "Lines",
       "rectangles": "Rectangles",
@@ -703,6 +718,27 @@
       "actionButtonBlank": "Action Button: Blank"
     }
   },
+  "gallery": {
+    "recent": "Recent",
+    "jump": "Jump to a group"
+  },
+  "symbols": {
+    "find": "Find a symbol by name or code",
+    "noMatch": "No symbol matches your search.",
+    "all": "Symbols",
+    "code": "Character code: {{code}}",
+    "groups": {
+      "punctuation": "Punctuation and bullets",
+      "currency": "Currency",
+      "math": "Math",
+      "arrows": "Arrows",
+      "shapes": "Shapes",
+      "signs": "Signs and marks",
+      "greek": "Greek",
+      "letters": "Accented letters",
+      "cyrillic": "Cyrillic"
+    }
+  },
   "find": {
     "searchPlaceholder": "Find",
     "replacePlaceholder": "Replace with",
@@ -726,5 +762,17 @@
     "all": "All: {{name}}",
     "increase": "{{name}}: more",
     "decrease": "{{name}}: less"
+  },
+  "layers": {
+    "label": "Layers",
+    "text": "Text",
+    "name": "Name",
+    "rename": "Double-click to rename",
+    "move": "Move {{name}}",
+    "parts": "Parts of {{name}}",
+    "hide": "Hide {{name}}",
+    "show": "Show {{name}}",
+    "lock": "Lock {{name}}",
+    "unlock": "Unlock {{name}}"
   }
 }

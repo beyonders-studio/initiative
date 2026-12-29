@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.editor_nodes import nodes_in, with_nodes
 from app.core.search import SearchEntityType
 from app.core.tools import Tool, tool_envelope_type
 from app.db.query import ids_in
@@ -589,7 +590,7 @@ def _marks(content: Any, name: str) -> set[str]:
         value = node.get(name)
         if isinstance(value, str) and value:
             found.add(value)
-        for child in node.get("children") or []:
+        for child in nodes_in(node):
             walk(child)
 
     walk(content.get("root") if isinstance(content, dict) else None)
@@ -613,34 +614,45 @@ async def _tasks_by_jira_key(session: AsyncSession, keys: set[str]) -> dict[str,
     """
     if not keys:
         return {}
-    from sqlalchemy import or_
+    from sqlalchemy import or_, union_all
 
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+    from app.models.tenant.property import (
+        PropertyDefinition,
+        PropertyType,
+        PropertyValue,
+    )
+    from app.models.tenant.tag import Tag, TagValue
     from app.models.tenant.task import Task
     from app.services.import_engine.jira_fields import JIRA_KEY_PROPERTY
 
+    # The key is a property of the task's project; an import from before
+    # projects held their own fields left it a tag, which was renamed when
+    # its name was already taken by a different kind.
+    named = union_all(
+        select(PropertyValue.value_text, PropertyValue.entity_id)
+        .join(PropertyDefinition, PropertyDefinition.id == PropertyValue.property_id)
+        .where(
+            PropertyDefinition.name == JIRA_KEY_PROPERTY,
+            PropertyDefinition.owner == "project",
+            PropertyValue.entity_type == "task",
+            ids_in(PropertyValue.value_text, keys),
+        ),
+        select(TagValue.value_text, TagValue.entity_id)
+        .join(Tag, Tag.id == TagValue.tag_id)
+        .where(
+            or_(
+                Tag.name == JIRA_KEY_PROPERTY,
+                Tag.name.like(f"{JIRA_KEY_PROPERTY}_{PropertyType.text.value}%"),
+            ),
+            TagValue.entity_type == "task",
+            ids_in(TagValue.value_text, keys),
+        ),
+    ).subquery()
     rows = (
         await session.exec(
-            select(MetadataValue.value_text, Task.id)
-            .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
-            )
-            .join(
-                Task,
-                (MetadataValue.entity_type == "task")
-                & (Task.id == MetadataValue.entity_id),
-            )
-            .where(
-                # The name the import gave it, or the one it was renamed to
-                # when that name was already taken by a different kind.
-                or_(
-                    MetadataDefinition.name == JIRA_KEY_PROPERTY,
-                    MetadataDefinition.name.like(f"{JIRA_KEY_PROPERTY} (%"),
-                ),
-                ids_in(MetadataValue.value_text, keys),
-                Task.deleted_at.is_(None),
-            )
+            select(named.c.value_text, Task.id)
+            .join(Task, Task.id == named.c.entity_id)
+            .where(Task.deleted_at.is_(None))
             .order_by(Task.id)
         )
     ).all()
@@ -761,14 +773,7 @@ def _place_references(
         ):
             changed = True
             return place_mention_node(node, mentioned[node["mentionName"]])
-        children = node.get("children")
-        if isinstance(children, list):
-            walked = [walk(child) for child in children]
-            return {
-                **node,
-                "children": [child for child in walked if child is not None],
-            }
-        return node
+        return with_nodes(node, walk)
 
     placed = walk(content.get("root"))
     if not changed:

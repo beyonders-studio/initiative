@@ -24,7 +24,7 @@ import {
   Grid3X3,
   List,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -34,6 +34,7 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
+import { ContextMenuArea } from "@/ui/context-menu";
 import { colorCss } from "@/ui/lib/colors";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { parseLocalCalendarDate, resolveLocalDateTime } from "@/ui/lib/localDateTime";
@@ -125,6 +126,9 @@ type CalendarViewProps = {
   onFocusDateChange: (date: Date) => void;
   /** Called when user clicks an entry */
   onEntryClick?: (entry: CalendarEntry) => void;
+  /** The menu a right click or a long press on an entry opens: its
+   *  `ContextMenuContent`, and any dialog its entries open. */
+  entryMenu?: (entry: CalendarEntry) => ReactNode;
   /** Called when user clicks an empty day/time slot to create */
   onSlotClick?: (date: Date) => void;
   /** Called when the user drags an entry to a new day (month/week) or hour
@@ -353,6 +357,7 @@ export const CalendarView = ({
   focusDate,
   onFocusDateChange,
   onEntryClick,
+  entryMenu,
   onSlotClick,
   onEntryReschedule,
   weekStartsOn = 0,
@@ -369,6 +374,10 @@ export const CalendarView = ({
   const periodLabel = usePeriodLabel(viewMode, focusDate, weekStartsOn);
   const dndEnabled = !!onEntryReschedule;
   const [activeEntry, setActiveEntry] = useState<CalendarEntry | null>(null);
+  // A press held still opens the entry's menu as it starts the entry's drag:
+  // while the menu is open, letting go leaves the entry where it was. A finger
+  // that moves on closes the menu and drags the entry after all.
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // A small move or a long press starts a drag; a plain click still selects
   // the entry, so navigation keeps working.
@@ -382,7 +391,7 @@ export const CalendarView = ({
     (event: DragEndEvent) => {
       setActiveEntry(null);
       const { active, over } = event;
-      if (!over) return;
+      if (!over || menuOpen) return;
       const entry = active.data.current?.entry as CalendarEntry | undefined;
       const drop = over.data.current as DropData | undefined;
       if (!entry || !drop) return;
@@ -429,7 +438,7 @@ export const CalendarView = ({
         mode: drop.type === "day" || entry.allDay ? "day" : "time",
       });
     },
-    [onEntryReschedule, t]
+    [onEntryReschedule, t, menuOpen]
   );
 
   if (isLoading) {
@@ -468,6 +477,19 @@ export const CalendarView = ({
       ) : null}
     </>
   );
+  const body = entryMenu ? (
+    <ContextMenuArea
+      onOpenChange={setMenuOpen}
+      menu={(key) => {
+        const entry = entries.find((each) => String(each.id) === key);
+        return entry ? entryMenu(entry) : null;
+      }}
+    >
+      <div>{views}</div>
+    </ContextMenuArea>
+  ) : (
+    views
+  );
 
   return (
     <div className={cn("space-y-4", framed && "rounded-xl border bg-card p-4 shadow-sm")}>
@@ -489,9 +511,9 @@ export const CalendarView = ({
           onDragEnd={handleDragEnd}
           onDragCancel={() => setActiveEntry(null)}
         >
-          {views}
+          {body}
           <DragOverlay>
-            {activeEntry ? (
+            {activeEntry && !menuOpen ? (
               <div
                 className="pointer-events-none flex items-center gap-1 rounded px-2 py-1 font-medium text-2xs text-white shadow-lg"
                 style={{ backgroundColor: colorCss(activeEntry.color) ?? "var(--primary)" }}
@@ -502,7 +524,7 @@ export const CalendarView = ({
           </DragOverlay>
         </DndContext>
       ) : (
-        views
+        body
       )}
     </div>
   );

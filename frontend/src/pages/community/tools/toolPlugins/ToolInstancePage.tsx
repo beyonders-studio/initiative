@@ -6,14 +6,16 @@
  * and the comments every tool's page has.
  */
 
-import { ArrowDownUp, MoreHorizontal, Plus } from "lucide-react";
+import { ArrowDownUp, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { type useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
@@ -114,22 +116,14 @@ export const ToolInstancePage = ({
         modeSwitch={
           row.can.edit ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
         }
-        titleExtras={
-          history.item ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label={t("common:toolbar.moreActions")}
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">{history.item}</DropdownMenuContent>
-            </DropdownMenu>
-          ) : null
+        titleExtras={<ToolItemPageMenu tool={table.kind} item={row} history={history.item} />}
+        properties={
+          <ToolProperties
+            tool={table.kind}
+            entity={row}
+            saves={pluginToolRowSaves(table.kind)}
+            readOnly={!editing}
+          />
         }
         chest={
           <ToolChest
@@ -138,8 +132,7 @@ export const ToolInstancePage = ({
             readOnly={!editing}
             kind={{
               archivable: table.kind,
-              properties: pluginToolRowSaves(table.kind),
-              saveTags: (tagIds) => update.mutateAsync({ rowId: row.id, tag_ids: tagIds }),
+              saves: pluginToolRowSaves(table.kind),
             }}
           >
             <ToolChestSegment>

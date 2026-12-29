@@ -33,6 +33,7 @@ export const initiativeHandlers = [
   // otherwise.
   communityHttp.get("/initiatives/:id/members", () => HttpResponse.json(buildPage([]))),
   communityHttp.get("/initiatives/:id/members/search", () => HttpResponse.json(buildPage([]))),
+  communityHttp.get("/initiatives/:id/roles", () => HttpResponse.json({ items: [] })),
 
   communityHttp.post("/initiatives/:id/join", ({ params }) => {
     return HttpResponse.json(buildInitiative({ id: Number(params.id), join_policy: "open" }));

@@ -51,7 +51,7 @@ RUN --mount=type=secret,id=ota_signing_key \
 # until the lockfile changes; built in the runtime stage it sat above the
 # package refresh, which every published build runs again, and was rebuilt
 # (and stored in the build cache again) every time. uv never reaches the image.
-FROM python:3.14.11-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS backend-deps
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS backend-deps
 # uv (pinned, hash-checked) for native, lockfile-based dependency installs.
 # From PyPI rather than uv's ghcr.io image, which refused pulls under load.
 COPY backend/uv-requirements.txt /tmp/
@@ -72,7 +72,7 @@ FROM scratch AS dependencies
 COPY --from=frontend-deps /frontend/package.json /frontend/
 COPY --from=backend-deps /app/pyproject.toml /backend/
 
-FROM python:3.14.11-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS backend-runtime
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS backend-runtime
 ARG VERSION=0.1.0
 LABEL org.opencontainers.image.version="${VERSION}"
 LABEL org.opencontainers.image.title="Initiative"
@@ -144,7 +144,7 @@ ARG IMAGE_CHANNEL=release
 RUN echo "$IMAGE_CHANNEL" > ./IMAGE_CHANNEL
 COPY CHANGELOG.md ./CHANGELOG.md
 COPY --from=frontend-build /frontend/dist ./static
-COPY --from=frontend-build /frontend/dist-editor/editor.js ./editor/editor.js
+COPY --from=frontend-build /frontend/dist-editor/editor.js /frontend/dist-editor/formulas.wasm ./editor/
 COPY --from=frontend-build /frontend/dist-prerender/pages.json ./prerender/pages.json
 COPY --from=frontend-build /ota/ ./ota/
 COPY backend/entrypoint.sh /entrypoint.sh

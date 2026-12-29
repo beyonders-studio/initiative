@@ -22,13 +22,17 @@ import {
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import { $selectedTable } from "@/ui/editor/extensions/table-commands-extension";
+import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
+import { useGridSpacings } from "@/ui/editor/page-grid";
 import { PAGE_LAYOUTS, type PageView, Ruler, ZOOM_LIMITS } from "@/ui/editor/page-view";
 import { type ReadImport, useImportFile } from "@/ui/editor/plugins/actions/import-export-plugin";
 import { toggleMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { SUPPORT_SPEECH_RECOGNITION } from "@/ui/editor/plugins/actions/speech-to-text-plugin";
+import { type Brand, useHeaderFooterGroups } from "@/ui/editor/plugins/ribbon/header-footer-groups";
 import { useHomeGroups } from "@/ui/editor/plugins/ribbon/home-groups";
 import { type HostInsertActions, useInsertGroups } from "@/ui/editor/plugins/ribbon/insert-groups";
 import { useLayoutGroups } from "@/ui/editor/plugins/ribbon/layout-groups";
+import { useObjectTab } from "@/ui/editor/plugins/ribbon/object-groups";
 import { useTableGroups } from "@/ui/editor/plugins/ribbon/table-groups";
 import { useTrackBlockType } from "@/ui/editor/plugins/toolbar/block-format-toolbar-plugin";
 import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolbar-plugin";
@@ -102,6 +106,62 @@ const LayoutSubmenu = ({ view, toggleSource }: { view: PageView; toggleSource?: 
   );
 };
 
+/** A square ruled into `cells` across, or left empty. */
+const GridIcon = ({ cells = 1 }: { cells?: number }) => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden className="size-4">
+    <path
+      d={[
+        "M1.5 1.5h13v13h-13z",
+        ...Array.from({ length: cells - 1 }, (_, index) => {
+          const at = 1.5 + ((index + 1) * 13) / cells;
+          return `M${at} 1.5v13M1.5 ${at}h13`;
+        }),
+      ].join("")}
+    />
+  </svg>
+);
+
+/** The grid on the pages: how far apart its lines are, and whether pictures
+ *  and shapes snap to it. */
+const GridSubmenu = ({ view }: { view: PageView }) => {
+  const { t } = useTranslation("editor");
+  const spacings = useGridSpacings();
+  const icon = (index: number) => <GridIcon cells={spacings.length + 1 - index} />;
+  const choices = [
+    {
+      id: "none",
+      label: t("view.noGrid"),
+      icon: <GridIcon />,
+      active: view.grid === null,
+      run: () => view.show({ grid: null }),
+    },
+    ...spacings.map(({ label }, index) => ({
+      id: String(index),
+      label,
+      icon: icon(index),
+      active: view.grid === index,
+      run: () => view.show({ grid: index }),
+    })),
+  ];
+  return (
+    <RibbonSubmenu
+      icon={icon(view.grid ?? 1)}
+      label={t("view.grid")}
+      value={choices.find(({ active }) => active)?.label}
+    >
+      <RibbonChoices choices={choices} />
+      <DropdownMenuSeparator />
+      <DropdownMenuCheckboxItem
+        checked={view.snap}
+        disabled={view.grid === null}
+        onCheckedChange={(snap) => view.show({ snap })}
+      >
+        {t("view.snapToGrid")}
+      </DropdownMenuCheckboxItem>
+    </RibbonSubmenu>
+  );
+};
+
 /** A row that makes the page smaller and larger, the menu staying open. */
 const ZoomRow = ({ view }: { view: PageView }) => {
   const { t, i18n } = useTranslation("editor");
@@ -159,6 +219,7 @@ const ViewEntries = ({
           {t("view.ruler")}
         </DropdownMenuCheckboxItem>
       )}
+      {view.layout === "page" ? <GridSubmenu view={view} /> : null}
       <DropdownMenuCheckboxItem
         checked={view.gridlines}
         onCheckedChange={(gridlines) => view.show({ gridlines })}
@@ -263,6 +324,9 @@ export function DocumentRibbon({
   mode,
   readOnly,
   view,
+  headers,
+  brand,
+  fileName,
   sheet,
   surface,
   inserts,
@@ -278,6 +342,9 @@ export function DocumentRibbon({
   mode: SuggestionMode;
   readOnly: boolean;
   view: PageView;
+  headers: HeaderFooterEditing;
+  brand?: Brand;
+  fileName?: string;
   /** The page under the ribbon, which the ruler measures. */
   sheet: HTMLElement | null;
   /** The text, which Alt+F10 leaves for the ribbon and Escape returns to. */
@@ -308,10 +375,16 @@ export function DocumentRibbon({
   useTrackBlockType();
   useLinkShortcut(setIsLinkEditMode, laidOut);
 
-  const home = useHomeGroups(!editing);
-  const insert = useInsertGroups(inserts, setIsLinkEditMode);
+  const home = useHomeGroups(!editing, inserts.pictures);
+  const insert = useInsertGroups(inserts, setIsLinkEditMode, !editing, {
+    headers,
+    brand,
+    fileName,
+  });
   const layout = useLayoutGroups(view);
   const table = useTableGroups();
+  const object = useObjectTab();
+  const headerFooter = useHeaderFooterGroups(headers);
 
   // Ctrl+F, and Word's Ctrl+H. A Mac's Ctrl+H deletes backwards, and its
   // Cmd+H hides the app.
@@ -366,7 +439,11 @@ export function DocumentRibbon({
         }}
         tabs={[
           { id: "home", label: t("ribbon.home"), groups: writing && !view.source ? home : [] },
-          { id: "insert", label: t("ribbon.insert"), groups: laidOut ? insert : [] },
+          {
+            id: "insert",
+            label: t("ribbon.insert"),
+            groups: writing && !view.source ? insert : [],
+          },
           {
             id: "design",
             label: t("ribbon.design"),
@@ -402,6 +479,18 @@ export function DocumentRibbon({
                 ),
               },
             ],
+          },
+          {
+            id: "headerFooter",
+            label: t("ribbon.headerFooter"),
+            contextual: true,
+            groups: headers.edited ? headerFooter : [],
+          },
+          {
+            id: "object",
+            label: object?.label ?? "",
+            contextual: true,
+            groups: laidOut ? (object?.groups ?? []) : [],
           },
           {
             id: "tableDesign",

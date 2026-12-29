@@ -76,7 +76,7 @@ export const ActivityDrawer = ({ scope }: ActivityDrawerProps) => {
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto px-3 py-3">
-            <CommunityActivityFeed view={FeedView.all} lastVisit={null} scope={scope} />
+            <CommunityActivityFeed view={FeedView.all} lastVisit={null} scope={scope} compact />
           </div>
         )}
       </div>

@@ -83,6 +83,7 @@
   "tabsBar": {
     "closeItem": "{{name}} schließen",
     "closeOthers": "Andere schließen",
+    "closeToRight": "Rechts davon schließen",
     "closeAll": "Alle schließen",
     "closeError": "Der Tab konnte nicht geschlossen werden.",
     "closeSomeError": "Einige Tabs konnten nicht geschlossen werden."
@@ -228,8 +229,7 @@
   },
   "settings": {
     "tabTaskStatuses": "Aufgabenstatus",
-    "tabTaskTypes": "Aufgabentypen",
-    "tabProperties": "Eigenschaften"
+    "tabTaskTypes": "Aufgabentypen"
   },
   "files": {
     "newFile": "Neue Datei"
@@ -326,6 +326,7 @@
       "priority": "Priorität",
       "comments": "Kommentare",
       "blockers": "Blocker",
+      "approvals": "Freigabe",
       "tags": "Tags",
       "type": "Typ"
     },
@@ -358,13 +359,16 @@
     "assignError": "Die Zuständigen dieser Aufgabe konnten nicht geändert werden.",
     "moveTo": "Verschieben nach"
   },
-  "properties": {
-    "description": "Was die Aufgaben dieses Projekts neben den Metadaten der Initiative tragen können. Eine Aufgabe, die in ein anderes Projekt verschoben wird, behält einen Wert nur, wenn dieses Projekt eine Eigenschaft mit demselben Namen und Typ hat.",
-    "create": "Neue Eigenschaft",
-    "edit": "Eigenschaft bearbeiten",
-    "delete": "Eigenschaft löschen",
-    "deleteTitle": "Diese Eigenschaft löschen?",
-    "deleteBody": "Damit werden die Eigenschaft und die Werte aller Aufgaben dafür in diesem Projekt entfernt.",
-    "none": "Noch keine Eigenschaften"
+  "approvals": {
+    "progress": "{{approved}}/{{total}} freigegeben",
+    "approved": "Freigegeben",
+    "changes_requested": "Änderungen erbeten",
+    "waiting": "Ausstehend",
+    "approve": "Freigeben",
+    "requestChanges": "Änderungen erbitten",
+    "comment": "Kommentar hinzufügen (optional)",
+    "ask": "Um Freigabe bitten",
+    "takeOff": "{{name}} entfernen",
+    "whoTakesOff": "Nur wer gefragt hat oder wer ändern darf, mit wem dieses Projekt geteilt ist, kann das entfernen."
   }
 }

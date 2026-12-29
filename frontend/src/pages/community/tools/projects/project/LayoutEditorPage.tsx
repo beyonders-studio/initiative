@@ -82,13 +82,12 @@ export const LayoutEditorPage = () => {
       initialKind={layout}
       properties={(placement) => (
         <InitiativeSettingsPropertiesTab
-          initiativeId={project.initiative_id}
           owner={{ kind: "project", id: project.id }}
           canManage={project.can.edit}
           placement={placement}
         />
       )}
-      metadataHref={gp(`${initiativeRoute(project.initiative_id)}/settings/properties`)}
+      propertiesHref={gp(`${initiativeRoute(project.initiative_id)}/settings/properties`)}
       onClose={() =>
         void navigate({
           to: gp(`${toolSettingsRoute(Tool.project, project.initiative_id, project.id)}/layouts`),

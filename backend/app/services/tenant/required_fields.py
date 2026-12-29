@@ -4,7 +4,7 @@ the check that holds them to it.
 A detail layout marks fields required (``tool_layouts.required_keys``): a
 project's task page per task type, the calendar's event page and the posts page
 of an initiative, and a collection's file page for the collection's own
-metadata. A person adding an item fills each in, and cannot empty one once it
+properties. A person adding an item fills each in, and cannot empty one once it
 is filled. An item that lacks one already, made before it was required or by a
 path that is not held to it, keeps it until a person fills it.
 
@@ -34,17 +34,18 @@ from app.db.query import ids_in
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
 from app.models.tenant.file import File
-from app.models.tenant.metadata import (
-    VALUE_COLUMNS,
-    MetadataDefinition,
-    MetadataType,
-    MetadataValue,
-)
 from app.models.tenant.post import Post
-from app.models.tenant.task import Task, TaskAssignee
+from app.models.tenant.property import (
+    VALUE_COLUMNS,
+    PropertyDefinition,
+    PropertyType,
+    PropertyValue,
+)
+from app.models.tenant.tag import Tag, TagValue
+from app.models.tenant.task import Task, TaskApproval, TaskAssignee
 from app.models.tenant.tool_layout import ToolLayout
-from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX
-from app.services.tenant import metadata as metadata_service
+from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.tool_layouts import required_keys
 
@@ -128,6 +129,9 @@ _BUILT_IN: dict[type, dict[str, Callable[[AsyncSession, Any], Any]]] = {
             session, col(TaskAssignee.task_id), row.id
         ),
         "tags": _tagged,
+        "approvals": lambda session, row: _any(
+            session, col(TaskApproval.task_id), row.id
+        ),
     },
     CalendarEvent: {
         "description": lambda _, row: _text(row.description),
@@ -142,10 +146,28 @@ _BUILT_IN: dict[type, dict[str, Callable[[AsyncSession, Any], Any]]] = {
 }
 
 
-def _property_id(key: str) -> int | None:
-    if not key.startswith(PROPERTY_FIELD_PREFIX):
+def _id(prefix: str, key: str) -> int | None:
+    if not key.startswith(prefix):
         return None
-    return int(key.removeprefix(PROPERTY_FIELD_PREFIX))
+    return int(key.removeprefix(prefix))
+
+
+def _has_value(model: Any) -> Any:
+    """Whether a row of a value table, a property's or a tag's, holds a
+    value: an empty multi-select holds none."""
+    json_value = col(model.value_json)
+    return or_(
+        *(
+            getattr(model, column).is_not(None)
+            for column in VALUE_COLUMNS
+            if column != "value_json"
+        ),
+        json_value.is_not(None)
+        & (
+            (func.jsonb_typeof(json_value) != "array")
+            | (func.jsonb_array_length(json_value) > 0)
+        ),
+    )
 
 
 async def _filled(
@@ -154,31 +176,33 @@ async def _filled(
     """Which of ``keys`` the item holds a value for, as the session has it."""
     await session.flush()
     held: set[str] = set()
-    ids = [found for key in keys if (found := _property_id(key)) is not None]
+    ids = [found for key in keys if (found := _id(PROPERTY_FIELD_PREFIX, key))]
     if ids:
-        json_value = col(MetadataValue.value_json)
         valued = (
             await session.exec(
-                select(MetadataValue.property_id).where(
-                    MetadataValue.entity_type == metadata_service.link_for(row).target,
-                    MetadataValue.entity_id == row.id,
-                    ids_in(col(MetadataValue.property_id), ids),
-                    or_(
-                        *(
-                            getattr(MetadataValue, column).is_not(None)
-                            for column in VALUE_COLUMNS
-                            if column != "value_json"
-                        ),
-                        json_value.is_not(None)
-                        & (
-                            (func.jsonb_typeof(json_value) != "array")
-                            | (func.jsonb_array_length(json_value) > 0)
-                        ),
-                    ),
+                select(PropertyValue.property_id).where(
+                    PropertyValue.entity_type
+                    == properties_service.link_for(row).target,
+                    PropertyValue.entity_id == row.id,
+                    ids_in(col(PropertyValue.property_id), ids),
+                    _has_value(PropertyValue),
                 )
             )
         ).all()
         held.update(f"{PROPERTY_FIELD_PREFIX}{property_id}" for property_id in valued)
+    tag_ids = [found for key in keys if (found := _id(TAG_FIELD_PREFIX, key))]
+    if tag_ids:
+        tagged = (
+            await session.exec(
+                select(TagValue.tag_id).where(
+                    TagValue.entity_type == tags_service.spec_for(row).kind,
+                    TagValue.entity_id == row.id,
+                    ids_in(col(TagValue.tag_id), tag_ids),
+                    _has_value(TagValue),
+                )
+            )
+        ).all()
+        held.update(f"{TAG_FIELD_PREFIX}{tag_id}" for tag_id in tagged)
     readers = _BUILT_IN.get(type(row), {})
     for key in keys:
         reader = readers.get(key)
@@ -211,20 +235,34 @@ async def required_of(
     keys = required_keys(definition or {})
     if not keys:
         return None
-    ids = [found for key in keys if (found := _property_id(key)) is not None]
+    ids = [found for key in keys if (found := _id(PROPERTY_FIELD_PREFIX, key))]
     names: dict[str, str] = {}
-    if ids:
-        found = await session.exec(
-            select(MetadataDefinition.id, MetadataDefinition.name).where(
-                ids_in(col(MetadataDefinition.id), ids),
-                MetadataDefinition.initiative_id == initiative_id,
-                col(MetadataDefinition.collection_id).is_not_distinct_from(
-                    collection_id
+    tag_ids = [found for key in keys if (found := _id(TAG_FIELD_PREFIX, key))]
+    if tag_ids:
+        tagged = await session.exec(
+            select(Tag.id, Tag.name).where(
+                ids_in(col(Tag.id), tag_ids),
+                or_(
+                    col(Tag.initiative_id).is_(None), Tag.initiative_id == initiative_id
                 ),
-                MetadataDefinition.type != MetadataType.checkbox,
+                col(Tag.type).is_not(None),
+                Tag.type != PropertyType.checkbox,
             )
         )
-        names = {
+        names = {f"{TAG_FIELD_PREFIX}{tag_id}": name for tag_id, name in tagged.all()}
+    if ids:
+        found = await session.exec(
+            select(PropertyDefinition.id, PropertyDefinition.name).where(
+                ids_in(col(PropertyDefinition.id), ids),
+                PropertyDefinition.initiative_id == initiative_id,
+                (col(PropertyDefinition.owner) == "collection")
+                & (PropertyDefinition.owner_id == collection_id)
+                if collection_id is not None
+                else col(PropertyDefinition.owner) != "collection",
+                PropertyDefinition.type != PropertyType.checkbox,
+            )
+        )
+        names |= {
             f"{PROPERTY_FIELD_PREFIX}{definition_id}": name
             for definition_id, name in found.all()
         }

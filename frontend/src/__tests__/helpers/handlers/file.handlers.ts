@@ -33,4 +33,5 @@ export const fileHandlers = [
   }),
   // An initiative with no collections, so the Files page shows no strip.
   communityHttp.get("/collections", () => HttpResponse.json({ items: [] })),
+  communityHttp.get("/folders", () => HttpResponse.json({ items: [] })),
 ];

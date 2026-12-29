@@ -44,7 +44,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { listFormat } from "@/ui/lib/intl";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { SkeletonRegion, TableSkeleton } from "@/ui/page-skeletons";
-import { RowActionsMenu } from "@/ui/row-actions-menu";
+import { RowActionsContextMenu, RowActionsMenu } from "@/ui/row-actions-menu";
 import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
@@ -284,6 +284,39 @@ export const InitiativesPage = () => {
     });
   };
 
+  /** An initiative's actions, from the row's ⋯ and from a right click on the
+   *  row. */
+  const initiativeActions = (initiative: InitiativeRead) => {
+    const archived = initiative.archived_at !== null;
+    return (
+      <>
+        {!archived && (
+          <DropdownMenuItem asChild>
+            <Link to={gp(`${initiativeRoute(initiative.id)}/settings`)}>
+              <Settings className="h-4 w-4" />
+              {t("manage.openSettings")}
+            </Link>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          disabled={archiveInitiative.isPending || unarchiveInitiative.isPending}
+          onSelect={() => toggleArchive(initiative)}
+        >
+          {archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+          {archived ? t("manage.unarchive") : t("manage.archive")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="text-destructive focus:text-destructive"
+          onSelect={() => setDeleteTarget(initiative)}
+        >
+          <Trash2 className="h-4 w-4" />
+          {t("manage.delete")}
+        </DropdownMenuItem>
+      </>
+    );
+  };
+
   const columns: AppColumnDef<InitiativeRead>[] = [
     {
       accessorKey: "name",
@@ -323,37 +356,11 @@ export const InitiativesPage = () => {
     {
       id: "actions",
       header: () => <span className="sr-only">{t("manage.actionsColumn")}</span>,
-      cell: ({ row }) => {
-        const initiative = row.original;
-        const archived = initiative.archived_at !== null;
-        return (
-          <RowActionsMenu subject={initiative.name}>
-            {!archived && (
-              <DropdownMenuItem asChild>
-                <Link to={gp(`${initiativeRoute(initiative.id)}/settings`)}>
-                  <Settings className="h-4 w-4" />
-                  {t("manage.openSettings")}
-                </Link>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              disabled={archiveInitiative.isPending || unarchiveInitiative.isPending}
-              onSelect={() => toggleArchive(initiative)}
-            >
-              {archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-              {archived ? t("manage.unarchive") : t("manage.archive")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
-              onSelect={() => setDeleteTarget(initiative)}
-            >
-              <Trash2 className="h-4 w-4" />
-              {t("manage.delete")}
-            </DropdownMenuItem>
-          </RowActionsMenu>
-        );
-      },
+      cell: ({ row }) => (
+        <RowActionsMenu subject={row.original.name}>
+          {initiativeActions(row.original)}
+        </RowActionsMenu>
+      ),
     },
   ];
 
@@ -400,6 +407,9 @@ export const InitiativesPage = () => {
         <DataTable
           columns={columns}
           data={view === "active" ? live : archived}
+          rowMenu={(initiative) => (
+            <RowActionsContextMenu>{initiativeActions(initiative)}</RowActionsContextMenu>
+          )}
           enableFilterInput
           filterInputColumnKey="name"
           filterInputPlaceholder={t("manage.filterByName")}

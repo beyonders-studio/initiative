@@ -13,6 +13,7 @@ from app.services.import_engine.confluence_storage import (
     ITALIC,
     PageTarget,
     StorageResult,
+    diagram_files,
     storage_to_lexical,
 )
 
@@ -157,6 +158,10 @@ def test_lists_and_task_lists_nest_the_way_the_editor_stores_them():
     assert inner["type"] == "list" and inner["listType"] == "bullet"
     assert texts(inner) == "inner"
     assert texts(second) == "two"
+    assert [first["value"], second["value"]] == [1, 2]
+
+    (listed,) = blocks('<ol start="4"><li>four</li><li>five</li></ol>')
+    assert (listed["start"], [i["value"] for i in listed["children"]]) == (4, [4, 5])
 
     # A paragraph inside a list item is its line.
     (listed,) = blocks("<ul><li><p>a</p><p>b</p></li></ul>")
@@ -225,6 +230,138 @@ def test_a_table_keeps_its_header_row_and_spans_and_flattens_a_nested_one():
     assert result.dropped["nested-table"] == 1
 
 
+def test_text_keeps_its_color_font_and_size():
+    """A color is the preset it is like, which has a shade for light pages and
+    one for dark; in a cell with a fill it stays as it is."""
+
+    def style(css: str) -> str:
+        (p,) = blocks(f'<p><span style="{css}">x</span></p>')
+        return p["children"][0]["style"]
+
+    for css, kept in (
+        ("color: rgb(191,38,0)", "color: var(--preset-red);"),
+        ("color: #0070c0", "color: var(--preset-blue);"),
+        ("color: #7030a0", "color: var(--preset-purple);"),
+        ("color: #7f7f7f", "color: var(--preset-gray);"),
+        ("color: #843c0c", "color: var(--preset-brown);"),
+        ("color: #000000", "color: var(--preset-contrast);"),
+        ("color: rgb(23,43,77)", "color: var(--preset-contrast);"),
+        ("color: #ffffff", "color: #ffffff;"),
+        ("background-color: #ffff00", "background-color: var(--preset-yellow-soft);"),
+        ("background-color: #ffffff", ""),
+        ("background-color: #000080", "background-color: #000080;"),
+        ("font-size: 20px", "font-size: 20px;"),
+        ("font-size: 9999px", ""),
+        (
+            "font-family: &quot;Times New Roman&quot;, serif",
+            'font-family: "Times New Roman", var(--theme-body);',
+        ),
+        ("background-image: url(https://example.com/a.png)", ""),
+        ("color: url(x); font-family: ", ""),
+    ):
+        assert style(css) == kept, css
+
+    # The nearest style wins, and differing neighbours stay apart.
+    (p,) = blocks(
+        '<p><span style="color: #ff0000; font-size: 20px">a'
+        '<span style="color: #0000ff">b</span></span>c</p>'
+    )
+    assert [n["style"] for n in p["children"]] == [
+        "color: var(--preset-red);font-size: 20px;",
+        "color: var(--preset-blue);font-size: 20px;",
+        "",
+    ]
+
+    # So does one set on the block, the list item, the format or the link.
+    red = 'style="color: #ff0000"'
+    for body in (
+        f"<p {red}>x</p>",
+        f"<h2 {red}>x</h2>",
+        f"<ul><li {red}>x</li></ul>",
+        f"<p><strong {red}>x</strong></p>",
+        f'<p><a href="https://example.com" {red}>x</a></p>',
+    ):
+        (block,) = blocks(body)
+        while "children" in block:
+            (block,) = block["children"]
+        assert block["style"] == "color: var(--preset-red);", body
+
+    (table,) = blocks(
+        '<table><tr><td data-highlight-colour="#DEEBFF">'
+        '<p style="color: #ff0000"><span style="color: #000000">a</span>b</p>'
+        "</td></tr></table>"
+    )
+    (cell,) = table["children"][0]["children"]
+    assert cell["backgroundColor"] == "#deebff"
+    (p,) = cell["children"]
+    assert [n["style"] for n in p["children"]] == ["", "color: #ff0000;"]
+
+
+def test_layout_widths_and_markers_are_the_editors():
+    out = blocks(
+        '<p style="margin-top: 0px; margin-bottom: 8.5px; line-height: 115%">a</p>'
+        '<ol style="list-style-type: lower-roman"><li>b</li></ol>'
+        '<ul style="list-style-type: square"><li>c</li></ul>'
+        '<ul style="list-style-type: disc"><li>d</li></ul>'
+        '<p/><p data-blank="true"/><p data-style="title">e</p>'
+    )
+    assert [(b["type"], b.get("$")) for b in out] == [
+        ("paragraph", {"lineSpacing": 1.15, "spaceBefore": 0, "spaceAfter": 8.5}),
+        ("list", {"numberFormat": "lower-roman"}),
+        ("list", {"bullet": "\u25aa"}),
+        ("list", None),
+        ("paragraph", None),
+        ("title", None),
+    ]
+
+    def table(columns: str, fit: str = "") -> dict:
+        (node,) = blocks(
+            f"<table {fit}><colgroup>{columns}</colgroup><tr><td>a</td><td>b</td></tr>"
+            "</table>"
+        )
+        return {key: node[key] for key in ("colWidths", "$") if key in node}
+
+    two = '<col style="width: 100.0px"/><col style="width: 200.4px"/>'
+    shares = {"colWidths": [100, 200], "$": {"autoFit": "window"}}
+    assert table(two) == shares
+    assert table(two, 'data-auto-fit="fixed"') == {"colWidths": [100, 200]}
+    # Not without one for every column.
+    assert table("<col/><col/>") == table(two + "<col/>") == {}
+    assert table('<col style="width: 100px"/>') == {}
+
+
+def test_links_to_a_heading_and_embeds():
+    out = blocks(
+        '<h2>Failure  modes?</h2><h3><ac:structured-macro ac:name="anchor">'
+        '<ac:parameter ac:name="">spot</ac:parameter></ac:structured-macro>Named</h3>'
+        '<p><a href="#Failure-modes%3F">a</a><a href="#Gone">b</a>'
+        '<ac:link ac:anchor="spot"><ac:plain-text-link-body><![CDATA[c]]>'
+        "</ac:plain-text-link-body></ac:link></p>"
+    )
+    first, gone, spot = out[-1]["children"]
+    assert (first["url"], first["target"]) == ("#failure-modes", None)
+    assert (gone["type"], gone["text"]) == ("text", "b")
+    assert spot["url"] == "#named"
+
+    def widget(url: str) -> str:
+        return (
+            '<ac:structured-macro ac:name="widget"><ac:parameter ac:name="url">'
+            f'<ri:url ri:value="{url}"/></ac:parameter></ac:structured-macro>'
+        )
+
+    result = storage_to_lexical(
+        '<a href="https://x.com/jack/status/20" data-card-appearance="embed">x</a>'
+        + widget("https://youtu.be/dQw4w9WgXcQ")
+        + widget("https://example.com/map")
+        + widget("javascript:alert(1)")
+    )
+    tweet, video, linked = result.content["root"]["children"]
+    assert (tweet["type"], tweet["tweetID"]) == ("tweet", "20")
+    assert video["videoID"] == "dQw4w9WgXcQ"
+    assert linked["children"][0]["url"] == "https://example.com/map"
+    assert result.dropped == {"widget": 1}
+
+
 # --- macros ----------------------------------------------------------------------
 
 
@@ -249,6 +386,44 @@ def test_a_code_macro_keeps_its_language_and_its_text_verbatim():
         "<![CDATA[a]]]]><![CDATA[>b]]></ac:plain-text-body></ac:structured-macro>"
     )
     assert texts(code) == "a]]>b"
+
+
+def test_a_mermaid_macro_is_its_source_wherever_it_is_kept():
+    def macro(name: str, inside: str) -> str:
+        return f'<ac:structured-macro ac:name="{name}">{inside}</ac:structured-macro>'
+
+    source = "<ac:plain-text-body><![CDATA[graph TD; A-->B]]></ac:plain-text-body>"
+    filed = '<ac:parameter ac:name="filename">flow</ac:parameter>'
+    extension = (
+        '<ac:adf-extension><ac:adf-node type="extension">'
+        '<ac:adf-attribute key="extension-key">app/mermaid-diagram</ac:adf-attribute>'
+        f"<ac:adf-content>{macro('code', source)}</ac:adf-content>"
+        "</ac:adf-node></ac:adf-extension>"
+    )
+    for body in (
+        macro("mermaid-macro", source),
+        macro("mermaid-cloud", filed),
+        extension,
+    ):
+        (code,) = blocks(body, diagram={"flow": "graph TD; A-->B"}.get)
+        assert (code["type"], code["language"]) == ("code", "mermaid"), body
+        assert texts(code) == "graph TD; A-->B"
+    assert diagram_files(macro("mermaid-cloud", filed) + macro("code", filed)) == {
+        "flow"
+    }
+
+    # One whose file did not come over is counted, and says which it was.
+    result = storage_to_lexical(macro("mermaid-cloud", filed))
+    assert result.dropped == {"mermaid-cloud": 1}
+    assert texts(result.content["root"]["children"][0]) == "flow"
+
+
+def test_a_list_marked_with_a_picture_is_marked_with_its_upload():
+    body = '<ul data-bullet="b.png"><li>x</li></ul>'
+    (marked,) = blocks(body, image=lambda name: f"/uploads/1/{name}")
+    assert marked["$"]["bullet"] == {"src": "/uploads/1/b.png"}
+    (plain,) = blocks(body)
+    assert "bullet" not in plain.get("$", {})
 
 
 def test_panels_are_callouts_in_their_colour_and_an_expand_is_title_then_body():
@@ -747,6 +922,64 @@ def test_what_the_real_pages_turned_up():
         block
         for block in result.content["root"]["children"]
         if any(n.get("type") == "image" for n in block.get("children") or [])
-        and "Architecture diagram (a blue rectangle)" in texts(block)
+        and "Architecture diagram (a blue rectangle)" in json.dumps(block)
     ]
-    assert captioned, "the caption reads under its picture"
+    (block,) = captioned
+    (image,) = block["children"]
+    assert image["showCaption"] is True and block["format"] == "center"
+    # Another has the text beside it.
+    assert '"wrap": {"mode": "left"}' in json.dumps(result.content)
+
+    # Colors, a cell's too, column widths and a link to a heading.
+    everything = "".join(
+        json.dumps(real(path.stem.split("-")[0]).content)
+        for path in FIXTURES.glob("*.xml")
+    )
+    for kept in (
+        "color: var(--preset-red);",
+        "background-color: var(--preset-yellow-soft);",
+        '"backgroundColor": "#deebff"',
+        '"colWidths": [',
+        '"url": "#failure-modes"',
+    ):
+        assert kept in everything, kept
+
+
+def test_a_text_box_is_a_shape_whose_words_read_on_its_fill():
+    def box(attributes: str) -> dict:
+        xhtml = (
+            f'<p><ac:shape ac:width="200" ac:height="100" {attributes}><p style="'
+            'text-align: left; line-height: 100%"><span style="color: #000000">Hi'
+            "</span></p></ac:shape></p>"
+        )
+        (line,) = storage_to_lexical(xhtml).content["root"]["children"]
+        (shape,) = line["children"]
+        return shape
+
+    shape = box(
+        'data-shape="roundRect" data-fill="#ffff00" data-outline="#000000"'
+        ' data-outline-width="1.5" data-rotation="90" data-form="adj: 9000"'
+        ' data-wrap="left"'
+    )
+    (words,) = shape["textBody"]["editorState"]["root"]["children"]
+    assert [shape[key] for key in ("type", "shape", "width", "height", "fill")] == [
+        *("shape", "roundRect", 200, 100, "#ffff00")
+    ]
+    assert shape["$"] == {
+        "wrap": {"mode": "left"},
+        "outline": "contrast",
+        "outlineWidth": 1.5,
+        "rotation": 90,
+        "adjustments": {"adj": 9000},
+    }
+    assert (words["format"], words["$"]) == ("left", {"lineSpacing": 1})
+    # Black is the fill's to pick; on the page it is the page's.
+    assert words["children"][0]["style"] == ""
+
+    # White is the page's own, but in front of the text it covers.
+    shape = box('data-fill="#ffffff" data-rotation="nan"')
+    (words,) = shape["textBody"]["editorState"]["root"]["children"]
+    assert (shape["fill"], shape["$"]) == ("", {})
+    assert words["children"][0]["style"] == "color: var(--preset-contrast);"
+    front = box('data-fill="#ffffff" data-wrap="front" data-x="4" data-y="0"')
+    assert front["fill"] == "#ffffff"

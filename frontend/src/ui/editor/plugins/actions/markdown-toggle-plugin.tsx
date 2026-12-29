@@ -1,9 +1,5 @@
 import { $createCodeNode, $isCodeNode } from "@lexical/code";
-import {
-  $convertToMarkdownString,
-  $generateNodesFromMarkdownString,
-  type Transformer,
-} from "@lexical/markdown";
+import { $generateNodesFromMarkdownString, type Transformer } from "@lexical/markdown";
 import { diffArrays } from "diff";
 import {
   $createParagraphNode,
@@ -11,6 +7,7 @@ import {
   $getRoot,
   $getSelection,
   $getState,
+  $isElementNode,
   $isParagraphNode,
   $isTextNode,
   $parseSerializedNode,
@@ -21,7 +18,11 @@ import {
   type SerializedLexicalNode,
 } from "lexical";
 
-// Both directions use Lexical's CommonMark default (false). This is the
+import { $bodyBlocks, HeaderFooterNode } from "@/ui/editor/extensions/header-footer-extension";
+import { $readFootnotes, $writeMarkdown } from "@/ui/editor/transformers/markdown-footnotes";
+
+// Both directions use Lexical's CommonMark default for
+// `shouldPreserveNewLines` (false), here and in `$writeMarkdown`. This is the
 // only configuration that round-trips:
 //   Lexical Para A + Para B  →  "A\n\nB"  →  Lexical Para A + Para B
 //   Lexical LineBreakNode    →  "\\\n"     →  Lexical LineBreakNode
@@ -32,8 +33,6 @@ import {
 // before the newline) rather than a bare `\n`. A bare `\n` for soft
 // breaks isn't viable here: on re-import CommonMark treats it as
 // whitespace and the break is lost entirely.
-const PRESERVE_NEWLINES_ON_IMPORT = false;
-const PRESERVE_NEWLINES_ON_EXPORT = false;
 
 /** A block of the body, and the Markdown it was written as. */
 interface WrittenBlock {
@@ -53,12 +52,11 @@ const writtenFrom = createState("writtenFrom", {
 
 /** Whether the body is its own Markdown source, as the toggle below leaves it. */
 export const $isMarkdownSource = (): boolean => {
-  const root = $getRoot();
-  const first = root.getFirstChild();
+  const [first, ...others] = $bodyBlocks();
   return (
     $isCodeNode(first) &&
     first.getLanguage() === "markdown" &&
-    (root.getChildrenSize() === 1 || $getState(first, writtenFrom) !== undefined)
+    (others.length === 0 || $getState(first, writtenFrom) !== undefined)
   );
 };
 
@@ -69,11 +67,7 @@ const $isBlank = (node: LexicalNode): boolean =>
 
 /** One block's own Markdown. It takes the block out of where it was. */
 const $markdownOf = (block: LexicalNode, transformers: Transformer[]): string =>
-  $convertToMarkdownString(
-    transformers,
-    $createParagraphNode().append(block),
-    PRESERVE_NEWLINES_ON_EXPORT
-  );
+  $writeMarkdown(transformers, $createParagraphNode().append(block));
 
 /**
  * The blocks a Markdown source reads as, with each block of `written` whose
@@ -85,10 +79,13 @@ function $readSource(
   written: readonly WrittenBlock[],
   transformers: Transformer[]
 ): LexicalNode[] {
-  const $read = (markdown: string) =>
-    $generateNodesFromMarkdownString(markdown, transformers, PRESERVE_NEWLINES_ON_IMPORT).filter(
-      (block) => !$isBlank(block)
+  const $read = (markdown: string) => {
+    const holder = $createParagraphNode();
+    $readFootnotes(markdown, transformers, (body) =>
+      holder.append(...$generateNodesFromMarkdownString(body, transformers)).getChildren()
     );
+    return holder.getChildren().filter((block) => !$isBlank(block));
+  };
   const $write = (blocks: LexicalNode[]) => blocks.map((block) => $markdownOf(block, transformers));
   const read = $read(source);
   // Compared as Markdown writes them once read, so a block that does not come
@@ -129,10 +126,11 @@ function $readSource(
 
 /** Swaps the body for its Markdown source in a code block, or back. */
 export function toggleMarkdownSource(editor: LexicalEditor, transformers: Transformer[]) {
-  const blocks = editor.read(() => editor.getEditorState().toJSON().root.children);
+  const blocks = editor
+    .read(() => editor.getEditorState().toJSON().root.children)
+    .filter(({ type }) => type !== HeaderFooterNode.getType());
   editor.update(() => {
-    const root = $getRoot();
-    const source = root.getFirstChild();
+    const [source] = $bodyBlocks();
     if (source && $isMarkdownSource()) {
       const body = $readSource(
         source.getTextContent(),
@@ -143,17 +141,15 @@ export function toggleMarkdownSource(editor: LexicalEditor, transformers: Transf
         source.insertBefore(block);
       }
       source.remove();
-      if ($getSelection() !== null) root.selectStart();
+      const [first] = $bodyBlocks();
+      if ($getSelection() !== null && $isElementNode(first)) first.selectStart();
       return;
     }
-    const markdown = $convertToMarkdownString(
-      transformers,
-      undefined, //node
-      PRESERVE_NEWLINES_ON_EXPORT
-    );
+    // Its headers and footers, which Markdown has none of, stay as they are.
+    const children = $bodyBlocks();
+    const markdown = $writeMarkdown(transformers, $createParagraphNode().append(...children));
     const codeNode = $createCodeNode("markdown");
     codeNode.append($createTextNode(markdown));
-    const children = root.getChildren();
     // An empty body is not worth keeping: what is written takes its place.
     if (!children.every($isBlank)) {
       $setState(
@@ -165,7 +161,8 @@ export function toggleMarkdownSource(editor: LexicalEditor, transformers: Transf
         }))
       );
     }
-    root.clear().append(codeNode);
+    for (const child of children) child.remove();
+    $getRoot().append(codeNode);
     if (markdown.length === 0 || $getSelection() !== null) {
       codeNode.selectStart();
     }

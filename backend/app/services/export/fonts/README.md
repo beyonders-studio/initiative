@@ -22,11 +22,15 @@ Google Fonts' static files, under the SIL Open Font License 1.1 (see
 `OFL-FiraSans.txt`).
 
 Static instances were generated from the Google Fonts variable fonts (Outfit:
-Regular 400, Medium 500, Bold 700; Arimo and Gelasio: 400 and 700, upright and
+Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800; Arimo and Gelasio: 400 and 700, upright and
 italic) with `fonttools varLib.instancer --static --update-name-table` — Typst
 0.15 selects the default (Thin) instance from a variable font rather than the
 requested weight, so static cuts are required for correct weights. Tinos and
 Cousine are Google Fonts' static files as published.
+
+Outfit has no italic, so a browser slants its letters. `Outfit-Italic.ttf` and
+`Outfit-BoldItalic.ttf` are its Regular and Bold slanted the same way (a shear of
+0.25), as Typst slants none itself.
 
 The renderer loads this directory via `font_paths` while keeping
 `ignore_system_fonts=True`, so output stays deterministic (only the

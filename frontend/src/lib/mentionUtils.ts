@@ -15,6 +15,8 @@ function traverseNodes(
 ): void {
   for (const node of nodes) {
     callback(node);
+    // A footnote's words are in its slot.
+    traverseNodes(Object.values(node.$slots ?? {}), callback);
     if ("children" in node && Array.isArray(node.children)) {
       traverseNodes(node.children as SerializedLexicalNode[], callback);
     }

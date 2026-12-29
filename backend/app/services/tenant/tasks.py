@@ -27,11 +27,12 @@ from app.services.tenant import (
     column_limits,
     overwrites,
     required_fields,
+    task_approvals,
     task_hierarchy,
     task_series,
 )
 from app.services.tenant import descriptions as descriptions_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_creation as task_creation_service
@@ -136,7 +137,9 @@ async def apply_update(
             for person in dict.fromkeys([*current, *(adding or [])])
             if person not in taken_off
         ]
-    tag_ids = update_data.pop("tag_ids", None)
+    asking = update_data.pop("add_approver_ids", None)
+    taking_off = update_data.pop("remove_approval_ids", None)
+    update_data.pop("tags", None)
     update_data.pop("properties", None)
     update_data.pop("merge_properties", None)
     checklist_sent = update_data.pop("checklist", None) is not None
@@ -228,7 +231,18 @@ async def apply_update(
     series: list[Task] = []
     if before is not None:
         after, moved = task_series.edited(
-            task, before, scope=scope, assignee_ids=assignee_ids, tag_ids=tag_ids
+            task,
+            before,
+            scope=scope,
+            assignee_ids=assignee_ids,
+            tag_ids=None
+            if changes.tags is None
+            else await tags_service.kept_tag_ids(
+                session,
+                tags_service.TAG_LINKS["task"],
+                task.id,
+                [entry.tag_id for entry in changes.tags],
+            ),
         )
     start = task.due_date or task.start_date
     if previous_repeat != (
@@ -243,9 +257,27 @@ async def apply_update(
         series = await writable_series(session, task, user, context)
     now = datetime.now(UTC)
     task.updated_at = now
-    sync_completed_at(
-        task, task.task_status.category if task.task_status else None, now=now
+    if taking_off:
+        await task_approvals.take_off(
+            session,
+            task,
+            taking_off,
+            project=project,
+            user_id=user.id if user is not None else None,
+        )
+    await sync_completed_at(
+        session, task, task.task_status.category if task.task_status else None, now=now
     )
+    # After the task's done-ness is settled: asking of a task that is done
+    # is refused, and of one this edit takes out of done is not.
+    if asking:
+        await task_approvals.ask(
+            session,
+            task,
+            asking,
+            project=project,
+            asked_by=await notifications_service.author_of(session, context, user),
+        )
 
     new_assignee_ids: list[int] = []
     if relative:
@@ -282,16 +314,33 @@ async def apply_update(
     # Replace tags/properties when the client sent them (PATCH semantics:
     # absent/None = leave unchanged; a list = replace-all). Both services
     # mutate the session without committing; roll back on validation errors.
+    revalued: set[int] = set()
     try:
-        if tag_ids is not None:
+        if changes.tags is not None:
+            spec = tags_service.TAG_LINKS["task"]
+            held = (
+                await tags_service.held_values(session, spec, task.id) if series else {}
+            )
             await tags_service.set_entity_tags(
                 session,
-                tags_service.TAG_LINKS["task"],
+                spec,
                 guild_id=context.guild_id,
                 entity_id=task.id,
-                tag_ids=tag_ids,
+                tags=changes.tags,
             )
-        await metadata_service.write_on_update(
+            # The tags the task kept whose value changed, which an edit of
+            # the whole series gives the rest of it; written first, as the
+            # session does not autoflush.
+            if series:
+                await session.flush()
+                revalued = {
+                    tag_id
+                    for tag_id, value in (
+                        await tags_service.held_values(session, spec, task.id)
+                    ).items()
+                    if held.get(tag_id, value) != value
+                }
+        await properties_service.write_on_update(
             session, task, changes.properties, merge=changes.merge_properties
         )
         if parent_sent:
@@ -308,11 +357,13 @@ async def apply_update(
         ]
         await task_series.apply_to_others(
             session,
+            task,
             series,
             after,
             moved,
             now=now,
             author_id=user.id if user is not None else None,
+            revalued=revalued,
         )
     # Once the task has everything this edit gives it, so a completion's next
     # task is copied from what was saved.

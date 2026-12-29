@@ -44,6 +44,8 @@ def test_the_venue_matches_the_registry_the_policies_are_rendered_from():
 
 def test_parsing_accepts_both_planes_and_refuses_a_type_nobody_defines():
     assert parse_target("comment") is SearchEntityType.comment
+    with pytest.raises(ValueError):
+        parse_target("folder")
     assert parse_target("username") is PlatformReportTarget.username
     assert (
         parse_target("marketplace_listing") is PlatformReportTarget.marketplace_listing

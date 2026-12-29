@@ -19,10 +19,6 @@ const mocks = vi.hoisted(() => ({ library: vi.fn(), update: vi.fn(), packs: vi.f
 
 // The only router this page needs is the link out to the marketplace, and a
 // real one would cost the test its `rerender`.
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
-}));
-
 vi.mock("@/hooks/useUsers", () => ({
   useMyDecorations: () => mocks.library(),
   useUpdateCurrentUser: (options: unknown) => mocks.update(options),

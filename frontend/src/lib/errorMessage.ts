@@ -21,10 +21,17 @@ const fieldList = (fields: string): string =>
       .map((field) => translate(`requiredFields.${field}`, { ns: "errors", defaultValue: field }))
   );
 
+/** The people a refusal names, one a line: an empty one is someone who has
+ *  left the community. */
+const nameList = (names: string): string =>
+  listFormat(i18n.language).format(
+    names.split("\n").map((name) => name || translate("formerMember", { ns: "common" }))
+  );
+
 /**
  * What a refusal's `params` fill its wording with. A `kind` names the thing
  * refused — "Project not found" — in the forms `kindNames` gives; `fields`
- * names the fields it lacks.
+ * names the fields it lacks, and `names` the people it waits on.
  */
 function interpolation(params: Problem["params"]): Record<string, string | number> {
   if (!params) return {};
@@ -32,6 +39,7 @@ function interpolation(params: Problem["params"]): Record<string, string | numbe
     ...params,
     ...(params.kind ? kindNames(String(params.kind), translate) : {}),
     ...(params.fields ? { fields: fieldList(String(params.fields)) } : {}),
+    ...(params.names != null ? { names: nameList(String(params.names)) } : {}),
   };
 }
 

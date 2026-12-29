@@ -38,7 +38,7 @@ from typing import Any
 
 from sqlalchemy import Table
 from sqlalchemy.orm import undefer
-from sqlmodel import col, delete, select
+from sqlmodel import col, delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
@@ -55,8 +55,11 @@ from app.models.tenant._mixins import ActorKind, SoftDeleteMixin
 from app.models.tenant.batched_notice import BatchedNotice
 from app.models.tenant.comment import Comment, said_on
 from app.models.tenant.file import File
+from app.models.tenant.folder import Folder
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.task import Task
+from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyDefinition
+from app.models.tenant.task import Task, TaskType
 from app.services.tenant.held import refuse_if_held
 from app.services.tenant.lifecycle_tree import (
     CASCADE_CHILDREN,
@@ -67,6 +70,7 @@ from app.services.tenant.lifecycle_tree import (
     set_columns,
     subtree_levels,
 )
+from app.services.tenant.names import on_community_read
 
 __all__ = [
     "CASCADE_CHILDREN",
@@ -86,48 +90,57 @@ def _name_limit(model: type, column: str, fallback: int) -> int:
 def _park_name(row: SoftDeleteMixin) -> None:
     """Let go of the row's name, in the same write that stamps it."""
     spec = RELEASED_NAMES.get(type(row))
-    if spec is None:
+    if spec is None or not spec.parks:
         return
-    column, _scope = spec
-    current = getattr(row, column, None)
+    current = getattr(row, spec.column, None)
     if not current or PARK in current:
         return
     suffix = f"{PARK}{row.id}"
-    limit = _name_limit(type(row), column, len(current) + len(suffix))
-    setattr(row, column, f"{current[: limit - len(suffix)]}{suffix}")
+    limit = _name_limit(type(row), spec.column, len(current) + len(suffix))
+    setattr(row, spec.column, f"{current[: limit - len(suffix)]}{suffix}")
 
 
 async def _reclaim_name(session: AsyncSession, row: SoftDeleteMixin) -> None:
     """Take the name back, in the same write that restores the row.
 
-    The one it parked, if it is still free; the same with ``-2``, ``-3``, … if
-    a row written since has it. Live siblings only — the query goes through the
-    session's soft-delete filter — so two rows in the bin never argue over a
-    name neither of them is using. Asked before the row is written, while it
-    is still in the bin and so not one of its own siblings.
+    The one it parked, or the one it kept, if it is still free; the same with
+    ``-2``, ``-3``, … if a row written since has it, whatever its case. Live
+    siblings only — the query goes through the session's soft-delete filter —
+    so two rows in the bin never argue over a name neither of them is using.
+    Asked before the row is written, while it is still in the bin and so not
+    one of its own siblings.
     """
     spec = RELEASED_NAMES.get(type(row))
     if spec is None:
         return
-    column, scope_column = spec
-    parked = getattr(row, column, None) or ""
-    if PARK not in parked:
+    wanted = getattr(row, spec.column, None) or ""
+    if spec.parks:
+        if PARK not in wanted:
+            return
+        wanted = wanted.rsplit(PARK, 1)[0]
+    if not wanted:
         return
-    wanted = parked.rsplit(PARK, 1)[0]
     model = type(row)
-    statement = select(getattr(model, column)).where(
-        getattr(model, scope_column) == getattr(row, scope_column)
-    )
-    taken = set((await session.exec(statement)).all())
+    statement = select(getattr(model, spec.column))
+    if spec.scope is not None:
+        statement = statement.where(
+            getattr(model, spec.scope) == getattr(row, spec.scope)
+        )
+    found = list((await session.exec(statement)).all())
+    if model is Initiative:
+        # A private one reads as absent to anybody not in it, and still holds
+        # its name.
+        found += await on_community_read(session, statement)
+    taken = {name.lower() for name in found}
 
-    limit = _name_limit(model, column, len(wanted))
     candidate = wanted
     suffix = 2
-    while candidate in taken:
+    while candidate.lower() in taken:
         tail = f"-{suffix}"
+        limit = _name_limit(model, spec.column, len(wanted) + len(tail))
         candidate = f"{wanted[: limit - len(tail)]}{tail}"
         suffix += 1
-    setattr(row, column, candidate)
+    setattr(row, spec.column, candidate)
 
 
 def _compute_purge_at(
@@ -263,6 +276,9 @@ async def restore_entity(
     if entity.deleted_at is None:
         return
     await session.flush()
+    from app.services.tenant import folders
+
+    await folders.rehome(session, entity)
 
     matching = entity.deleted_at
     # The mirror of the stamp above: shallowest first, so a child is never
@@ -287,9 +303,9 @@ async def _purge_references(
     session: AsyncSession, doomed: Level, tools: ToolSet
 ) -> None:
     """Drop every row that names one of these by ``(kind, id)``: edges,
-    reactions, recent views, engagement levels, batched notices, metadata
-    values (plug-ins' among them), a tool's views and the comments said on
-    them.
+    reactions, recent views, engagement levels, batched notices, property
+    values (plug-ins' among them), tags, a tool's views and the comments said
+    on them.
 
     Nothing carries those out with the row they name, and once it is gone
     their policies have nothing to ask, so they go first. Each kind is read
@@ -302,14 +318,16 @@ async def _purge_references(
     from app.db.initiative_rls import comment_parents
     from app.services.tenant import (
         engagement_levels,
-        metadata,
+        folders,
         personal_items,
         pins,
         reactions,
         relationships,
         revisions,
+        tags,
         tool_layouts,
     )
+    from app.services.tenant import properties as properties_service
 
     content_kinds_by_kind = tools.kind_tables
     content_kinds = {table: kind for kind, table in content_kinds_by_kind.items()}
@@ -326,6 +344,7 @@ async def _purge_references(
     for item, parent in tools.item_parents.items():
         layout_tools.setdefault(content_kinds_by_kind[parent], []).append(item)
     commented = {parent.table: kind for kind, parent in comment_parents(tools).items()}
+    tagged = {spec.table.name: spec for spec in tags.tag_links(tools).values()}
     for table, ids in doomed.items():
         name = table.name
         if not ids:
@@ -338,6 +357,7 @@ async def _purge_references(
             await personal_items.purge_for_entities(session, content, ids)
             await engagement_levels.purge_for_entities(session, content, ids)
             await pins.purge_for_entities(session, content, ids)
+            await folders.purge_for_entities(session, content, ids)
             # A queued line about it would point at nothing.
             await session.exec(
                 delete(BatchedNotice).where(
@@ -345,11 +365,24 @@ async def _purge_references(
                     ids_in(col(BatchedNotice.target_id), ids),
                 )
             )
+        if content in tools.property_owners:
+            # Its properties, which no key ties to it; their values go first
+            # (``tr_properties_values_first``).
+            await session.exec(
+                delete(PropertyDefinition)
+                .where(
+                    col(PropertyDefinition.owner) == content,
+                    ids_in(col(PropertyDefinition.owner_id), ids),
+                )
+                .execution_options(synchronize_session=False)
+            )
         model = MODELS_BY_TABLE.get(name)
-        if (spec := metadata.PROPERTY_LINKS_BY_MODEL.get(model)) is not None:
-            await metadata.drop_values(session, spec.target, ids)
+        if (spec := properties_service.PROPERTY_LINKS_BY_MODEL.get(model)) is not None:
+            await properties_service.drop_values(session, spec.target, ids)
         elif name in installed:
-            await metadata.drop_values(session, content_kinds[name], ids)
+            await properties_service.drop_values(session, content_kinds[name], ids)
+        if (spec := tagged.get(name)) is not None:
+            await tags.purge_for_entities(session, spec, ids)
         for tool in layout_tools.get(name, ()):
             await tool_layouts.drop_for_instances(session, tool, ids)
     for table, ids in doomed.items():
@@ -545,11 +578,17 @@ async def hard_purge_entities(
                 ).all()
             )
 
-    # Pictures pasted into a task's description or a comment go with it,
-    # unless something that stays still shows them.
-    released |= await purge_pasted_images(
-        session, [*loaded.get(Task, ()), *loaded.get(Comment, ())]
-    )
+    # Pictures pasted into a task's description or a comment go with it, as do
+    # those a doomed project's task types start tasks with, unless something
+    # that stays still shows them.
+    pasted_into = [*loaded.get(Task, ()), *loaded.get(Comment, ())]
+    if projects := _doomed(doomed, Project):
+        pasted_into += (
+            await session.exec(
+                select(TaskType).where(ids_in(col(TaskType.project_id), projects))
+            )
+        ).all()
+    released |= await purge_pasted_images(session, pasted_into)
 
     if loaded.get(File):
         released |= await purge_file_uploads(session, loaded[File])
@@ -580,6 +619,18 @@ async def hard_purge_entities(
     # find the files whose links have to be blanked.
     await _purge_references(session, doomed, tools)
     await session.flush()
+
+    # A folder sent to the trash before the one it was in stays there.
+    if folders := _doomed(doomed, Folder):
+        await session.exec(
+            update(Folder)
+            .where(
+                ids_in(col(Folder.parent_id), folders),
+                ~ids_in(col(Folder.id), folders),
+            )
+            .values(parent_id=None)
+            .execution_options(include_deleted=True)
+        )
 
     # Leaves before parents: most of the keys between these tables do not
     # cascade in the database.

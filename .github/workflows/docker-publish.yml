@@ -55,7 +55,7 @@ jobs:
         id: decide
         run: |
           # The Android app only needs rebuilding when the native shell changed — which
-          # promote.sh records by moving MIN_NATIVE_VERSION forward. Compare this ref's value
+          # scripts/release/prepare records by moving MIN_NATIVE_VERSION forward. Compare this ref's value
           # against the previous release tag; web-only releases reuse the existing APK and
           # update over the air. The committed file is the single source of truth, so both the
           # workflow_dispatch and manual tag-push paths behave identically.
@@ -123,6 +123,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+          # Maven Central refuses runners that fetch too much (429), so a tag
+          # build restores the Gradle dependencies the last dev build cached.
+          cache: 'gradle'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -579,7 +582,7 @@ jobs:
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: |
             artifacts/*.apk

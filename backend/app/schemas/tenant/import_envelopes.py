@@ -23,7 +23,7 @@ from pydantic import ConfigDict, Field, model_validator
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool, tool_envelope_type
 from app.models.tenant.form import FormAnswersPer
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.wiki import WikiPageOrder, WikiReadingWidth
 from app.schemas.base import SanitizedBaseModel
 from app.schemas.tenant.brand import Theme
@@ -39,6 +39,7 @@ from app.schemas.tenant.form import (
     MAX_QUESTIONS,
     FormDraftUpdate,
 )
+from app.schemas.tenant.property import CounterSettings
 
 CURRENT_SCHEMA_VERSION = 1
 MIN_SUPPORTED_IMPORT_VERSION = 1
@@ -80,7 +81,7 @@ class EnvelopePropertyValue(SanitizedBaseModel):
     model_config = ConfigDict(extra="ignore")
 
     property_name: str
-    property_type: MetadataType
+    property_type: PropertyType
     value_text: str | None = None
     value_number: float | None = None
     value_boolean: bool | None = None
@@ -89,9 +90,18 @@ class EnvelopePropertyValue(SanitizedBaseModel):
     value_name: str | None = None
     #: A money value's currency, which is its property's.
     currency: str | None = None
-    #: A value of its project's metadata, not of one of the initiative's
-    #: properties.
+    #: A value of its project's properties, not of one of the initiative's
+    #: tags.
     project: bool = False
+    #: A value of the tool's own property, made again on the tool an import
+    #: makes, with these options and counter settings.
+    own: bool = False
+    #: A value of a property its tool gives the items inside it (an event's of
+    #: its calendar's; a task's says ``project``), made again on the tool an
+    #: import puts the item in, with these settings too.
+    tool: bool = False
+    options: list[dict] | None = None
+    counter: CounterSettings | None = None
 
 
 class EnvelopeLink(SanitizedBaseModel):

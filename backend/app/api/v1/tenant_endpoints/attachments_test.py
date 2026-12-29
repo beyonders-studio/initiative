@@ -167,8 +167,8 @@ async def test_a_pasted_picture_goes_once_no_description_or_comment_shows_it(
     client: AsyncClient, session, acting_user
 ):
     """Taking a picture out of a description or a comment deletes it, unless
-    another task — in an initiative the editor is not in too — or a comment
-    still shows it. A picture pasted from a file keeps its own name, so it is
+    another task — in an initiative the editor is not in too — a task type or a
+    comment still shows it. A picture pasted from a file keeps its own name, so it is
     never a description's to delete. Of what a page discards, only an unsaved
     picture its uploader pasted goes."""
     from app.testing import create_comment, create_task
@@ -187,6 +187,27 @@ async def test_a_pasted_picture_goes_once_no_description_or_comment_shows_it(
     await session.commit()
     await _set_description(client, a, task.id, "Never mind")
     assert await _stored(session, guild_id, shared)
+
+    # A task type made from the task starts new ones with it.
+    in_type = await _paste(client, a)
+    body = f"![shot]({in_type})"
+    task = await create_task(session, a.project, description=body)
+    await session.commit()
+    response = await client.post(
+        a.g(f"/projects/{a.project.id}/task-types"),
+        headers=a.headers,
+        json={"name": "Report", "starting_values": {"description": body}},
+    )
+    assert response.status_code == 201, response.text
+    await _set_description(client, a, task.id, "Never mind")
+    assert await _stored(session, guild_id, in_type)
+    response = await client.patch(
+        a.g(f"/projects/{a.project.id}/task-types/{response.json()['id']}"),
+        headers=a.headers,
+        json={"starting_values": None},
+    )
+    assert response.status_code == 200, response.text
+    assert not await _stored(session, guild_id, in_type)
 
     # A comment showing it keeps it, until the comment lets go of it too.
     in_comment = await _paste(client, a)
@@ -324,7 +345,8 @@ def _lexical(*urls: str) -> dict:
 async def test_a_picture_goes_with_the_last_task_or_file_that_shows_it(
     client: AsyncClient, session, acting_user
 ):
-    """Purging a task deletes its description's and its comments' pictures;
+    """Purging a task deletes its description's and its comments' pictures, and
+    purging a project its task types';
     in the trash it still pins them, as it may come back. Editing a file lets
     go of a picture it stopped showing, but only once nothing else shows it,
     and only a file this community stores — a body naming another community's
@@ -336,7 +358,7 @@ async def test_a_picture_goes_with_the_last_task_or_file_that_shows_it(
 
     from app.models.tenant.upload import Upload
     from app.services.tenant.soft_delete import hard_purge_entity, soft_delete_entity
-    from app.testing import create_comment, create_file, create_task
+    from app.testing import create_comment, create_file, create_project, create_task
     from app.testing.schema_harness import route_session_to_guild
 
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
@@ -362,6 +384,23 @@ async def test_a_picture_goes_with_the_last_task_or_file_that_shows_it(
     await session.commit()
     assert not await _stored(session, a.guild.id, in_description)
     assert not await _stored(session, a.guild.id, in_comment)
+
+    # A project takes the pictures its task types start tasks with.
+    in_type = await _paste(client, a)
+    doomed = await create_project(session, a.initiative, a.user)
+    body = f"![shot]({in_type})"
+    await create_task(session, doomed, description=body)
+    await session.commit()
+    response = await client.post(
+        a.g(f"/projects/{doomed.id}/task-types"),
+        headers=a.headers,
+        json={"name": "Report", "starting_values": {"description": body}},
+    )
+    assert response.status_code == 201, response.text
+    await route_session_to_guild(session, a.guild.id)
+    await hard_purge_entity(session, doomed)
+    await session.commit()
+    assert not await _stored(session, a.guild.id, in_type)
 
     url = await _paste(client, a)
     elsewhere = await _paste(client, b)

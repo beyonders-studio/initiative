@@ -19,7 +19,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { DragEndEvent } from "@dnd-kit/core";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import type { QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, type RequestHandler } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -36,7 +37,8 @@ import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { layOutVirtualList } from "@/__tests__/helpers/layOutVirtualList";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
+import { queryClient } from "@/lib/queryClient";
 import { numberFormat } from "@/ui/lib/intl";
 
 import { CollectionPage } from "./CollectionPage";
@@ -86,8 +88,9 @@ describe("a collection's wall", () => {
   });
 });
 
-/** The page inside the app's scroller, which its lists measure against. */
-const renderCollection = () =>
+/** The page inside the app's scroller, which its lists measure against;
+ *  with the app's `queryClient`, what a write makes stale reaches it. */
+const renderCollection = (queryClient?: QueryClient) =>
   renderPage(
     () => (
       <main data-app-scroll="">
@@ -97,6 +100,7 @@ const renderCollection = () =>
     {
       initialRoute: "/c/$communityId/i/$initiativeId/files/collections/$collectionId",
       routeParams: { communityId: "1", initiativeId: "1", collectionId: "5" },
+      queryClient,
     }
   );
 
@@ -163,21 +167,57 @@ describe("a collection's page", () => {
     renderCollection();
 
     expect(await screen.findByRole("heading", { name: "Round 4" })).toBeInTheDocument();
-    const lists = await screen.findByRole("tablist", { name: "View" });
-    expect(
-      within(lists)
-        .getAllByRole("tab")
-        .map((tab) => tab.getAttribute("aria-label"))
-    ).toEqual(["Grid", "Table"]);
+    await user.click(screen.getByRole("button", { name: "View" }));
+    expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
+      "Grid",
+      "Table",
+    ]);
+    // Grouping by tag is in the same menu, for the grid.
+    expect(screen.getByRole("menuitemcheckbox", { name: "Group by tag" })).toBeInTheDocument();
 
-    await user.click(within(lists).getByRole("tab", { name: "Table" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Table" }));
     await screen.findByRole("link", { name: "Hero" });
 
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Select items" }));
     await user.click((await screen.findAllByRole("checkbox", { name: "Select row" }))[0]);
+    // A right click on a picked file: the selection's menu, taking it out
+    // last but for Delete.
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Hero" }));
+    const items = within(await screen.findByRole("menu")).getAllByRole("menuitem");
+    expect(items.slice(-2).map((item) => item.textContent)).toEqual([
+      "Remove from collection",
+      "Delete",
+    ]);
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Remove from collection" }));
     await waitFor(() => expect(removed).toEqual(["4"]));
+  });
+
+  it("reads its files again once one is deleted from its menu", async () => {
+    const files = [buildFileSummary({ id: 4, name: "Hero" })];
+    let reads = 0;
+    serve(
+      buildCollection({ id: 5, name: "Round 4", file_count: 1 }),
+      files,
+      tableOf(["name"]),
+      communityHttp.post("/delete/:kind/bulk", () => HttpResponse.json({ updated_count: 1 })),
+      communityHttp.get("/collections/:id/files", () => {
+        reads += 1;
+        return HttpResponse.json({ items: files, total_count: 1, page: 1, page_size: 60 });
+      })
+    );
+    const user = userEvent.setup();
+    renderCollection(queryClient);
+
+    fireEvent.contextMenu(await screen.findByRole("link", { name: "Hero" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const before = reads;
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" })
+    );
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    queryClient.clear();
   });
 
   it("moves a file in its own order, and only in that order", async () => {
@@ -245,22 +285,23 @@ describe("a collection's page", () => {
     const price = buildPropertyDefinition({
       id: 22,
       name: "Price",
-      type: MetadataType.currency,
+      type: PropertyType.currency,
       currency: "EUR",
-      collection_id: 5,
+      owner: "collection",
+      owner_id: 5,
     });
     serve(
-      buildCollection({ id: 5, metadata: [price] }),
+      buildCollection({ id: 5, file_properties: [price] }),
       [
         buildCollectionFile({
           id: 4,
           name: "Lamp",
           file_size: 2048,
-          metadata: [
+          collection_properties: [
             buildPropertySummary({
               property_id: 22,
               name: "Price",
-              type: MetadataType.currency,
+              type: PropertyType.currency,
               currency: "EUR",
               value: 12.5,
             }),
@@ -316,14 +357,21 @@ describe("a collection's page", () => {
 
   it("opens a file that is not a picture beside its table, with its values there", async () => {
     let propertiesServed = false;
-    const caption = buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 });
+    const caption = buildPropertyDefinition({
+      id: 21,
+      name: "Caption",
+      owner: "collection",
+      owner_id: 5,
+    });
     serve(
-      buildCollection({ id: 5, metadata: [caption] }),
+      buildCollection({ id: 5, file_properties: [caption] }),
       [
         buildCollectionFile({
           id: 4,
           name: "Price list",
-          metadata: [buildPropertySummary({ property_id: 21, name: "Caption", value: "Spring" })],
+          collection_properties: [
+            buildPropertySummary({ property_id: 21, name: "Caption", value: "Spring" }),
+          ],
         }),
       ],
       tableOf(["name", "property:21"]),

@@ -5,16 +5,14 @@ import { useTranslation } from "react-i18next";
 import type { LineAxis } from "@/lib/spreadsheet/axis";
 import { colIndexToLetter } from "@/lib/spreadsheet/coords";
 import type { SortDirection } from "@/lib/spreadsheet/sort";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-  ContextMenuTrigger,
-} from "@/ui/context-menu";
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/ui/dropdown-menu";
 import { cn } from "@/ui/lib/utils";
 
 import type { LineBand } from "./useSpreadsheetStructure";
@@ -169,15 +167,15 @@ const HeaderContextMenu = ({
     <ContextMenu onOpenChange={(open) => open && setN(DEFAULT_INSERT_N)}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuItem onSelect={() => onInsert(1, false)}>
+        <DropdownMenuItem onSelect={() => onInsert(1, false)}>
           {t(`files:spreadsheet.${before}`)}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => onInsert(1, true)}>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onInsert(1, true)}>
           {t(`files:spreadsheet.${after}`)}
-        </ContextMenuItem>
-        <ContextMenuSub>
-          <ContextMenuSubTrigger>{t("files:spreadsheet.insertMultiple")}</ContextMenuSubTrigger>
-          <ContextMenuSubContent>
+        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>{t("files:spreadsheet.insertMultiple")}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
             <div className="flex items-center gap-2 px-2 py-1.5">
               <span className="text-muted-foreground text-xs">
                 {t("files:spreadsheet.insertCount")}
@@ -200,40 +198,40 @@ const HeaderContextMenu = ({
                 className="w-16 rounded border border-border bg-background px-1.5 py-0.5 text-sm outline-none focus:border-primary"
               />
             </div>
-            <ContextMenuItem onSelect={() => onInsert(n, false)}>
+            <DropdownMenuItem onSelect={() => onInsert(n, false)}>
               {t(`files:spreadsheet.${beforeN}`, { count: n })}
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => onInsert(n, true)}>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onInsert(n, true)}>
               {t(`files:spreadsheet.${afterN}`, { count: n })}
-            </ContextMenuItem>
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={onHide}>
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onHide}>
           {t(isRow ? "files:spreadsheet.hideRows" : "files:spreadsheet.hideColumns", {
             count: band.count,
           })}
-        </ContextMenuItem>
+        </DropdownMenuItem>
         {onUnhideAll && (
-          <ContextMenuItem onSelect={onUnhideAll}>
+          <DropdownMenuItem onSelect={onUnhideAll}>
             {t(isRow ? "files:spreadsheet.unhideRows" : "files:spreadsheet.unhideColumns")}
-          </ContextMenuItem>
+          </DropdownMenuItem>
         )}
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
           {t(isRow ? "files:spreadsheet.deleteRows" : "files:spreadsheet.deleteColumns", {
             count: band.count,
           })}
-        </ContextMenuItem>
+        </DropdownMenuItem>
         {onSort && (
           <>
-            <ContextMenuSeparator />
-            <ContextMenuItem onSelect={() => onSort("asc")}>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => onSort("asc")}>
               {t("files:spreadsheet.sortAscending")}
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => onSort("desc")}>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onSort("desc")}>
               {t("files:spreadsheet.sortDescending")}
-            </ContextMenuItem>
+            </DropdownMenuItem>
           </>
         )}
       </ContextMenuContent>

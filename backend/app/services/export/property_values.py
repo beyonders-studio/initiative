@@ -17,13 +17,20 @@ with one rule set:
 - signature        → ``value_name``, the name its signer typed, and when as
   ``value_text``, which an import leaves out: an import signs for nobody
 
-A task's value of its project's metadata says ``project``, so an import puts
-it on the project's metadata rather than among the initiative's properties.
+A task's value of its project's property says ``project``, so an import puts
+it on the property the project envelope declares. A tool's value of its own
+property says ``own``, and an item's value of another tool's property (an
+event's of its calendar's) says ``tool``; each carries the property's options
+and counter settings, so an import makes the property again on the tool it
+makes. Every other value is a tag's, which an import binds to a tag of that
+name and type, as it bound the initiative's fields before they were tags; a
+tag with no value goes by name in ``tags``.
 
-Reads the ``PropertySummary`` list every row carries once
-``metadata_service.annotate_properties`` has run — the same values its read
-shows, but a collection's metadata, which its collection's own record carries,
-and a plug-in's, which only the plug-in writes.
+Reads the ``PropertySummary`` and ``TagSummary`` lists every row carries once
+``properties_service.annotate_properties`` and ``tags_service.annotate_tags``
+have run — the same values its read shows, but a collection's properties,
+which its collection's own record carries, and a plug-in's, which only the
+plug-in writes.
 """
 
 from __future__ import annotations
@@ -33,13 +40,14 @@ from typing import Any
 
 from app.core import usernames
 from app.schemas.tenant.property import PropertySummary, annotated_properties
+from app.schemas.tenant.tag import TagSummary, annotated_tags
 
 
 def _iso(value: Any) -> Any:
     return value.isoformat() if isinstance(value, (date, datetime)) else value
 
 
-def property_export_dict(summary: PropertySummary) -> dict:
+def property_export_dict(summary: PropertySummary | TagSummary) -> dict:
     prop_type = (
         summary.type.value if hasattr(summary.type, "value") else str(summary.type)
     )
@@ -76,22 +84,46 @@ def property_export_dict(summary: PropertySummary) -> dict:
         record["value_text"] = _iso(value["signed_at"])
     if summary.currency is not None:
         record["currency"] = summary.currency.value
-    if summary.project_id is not None:
+    owner, own = getattr(summary, "owner", None), getattr(summary, "own", False)
+    if owner == "project" and not own:
+        # Its project envelope declares the property.
         record["project"] = True
+    elif owner is not None:
+        record["own" if own else "tool"] = True
+        # What an import makes the property again with, on the tool it makes.
+        if summary.options:
+            record["options"] = [
+                option.model_dump(mode="json", exclude_none=True)
+                for option in summary.options
+            ]
+        if summary.counter is not None:
+            record["counter"] = summary.counter.model_dump(mode="json")
     return record
 
 
 def portable_summaries(row: Any) -> list[PropertySummary]:
-    """The values ``row`` carries that an envelope carries with it: the
-    initiative's properties and its project's metadata."""
+    """The property values ``row`` carries that an envelope carries with it:
+    its tool's."""
     return [
         summary
         for summary in annotated_properties(row)
-        if summary.install_id is None and summary.collection_id is None
+        if summary.install_id is None and summary.owner != "collection"
     ]
 
 
+def plain_tags(row: Any) -> list[TagSummary]:
+    """The tags on ``row`` that hold no value, which an envelope names."""
+    return [tag for tag in annotated_tags(row) if tag.type is None]
+
+
 def exported_properties(row: Any) -> list[dict]:
-    """The values ``row`` carries with it (:func:`portable_summaries`), in the
-    flat by-name encoding."""
-    return [property_export_dict(summary) for summary in portable_summaries(row)]
+    """The values ``row`` carries with it, its project's properties
+    (:func:`portable_summaries`) and its tags', in the flat by-name
+    encoding."""
+    return [
+        property_export_dict(summary)
+        for summary in (
+            *portable_summaries(row),
+            *(tag for tag in annotated_tags(row) if tag.type is not None),
+        )
+    ]

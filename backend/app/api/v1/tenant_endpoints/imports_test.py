@@ -31,6 +31,8 @@ from app.testing.factories import (
     create_file,
     create_import_job,
     create_initiative,
+    create_property_definition,
+    create_property_value,
     create_tag,
     create_task,
     create_tool_entity,
@@ -262,62 +264,62 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
     client, acting_user, session, monkeypatch, tmp_path
 ):
     """For each tool, the tool row's tag comes back on the row the import
-    makes, and so do a value on the tool row and one on a row inside it:
-    matched by name into the target initiative, and a person value placed on
-    the member its handle names."""
+    makes, and so do an initiative tag's value on the tool row and one on a
+    row inside it: matched by name into the target initiative, and a person
+    value placed on the member its handle names."""
     from sqlmodel import select
 
     from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
     from app.core.config import settings
-    from app.models.tenant.metadata import (
-        MetadataDefinition,
-        MetadataType,
-        MetadataValue,
-    )
-    from app.services.tenant.metadata import PROPERTY_LINKS, link_for
-    from app.testing.factories import create_property_definition, create_property_value
+    from app.models.tenant.property import PropertyType
+    from app.models.tenant.tag import Tag, TagValue
+    from app.services.tenant.properties import PROPERTY_LINKS, link_for
 
     monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     await _all_tools_enabled(session, a.initiative)
     target = await _second_initiative(session, a)
     await _all_tools_enabled(session, target)
-    stage = await create_property_definition(session, a.initiative, name="Stage")
-    owner = await create_property_definition(
-        session, a.initiative, name="Owner", type=MetadataType.user_reference
+    stage = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Stage", type=PropertyType.text
+    )
+    owner = await create_tag(
+        session,
+        a.guild,
+        initiative=a.initiative,
+        name="Owner",
+        type=PropertyType.user_reference,
     )
     flagship = await create_tag(session, a.guild, name="Flagship")
     inner_tag = await create_tag(session, a.guild, name="Inner")
 
-    async def values(target_name, entity_id):
+    async def tags(target_name, entity_id):
         return (
             await session.exec(
                 select(
-                    MetadataDefinition.name,
-                    MetadataDefinition.initiative_id,
-                    MetadataValue.value_text,
-                    MetadataValue.value_user_id,
+                    Tag.name,
+                    Tag.initiative_id,
+                    TagValue.value_text,
+                    TagValue.value_user_id,
                 )
-                .join(MetadataDefinition)
+                .join(TagValue, TagValue.tag_id == Tag.id)
                 .where(
-                    MetadataValue.entity_type == target_name,
-                    MetadataValue.entity_id == entity_id,
+                    TagValue.entity_type == target_name,
+                    TagValue.entity_id == entity_id,
                 )
+                .order_by(Tag.name)
             )
         ).all()
 
     for tool in ("project", "calendar", "wiki", "dashboard", "post", "form"):
         row, inner = await _tool_with_a_row(session, a, tool)
         await assign_tag(session, row, flagship)
-        await create_property_value(session, row, stage, value_text="Draft")
-        # A row inside the tool keeps its own tag too, where its kind takes tags.
-        inner_tagged = inner is not None and any(
-            spec.entity is type(inner) for spec in tags_service.TAG_LINKS.values()
-        )
+        await assign_tag(session, row, stage, value_text="Draft")
+        # A row inside the tool keeps its own tags too.
         if inner is not None:
-            await create_property_value(session, inner, owner, value_user_id=a.user.id)
-        if inner_tagged:
+            await assign_tag(session, inner, owner, value_user_id=a.user.id)
             await assign_tag(session, inner, inner_tag)
+        await session.commit()
 
         exported = await client.get(
             a.g(f"/exports/{tool}"),
@@ -337,11 +339,11 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
                 select(spec.model).where(spec.model.initiative_id == target.id)
             )
         ).one()
-        await tags_service.annotate_tags(session, [restored])
-        got = [tag.name for tag in annotated_tags(restored)]
-        assert got == ["Flagship"], (tool, got)
-        got = await values(tool, restored.id)
-        assert got == [("Stage", target.id, "Draft", None)], (tool, got)
+        got = await tags(tool, restored.id)
+        assert got == [
+            ("Flagship", None, None, None),
+            ("Stage", target.id, "Draft", None),
+        ], (tool, got)
         if inner is not None:
             inner_spec = link_for(inner)
             restored_inner = (
@@ -351,36 +353,27 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
                     )
                 )
             ).one()
-            got = await values(inner_spec.target, restored_inner.id)
-            assert got == [("Owner", target.id, None, a.user.id)], (tool, got)
-            if inner_tagged:
-                await tags_service.annotate_tags(session, [restored_inner])
-                got = [tag.name for tag in annotated_tags(restored_inner)]
-                assert got == ["Inner"], (tool, got)
+            got = await tags(inner_spec.target, restored_inner.id)
+            assert got == [
+                ("Inner", None, None, None),
+                ("Owner", target.id, None, a.user.id),
+            ], (tool, got)
 
 
 async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     client, acting_user, session
 ):
-    """A property whose name the target already uses for another type is
-    renamed once, every imported row naming it shares that one, and importing
-    again lands on it rather than renaming it again. A ``Priority`` renamed
-    onto the target's own ``Priority_select`` leaves the envelope's
-    ``Priority_select`` a definition of its own, so a task keeps both
-    values."""
+    """An initiative tag whose name the target already uses for another type
+    is renamed once, every imported row naming it shares that one, and
+    importing again lands on it rather than renaming it again. A ``Priority``
+    renamed onto the target's own ``Priority_select`` leaves the envelope's
+    ``Priority_select`` a tag of its own, so a task keeps both values."""
     from sqlmodel import select
 
     from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
-    from app.models.tenant.metadata import (
-        MetadataDefinition,
-        MetadataType,
-        MetadataValue,
-    )
+    from app.models.tenant.property import PropertyType
+    from app.models.tenant.tag import Tag, TagValue
     from app.models.tenant.task import Task
-    from app.testing.factories import (
-        create_property_definition,
-        create_property_value,
-    )
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -388,13 +381,15 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     await _all_tools_enabled(session, a.initiative)
     target = await _second_initiative(session, a)
     await _all_tools_enabled(session, target)
-    status = await create_property_definition(session, a.initiative, name="Status")
-    await create_property_definition(
-        session, target, name="Status", type=MetadataType.number
+    status = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Status", type=PropertyType.text
+    )
+    await create_tag(
+        session, a.guild, initiative=target, name="Status", type=PropertyType.number
     )
     for name in ("First", "Second"):
         task = await create_task(session, a.project, title=name)
-        await create_property_value(session, task, status, value_text=name)
+        await assign_tag(session, task, status, commit=True, value_text=name)
 
     envelope = await _export_json(
         client, a, "/exports/project", {"ids": [a.project.id]}
@@ -404,36 +399,34 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
 
     names = (
         await session.exec(
-            select(MetadataDefinition.name)
-            .join(MetadataValue)
-            .where(
-                MetadataValue.entity_type == "task",
-                MetadataDefinition.initiative_id == target.id,
-            )
+            select(Tag.name)
+            .join(TagValue, TagValue.tag_id == Tag.id)
+            .where(TagValue.entity_type == "task", Tag.initiative_id == target.id)
         )
     ).all()
     assert names == ["Status_text", "Status_text"]
 
     again = await _import_envelope(client, a, envelope, target.id)
     assert again.status_code == 201, again.text
-    definitions = (
-        await session.exec(
-            select(MetadataDefinition.name).where(
-                MetadataDefinition.initiative_id == target.id
-            )
-        )
+    tags = (
+        await session.exec(select(Tag.name).where(Tag.initiative_id == target.id))
     ).all()
-    assert sorted(definitions) == ["Status", "Status_text"]
+    assert sorted(tags) == ["Status", "Status_text"]
 
     high = [{"value": "high", "label": "High"}]
-    await create_property_definition(
-        session, a.initiative, name="Priority", type=MetadataType.number
-    )
-    await create_property_definition(
+    await create_tag(
         session,
-        a.initiative,
+        a.guild,
+        initiative=a.initiative,
+        name="Priority",
+        type=PropertyType.number,
+    )
+    await create_tag(
+        session,
+        a.guild,
+        initiative=a.initiative,
         name="Priority_select",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=high,
     )
     envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
@@ -454,11 +447,9 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     task = (await session.exec(select(Task).where(Task.title == "Fit the door"))).one()
     names = (
         await session.exec(
-            select(MetadataDefinition.name)
-            .join(MetadataValue)
-            .where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
-            )
+            select(Tag.name)
+            .join(TagValue, TagValue.tag_id == Tag.id)
+            .where(TagValue.entity_type == "task", TagValue.entity_id == task.id)
         )
     ).all()
     assert sorted(names) == ["Priority_select", "Priority_select_select"]
@@ -521,7 +512,7 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     hidden = await _import_envelope(client, outsider, doc_envelope, a.initiative.id)
     assert hidden.status_code == 404
-    assert hidden.json()["code"] == "IMPORT_INVALID_PARAMS"
+    assert hidden.json()["code"] == "INITIATIVE_NOT_FOUND"
 
     # The byte bound lives in ASGI middleware, not the handler: an honest
     # Content-Length is refused before any body is read, and a chunked
@@ -688,7 +679,7 @@ async def test_a_large_envelope_is_a_job_applied_as_its_creator_or_not_at_all(
     assert job["status"] == DataJobStatus.failed.value
     # RLS hides the initiative from a non-member (404-shaped), or the
     # permission check refuses — both fail closed.
-    assert job["error"] in ("IMPORT_PERMISSION_REQUIRED", "IMPORT_INVALID_PARAMS")
+    assert job["error"] in ("IMPORT_PERMISSION_REQUIRED", "INITIATIVE_NOT_FOUND")
     assert (
         await session.exec(select(Wiki).where(Wiki.name == "Doomed Lore"))
     ).one_or_none() is None
@@ -932,7 +923,7 @@ async def test_a_backup_is_restored_entry_by_entry(
     from app.models.tenant.file import File
     from app.models.tenant.initiative import Initiative, InitiativeMember
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian
+    from app.services.import_engine import source_api
     from app.services.tenant import relationships as relationships_service
     from app.services.tenant.relationships import Endpoint
     from app.services.tenant.wikis import file_parent
@@ -1187,7 +1178,7 @@ async def test_a_backup_is_restored_entry_by_entry(
 
     # Each entry applied refreshes the job's row, so a long apply is never
     # taken for a crashed one by the stale sweep.
-    monkeypatch.setattr(atlassian, "HEARTBEAT_SECONDS", 0)
+    monkeypatch.setattr(source_api, "HEARTBEAT_SECONDS", 0)
     beats: list[int] = []
     real_throttled = import_worker.throttled
 
@@ -1266,7 +1257,7 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
             {entry["path"]: json.dumps(envelope).encode()},
         )
         too_many = await _upload_backup(client, a, bomb)
-    assert too_many.status_code == 400
+    assert too_many.status_code == 413
     assert too_many.json()["code"] == "IMPORT_TOO_LARGE"
 
     future = _make_backup_zip({**_minimal_manifest(), "schema_version": 99})
@@ -1370,8 +1361,8 @@ async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
     from sqlmodel import select
 
     from app.models.tenant.collection import Collection
-    from app.models.tenant.metadata import MetadataValue
     from app.models.tenant.resource_grant import ResourceGrant
+    from app.models.tenant.tag import TagValue
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
@@ -1459,9 +1450,9 @@ async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
     assert shelf.id == secret.id
     assert (
         await session.exec(
-            select(MetadataValue.value_user_id).where(
-                MetadataValue.entity_type == "collection",
-                MetadataValue.entity_id == shelf.id,
+            select(TagValue.value_user_id).where(
+                TagValue.entity_type == "collection",
+                TagValue.entity_id == shelf.id,
             )
         )
     ).all() == [None]
@@ -1470,6 +1461,92 @@ async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
             select(ResourceGrant).where(ResourceGrant.user_id == b.user.id)
         )
     ).all() == []
+
+
+async def test_a_backup_restores_its_folders_with_what_is_in_them(
+    client, acting_user, session, monkeypatch, role_session
+):
+    """Each folder comes back inside the one it was in, holding what was in it
+    by its tool and id, and two files of one name stay apart in their folders."""
+    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    folder = "initiatives/1-restored"
+
+    def entry(path: str, kind: str, tool: str, id: int) -> dict:
+        return {
+            "path": f"{folder}/{path}",
+            "tool": tool,
+            "type": kind,
+            "schema_version": 1,
+            "entity_id": id,
+            "title": "Notes",
+            "initiative_id": 1,
+            "asset": None,
+        }
+
+    notes = {
+        "type": "initiative-file",
+        "schema_version": 1,
+        "file_type": "lexical",
+        "name": "Notes",
+        "content": _editor_state(),
+    }
+    wiki = {
+        "type": "initiative-wiki",
+        "schema_version": 1,
+        "name": "Notes",
+        "pages": [],
+    }
+    top = {"parent_id": None}
+    folders_file = {
+        "type": "initiative-folders",
+        "schema_version": 1,
+        "folders": [
+            {**top, "id": 3, "tool": "file", "name": "Plans", "item_ids": [5]},
+            {"id": 4, "tool": "file", "parent_id": 3, "name": "2026", "item_ids": [6]},
+            {**top, "id": 7, "tool": "wiki", "name": "Guides", "item_ids": [5, 99]},
+        ],
+    }
+    contents = [
+        (entry("files/5-notes.json", "initiative-file", "file", 5), notes),
+        (entry("files/6-notes.json", "initiative-file", "file", 6), notes),
+        (entry("wikis/5-notes.json", "initiative-wiki", "wiki", 5), wiki),
+        (entry("folders.json", "initiative-folders", "initiative", 1), folders_file),
+    ]
+    resp = await _upload_backup(
+        client,
+        a,
+        _make_backup_zip(
+            _minimal_manifest(entries=[e for e, _ in contents]),
+            {e["path"]: json.dumps(payload).encode() for e, payload in contents},
+        ),
+    )
+    assert resp.status_code == 201, resp.text
+    job_id = resp.json()["id"]
+    confirmed = await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    await _run_import_worker(monkeypatch, role_session)
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
+
+    listed = await client.get(a.g("/files"), headers=a.headers)
+    files = listed.json()["items"]
+    assert [f["name"] for f in files] == ["Notes", "Notes"]
+    folders = await client.get(
+        a.g("/folders"),
+        headers=a.headers,
+        params={"initiative_id": files[0]["initiative_id"]},
+    )
+    placed = {f["name"]: f for f in folders.json()["items"]}
+    assert placed["Plans"]["parent_id"] is None
+    assert placed["2026"]["parent_id"] == placed["Plans"]["id"]
+    guides = placed.pop("Guides")
+    assert sorted(f["folder_id"] for f in files) == sorted(
+        f["id"] for f in placed.values()
+    )
+    wikis = await client.get(a.g("/wikis"), headers=a.headers)
+    assert [w["folder_id"] for w in wikis.json()["items"]] == [guides["id"]]
 
 
 async def test_a_backup_sent_in_pieces_needs_no_room_and_is_restored(
@@ -2090,7 +2167,8 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
     """A bundle naming ``target_initiative_id`` lands in an initiative
     somebody already runs, creating none and touching nothing about it; one
     naming an initiative the importer cannot reach fails the job. The
-    initiative's own shape arrives as it was: property definitions in full,
+    initiative's own shape arrives as it was: its tags that hold a value in
+    full,
     roles the target lacks, and people already in the community placed at the
     role the archive names. Applying is additive: a role of the same name is
     the target's answer."""
@@ -2102,7 +2180,7 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
         InitiativeMember,
         InitiativeRoleModel,
     )
-    from app.models.tenant.metadata import MetadataDefinition
+    from app.models.tenant.tag import Tag
     from app.models.tenant.wiki import Wiki
 
     a = await acting_user(
@@ -2160,7 +2238,7 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
 
     job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
     assert job["status"] == DataJobStatus.failed.value
-    assert job["error"] == "IMPORT_INVALID_PARAMS"
+    assert job["error"] == "INITIATIVE_NOT_FOUND"
 
     entry, payload = _structural_entry(
         "initiative-structure",
@@ -2227,12 +2305,14 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
     job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
     assert job["status"] == DataJobStatus.done.value, job.get("error")
 
-    definitions = {
-        d.name: d
-        for d in await session.exec(select(MetadataDefinition))
-        if d.name == "Region"
-    }
-    region = definitions["Region"]
+    region = (
+        await session.exec(
+            select(Tag).where(
+                Tag.initiative_id == job["result"]["initiatives"][0]["initiative_id"],
+                Tag.name == "Region",
+            )
+        )
+    ).one()
     assert [o["label"] for o in region.options] == ["North", "South"]
     assert region.color == "#abcdef"
 
@@ -2340,8 +2420,8 @@ async def test_the_people_step_asks_about_everyone_an_envelope_names(
     from sqlmodel import select
 
     from app.models.tenant.comment import Comment
-    from app.models.tenant.metadata import MetadataValue
     from app.models.tenant.project import Project
+    from app.models.tenant.tag import TagValue
     from app.models.tenant.task import Task
 
     a = await acting_user(
@@ -2428,7 +2508,7 @@ async def test_the_people_step_asks_about_everyone_an_envelope_names(
         a.g(f"/imports/jobs/{job['id']}/confirm"), headers=admin.headers, json={}
     )
     assert stolen.status_code == 403, stolen.text
-    assert stolen.json()["code"] == "IMPORT_NOT_CONFIRMABLE"
+    assert stolen.json()["code"] == "IMPORT_PERMISSION_REQUIRED"
 
     confirm = await client.post(
         a.g(f"/imports/jobs/{job['id']}/confirm"), headers=a.headers, json={}
@@ -2533,8 +2613,8 @@ async def test_the_people_step_asks_about_everyone_an_envelope_names(
     ).one()
     values = (
         await session.exec(
-            select(MetadataValue).where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
+            select(TagValue).where(
+                TagValue.entity_type == "task", TagValue.entity_id == task.id
             )
         )
     ).all()
@@ -3152,7 +3232,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     restored anywhere else, it is its title again. The restored bodies'
     references are edges from the start, as a save's are. A collection comes
     back by the id it had, so two of one name come back as two, each with its
-    own files, description, cover, metadata, values and layouts."""
+    own files, description, cover, properties, values and layouts."""
     from decimal import Decimal
 
     from sqlmodel import select
@@ -3162,17 +3242,18 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     from app.core.search import SearchEntityType
     from app.models.tenant.collection import Collection, CollectionFile
     from app.models.tenant.file import File
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+    from app.models.tenant.property import (
+        PropertyDefinition,
+        PropertyType,
+        PropertyValue,
+    )
     from app.models.tenant.relationship import EntityRelationship
+    from app.models.tenant.tag import Tag
     from app.models.tenant.tool_layout import ToolLayout
     from app.services.import_engine.references import SOURCE_REF
     from app.services.tenant import collections as collections_service
     from app.services.tenant.relationships import Endpoint
-    from app.testing import (
-        create_collection,
-        create_property_definition,
-        create_property_value,
-    )
+    from app.testing import create_collection
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
@@ -3202,12 +3283,14 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
         cover_file_id=sunset.id,
         shape="catalog",
     )
-    price, _rating = (await collections_service.metadata_of(session, [shop.id]))[
+    price, _rating = (await collections_service.properties_of(session, [shop.id]))[
         shop.id
     ]
     await create_property_value(session, sunset, price, value_number=Decimal("12.50"))
-    # Its table shows one of the initiative's properties too.
-    shelf = await create_property_definition(session, a.initiative, name="Shelf")
+    # Its table shows one of the initiative's tags too.
+    shelf = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Shelf", type=PropertyType.text
+    )
     table = (
         await session.exec(
             select(ToolLayout).where(
@@ -3219,7 +3302,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     ).one()
     table.definition = {
         **table.definition,
-        "columns": [*table.definition["columns"], f"property:{shelf.id}"],
+        "columns": [*table.definition["columns"], f"tag:{shelf.id}"],
     }
     session.add(table)
     await session.commit()
@@ -3324,23 +3407,24 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     values = (
         await session.exec(
             select(
-                MetadataDefinition.name,
-                MetadataDefinition.currency,
-                MetadataValue.entity_id,
-                MetadataValue.value_number,
+                PropertyDefinition.name,
+                PropertyDefinition.currency,
+                PropertyValue.entity_id,
+                PropertyValue.value_number,
             )
-            .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
-            .where(MetadataDefinition.collection_id == collections[0].id)
+            .join(PropertyValue, PropertyValue.property_id == PropertyDefinition.id)
+            .where(PropertyDefinition.owner == "collection")
+            .where(PropertyDefinition.owner_id == collections[0].id)
         )
     ).all()
     assert [(n, c, names[f], v) for n, c, f, v in values] == [
         ("Price", "USD", "Sunset", Decimal("12.50"))
     ]
-    # Its layouts come back naming its own metadata there.
+    # Its layouts come back naming its own properties there.
     restored = {
         defn.name: defn.id
         for defn in (
-            await collections_service.metadata_of(session, [collections[0].id])
+            await collections_service.properties_of(session, [collections[0].id])
         )[collections[0].id]
     }
     tables = (
@@ -3354,10 +3438,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     ).all()
     restored_shelf = (
         await session.exec(
-            select(MetadataDefinition.id).where(
-                MetadataDefinition.of_initiative(restored_id),
-                MetadataDefinition.name == "Shelf",
-            )
+            select(Tag.id).where(Tag.initiative_id == restored_id, Tag.name == "Shelf")
         )
     ).one()
     assert [table["columns"] for table in tables] == [
@@ -3366,7 +3447,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
             f"property:{restored['Price']}",
             f"property:{restored['Rating']}",
             "added",
-            f"property:{restored_shelf}",
+            f"tag:{restored_shelf}",
         ]
     ]
 
@@ -3598,13 +3679,13 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     malformed key and a switched-off tool are refused before any import
     starts, and so is a malformed list of unticked properties at the
     confirm. Two imports of one site are two jobs."""
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", _atlassian_site())
+    monkeypatch.setattr(source_api, "request_public_target", _atlassian_site())
     resp = await _connect(client, a)
     assert resp.status_code == 201, resp.text
     body = resp.json()
@@ -3622,7 +3703,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     assert "credential_id" not in body
 
     monkeypatch.setattr(
-        atlassian_service, "request_public_target", _atlassian_site(jira_status=401)
+        source_api, "request_public_target", _atlassian_site(jira_status=401)
     )
     resp = await _connect(client, a)
     assert resp.status_code == 400
@@ -3632,7 +3713,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
         raise AssertionError("no request should be made for a refused address")
 
     # An http address is refused before any request is sent.
-    monkeypatch.setattr(atlassian_service, "request_public_target", never_called)
+    monkeypatch.setattr(source_api, "request_public_target", never_called)
     resp = await _connect(client, a, site_url="http://acme.atlassian.net")
     assert resp.status_code == 400
     assert resp.json()["code"] == "IMPORT_SOURCE_UNREACHABLE"
@@ -3645,7 +3726,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     )
     assert bad_key.status_code == 422
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", _jira_site())
+    monkeypatch.setattr(source_api, "request_public_target", _jira_site())
     nothing = await _start_jira(client, a, initiative_id=a.initiative.id, keys=())
     assert nothing.status_code == 400
     assert nothing.json()["code"] == "IMPORT_SOURCE_NOTHING_SELECTED"
@@ -3808,7 +3889,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
     from app.models.tenant.project import Project
     from app.models.tenant.relationship import EntityRelationship
     from app.models.tenant.task import Task
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -3817,7 +3898,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
     # Runs first: _job_secret routes ``session`` as the system engine, whose
     # guild role cannot read the notifications table.
     monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(locked=("ACME",))
+        source_api, "request_public_target", _jira_site(locked=("ACME",))
     )
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
@@ -3845,7 +3926,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
             _jira_issue("ACME-2", "Ship the thing", status="Done"),
         ]
     )
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
     resp = await _start_jira(client, a, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text
     job = resp.json()
@@ -3921,7 +4002,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
     step["fields"]["parent"] = {"key": "ACME-2"}
 
     monkeypatch.setattr(
-        atlassian_service,
+        source_api,
         "request_public_target",
         _jira_site(issues=[blocker, blocked, step]),
     )
@@ -3994,9 +4075,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
             },
         ],
     }
-    monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(issues=[issue])
-    )
+    monkeypatch.setattr(source_api, "request_public_target", _jira_site(issues=[issue]))
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
     await _run_import_worker(monkeypatch, role_session)
@@ -4044,7 +4123,7 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
             assert resp.status_code == 200, resp.text
 
     site = _jira_site(issues=[_jira_issue("ACME-1", "One")], on_request=cancel_mid_read)
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
     job_id = (
         await _start_jira(
             client,
@@ -4066,23 +4145,22 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
 async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """The review lists every property the import would add; one unticked
-    there is not created and no task carries a value for it, and the issue
-    type becomes the task's type. Filled-in fields arrive as properties, and a
-    person field is asked about in the people step and lands on whoever it
-    was mapped to."""
+    """The review lists every field the import would add; one unticked there
+    is not created and no task carries a value for it, and the issue type
+    becomes the task's type. Filled-in fields arrive as the project's own
+    properties, not the initiative's tags, and a person field is asked about in the people step and lands on
+    whoever it was mapped to."""
     from sqlmodel import select
 
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+    from app.models.tenant.property import PropertyDefinition, PropertyValue
+    from app.models.tenant.tag import Tag
     from app.models.tenant.task import Task, TaskType
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     issue = _jira_issue("ACME-1", "Fit the frame")
     issue["fields"]["priority"] = {"name": "Highest"}
     issue["fields"]["issuetype"] = {"name": "Story"}
-    monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(issues=[issue])
-    )
+    monkeypatch.setattr(source_api, "request_public_target", _jira_site(issues=[issue]))
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -4101,44 +4179,40 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     assert done["status"] == DataJobStatus.done.value, done.get("error")
 
     session.expunge_all()
-    names = {
-        d.name
-        for d in (
-            await session.exec(
-                select(MetadataDefinition).where(
-                    MetadataDefinition.initiative_id == a.initiative.id
-                )
-            )
-        ).all()
-    }
-    assert "Priority" not in names
-    assert "Jira key" in names
-    # The issue type is the task's own type rather than a property.
-    assert "Issue type" not in names
-
     task = (await session.exec(select(Task).where(Task.title == "Fit the frame"))).one()
     values = (
         await session.exec(
-            select(MetadataValue, MetadataDefinition)
+            select(PropertyValue, PropertyDefinition)
             .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
+                PropertyDefinition, PropertyDefinition.id == PropertyValue.property_id
             )
             .where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
+                PropertyValue.entity_type == "task",
+                PropertyValue.entity_id == task.id,
             )
         )
     ).all()
-    assert {definition.name for _value, definition in values} == {"Jira key"}
+    assert {d.name for _value, d in values} == {"Jira key"}
+    assert {(d.owner, d.owner_id) for _value, d in values} == {
+        ("project", task.project_id)
+    }
+    # Priority was unticked, and the issue type is the task's own type.
+    made = await session.exec(
+        select(PropertyDefinition.name).where(
+            PropertyDefinition.owner == "project",
+            PropertyDefinition.owner_id == task.project_id,
+        )
+    )
+    assert made.all() == ["Jira key"]
+    tags = await session.exec(select(Tag).where(Tag.initiative_id == a.initiative.id))
+    assert tags.all() == []
     task_type = await session.get(TaskType, task.task_type_id)
     assert task_type is not None and task_type.name == "Story"
 
     issue = _jira_issue("ACME-1", "Plane the frame")
     issue["fields"]["priority"] = {"name": "Highest"}
     issue["fields"]["reporter"] = {"displayName": "Robin"}
-    monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(issues=[issue])
-    )
+    monkeypatch.setattr(source_api, "request_public_target", _jira_site(issues=[issue]))
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
     await _run_import_worker(monkeypatch, role_session)
@@ -4168,17 +4242,17 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     ).one()
     rows = (
         await session.exec(
-            select(MetadataValue, MetadataDefinition)
+            select(PropertyValue, PropertyDefinition)
             .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
+                PropertyDefinition, PropertyDefinition.id == PropertyValue.property_id
             )
             .where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
+                PropertyValue.entity_type == "task",
+                PropertyValue.entity_id == task.id,
             )
         )
     ).all()
-    by_name = {definition.name: value for value, definition in rows}
+    by_name = {d.name: value for value, d in rows}
     assert by_name["Priority"].value_text == "Highest"
     assert by_name["Jira key"].value_text == "ACME-1"
     assert by_name["Reporter"].value_user_id == a.user.id
@@ -4227,10 +4301,10 @@ async def test_a_jira_sprint_becomes_an_event_where_the_initiative_has_calendars
     from app.models.tenant.calendar_event import CalendarEvent
     from app.models.tenant.relationship import EntityRelationship
     from app.models.tenant.task import Task
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     monkeypatch.setattr(
-        atlassian_service,
+        source_api,
         "request_public_target",
         _jira_site(
             issues=[_in_sprint(_jira_issue("ACME-1", "Sand the frame"))],
@@ -4263,7 +4337,7 @@ async def test_a_jira_sprint_becomes_an_event_where_the_initiative_has_calendars
     assert not (await session.exec(select(Calendar))).all()
 
     monkeypatch.setattr(
-        atlassian_service,
+        source_api,
         "request_public_target",
         _jira_site(
             issues=[
@@ -4339,7 +4413,7 @@ async def test_a_jira_import_brings_its_attachments_as_far_as_the_tools_allow(
     from app.models.tenant.file import File
     from app.models.tenant.task import Task
     from app.models.tenant.upload import Upload
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
     from app.services.tenant import relationships as relationships_service
     from app.services.tenant.relationships import Endpoint
 
@@ -4361,7 +4435,7 @@ async def test_a_jira_import_brings_its_attachments_as_far_as_the_tools_allow(
         },
     ]
     monkeypatch.setattr(
-        atlassian_service,
+        source_api,
         "request_public_target",
         _jira_site(issues=[issue], files={"10": png, "11": pdf}),
     )
@@ -4426,6 +4500,394 @@ async def test_a_jira_import_brings_its_attachments_as_far_as_the_tools_allow(
 
 
 # ---------------------------------------------------------------------------
+# Asana: a portfolio becomes an initiative
+# ---------------------------------------------------------------------------
+
+
+_ASANA_API = "https://app.asana.com/api/1.0"
+
+#: Where the stub Asana says its stored picture can be downloaded from.
+_ASANA_FILE = (
+    "https://asana-user-private-us-east-1.s3.amazonaws.com/assets/6001/door.png"
+    "?X-Amz-Signature=abc"
+)
+
+
+def _asana_task(gid, name, project, section, **fields):
+    return {
+        "gid": gid,
+        "resource_type": "task",
+        "name": name,
+        "resource_subtype": "default_task",
+        "completed": False,
+        "memberships": [
+            {
+                "project": {"gid": project, "resource_type": "project"},
+                "section": {
+                    "gid": f"{project}1",
+                    "resource_type": "section",
+                    "name": section,
+                },
+            }
+        ],
+        "num_subtasks": 0,
+        **fields,
+    }
+
+
+def _asana_site(*, status=200, portfolios_status=200):
+    """Stub Asana in the shapes its API reference documents. Workspace 11
+    holds the portfolio Launch — the project Website, a status update and a
+    goal the project supports — and the project Copy beside it. Every call is
+    kept in ``sent`` with its headers."""
+    from urllib.parse import parse_qs, urlsplit
+
+    import httpx2
+
+    sam = {"gid": "78", "resource_type": "user", "name": "Sam Bee"}
+    records = {
+        "/workspaces/11": {"gid": "11", "name": "Acme"},
+        "/portfolios/2001": {"gid": "2001", "name": "Launch", "members": [sam]},
+        "/projects/1202": {
+            "gid": "1202",
+            "name": "Website",
+            "html_notes": "<body>The new site</body>",
+        },
+        "/projects/1301": {"gid": "1301", "name": "Copy"},
+        "/projects/1202/task_counts": {"num_tasks": 2},
+        "/projects/1301/task_counts": {"num_tasks": 1},
+        "/attachments/6001": {
+            "gid": "6001",
+            "host": "asana",
+            "download_url": _ASANA_FILE,
+        },
+        "/goals/4001": {
+            "gid": "4001",
+            "name": "Ship the site",
+            "due_on": "2026-06-30",
+            "metric": {
+                "progress_source": "project_task_completion",
+                "target_number_value": 100,
+            },
+        },
+    }
+    listings = {
+        "/workspaces": [{"gid": "11", "resource_type": "workspace", "name": "Acme"}],
+        "/projects": [
+            {"gid": "1202", "name": "Website", "archived": False},
+            {"gid": "1301", "name": "Copy", "archived": True},
+        ],
+        "/portfolios": [{"gid": "2001", "name": "Launch"}],
+        "/portfolios/2001/items": [{"gid": "1202", "resource_type": "project"}],
+        "/projects/1202/sections": [
+            {"gid": "12021", "name": "To do"},
+            {"gid": "12022", "name": "Done"},
+        ],
+        "/projects/1301/sections": [{"gid": "13011", "name": "To do"}],
+        "/projects/1202/tasks": [
+            _asana_task(
+                "3101",
+                "Wireframes",
+                "1202",
+                "To do",
+                html_notes=(
+                    '<body>Like this <img data-asana-gid="6001" '
+                    'data-asana-type="attachment" '
+                    'src="https://app.asana.com/app/asana/-/get_asset?asset_id=6001">'
+                    "</body>"
+                ),
+            ),
+            _asana_task(
+                "3102",
+                "Pages",
+                "1202",
+                "Done",
+                completed=True,
+                completed_at="2026-03-03T09:00:00.000Z",
+            ),
+        ],
+        "/projects/1301/tasks": [_asana_task("3201", "Headline", "1301", "To do")],
+        "/tasks/3102/stories": [
+            {
+                "gid": "9001",
+                "resource_subtype": "comment_added",
+                "html_text": "<body>Looks good</body>",
+                "created_at": "2026-03-04T10:00:00.000Z",
+                "created_by": sam,
+            }
+        ],
+    }
+    # Listings filtered by a query parameter, keyed by the path and its value.
+    filtered = {
+        ("/status_updates", "1202"): [
+            {
+                "gid": "7001",
+                "title": "Week 1",
+                "html_text": "<body>On course</body>",
+                "status_type": "on_track",
+                "author": sam,
+                "created_at": "2026-03-06T09:00:00.000Z",
+            }
+        ],
+        ("/status_updates", "1301"): [
+            {
+                "gid": "7003",
+                "title": "Drafting",
+                "status_type": "on_track",
+                "author": sam,
+                "created_at": "2026-03-08T09:00:00.000Z",
+            }
+        ],
+        ("/status_updates", "2001"): [
+            {
+                "gid": "7002",
+                "title": "Quarter",
+                "text": "All good",
+                "status_type": "on_track",
+                "author": sam,
+                "created_at": "2026-03-07T09:00:00.000Z",
+            }
+        ],
+        ("/attachments", "3101"): [
+            {"gid": "6001", "name": "door.png", "host": "asana", "size": len(_PNG)},
+            {
+                "gid": "6002",
+                "name": "Spec",
+                "host": "gdrive",
+                "view_url": "https://drive.google.com/file/d/abc",
+            },
+        ],
+        ("/goals", "2001"): [{"gid": "4001", "name": "Ship the site"}],
+        ("/goal_relationships", "4001"): [
+            {"supporting_resource": {"gid": "1202", "resource_type": "project"}}
+        ],
+    }
+    sent: list[tuple[str, dict]] = []
+
+    async def fake_request(method, url, *, headers=None, json=None, timeout=None, **kw):
+        sent.append((url, dict(headers or {})))
+        if url == _ASANA_FILE:
+            return await answered(method, url, httpx2.Response(200, content=_PNG), kw)
+        parts = urlsplit(url)
+        path = parts.path.removeprefix("/api/1.0")
+        if not url.startswith(_ASANA_API) or status != 200:
+            return httpx2.Response(status if status != 200 else 404, json={})
+        if path == "/portfolios" and portfolios_status != 200:
+            return httpx2.Response(portfolios_status, json={})
+        if path in records:
+            return httpx2.Response(200, json={"data": records[path]})
+        query = {key: values[0] for key, values in parse_qs(parts.query).items()}
+        parent = next(
+            (
+                query[key]
+                for key in ("parent", "portfolio", "project", "supported_goal")
+                if key in query
+            ),
+            None,
+        )
+        found = listings.get(path, filtered.get((path, parent), []))
+        return httpx2.Response(200, json={"data": found, "next_page": None})
+
+    fake_request.sent = sent  # type: ignore[attr-defined]
+    return fake_request
+
+
+async def _asana_connect(client, actor, **overrides):
+    return await client.post(
+        actor.g("/imports/asana/connect"),
+        headers=actor.headers,
+        json={"token": "shhh", **overrides},
+    )
+
+
+async def _start_asana(client, actor, **overrides):
+    return await client.post(
+        actor.g("/imports/asana/import"),
+        headers=actor.headers,
+        json={"token": "shhh", "workspace_gid": "11", **overrides},
+    )
+
+
+async def test_an_asana_connect_or_start_refuses_what_it_can_up_front(
+    client, acting_user, monkeypatch
+):
+    """The connect proves the token and lists the workspace's projects with
+    their task counts and the portfolios the account owns with what they
+    hold, keeping nothing and asking for no email address. A rejected token
+    is refused; a workspace without portfolios still lists its projects. A
+    start with nothing ticked, with projects but no initiative or with a
+    malformed id is refused, and a portfolio, which becomes an initiative,
+    needs the community's seat."""
+    from app.services.import_engine import source_api
+
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+
+    site = _asana_site()
+    monkeypatch.setattr(source_api, "request_public_target", site)
+    resp = await _asana_connect(client, a)
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["workspace_gid"] == "11"
+    assert [w["name"] for w in body["workspaces"]] == ["Acme"]
+    assert [(p["gid"], p["task_count"], p["archived"]) for p in body["projects"]] == [
+        ("1202", 2, False),
+        ("1301", 1, True),
+    ]
+    assert body["portfolios"]["available"] is True
+    assert [
+        (p["name"], p["project_gids"]) for p in body["portfolios"]["portfolios"]
+    ] == [("Launch", ["1202"])]
+    assert "shhh" not in resp.text
+    assert all(
+        url.startswith(_ASANA_API) and headers["Authorization"] == "Bearer shhh"
+        for url, headers in site.sent
+    )
+    assert not any("email" in url for url, _ in site.sent)
+
+    monkeypatch.setattr(source_api, "request_public_target", _asana_site(status=401))
+    resp = await _asana_connect(client, a)
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "IMPORT_SOURCE_AUTH"
+
+    monkeypatch.setattr(
+        source_api, "request_public_target", _asana_site(portfolios_status=402)
+    )
+    resp = await _asana_connect(client, a)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["portfolios"] == {
+        "available": False,
+        "reason": "IMPORT_SOURCE_UNREACHABLE",
+        "portfolios": [],
+    }
+    assert len(resp.json()["projects"]) == 2
+    malformed = await _asana_connect(client, a, workspace_gid="11/../12")
+    assert malformed.status_code == 422
+
+    nothing = await _start_asana(client, a)
+    assert nothing.status_code == 400
+    assert nothing.json()["code"] == "IMPORT_SOURCE_NOTHING_SELECTED"
+    homeless = await _start_asana(client, a, project_gids=["1301"])
+    assert homeless.status_code == 400
+    assert homeless.json()["code"] == "IMPORT_INVALID_PARAMS"
+    malformed = await _start_asana(
+        client, a, initiative_id=a.initiative.id, project_gids=["1301?x=1"]
+    )
+    assert malformed.status_code == 422
+    portfolio = await _start_asana(client, a, portfolio_gids=["2001"])
+    assert portfolio.status_code == 403
+    assert portfolio.json()["code"] == "IMPORT_SUPERADMIN_REQUIRED"
+
+    started = await _start_asana(
+        client, a, initiative_id=a.initiative.id, project_gids=["1301"]
+    )
+    assert started.status_code == 202, started.text
+    job = started.json()
+    assert (job["source"], job["status"]) == ("asana", DataJobStatus.queued.value)
+    assert job["params"]["projects"] == ["1301"]
+    assert "shhh" not in started.text
+
+
+async def test_an_asana_portfolio_becomes_an_initiative_with_its_posts_and_goals(
+    client, acting_user, session, monkeypatch, role_session
+):
+    """A ticked portfolio is read into a new initiative under its name with
+    its project, the status updates of both as posts and its goal as a
+    Progress widget; a project ticked on its own lands in the initiative
+    chosen, its status update left behind there, where posts are switched
+    off. The picture Asana stores comes from the address Asana hands out,
+    fetched without the token; a file stored elsewhere is a link. The token
+    is dropped once the bundle is staged."""
+    from sqlmodel import select
+
+    from app.models.tenant.dashboard import Dashboard
+    from app.models.tenant.initiative import Initiative
+    from app.models.tenant.post import Post
+    from app.models.tenant.project import Project
+    from app.models.tenant.task import Task
+    from app.services.import_engine import source_api
+
+    a = await acting_user(
+        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    )
+    await switch_tools(session, a.initiative, {Tool.post: False})
+    site = _asana_site()
+    monkeypatch.setattr(source_api, "request_public_target", site)
+    resp = await _start_asana(
+        client,
+        a,
+        portfolio_gids=["2001"],
+        project_gids=["1301"],
+        initiative_id=a.initiative.id,
+    )
+    assert resp.status_code == 202, resp.text
+    job_id = resp.json()["id"]
+
+    await _run_import_worker(monkeypatch, role_session)
+    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
+    summary = staged["plan"]["atlassian"]
+    assert (summary["portfolios"], summary["projects"], summary["tasks"]) == (1, 2, 3)
+    assert (summary["posts"], summary["goals"], summary["comments"]) == (2, 1, 1)
+    assert {"name": "posts_not_allowed", "count": 1} in summary["left_behind"]
+    assert (summary["images"], summary["image_bytes"]) == (1, len(_PNG))
+    assert [
+        (i["name"], i["target_initiative_id"]) for i in staged["plan"]["initiatives"]
+    ] == [(a.initiative.name, a.initiative.id), ("Launch", None)]
+    assert [p["handle"] for p in staged["plan"]["people"]] == ["Sam Bee"]
+    assert await _job_secret(session, a.guild.id, job_id) is None
+
+    downloads = [headers for url, headers in site.sent if url == _ASANA_FILE]
+    assert downloads and all("Authorization" not in h for h in downloads)
+    assert all(
+        url.startswith(_ASANA_API) and headers["Authorization"] == "Bearer shhh"
+        for url, headers in site.sent
+        if url != _ASANA_FILE
+    )
+
+    confirmed = await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"),
+        headers=a.headers,
+        json={"people_map": {"Sam Bee": a.user.id}},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    await _run_import_worker(monkeypatch, role_session)
+    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert done["status"] == DataJobStatus.done.value, done.get("error")
+
+    session.expunge_all()
+    launch = (
+        await session.exec(select(Initiative).where(Initiative.name == "Launch"))
+    ).one()
+    projects = {
+        p.name: p.initiative_id
+        for p in (await session.exec(select(Project))).all()
+        if p.name in {"Website", "Copy"}
+    }
+    assert projects == {"Website": launch.id, "Copy": a.initiative.id}
+    wireframes = (
+        await session.exec(select(Task).where(Task.title == "Wireframes"))
+    ).one()
+    assert f"/uploads/{a.guild.id}/" in (wireframes.description or "")
+    assert "[Spec](https://drive.google.com/file/d/abc)" in (
+        wireframes.description or ""
+    )
+    posts = (
+        await session.exec(select(Post).where(Post.initiative_id == launch.id))
+    ).all()
+    assert sorted(p.name for p in posts) == ["Quarter", "Week 1"]
+    assert {p.created_by for p in posts} == {a.user.id}
+    dashboard = (
+        await session.exec(
+            select(Dashboard).where(Dashboard.initiative_id == launch.id)
+        )
+    ).one()
+    assert dashboard.name == "Goals"
+    assert [w["title"] for w in dashboard.definition["widgets"]] == ["Ship the site"]
+
+
+# ---------------------------------------------------------------------------
 # Imports from another product's export file
 # ---------------------------------------------------------------------------
 
@@ -4454,15 +4916,19 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
     """The preview says what a Todoist export holds and refuses an unknown
     source or an unreadable file. Importing needs the create permission and
     an initiative in reach. The export lands as a project with its statuses,
-    priority, checklist, comment and deadline, through the same apply path
+    priority, subtask, comment and deadline, through the same apply path
     an exported project takes; an export past the plain-text field ceiling
     arrives whole, its task titles cleaned by the task title rule."""
     from sqlmodel import select
 
+    from app.core.relationships import RelationshipType
+    from app.core.search import SearchEntityType
     from app.models.tenant.comment import Comment
     from app.models.tenant.project import Project
     from app.models.tenant.task import Task, TaskPriority, TaskStatus
     from app.schemas.base import MAX_PLAIN_TEXT_LENGTH
+    from app.services.tenant import relationships as relationships_service
+    from app.services.tenant.relationships import Endpoint
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -4474,7 +4940,7 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
     # A Todoist CSV names one project and does not say which, so the step that
     # follows collects a name rather than offering a choice.
     assert body["picks_one"] is False
-    assert body["options"][0]["task_count"] == 1
+    assert body["options"][0]["task_count"] == 2
 
     unknown = await _preview_foreign(client, a, "trello", "anything")
     assert unknown.status_code == 400
@@ -4518,20 +4984,29 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
         },
     )
     assert resp.status_code == 201, resp.text
-    assert resp.json()["result"]["created"]["tasks"] == 1
+    assert resp.json()["result"]["created"]["tasks"] == 2
 
     project = (
         await session.exec(select(Project).where(Project.name == "From Todoist"))
     ).first()
     assert project is not None
-    task = (await session.exec(select(Task).where(Task.project_id == project.id))).one()
-    assert task.title == "Ship it"
+    task, step = (
+        await session.exec(
+            select(Task).where(Task.project_id == project.id).order_by(Task.position)
+        )
+    ).all()
+    assert (task.title, step.title) == ("Ship it", "A step")
+    assert await relationships_service.related_ids(
+        session,
+        Endpoint(kind=SearchEntityType.task, id=step.id),
+        relationship_type=RelationshipType.part_of,
+        other_kind=SearchEntityType.task,
+    ) == [task.id]
     assert task.priority == TaskPriority.urgent
     assert (await session.get(TaskStatus, task.task_status_id)).name == "Doing"
-    assert [item["text"] for item in task.checklist] == ["A step"]
     assert task.due_date is not None
     (comment,) = (
-        await session.exec(select(Comment).where(said_on("task", task.id)))
+        await session.exec(select(Comment).where(said_on("task", step.id)))
     ).all()
     assert comment.content == "Said something"
 
@@ -4679,7 +5154,7 @@ async def test_a_confluence_space_becomes_a_wiki_with_its_tree_and_its_people(
     from sqlmodel import select
 
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
@@ -4697,7 +5172,7 @@ async def test_a_confluence_space_becomes_a_wiki_with_its_tree_and_its_people(
         users={"acc-1": "Robin Ade", "acc-2": "Sam Bee"},
         labels={"2": ["howto"]},
     )
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
 
     resp = await _start_confluence(client, a, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text
@@ -4811,13 +5286,13 @@ async def test_a_confluence_pages_attachments_arrive_as_uploads_and_files(
     from app.core.search import SearchEntityType
     from app.models.tenant.file import File
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
     from app.services.tenant import relationships as relationships_service
     from app.services.tenant.relationships import Endpoint
 
     png, pdf = _PNG, _PDF
     site = _attachment_site()
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
 
     job_id = (await _start_confluence(client, a, initiative_id=a.initiative.id)).json()[
@@ -4887,9 +5362,9 @@ async def test_an_initiative_without_files_takes_only_the_pictures(
     from sqlmodel import select
 
     from app.models.tenant.file import File
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", _attachment_site())
+    monkeypatch.setattr(source_api, "request_public_target", _attachment_site())
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     await switch_tools(session, a.initiative, {Tool.file: False})
 
@@ -4923,7 +5398,7 @@ async def test_a_confluence_pages_comments_arrive_on_its_wiki_page(
 
     from app.models.tenant.comment import Comment
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     def said(comment_id, body, author):
         return {
@@ -4956,7 +5431,7 @@ async def test_a_confluence_pages_comments_arrive_on_its_wiki_page(
             ],
         },
     )
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
 
@@ -5108,31 +5583,38 @@ async def test_a_confluence_export_holds_room_and_becomes_a_wiki(
     assert file_parent(wiki, file.id) == pages["Home"].id
 
 
+@pytest.mark.parametrize("key_is_a_tag", [False, True])
 async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became(
-    client, acting_user, session, monkeypatch, role_session
+    client, acting_user, session, monkeypatch, role_session, key_is_a_tag
 ):
     """An issue the Jira import already brought over is found by the key it
-    recorded: the page's Jira macro becomes that task and its live status,
+    recorded, on its project's property or on the tag older imports left: the page's Jira macro becomes that task and its live status,
     and a plain link to it a mention of it. One that never came over keeps
     its link to Jira, and a status lozenge is a status in its colour."""
     from sqlmodel import select
 
+    from app.models.tenant.property import PropertyType
     from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
-    from app.testing import (
-        create_property_definition,
-        create_property_value,
-        create_task,
-    )
+    from app.services.import_engine import source_api
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    key_property = await create_property_definition(
-        session, a.initiative, name="Jira key"
-    )
     task = await create_task(session, a.project, title="Task 1")
-    await create_property_value(session, task, key_property, value_text="SCRUM-1")
+    if key_is_a_tag:
+        key_tag = await create_tag(
+            session,
+            a.guild,
+            initiative=a.initiative,
+            name="Jira key",
+            type=PropertyType.text,
+        )
+        await assign_tag(session, task, key_tag, commit=True, value_text="SCRUM-1")
+    else:
+        key = await create_property_definition(
+            session, a.initiative, project=a.project, name="Jira key"
+        )
+        await create_property_value(session, task, key, value_text="SCRUM-1")
 
     site = _confluence_site(
         pages=[
@@ -5155,7 +5637,7 @@ async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became
         ],
         users={"acc-1": "Robin Ade"},
     )
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(source_api, "request_public_target", site)
 
     resp = await _start_confluence(client, a, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text
@@ -5223,7 +5705,7 @@ async def test_one_atlassian_import_joins_its_issues_and_pages_both_ways(
     from app.models.tenant.relationship import EntityRelationship
     from app.models.tenant.task import Task
     from app.models.tenant.wiki import WikiPage
-    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.import_engine import source_api
 
     page_url = "https://acme.atlassian.net/wiki/spaces/DOCS/pages/2/Guide"
     issue = _jira_issue("ACME-1", "Wire the thing")
@@ -5276,7 +5758,7 @@ async def test_one_atlassian_import_joins_its_issues_and_pages_both_ways(
         site = confluence if "/wiki/" in url else jira
         return await site(method, url, headers=headers, json=json, timeout=timeout)
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", both)
+    monkeypatch.setattr(source_api, "request_public_target", both)
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )

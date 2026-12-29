@@ -5,6 +5,12 @@ import and export only stay agreed about how a fill or a currency is spelled
 while something checks that they do.
 """
 
+import io
+import zipfile
+from datetime import datetime
+from typing import Any
+
+import numbers_parser
 import pytest
 
 from app.core.messages import FileMessages
@@ -209,7 +215,7 @@ def test_an_xlsx_keeps_what_another_app_wrote_into_it() -> None:
     book.create_sheet("A B")  # so this one has to give way
     ws["A1"] = 2
     ws["B1"] = '=_xlfn.CONCAT("_xlfn.",A1)'
-    ws["C1"] = ArrayFormula("C1:C2", "=A1:A2*2")
+    ws["C1"] = ArrayFormula("C1:C2", "=_xlfn.LET(_xlpm.x,A1:A2,_xlpm.x*2)")
     ws["D1"] = "='A B'!A1+'A  B'!A1+A1"
     ws["E1"] = datetime(2026, 1, 5)
     ws["E1"].number_format = "yyyy-mm-dd"
@@ -245,7 +251,7 @@ def test_an_xlsx_keeps_what_another_app_wrote_into_it() -> None:
     assert (first["name"], second["name"]) == ("A B", "A B 2")
     cells = first["cells"]
     assert cells["0:1"] == '=CONCAT("_xlfn.",A1)'
-    assert cells["0:2"] == "=A1:A2*2"
+    assert cells["0:2"] == "=LET(x,A1:A2,x*2)"
     assert cells["0:3"] == "='A B 2'!A1+'A B'!A1+A1"
     assert first["cached"] == {"0:1": "_xlfn.2", "0:2": 4}
     assert cells["0:4"] == (datetime(2026, 1, 5) - datetime(1899, 12, 30)).days
@@ -379,20 +385,22 @@ def test_what_cannot_be_read_or_carried_whole_is_refused(monkeypatch) -> None:
 def _ods(rows: list[list[str]], *, name: str = "Budget", repeat_last: int = 1) -> bytes:
     """An OpenDocument spreadsheet holding ``rows`` of text, numbers and
     formulas (``of:=…``, or ``of:=…@yyyy-mm-dd`` for one that showed that
-    date), its last row repeated ``repeat_last`` times."""
+    date, or ``of:=…|2`` for one that filled two rows), its last row repeated ``repeat_last`` times."""
     import io
     import zipfile
 
     def cell(value: str) -> str:
         if value.startswith("of:="):
             formula, _, day = value.partition("@")
+            formula, _, high = formula.partition("|")
             result = (
                 f'office:value-type="date" office:date-value="{day}"'
                 if day
                 else 'office:value-type="float" office:value="0"'
             )
             return (
-                f'<table:table-cell table:formula="{formula}" {result}>'
+                f'<table:table-cell table:number-matrix-rows-spanned="{high or 1}" '
+                f'table:formula="{formula}" {result}>'
                 f"<text:p>{day or 0}</text:p></table:table-cell>"
             )
         if value == "":
@@ -474,6 +482,12 @@ def test_an_ods_is_read_in_a_worker_as_its_values_and_formulas(monkeypatch) -> N
         "=A3*2",
     ]
 
+    # The values an array formula filled the cells below with are left to it.
+    rows = [["3", "of:=SORT([.A1:.A2])|2"], ["1", "3"], ["9", "8"]]
+    (sheet,) = parse_spreadsheet_file("budget.ods", _ods(rows))
+    assert (sheet["cells"]["0:1"], sheet["cells"]["2:1"]) == ("=SORT(A1:A2)", 8)
+    assert "1:1" not in sheet["cells"]
+
     # A formula that showed a date keeps the date format it showed it in.
     (sheet,) = parse_spreadsheet_file("budget.ods", _ods([["of:=TODAY()@2026-05-01"]]))
     assert sheet["cells"]["0:0"] == "=TODAY()"
@@ -486,9 +500,156 @@ def test_an_ods_is_read_in_a_worker_as_its_values_and_formulas(monkeypatch) -> N
     spreadsheet_import.shutdown()
     try:
         with pytest.raises(FileContentError) as refused:
+            rows = [["1", "of:=[.A1]*2"]]
             parse_spreadsheet_file("budget.ods", _ods(rows, repeat_last=5))
     finally:
         # The next test's worker starts with the real budget.
         spreadsheet_import.shutdown()
 
     assert refused.value.code == FileMessages.SPREADSHEET_FILE_TOO_LARGE
+
+
+def _with_formulas(model: Any, *formulas: tuple[Any, str]) -> None:
+    """Give each cell its formula, written as the syntax tree Numbers keeps:
+    numbers-parser writes values alone."""
+    from google.protobuf import text_format
+
+    for key, (cell, tree) in enumerate(formulas, start=1):
+        store = model.objects[cell._table_id].base_data_store.formula_table
+        entry = model.objects[store.identifier].entries.add(key=key, refcount=1)
+        text_format.Parse(tree, entry.formula.AST_node_array)
+        cell._formula_id = key
+
+
+def test_a_numbers_file_is_read_as_a_sheet_for_each_table(tmp_path) -> None:
+    """Values, formulas, looks, formats, headers and merged cells. A sheet with
+    one table keeps its name, and one with several adds the table's."""
+    document = numbers_parser.Document(
+        sheet_name="Budget",
+        table_name="Costs",
+        num_header_rows=1,
+        num_header_cols=0,
+        num_rows=4,
+        num_cols=3,
+    )
+    (budget,) = document.sheets
+    costs = budget.tables[0]
+    rows = [["Item", "Cost", "Share"], ["Tea", 3.5, 0.25], ["Milk", 1.5, 0.75]]
+    for row, values in enumerate(rows):
+        for col, value in enumerate(values):
+            costs.write(row, col, value)
+    costs.set_cell_formatting(1, 1, "currency", currency_code="EUR", decimal_places=2)
+    costs.set_cell_formatting(1, 2, "percentage", decimal_places=1)
+    yellow = document.add_style(bold=True, bg_color=numbers_parser.RGB(255, 238, 0))
+    costs.write(3, 0, "Total", style=yellow)
+    costs.write(3, 1, 5.0)
+    costs.write(3, 2, 7.0)
+    notes = budget.add_table(
+        "Notes", num_rows=2, num_cols=2, num_header_rows=0, num_header_cols=0
+    )
+    notes.write(0, 0, "=not a formula")
+    notes.merge_cells("A1:B1")
+    document.add_sheet("Plan", "Table 1", num_rows=2, num_cols=2)
+    document.sheets[1].tables[0].write(1, 1, datetime(2026, 5, 1))
+    _with_formulas(
+        document._model,
+        (
+            # Column B, whose header isn't part of it.
+            costs.cell(3, 1),
+            """
+                AST_node {
+                  AST_node_type: COLON_TRACT_NODE
+                  AST_sticky_bits {
+                    begin_row_is_absolute: false begin_column_is_absolute: false
+                    end_row_is_absolute: false end_column_is_absolute: false
+                  }
+                  AST_colon_tract {
+                    relative_column { range_begin: 0 }
+                    relative_row { range_begin: -2 range_end: -1 }
+                    preserve_rectangular: true
+                  }
+                }
+                AST_node {
+                  AST_node_type: FUNCTION_NODE
+                  AST_function_node_index: 168
+                  AST_function_node_numArgs: 1
+                }""",
+        ),
+        (
+            costs.cell(3, 2),
+            """
+                AST_node {
+                  AST_node_type: CELL_REFERENCE_NODE
+                  AST_column { column: 1 absolute: true }
+                  AST_row { row: -2 absolute: false }
+                }
+                AST_node {
+                  AST_node_type: NUMBER_NODE
+                  AST_number_node_number: 2
+                  AST_number_node_decimal_low: 2
+                  AST_number_node_decimal_high: 3476778912330022912
+                }
+                AST_node { AST_node_type: MULTIPLICATION_NODE }""",
+        ),
+    )
+    path = tmp_path / "budget.numbers"
+    document.save(path)
+
+    costs, notes, plan = parse_spreadsheet_file("budget.numbers", path.read_bytes())
+
+    assert [costs["name"], notes["name"], plan["name"]] == [
+        "Budget-Costs",
+        "Budget-Notes",
+        "Plan",
+    ]
+    assert costs["cells"] == {
+        "0:0": "Item",
+        "0:1": "Cost",
+        "0:2": "Share",
+        "1:0": "Tea",
+        "1:1": 3.5,
+        "1:2": 0.25,
+        "2:0": "Milk",
+        "2:1": 1.5,
+        "2:2": 0.75,
+        "3:0": "Total",
+        "3:1": "=SUM(B2:B3)",
+        "3:2": "=$B2*2",
+    }
+    assert costs["frozen"] == {"rows": 1, "cols": 0}
+    looks = costs["cellStyles"]
+    assert looks["1:1"]["format"] == {
+        "type": "currency",
+        "currency": "EUR",
+        "decimals": 2,
+        "grouping": False,
+    }
+    assert looks["1:2"]["format"] == {"type": "percent", "decimals": 1}
+    assert looks["3:0"]["style"] == {"bold": True, "fill": "#ffee00"}
+    # Text that would read as a formula stays text.
+    assert notes["cells"] == {"0:0": "'=not a formula"}
+    assert notes["merges"] == {"0:0": {"rows": 1, "cols": 2}}
+    assert plan["cellStyles"]["1:1"]["format"]["type"] == "date"
+
+
+def test_a_numbers_file_from_before_2013_is_read_as_its_values() -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as package:
+        package.writestr(
+            "index.xml",
+            """<ls:document xmlns:ls="http://developer.apple.com/namespaces/ls"
+              xmlns:sf="http://developer.apple.com/namespaces/sf"
+              xmlns:sfa="http://developer.apple.com/namespaces/sfa">
+              <ls:workspace-array><ls:workspace ls:workspace-name="Budget">
+              <sf:tabular-info><sf:tabular-model sf:name="Costs"
+                sf:num-header-rows="1"><sf:grid sf:numcols="2" sf:numrows="2">
+              <sf:rows><sf:grid-row sf:nc="2"/><sf:grid-row sf:nc="2"/></sf:rows>
+              <sf:datasource>
+                <sf:t><sf:ct sfa:s="Item"/></sf:t><sf:t><sf:ct sfa:s="Cost"/></sf:t>
+                <sf:t><sf:ct sfa:s="Tea"/></sf:t><sf:n sf:v="3.5"/>
+              </sf:datasource></sf:grid></sf:tabular-model></sf:tabular-info>
+              </ls:workspace></ls:workspace-array></ls:document>""",
+        )
+    (sheet,) = parse_spreadsheet_file("old.numbers", out.getvalue())
+    assert sheet["name"] == "Budget"
+    assert sheet["cells"] == {"0:0": "Item", "0:1": "Cost", "1:0": "Tea", "1:1": 3.5}

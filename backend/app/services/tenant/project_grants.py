@@ -64,6 +64,7 @@ async def get_project_hydrated(
             selectinload(Project.grants).selectinload(ResourceGrant.user),
             selectinload(Project.initiative),
             undefer(Project.actions),
+            undefer(Project.folder_id),
             selectinload(Project.task_statuses),
             selectinload(Project.task_types),
         )

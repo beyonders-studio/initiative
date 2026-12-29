@@ -44,7 +44,8 @@
   "bindingSource": {
     "query": "SQL-Abfrage",
     "plugin": "Plug-in-Daten",
-    "item": "Ein Element"
+    "item": "Ein Element",
+    "values": "Von Hand eingetragen"
   },
   "gallery": {
     "title": "Widget-Galerie",
@@ -100,13 +101,24 @@
     "followDatesHint": "Der Zeitraum des Dashboards gibt dieser Abfrage ihren ersten und letzten Tag.",
     "datesFirst": "Erster Tag",
     "datesLast": "Letzter Tag",
-    "all_property": "Keine Metadaten oder Eigenschaft",
+    "all_property": "Keine Eigenschaft",
     "sqlHelp": "Ein reines Lese-SELECT über die Daten dieser Community. Es läuft unter deinem Konto und liefert daher nur, was du ohnehin sehen kannst. sheet('Budget', 'Sheet1!A1:D') liest einen Bereich einer Tabelle, und plugin('acme.shop', 'orders') liest Daten aus einem Plug-in.",
     "summaryThing": "Zeigt",
     "summarySection": "Teil",
     "summaryWholePage": "Die ganze Seite",
     "summaryFirstSheet": "Das erste Blatt",
     "summarySectionMissing": "Nicht mehr auf der Seite"
+  },
+  "written": {
+    "source": "Zahl",
+    "queried": "Abgefragt",
+    "writtenIn": "Von Hand eingetragen",
+    "today": "Heutige Zahl",
+    "todayHint": "Wird mit dem heutigen Datum gespeichert. Trag eine neue ein, sobald sie sich ändert.",
+    "earlier": "Früher eingetragen",
+    "remove": "Zahl vom {{day}} entfernen",
+    "day": "Tag",
+    "value": "Wert"
   },
   "picker": {
     "title": "Widget hinzufügen",
@@ -147,8 +159,8 @@
     "description": "Beschreibung",
     "updated_at": "Aktualisiert",
     "created_by": "Erstellt von",
-    "property": "Metadaten oder Eigenschaft",
-    "property_id": "Metadaten oder Eigenschaft",
+    "property": "Eigenschaft",
+    "property_id": "Eigenschaft",
     "value_text": "Text",
     "value_number": "Zahl",
     "value_boolean": "Kontrollkästchen",
@@ -157,7 +169,8 @@
     "value_user_id": "Person",
     "value_json": "Auswahl",
     "entity_type": "Elementtyp",
-    "entity_id": "Element"
+    "entity_id": "Element",
+    "tag_id": "Tag"
   },
   "filterOp": {
     "eq": "ist",
@@ -291,8 +304,10 @@
     "projects": "Projekte",
     "calendar_events": "Kalendertermine",
     "task_statuses": "Aufgabenstatus",
-    "metadata_values": "Werte von Metadaten und Eigenschaften",
-    "metadata_definitions": "Metadaten und Eigenschaften",
+    "property_values": "Werte von Eigenschaften",
+    "properties": "Eigenschaften",
+    "tags": "Tags",
+    "tag_values": "Werte von Tags",
     "relationships": "Verknüpfungen",
     "task_types": "Aufgabentypen",
     "task_assignees": "Aufgabenzuweisungen",
@@ -392,6 +407,7 @@
       "previous-year": "Vorjahr",
       "previous-year-weekday": "Vorjahr, gleiche Wochentage"
     },
-    "notCompared": "Kein Vergleich: Dieser Zeitraum reicht über heute hinaus"
+    "notCompared": "Kein Vergleich: Dieser Zeitraum reicht über heute hinaus",
+    "all_property": "Keine Eigenschaft"
   }
 }

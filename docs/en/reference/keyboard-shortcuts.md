@@ -13,6 +13,7 @@ These are the keys Initiative listens for, grouped by where you are when you pre
 | Open or close search | ++cmd+k++ | ++ctrl+k++ |
 | Show or hide the sidebar | ++cmd+b++ | ++ctrl+b++ |
 | Close a dialog, a menu or search | ++esc++ | ++esc++ |
+| Open the right-click menu of what you've moved to | Control-click | The menu key, or ++shift+f10++ |
 
 On a touchscreen, tap with three fingers to open search.
 

@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { type PostRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useToolImportAction } from "@/components/imports/ToolImportAction";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { TimelineRail } from "@/components/timeline/TimelineRail";
@@ -14,6 +14,7 @@ import {
   type ToolListFilters,
 } from "@/components/tools/ToolFilterFields";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
+import { useToolItemMenu } from "@/components/tools/ToolItemMenu";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolViewFilter } from "@/components/tools/ToolViewFilter";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -27,10 +28,12 @@ import { useKnownTagIds } from "@/hooks/useTags";
 import { useToolCounts } from "@/hooks/useToolCounts";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { propertyConditions } from "@/lib/filters/listParams";
+import { usePluginMenuActions } from "@/lib/layouts/plugins";
 import { postPeriod } from "@/lib/posts";
 import { type ToolView, toolDetailRoute, toolViewParams } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import { Label } from "@/ui/label";
 import { formatPeriod, formatPeriodYear } from "@/ui/lib/formatDate";
 import { browserTimezone } from "@/ui/lib/timezones";
@@ -43,6 +46,22 @@ import { useVirtualRows } from "@/ui/virtual-rows";
 
 import { CreatePostDialog } from "./CreatePostDialog";
 import { PostCard } from "./PostCard";
+
+/** A notice's right-click menu on the board: what the ⋯ on its page holds. */
+const PostContextMenu = ({ post }: { post: PostRead }) => {
+  const pluginActions = usePluginMenuActions("post", post.id, post.initiative_id);
+  const { items, dialogs } = useToolItemMenu(Tool.post, post, {
+    to: toolDetailRoute(Tool.post, post.initiative_id, post.id),
+    own: pluginActions.items,
+  });
+  return (
+    <>
+      <ContextMenuContent>{items}</ContextMenuContent>
+      {dialogs}
+      {pluginActions.dialog}
+    </>
+  );
+};
 
 /** What a board is showing: everything, or only what is still waiting. */
 type ReadFilter = "all" | "unread";
@@ -444,20 +463,28 @@ export const PostsView = ({ fixedInitiativeId, canCreate }: PostsViewProps) => {
                 negative margin is what gives the notices the full width — and
                 shows itself while the board is moving. */}
             <div className="mx-auto flex w-full max-w-3xl sm:gap-2">
-              <div ref={listRef} className="flex min-w-0 flex-1 flex-col">
-                <div style={{ height: paddingTop }} />
-                {virtualItems.map((item) => (
-                  <div
-                    key={posts[item.index].id}
-                    data-index={item.index}
-                    ref={virtualizer.measureElement}
-                    className={CARD_GAP}
-                  >
-                    {renderCard(item.index)}
-                  </div>
-                ))}
-                <div style={{ height: paddingBottom }} />
-              </div>
+              <ContextMenuArea
+                menu={(key) => {
+                  const post = posts.find((each) => String(each.id) === key);
+                  return post ? <PostContextMenu post={post} /> : null;
+                }}
+              >
+                <div ref={listRef} className="flex min-w-0 flex-1 flex-col">
+                  <div style={{ height: paddingTop }} />
+                  {virtualItems.map((item) => (
+                    <div
+                      key={posts[item.index].id}
+                      data-index={item.index}
+                      data-menu-item={posts[item.index].id}
+                      ref={virtualizer.measureElement}
+                      className={CARD_GAP}
+                    >
+                      {renderCard(item.index)}
+                    </div>
+                  ))}
+                  <div style={{ height: paddingBottom }} />
+                </div>
+              </ContextMenuArea>
               <TimelineRail
                 className="sticky top-16 h-[60vh] self-start"
                 stops={timelineQuery.data?.buckets ?? []}

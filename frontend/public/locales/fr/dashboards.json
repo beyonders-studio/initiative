@@ -44,7 +44,8 @@
   "bindingSource": {
     "query": "Requête SQL",
     "plugin": "Données du plug-in",
-    "item": "Un élément"
+    "item": "Un élément",
+    "values": "Saisi à la main"
   },
   "gallery": {
     "title": "Galerie de widgets",
@@ -100,13 +101,24 @@
     "followDatesHint": "La période du tableau de bord donne à cette lecture son premier et son dernier jour.",
     "datesFirst": "Premier jour",
     "datesLast": "Dernier jour",
-    "all_property": "Aucune métadonnée ni propriété",
+    "all_property": "Aucune propriété",
     "sqlHelp": "Un SELECT en lecture seule sur les données de cette communauté. Il s'exécute en votre nom et ne renvoie donc que ce que vous pouvez déjà voir. sheet('Budget', 'Sheet1!A1:D') lit une plage d'une feuille de calcul, et plugin('acme.shop', 'orders') lit les données d'un plug-in.",
     "summaryThing": "Affiche",
     "summarySection": "Partie",
     "summaryWholePage": "La page entière",
     "summaryFirstSheet": "La première feuille",
     "summarySectionMissing": "N'est plus sur la page"
+  },
+  "written": {
+    "source": "Nombre",
+    "queried": "Issu d'une requête",
+    "writtenIn": "Saisi à la main",
+    "today": "Nombre du jour",
+    "todayHint": "Enregistré avec la date du jour. Saisissez-en un nouveau dès qu'il change.",
+    "earlier": "Saisis auparavant",
+    "remove": "Supprimer le nombre du {{day}}",
+    "day": "Jour",
+    "value": "Valeur"
   },
   "picker": {
     "title": "Ajouter un widget",
@@ -147,8 +159,8 @@
     "description": "Description",
     "updated_at": "Mis à jour",
     "created_by": "Créé par",
-    "property": "Métadonnée ou propriété",
-    "property_id": "Métadonnée ou propriété",
+    "property": "Propriété",
+    "property_id": "Propriété",
     "value_text": "Texte",
     "value_number": "Nombre",
     "value_boolean": "Case à cocher",
@@ -157,7 +169,8 @@
     "value_user_id": "Personne",
     "value_json": "Choix",
     "entity_type": "Type d’élément",
-    "entity_id": "Élément"
+    "entity_id": "Élément",
+    "tag_id": "Étiquette"
   },
   "filterOp": {
     "eq": "est",
@@ -291,8 +304,10 @@
     "projects": "Projets",
     "calendar_events": "Événements du calendrier",
     "task_statuses": "Statuts de tâche",
-    "metadata_values": "Valeurs des métadonnées et propriétés",
-    "metadata_definitions": "Métadonnées et propriétés",
+    "property_values": "Valeurs des propriétés",
+    "properties": "Propriétés",
+    "tags": "Étiquettes",
+    "tag_values": "Valeurs des étiquettes",
     "relationships": "Liens",
     "task_types": "Types de tâche",
     "task_assignees": "Personnes assignées",
@@ -392,6 +407,7 @@
       "previous-year": "Année précédente",
       "previous-year-weekday": "Année précédente, mêmes jours de la semaine"
     },
-    "notCompared": "Pas de comparaison : ces dates vont au-delà d'aujourd'hui"
+    "notCompared": "Pas de comparaison : ces dates vont au-delà d'aujourd'hui",
+    "all_property": "Aucune propriété"
   }
 }

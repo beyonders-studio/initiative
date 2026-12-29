@@ -26,7 +26,7 @@ export {
   buildIgnoredAccount,
   resetCounter as resetDmCounter,
 } from "./dm.factory";
-export { buildFileSummary, resetCounter as resetFileCounter } from "./file.factory";
+export { buildFileSummary, buildFolder, resetCounter as resetFileCounter } from "./file.factory";
 export {
   buildForm,
   buildFormQuestion,

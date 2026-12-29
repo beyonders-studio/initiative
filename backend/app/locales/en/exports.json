@@ -62,6 +62,7 @@
     "checklist": "Checklist",
     "comments": "Comments",
     "blockers": "Blocked by",
+    "approvals": "Approval",
     "label": "Item",
     "user_id": "Member",
     "notes": "Notes",
@@ -111,7 +112,7 @@
     "websites": "Website {{n}}",
     "websitesLabel": "Website {{n}} label",
     "partOf": "Organization",
-    "metadata": "Metadata: {{name}}"
+    "tag": "Tag: {{name}}"
   },
   "forms": {
     "respondent": "Respondent",

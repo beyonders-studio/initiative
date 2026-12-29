@@ -63,7 +63,16 @@
     "uploaded": "Datei hochgeladen.",
     "createError": "Datei kann nicht erstellt werden.",
     "uploadError": "Datei kann nicht hochgeladen werden.",
-    "somePermissionsFailed": "Datei erstellt, aber einige Berechtigungen konnten nicht angewendet werden."
+    "somePermissionsFailed": "Datei erstellt, aber einige Berechtigungen konnten nicht angewendet werden.",
+    "dropManyPrompt": "Leg Dateien oder Ordner hier ab, oder",
+    "many": {
+      "count_one": "{{count}} Datei",
+      "count_other": "{{count}} Dateien",
+      "folders_one": "Aus dem Ordner {{names}}",
+      "folders_other": "Aus den Ordnern {{names}}"
+    },
+    "uploadMany_one": "{{count}} Datei hochladen",
+    "uploadMany_other": "{{count}} Dateien hochladen"
   },
   "createWizard": {
     "title": "Datei hinzufügen",
@@ -194,6 +203,7 @@
     "maxRowsReached": "Hier einzufügen würde Zellen über die letzte mögliche Zeile hinausschieben.",
     "maxColumnsReached": "Hier einzufügen würde Zellen über die letzte mögliche Spalte hinausschieben.",
     "sortMergedBlocked": "Hebe vor dem Sortieren die Verbindung der Zellen auf, die mehr als eine Zeile umfassen.",
+    "savedValue": "Diese Formel nutzt eine Funktion, die es hier nicht gibt. Sie kann den Wert aus der Ursprungsdatei zeigen, der nicht aktualisiert wird.",
     "cutUnderWidget": "Verschiebe das Widget von diesen Zellen, bevor du sie verschiebst.",
     "widget": {
       "insert": "Widget"
@@ -305,13 +315,15 @@
     "toSheet": {
       "xlsx": "Daraus wird eine Tabelle, die du hier bearbeiten kannst. Blätter, Werte, Formeln, Füllungen, Rahmen und Zahlenformate kommen mit; Diagramme, Bilder und Makros nicht.",
       "ods": "Daraus wird eine Tabelle, die du hier bearbeiten kannst. Blätter, Werte und Formeln kommen mit; die Formatierung bleibt zurück.",
+      "numbers": "Daraus wird eine Tabelle, die du hier bearbeiten kannst. Jede Tabelle der Datei wird ein eigenes Blatt mit Werten, Formeln, Füllungen und Zahlenformaten. Diagramme, Bilder und Textfelder bleiben zurück, und aus einer Datei einer alten Numbers-Version kommen nur die Werte mit.",
       "values": "Daraus wird eine Tabelle, die du hier bearbeiten kannst. Blätter und Werte kommen mit. Formeln kommen als die Werte mit, die sie anzeigen, und die Formatierung bleibt zurück.",
       "table": "Daraus wird eine Tabelle, die du hier bearbeiten kannst, mit den Zeilen und Spalten als ein Blatt."
     },
     "toDocument": {
       "markdown": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Listen, Tabellen, Links und Textformatierung kommen mit.",
       "text": "Daraus wird ein Dokument, das du hier bearbeiten kannst, mit dem Text als Absätze.",
-      "word": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Textformatierung, Listen, Tabellen, Links und Bilder kommen mit. Seitenlayout, Kopf- und Fußzeilen, Fußnoten, Kommentare und Textfelder bleiben zurück, und nachverfolgte Änderungen kommen angenommen an."
+      "word": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Farben, Schriftarten, Abstände, Listen, Tabellen, Links, Bilder, Textfelder und Fußnoten werden übernommen, ebenso Papierformat, Seitenränder und die Kopf- und Fußzeilen einer Word-Datei. Kommentare nicht, und nachverfolgte Änderungen gelten als angenommen.",
+      "pages": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Textformatierung, Schriften, Farben, Listen, Tabellen, Links, Bilder, Textfelder, Fußnoten sowie Kopf- und Fußzeilen kommen mit, ebenso Überschriften mit den englischen Stilnamen von Pages. Seitenlayout, Kommentare und Diagramme bleiben zurück."
     },
     "replaces": "Die hochgeladene Datei und ihre früheren Versionen werden ersetzt. Über den Export bekommst du jederzeit wieder eine Datei.",
     "confirm": "Umwandeln",
@@ -347,7 +359,7 @@
     "syncing": "Whiteboard wird synchronisiert…"
   },
   "createFirst": "Mit dem Schreiben beginnen",
-  "dropToUpload": "Zum Hochladen als Datei ablegen",
+  "dropToUpload": "Zum Hochladen von Dateien oder Ordnern ablegen",
   "error": "Etwas ist schiefgelaufen",
   "newFile": "Neue Datei",
   "noFiles": "Noch keine Dateien",
@@ -423,9 +435,6 @@
     "ownOrder": "Reihenfolge der Sammlung",
     "newestFirst": "Neueste zuerst",
     "oldestFirst": "Älteste zuerst",
-    "views": {
-      "label": "Ansicht"
-    },
     "groups": {
       "untagged": "Ohne Tag",
       "count_one": "{{count}} Datei",
@@ -437,7 +446,8 @@
       "finished_other": "{{count}} Dateien hinzugefügt",
       "finishedWithFailures": "{{done}} hinzugefügt, {{failed}} nicht möglich",
       "dismiss": "Ausblenden",
-      "tooLarge": "größer, als dieser Server annimmt"
+      "tooLarge": "größer, als dieser Server annimmt",
+      "title": "In {{name}} hochladen"
     },
     "backToFiles": "Zurück zu Dateien",
     "notFound": "Sammlung nicht gefunden",
@@ -447,12 +457,7 @@
     "error": "Die Sammlung konnte nicht geändert werden",
     "properties": {
       "description": "Was jede Datei in dieser Sammlung hier tragen kann: Die Werte gehören zur Sammlung, nicht zur Datei.",
-      "create": "Neue Eigenschaft",
-      "edit": "Eigenschaft bearbeiten",
-      "delete": "Eigenschaft löschen",
-      "deleteTitle": "Diese Eigenschaft löschen?",
       "deleteBody": "Damit werden die Eigenschaft und die Werte aller Dateien dafür in dieser Sammlung entfernt.",
-      "none": "Noch keine Eigenschaften",
       "heading": "In dieser Sammlung",
       "saveError": "Der Wert konnte nicht gespeichert werden",
       "of": "Eigenschaften von {{name}}"
@@ -480,6 +485,7 @@
       "title": "Was {{name}} verlangt",
       "description": "Jede Datei, die in diese Sammlung kommt, beginnt mit diesen Werten.",
       "confirm": "Weiter"
-    }
+    },
+    "uploadFolder": "Ordner hochladen"
   }
 }

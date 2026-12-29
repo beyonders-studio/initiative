@@ -5,6 +5,7 @@ import {
   NodeContextMenuPlugin,
   NodeContextMenuSeparator,
 } from "@lexical/react/LexicalNodeContextMenuPlugin";
+import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { IS_ANDROID } from "@lexical/utils";
 import {
   $createTextNode,
@@ -26,6 +27,7 @@ import {
   Clipboard,
   ClipboardType,
   Copy,
+  Layers,
   Link2Off,
   ScanText,
   Scissors,
@@ -36,13 +38,14 @@ import type { JSX } from "react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { EDIT_ALT_TEXT_COMMAND } from "@/ui/editor/editor-ui/format-controls";
+import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
+import { $isObjectNode, $press, $selectedObjects, $selectObjects } from "@/ui/editor/layers";
 import { WRAP_MODES } from "@/ui/editor/nodes/format-state";
-import { $isImageNode } from "@/ui/editor/nodes/image-node";
-import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
+  $arrangeActions,
   $tableActions,
   $wrapActions,
+  ARRANGE_ACTIONS,
   type EditorAction,
   TABLE_ACTION_GROUPS,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
@@ -97,12 +100,10 @@ function getWordAtCursor(): WordAtCursor | null {
 // Maximum number of spell suggestions to show
 const MAX_SUGGESTIONS = 5;
 
-/** What has alt text to edit: a picture or a shape. */
-const $hasAltText = (node: LexicalNode) => $isImageNode(node) || $isShapeNode(node);
-
 export function ContextMenuPlugin(): JSX.Element {
   const [editor] = useLexicalComposerContext();
   const { t } = useTranslation("editor");
+  const { panel } = useExtensionDependency(LayersExtension).output;
 
   // Use refs to store spell data so it's available synchronously in $showOn
   const spellDataRef = useRef<{
@@ -122,6 +123,9 @@ export function ContextMenuPlugin(): JSX.Element {
   // How text wraps around the picture or shape the menu opens on, read as
   // it opens.
   const wrapActionsRef = useRef(new Map<string, EditorAction>());
+
+  // What puts it over or under the others, and in a group with them.
+  const arrangeActionsRef = useRef(new Map<string, EditorAction>());
 
   // Initialize spell checker on mount
   useEffect(() => {
@@ -164,6 +168,20 @@ export function ContextMenuPlugin(): JSX.Element {
         event.stopPropagation();
         return;
       }
+      // Pressed on a picture or a shape that is not selected, the menu is that
+      // one's, or its group's.
+      editor.update(
+        () => {
+          const node = event.target instanceof Node && $getNearestNodeFromDOMNode(event.target);
+          if (
+            $isObjectNode(node || null) &&
+            !$selectedObjects().some((each) => node && each.is(node))
+          ) {
+            $press(editor, event);
+          }
+        },
+        { discrete: true }
+      );
       editor.read(() => {
         updateSpellData();
         const node = event.target instanceof Node ? $getNearestNodeFromDOMNode(event.target) : null;
@@ -179,6 +197,11 @@ export function ContextMenuPlugin(): JSX.Element {
             ? ($wrapActions(editor, t, decoratorKeyRef.current) ?? [])
             : []
           ).map((action) => [action.id, action])
+        );
+        arrangeActionsRef.current = new Map(
+          (decoratorKeyRef.current ? ($arrangeActions(editor, t) ?? []) : [])
+            .filter(({ disabled }) => !disabled)
+            .map((action) => [action.id, action])
         );
       });
     };
@@ -337,16 +360,18 @@ export function ContextMenuPlugin(): JSX.Element {
         disabled: false,
         icon: <ClipboardType className="h-4 w-4" />,
       }),
-      new NodeContextMenuSeparator({ $showOn: $hasAltText }),
+      new NodeContextMenuSeparator({ $showOn: $isObjectNode }),
       new NodeContextMenuOption(t("contextMenu.editAltText"), {
         $onSelect: () => {
-          const key = decoratorKeyRef.current;
+          // One's own words: not its group's, nor all that is selected.
+          if (decoratorKeyRef.current) $selectObjects([decoratorKeyRef.current]);
           // After the click: the menu hands focus back as it closes, which the
-          // alt text field would lose, and the node is selected before its
-          // panel opens.
-          if (key) setTimeout(() => editor.dispatchCommand(EDIT_ALT_TEXT_COMMAND, key));
+          // alt text field would lose.
+          setTimeout(() => {
+            panel.value = "altText";
+          });
         },
-        $showOn: $hasAltText,
+        $showOn: $isObjectNode,
         disabled: false,
         icon: <ScanText className="h-4 w-4" />,
       }),
@@ -431,8 +456,34 @@ export function ContextMenuPlugin(): JSX.Element {
       }),
     ];
 
-    return [...spellItems, ...baseItems, ...tableItems, ...wrapItems];
-  }, [editor, t]);
+    const arrangeItems = [
+      new NodeContextMenuSeparator({ $showOn: () => arrangeActionsRef.current.size > 0 }),
+      ...ARRANGE_ACTIONS.map((id) => {
+        const option: NodeContextMenuOption = new NodeContextMenuOption(`arrange.${id}`, {
+          $onSelect: () => arrangeActionsRef.current.get(id)?.run(),
+          $showOn: () => {
+            const action = arrangeActionsRef.current.get(id);
+            if (!action) return false;
+            option.title = action.label;
+            option.icon = action.icon as JSX.Element;
+            return true;
+          },
+          disabled: false,
+        });
+        return option;
+      }),
+      new NodeContextMenuOption(t("arrange.layers"), {
+        $onSelect: () => {
+          panel.value = "layers";
+        },
+        $showOn: $isObjectNode,
+        disabled: false,
+        icon: <Layers className="h-4 w-4" />,
+      }),
+    ];
+
+    return [...spellItems, ...baseItems, ...tableItems, ...wrapItems, ...arrangeItems];
+  }, [editor, t, panel]);
 
   return (
     <NodeContextMenuPlugin

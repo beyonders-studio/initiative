@@ -17,6 +17,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import {
   buildContact,
+  buildFolder,
   buildNotificationPlace,
   buildProject,
   buildToolPlugin,
@@ -85,7 +86,10 @@ const CARD_FIELDS: Partial<Record<Tool, Record<string, unknown>>> = {
   },
 };
 
-const row = (tool: Tool, fields: { id: number; name: string; archived_at?: string | null }) =>
+const row = (
+  tool: Tool,
+  fields: { id: number; name: string; archived_at?: string | null; folder_id?: number | null }
+) =>
   tool === Tool.contact
     ? buildContact({ initiative_id: INITIATIVE_ID, ...fields })
     : {
@@ -219,6 +223,50 @@ describe("the tool index page", () => {
     }
   );
 
+  it.each(CASES)("$tool opens its own folders, and makes one in them", async ({ tool }) => {
+    const requests = stubList(tool, [row(tool, { id: 1, name: "Kept" })]);
+    const plans = buildFolder({ tool, name: "Plans" });
+    server.use(
+      communityHttp.get("/folders", ({ request }) => {
+        expect(new URL(request.url).searchParams.get("tool")).toBe(tool);
+        return HttpResponse.json({ items: [plans] });
+      })
+    );
+
+    renderIndex(tool);
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Plans/ }))[0]);
+    await waitFor(() => expect(requests.at(-1)?.get("folder_id")).toBe(String(plans.id)));
+
+    await userEvent.click(await screen.findByRole("button", { name: copy(tool, "create") }));
+    expect(within(await screen.findByRole("dialog")).getByText("Plans")).toBeInTheDocument();
+  });
+
+  it.each(CASES)("$tool shows the folders a row is in under its name", async ({ tool }) => {
+    const trip = buildFolder({ tool, name: "Trip" });
+    const day = buildFolder({ tool, name: "Day 1", parent_id: trip.id });
+    stubList(tool, [
+      row(tool, { id: 1, name: "Filed", folder_id: day.id }),
+      row(tool, { id: 2, name: "Loose", folder_id: null }),
+    ]);
+    server.use(communityHttp.get("/folders", () => HttpResponse.json({ items: [trip, day] })));
+
+    // On its card, and in the table, whichever folder the list is open on;
+    // nothing for the row in none.
+    for (const layout of ["grid", "list"]) {
+      const queryClient = createTestQueryClient();
+      queryClient.setQueryData(VIEW_PREFERENCES_QUERY_KEY, {
+        items: { [`${tool}:view-mode`]: layout },
+      });
+      const page = renderPage(
+        () => <ToolIndexPage tool={tool} fixedInitiativeId={INITIATIVE_ID} canCreate />,
+        { queryClient }
+      );
+      await screen.findByText("Loose");
+      expect(await screen.findAllByText("Trip / Day 1")).toHaveLength(1);
+      page.unmount();
+    }
+  });
+
   it.each(CASES.filter(({ entry }) => !entry.CreateDialog))(
     "$tool is created from the shared dialog",
     async ({ tool }) => {
@@ -302,12 +350,12 @@ describe("the tool index page", () => {
   });
 });
 
-describe("the tool index page's property filter", () => {
-  it("offers only the properties of the initiative the list is in", async () => {
+describe("the tool index page's value filter", () => {
+  it("offers only the tags of the initiative the list is in", async () => {
     stubList(Tool.wiki, [row(Tool.wiki, { id: 1, name: "Running" })]);
     const asked: URLSearchParams[] = [];
     server.use(
-      communityHttp.get("/property-definitions", ({ request }) => {
+      communityHttp.get("/tags", ({ request }) => {
         asked.push(new URL(request.url).searchParams);
         return HttpResponse.json({ items: [] });
       })
@@ -317,10 +365,10 @@ describe("the tool index page's property filter", () => {
     await screen.findByText("Running");
     await userEvent.click(screen.getByRole("button", { name: shared("toolbar.filters") }));
 
-    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
-    expect(asked.map((params) => params.get("initiative_id"))).toEqual(
-      asked.map(() => String(INITIATIVE_ID))
-    );
+    const initiatives = () => asked.map((params) => params.get("initiative_id"));
+    await waitFor(() => expect(initiatives()).toContain(String(INITIATIVE_ID)));
+    // The community's alone, or with this initiative's: never another's.
+    expect(initiatives().filter((id) => id !== null && id !== String(INITIATIVE_ID))).toEqual([]);
   });
 });
 
@@ -394,6 +442,58 @@ describe("the tool index page's bulk actions", () => {
     const confirm = await screen.findByRole("alertdialog");
     await userEvent.click(within(confirm).getByRole("button", { name: shared("delete") }));
     await waitFor(() => expect(deletions).toEqual([{ kind: "wiki", ids: [4, 5, 6] }]));
+  });
+
+  it("acts on every picked card from a right click on one, and on a card alone otherwise", async () => {
+    stubList(Tool.wiki, [
+      row(Tool.wiki, { id: 4, name: "Standup" }),
+      row(Tool.wiki, { id: 5, name: "Retro" }),
+      row(Tool.wiki, { id: 6, name: "Review" }),
+    ]);
+    const deletions: number[][] = [];
+    server.use(
+      communityHttp.post("/delete/:kind/bulk", async ({ request }) => {
+        const { entity_ids } = (await request.json()) as { entity_ids: number[] };
+        deletions.push([...entity_ids].sort());
+        return HttpResponse.json({ updated_count: entity_ids.length });
+      })
+    );
+
+    renderIndex(Tool.wiki);
+    await screen.findByText("Standup");
+    await select("Standup");
+    await userEvent.click(screen.getByRole("button", { name: "Retro", pressed: false }));
+
+    // Not picked: that card's own menu, and the picked set stays as it was.
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Review", pressed: false }));
+    expect(
+      await screen.findByRole("menuitem", { name: shared("itemMenu.open") })
+    ).toBeInTheDocument();
+    // A wiki opens on its first page, which shows that page's history.
+    expect(
+      screen.queryByRole("menuitem", { name: translate("history:open") })
+    ).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Standup", pressed: true })).toBeInTheDocument();
+
+    // Picked: the selection bar's actions, Delete last.
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Retro", pressed: true }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual([
+      translate("exports:export.button"),
+      shared("bulkActions.editTags"),
+      shared("bulkActions.duplicate"),
+      translate("access:bulkBar.editAccess"),
+      shared("delete"),
+    ]);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: shared("delete") }));
+    const confirm = await screen.findByRole("alertdialog");
+    await userEvent.click(within(confirm).getByRole("button", { name: shared("delete") }));
+    await waitFor(() => expect(deletions).toEqual([[4, 5]]));
   });
 
   it("refuses sharing on an archived selection, and says why", async () => {
@@ -507,10 +607,16 @@ describe("a tool plug-in's index page", () => {
       ).toHaveTextContent("2")
     );
 
-    // Its list view is the table it declares, its tags view every tool's.
-    await userEvent.click(screen.getByRole("tab", { name: shared("toolbar.viewList") }));
+    // Its list view is the table it declares, its tags every tool's.
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    await userEvent.click(
+      await screen.findByRole("menuitemradio", { name: shared("toolbar.viewList") })
+    );
     expect(await screen.findByRole("columnheader", { name: /About/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: shared("toolbar.viewTags") })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: shared("toolbar.viewTags") })
+    ).toBeInTheDocument();
   });
 });
 
@@ -582,6 +688,79 @@ describe("the file index page", () => {
     renderIn("list", true, kept);
     await waitFor(() => expect(requests.length).toBeGreaterThan(0));
     expect(requests.at(-1)?.get("sort")).toBe("name");
+  });
+
+  it("shows the tag tree beside the layout picked, and keeps it for the next visit", async () => {
+    stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    const kept = keepViewPreferences(1);
+    const notTagged = translate("tree.notTagged", { ns: "tags" });
+
+    renderIn("list", true, kept);
+    await screen.findByText("Brief");
+    expect(screen.queryByText(notTagged)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    await userEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: shared("toolbar.viewTags") })
+    );
+    // The table stays, with the tree beside it.
+    expect((await screen.findAllByText(notTagged)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: shared("name") })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(Object.values(kept)).toContainEqual(
+        expect.objectContaining({ layout: "list", tags: true })
+      )
+    );
+  });
+
+  it("opens a folder, and hides the folders until asked again", async () => {
+    const requests = stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    const kept = keepViewPreferences(1);
+    const plans = buildFolder({ name: "Plans" });
+    server.use(
+      communityHttp.get("/folders", () =>
+        HttpResponse.json({ items: [plans, buildFolder({ name: "2026", parent_id: plans.id })] })
+      )
+    );
+
+    renderIn("list", true, kept);
+    const tree = await screen.findAllByRole("button", { name: /^Plans/ });
+    await userEvent.click(tree[0]);
+    await waitFor(() => expect(requests.at(-1)?.get("folder_id")).toBe(String(plans.id)));
+
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    await userEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: shared("toolbar.viewFolders") })
+    );
+    await waitFor(() => expect(screen.queryByText("Plans")).not.toBeInTheDocument());
+    expect(requests.at(-1)?.get("folder_id")).toBeNull();
+    await waitFor(() =>
+      expect(Object.values(kept)).toContainEqual(expect.objectContaining({ folders: false }))
+    );
+  });
+
+  it("opens a folder's menu from a right click on it, in the tree and on a phone", async () => {
+    stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    server.use(
+      communityHttp.get("/folders", () =>
+        HttpResponse.json({ items: [buildFolder({ name: "Plans" })] })
+      )
+    );
+
+    renderIn("list", true, keepViewPreferences(1));
+    const folders = await screen.findAllByRole("button", { name: /^Plans/ });
+    expect(folders).toHaveLength(2);
+    for (const plans of folders) {
+      fireEvent.contextMenu(plans);
+      const items = await screen.findAllByRole("menuitem");
+      expect(items.map((item) => item.textContent)).toEqual(
+        ["folders.newInside", "folders.rename", "folders.move", "folders.trash"].map((key) =>
+          translate(key, { ns: "files" })
+        )
+      );
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menuitem")).not.toBeInTheDocument());
+    }
   });
 
   describe("file drop", () => {

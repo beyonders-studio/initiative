@@ -7,7 +7,7 @@
  * tasks you were most likely working through. It now returns to the project
  * the task belonged to.
  */
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,9 +33,9 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import type { DetailLayoutRead } from "@/api/generated/initiativeAPI.schemas";
 import {
-  MetadataType,
   type ProjectRead,
   type PropertySummary,
+  PropertyType,
   type TaskRead,
   type TaskStatusRead,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -316,7 +316,7 @@ describe("TaskPage", () => {
       await fillIn("What the Idea page asks for");
 
       await waitFor(() =>
-        expect(sent).toEqual([expect.objectContaining({ task_type_id: 9, tag_ids: [7] })])
+        expect(sent).toEqual([expect.objectContaining({ task_type_id: 9, tags: [{ tag_id: 7 }] })])
       );
     });
 
@@ -421,7 +421,7 @@ describe("TaskPage", () => {
       await waitFor(() =>
         expect(moves).toEqual([
           { target_project_id: 8 },
-          { target_project_id: 8, changes: { tag_ids: [7] } },
+          { target_project_id: 8, changes: { tags: [{ tag_id: 7 }] } },
         ])
       );
       expect(toasts.error).not.toHaveBeenCalled();
@@ -451,7 +451,7 @@ describe("TaskPage", () => {
     const [message, options] = toasts.success.mock.calls[0];
     expect(message).toBe("Moved to Doing");
 
-    options.action.onClick();
+    act(() => options.action.onClick());
 
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({ task_status_id: TODO.id });
@@ -627,9 +627,11 @@ describe("TaskPage", () => {
     await openDescription();
     expect(await screen.findByRole("textbox", { name: /^description$/i })).toHaveValue("Old words");
 
-    await router.navigate({
-      to: `/c/${COMMUNITY_ID}/i/${INITIATIVE_ID}/projects/${PROJECT_ID}/tasks/${other.id}`,
-    });
+    await act(() =>
+      router.navigate({
+        to: `/c/${COMMUNITY_ID}/i/${INITIATIVE_ID}/projects/${PROJECT_ID}/tasks/${other.id}`,
+      })
+    );
 
     expect(await shown("Its words")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /^description$/i })).not.toBeInTheDocument();
@@ -730,10 +732,9 @@ describe("TaskPage", () => {
     const description = await fieldNamed(/^description$/i);
     expect(within(description).getByText("Old words")).toBeInTheDocument();
     expect(within(description).queryByRole("tab")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /more actions/i })).not.toBeInTheDocument();
   });
 
-  it("offers a reader the actions a plug-in puts in the task's menu, and only those", async () => {
+  it("offers a reader the actions a plug-in puts in the task's menu, and its link", async () => {
     // Whether the reader may is the plug-in's to say, not the task's.
     const ran = vi.fn();
     const action = { id: "link", name: { en: "Link an issue" }, on: ["task"], menu: true };
@@ -767,6 +768,7 @@ describe("TaskPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: /more actions/i }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Link an issue",
+      "Copy link",
     ]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Link an issue" }));
 
@@ -930,7 +932,7 @@ describe("TaskPage", () => {
         buildPropertySummary({
           property_id: 6,
           name: "Notes",
-          type: MetadataType.text,
+          type: PropertyType.text,
           value: "x",
         }),
       ],
@@ -972,13 +974,13 @@ describe("TaskPage", () => {
         buildPropertySummary({
           property_id: 4,
           name: "Hours",
-          type: MetadataType.number,
+          type: PropertyType.number,
           value: 1,
         }),
         buildPropertySummary({
           property_id: 6,
           name: "Notes",
-          type: MetadataType.text,
+          type: PropertyType.text,
           value: "x",
         }),
       ],
@@ -1092,7 +1094,7 @@ describe("TaskPage", () => {
     server.use(
       communityHttp.get("/property-definitions", () =>
         HttpResponse.json({
-          items: [buildPropertyDefinition({ id: 9, name: "Risk", type: MetadataType.text })],
+          items: [buildPropertyDefinition({ id: 9, name: "Risk", type: PropertyType.text })],
         })
       ),
       communityHttp.get("/layouts", () =>
@@ -1124,7 +1126,7 @@ describe("TaskPage", () => {
           buildPropertySummary({
             property_id: 9,
             name: "Risk",
-            type: MetadataType.text,
+            type: PropertyType.text,
             value: body.values[0]?.value,
           }),
         ];
@@ -1156,7 +1158,7 @@ describe("TaskPage", () => {
         fail
           ? new HttpResponse(null, { status: 500 })
           : HttpResponse.json({
-              items: [buildPropertyDefinition({ id: 9, name: "Risk", type: MetadataType.text })],
+              items: [buildPropertyDefinition({ id: 9, name: "Risk", type: PropertyType.text })],
             })
       ),
       communityHttp.get("/layouts", () =>
@@ -1199,6 +1201,56 @@ describe("TaskPage", () => {
     // and duplicate opens no dialog — so the trigger has to carry the state.
     const trigger = await screen.findByRole("button", { name: /more actions/i });
     await waitFor(() => expect(trigger).toHaveAttribute("aria-busy", "true"));
+  });
+
+  it("saves the task as a type of its project, under its title until renamed", async () => {
+    const { task } = renderTaskPage({
+      description: "Tools in the shed",
+      dueDate: "2026-10-05T12:00:00.000Z",
+      recurrence: "RRULE:FREQ=WEEKLY;UNTIL=20261101T120000Z;BYDAY=MO",
+    });
+    Object.assign(task, {
+      // Picked a day away from the reader's, as in another zone.
+      recurrence_shift: 1440,
+      checklist: [
+        { id: "a", text: "Turn off the power", done: true },
+        { id: "b", text: "Test the bell", done: false },
+      ],
+    });
+    const created: unknown[] = [];
+    server.use(
+      communityHttp.post("/projects/:projectId/task-types", async ({ request }) => {
+        created.push(await request.json());
+        return HttpResponse.json({ ...buildTaskType({ name: "Doorbell" }), field_ids: [] });
+      })
+    );
+
+    await openActionsMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: /save as task type/i }));
+    const dialog = await screen.findByRole("dialog");
+    const name = within(dialog).getByLabelText(/^name$/i);
+    expect(name).toHaveValue("Wire the doorbell");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Doorbell");
+    await userEvent.click(within(dialog).getByRole("button", { name: /save type/i }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // The repeat keeps the days it was picked with, and its end date stays
+    // behind: it would refuse later tasks.
+    expect(created).toEqual([
+      {
+        name: "Doorbell",
+        start_from_type_id: 1,
+        starting_values: {
+          description: "Tools in the shed",
+          checklist: ["Turn off the power", "Test the bell"],
+          priority: "medium",
+          recurrence: "RRULE:FREQ=WEEKLY;BYDAY=MO",
+          recurrence_strategy: "fixed",
+          recurrence_limit: null,
+        },
+      },
+    ]);
   });
 
   it("still names a status the project has since dropped", async () => {

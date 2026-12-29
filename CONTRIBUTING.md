@@ -111,7 +111,7 @@ Install a newer dev APK when `dev` changes native code (a Capacitor plugin, anyt
 
 ## Releases (Maintainers)
 
-Only project maintainers (@jordandrako, @LeeJMorel) have admin access to `main`. All changes reach `main` through the promotion script — never by direct push or PR.
+Only project maintainers (@jordandrako, @LeeJMorel) have admin access to `main`. All changes reach `main` through a release, or a promotion or rollback pull request — never by direct push.
 
 ### Branching Model
 
@@ -119,38 +119,24 @@ Only project maintainers (@jordandrako, @LeeJMorel) have admin access to `main`.
 |--------|---------|
 | `main` | Production — admin-only, every commit is deployable |
 | `dev` | Integration — all feature work merges here via PR |
-| `release/vX.Y.Z` | Release prep — version bump + changelog stamp, from `dev` or from a cherry-picked hotfix. This prefix is what triggers the tag and Docker build on merge |
+| `release/vX.Y.Z` | A release: the version bump and changelog stamp, cut from `dev` (or from `main` for a patch of the last release). Only the release app creates one, and a change after the cut is a backport pull request |
+| `backport/vX.Y.Z-<sha>` | Merged fixes cherry-picked onto a release branch, through a pull request into it |
 | `promote/YYYY-MM-DD` | Code-only promotion (no version change) |
-| `hotfix/YYYY-MM-DD` | Cherry-pick urgent fixes to main without a version bump |
 | `rollback/vX.Y.Z` | Revert a bad release |
 
-### Using `promote.sh`
+### Releasing
 
-The `scripts/promote.sh` script handles the full release lifecycle. It validates that the caller is a code owner before proceeding. Maintainers can also run it from **Actions → Release → Run workflow**, which asks a code owner to approve each run.
+**Actions → Release → Run workflow** runs the release workflow every Beyonders Studio repository shares (`beyonders-studio/.github`). A code owner starts it, and a code owner approves each run. Tick **dry-run** to see what it would do first.
 
-```bash
-# Preview what would be promoted (safe, no side effects)
-./scripts/promote.sh --dry-run
+- **patch**, **minor** or **major** cuts `release/vX.Y.Z` from `dev` and opens its pull request into `main`. `scripts/release/prepare` moves the native floors and regenerates the API client. A patch can start **from** the last release instead: it is cut from `main` with nothing new, for when `dev` holds work a patch shouldn't carry, and takes only what is backported into it.
+- **backport** brings pull requests already merged into `dev` (**pull-requests**: `3985, 3990`) into an open release (**into**: `release/v0.86.0`). It cherry-picks them onto a `backport/` branch and opens a pull request into the release branch; merging that rebuilds the candidate. A fix's changelog entry joins the release's own section. A conflict outside the changelog stops it: backport what the fix depends on first.
+- **docs** promotes the docs site alone (`scripts/promote.sh --docs`).
 
-# Promote dev to main without a release
-./scripts/promote.sh
-
-# Create a patch release (0.29.1 → 0.29.2)
-./scripts/promote.sh --patch
-
-# Create a minor release (0.29.1 → 0.30.0)
-./scripts/promote.sh --minor
-
-# Cherry-pick a hotfix commit to main
-./scripts/promote.sh --cherry-pick abc123
-
-# Rollback the latest release
-./scripts/promote.sh --rollback
-```
+`scripts/promote.sh` also promotes `dev` to `main` without a release (`--dry-run` to preview) and rolls a release back (`--rollback`, or `--rollback --version X.Y.Z`).
 
 ### Post-Merge Automation
 
-When a `release/v*` PR merges to `main`, **tag-release.yml** creates the `vX.Y.Z` tag. The tag push triggers **docker-publish.yml**, which publishes the image `release-candidate.yml` built and checked for that tree (building and checking one if there is none), attaches the Android APK or desktop installers when `MIN_NATIVE_VERSION` or `MIN_DESKTOP_VERSION` moved, creates the GitHub Release and sends a Discord notification. No manual tagging is required.
+When a release pull request merges into `main`, **tag-release.yml** tags `vX.Y.Z` on the merge as the release app, deletes the release branch and opens the pull request merging `main` back into `dev`. The tag push triggers **docker-publish.yml**, which publishes the image `release-candidate.yml` built and checked for that tree (building and checking one if there is none), attaches the Android APK or desktop installers when `MIN_NATIVE_VERSION` or `MIN_DESKTOP_VERSION` moved, creates the GitHub Release and sends a Discord notification. No manual tagging is required.
 
 **The `stable` tag.** A patch moves `stable` by itself when `stable` is already on that line (0.84.1 while `stable` is 0.84.0), and servers that follow `stable`, the official one included, take it at once. So a patch holds fixes only: work that should soak first goes out as a minor. A minor or major, or a patch to a line `stable` isn't on, waits for **Actions → Promote Stable**.
 

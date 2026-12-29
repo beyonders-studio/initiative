@@ -29,7 +29,7 @@ from app.models.tenant.contact import Contact
 from app.models.tenant.relationship import EntityRelationship
 from app.schemas.tenant.contact import ContactUpdate
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 
 
@@ -40,6 +40,7 @@ def list_loader_options() -> list:
         selectinload(Contact.grants),
         selectinload(Contact.initiative),
         undefer(Contact.actions),
+        undefer(Contact.folder_id),
     ]
 
 
@@ -67,7 +68,7 @@ async def get_contact_hydrated(
     )
     if contact is not None:
         await tags_service.annotate_tags(session, [contact])
-        await metadata_service.annotate_properties(session, [contact])
+        await properties_service.annotate_properties(session, [contact])
     return contact
 
 

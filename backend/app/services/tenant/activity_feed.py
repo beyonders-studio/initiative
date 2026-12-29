@@ -7,20 +7,25 @@ Each change counts for the item ``content_item_of`` names, the same item the
 engagement levels count it for, and an item is shown only where its search
 entry is readable too, which is also where its title comes from.
 
-An entry is ordered by how recent its latest change is, the item's engagement
-level, and how involved the reader is with it: made it or named on it,
-changed it, subscribed to it or its tool, opened it, bookmarked its tool.
+Entries are ranked by how recent an item's latest change is, its engagement
+level, and how involved the reader is with it: made it or named on it, changed
+it, subscribed to it or its tool, opened it, bookmarked its tool.
 
-    2^(−age / HALF_LIFE) × boosted(1, level) × relevance
+    2^(−age / half-life) × boosted(1, level) × relevance
 
-Only people's changes make entries, never a plug-in's, and never the reader's
-own: what the reader did says the item is theirs, which lifts it, and nothing
-more. Some changes are not activity at all (a reaction, a read, a vote): they
+A page of the feed ranks them within each of the reader's days, the newest day
+first, under a shorter half-life. A catch-up, which holds only so many items,
+ranks the whole of what it covers.
+
+People's changes and plug-ins' make entries, never the reader's own: what the
+reader did says the item is theirs, and nothing more. A plug-in keeping values
+of its own on an item (a pull request's state) reports on it. Some changes are not activity at all (a reaction, a read, a vote): they
 count toward the level and make no entry.
 
-The newest :data:`CANDIDATE_CHANGES` changes are the candidates, read through
-the change log's index on time, so a busy community's request reads a bounded
-slice of the week. Older changes have faded by then anyway. The scan is held
+The newest :data:`CANDIDATE_CHANGES` changes people made are the candidates,
+read through the change log's index on time, so a busy community's request reads
+a bounded slice of the week. Plug-ins' are read beside them under a limit of
+their own, so a sync writing thousands of rows leaves people's where they were. Older changes have faded by then anyway. The scan is held
 to the tools the reader can open, read first from the search index under their
 own policies, so a change in a tool they cannot open is passed over by a
 comparison of ids rather than a sharing check: a reader who can open little of
@@ -40,7 +45,7 @@ subscribers are told from (``subscription_notices``), read as each of them.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from enum import Enum
 from typing import Any
 
@@ -81,11 +86,15 @@ from app.services.tenant.personal_items import naming
 WINDOW = RETENTION
 #: How fast an entry fades: one this old is ordered as if half as recent.
 HALF_LIFE = timedelta(days=1)
+#: The same among one day's entries, where hours have to tell.
+DAY_HALF_LIFE = timedelta(hours=6)
 #: The newest changes a request reads. Everything else in the window has faded.
 CANDIDATE_CHANGES = 2000
+#: The newest of plug-ins' changes a request reads, beside people's.
+PLUGIN_CANDIDATE_CHANGES = 500
 #: Entries one page holds.
-PAGE_SIZE = 20
-#: The people an entry names; the rest are a count.
+PAGE_SIZE = 10
+#: The people and plug-ins an entry names; the rest are a count.
 ACTORS_SHOWN = 3
 
 #: What the reader's own involvement adds to an item's relevance.
@@ -120,12 +129,30 @@ class Verb(str, Enum):
     moved = "moved"
     scheduled = "scheduled"
     published = "published"
+    #: A plug-in changed what it keeps on the item.
+    reported = "reported"
 
+
+#: Which of the changes made at one moment (in one transaction) an entry is
+#: told by: an item made with people already on it was made.
+_TELLING = (
+    Verb.created,
+    Verb.completed,
+    Verb.published,
+    Verb.moved,
+    Verb.scheduled,
+    Verb.edited,
+    Verb.reported,
+    Verb.commented,
+)
+
+PLUGIN_VALUES = "plugin_values"
 
 #: Facets whose changes are not activity: they move an item's level and make no
 #: entry. A reaction ranks an item rather than being news about it; a read and
 #: an answer or a vote are a person's own business; sharing, layouts, a
-#: project's statuses and plug-in values are configuration.
+#: project's statuses are configuration. A plug-in's values make one only in a
+#: feed, where they are the plug-in's to report; no subscriber is told of them.
 QUIET_FACETS: tuple[str, ...] = (
     "reactions",
     "reads",
@@ -134,7 +161,7 @@ QUIET_FACETS: tuple[str, ...] = (
     "sharing",
     "layouts",
     "statuses",
-    "plugin_values",
+    PLUGIN_VALUES,
 )
 
 #: The columns that say a task or an event was rescheduled.
@@ -170,6 +197,7 @@ def _verb() -> str:
             WHEN o.action = 'created' AND o.resource_type = ANY (:item_tables)
                 THEN '{Verb.created.value}'
             WHEN o.action <> 'updated' THEN NULL
+            WHEN '{PLUGIN_VALUES}' = ANY (o.changed) THEN '{Verb.reported.value}'
             -- The log says only that completed_at changed. The latest such
             -- change completed the task if it is done now; any earlier one
             -- could have gone either way, and moved its status regardless.
@@ -192,38 +220,60 @@ def _verb() -> str:
 
 
 def _statement(tools: list[str] | None) -> Any:
-    """The candidates as one statement: each item people changed among the
+    """The candidates as one statement: each item changed among the
     changes in ``tools`` the reader can open (``:ids_<tool>`` each), with what
     the log, the index and the levels say about it. With ``tools`` ``None``,
     the changes of the transactions ``:txns`` instead, however long ago, for
-    telling subscribers what one batch of the log did: plug-ins' changes
-    included, which the feed leaves out, and comments left out, which are told
-    where they are made."""
+    telling subscribers what one batch of the log did. Those leave comments
+    out, which are told where they are made."""
     if tools is None:
-        scope = (
-            "o.txn_id = ANY (:txns) AND o.resource_type <> 'comments'"
-            " AND (o.actor_user_id IS NOT NULL OR o.actor_install_id IS NOT NULL)"
-        )
-        window = ""
+        scopes = [
+            (
+                (
+                    "o.txn_id = ANY (:txns) AND o.resource_type <> 'comments' AND"
+                    " (o.actor_user_id IS NOT NULL OR o.actor_install_id IS NOT NULL)"
+                ),
+                "",
+                "quiet",
+            )
+        ]
     else:
         readable = " OR ".join(
             f"(o.dac_tool = '{tool}' AND o.dac_id = ANY (:ids_{tool}))"
             for tool in tools
         )
-        scope = (
-            f"o.occurred_at > :since AND ({readable})"
-            " AND o.actor_user_id IS NOT NULL AND o.actor_install_id IS NULL"
-        )
-        window = "ORDER BY o.occurred_at DESC LIMIT :candidates"
+        scopes = [
+            (
+                f"o.occurred_at > :since AND ({readable}) AND {made_by}",
+                f"ORDER BY o.occurred_at DESC LIMIT :{limit}",
+                quiet,
+            )
+            for made_by, limit, quiet in (
+                (
+                    "o.actor_user_id IS NOT NULL AND o.actor_install_id IS NULL",
+                    "candidates",
+                    "quiet",
+                ),
+                (
+                    "o.actor_install_id IS NOT NULL",
+                    "plugin_candidates",
+                    "plugin_quiet",
+                ),
+            )
+        ]
+    changes = " UNION ALL ".join(
+        f"""
+        (SELECT o.resource_type, o.resource_id, o.parents, o.action,
+                o.changed::text[] AS changed,
+                o.actor_user_id, o.actor_install_id, o.occurred_at
+         FROM event_outbox o
+         WHERE {scope}
+           AND NOT (o.action = 'updated' AND o.changed::text[] <@ :{quiet})
+         {window})"""
+        for scope, window, quiet in scopes
+    )
     sql = f"""
-    WITH changes AS (
-        SELECT o.resource_type, o.resource_id, o.parents, o.action,
-               o.changed::text[] AS changed,
-               o.actor_user_id, o.actor_install_id, o.occurred_at
-        FROM event_outbox o
-        WHERE {scope}
-          AND NOT (o.action = 'updated' AND o.changed::text[] <@ :quiet)
-        {window}
+    WITH changes AS ({changes}
     ),
     attributed AS (
         SELECT item.kind, item.id, o.actor_user_id AS actor,
@@ -234,28 +284,38 @@ def _statement(tools: list[str] | None) -> Any:
             AS item
     ),
     -- Other people's changes are news; the reader's own only say the item is
-    -- theirs. A person's newest change to an item stands for them in it.
+    -- theirs. Whoever's newest change to an item stands for them in it, a
+    -- plug-in's as the plug-in's whoever it acted for.
     marked AS (
-        SELECT *, row_number() OVER (PARTITION BY kind, id, news, actor, install
-                                     ORDER BY occurred_at DESC) AS nth
-        FROM (SELECT *, actor IS DISTINCT FROM :reader AND verb IS NOT NULL AS news
+        SELECT *, row_number() OVER (PARTITION BY kind, id, news, person, install
+                                     ORDER BY occurred_at DESC) AS nth,
+               occurred_at = max(occurred_at) OVER (PARTITION BY kind, id, news)
+                   AS newest
+        FROM (SELECT *, actor IS DISTINCT FROM :reader AND verb IS NOT NULL AS news,
+                     CASE WHEN install IS NULL THEN actor END AS person
               FROM attributed) a
     ),
     -- Every item's changes in one grouped pass, so the work grows with the
     -- changes rather than with the changes times the items.
     items AS (
         SELECT kind, id, max(occurred_at) FILTER (WHERE news) AS latest,
-               (array_agg(actor ORDER BY occurred_at DESC, actor, install)
-                   FILTER (WHERE news AND nth = 1))[1:{ACTORS_SHOWN}] AS actors,
-               (array_agg(install ORDER BY occurred_at DESC, actor, install)
-                   FILTER (WHERE news AND nth = 1))[1:{ACTORS_SHOWN}] AS installs,
-               bool_or(install IS NULL) FILTER (WHERE news) AS by_people,
+               (array_agg(person ORDER BY occurred_at DESC, person)
+                   FILTER (WHERE news AND nth = 1 AND install IS NULL)
+               )[1:{ACTORS_SHOWN}] AS actors,
+               (array_agg(install ORDER BY occurred_at DESC, install)
+                   FILTER (WHERE news AND nth = 1 AND install IS NOT NULL)
+               )[1:{ACTORS_SHOWN}] AS installs,
                count(*) FILTER (WHERE news AND nth = 1) AS actor_count,
                array_agg(DISTINCT verb ORDER BY verb) FILTER (WHERE news) AS verbs,
                array_agg(verb || ':' || coalesce(actor::text, '')
                          || ':' || coalesce(install::text, '')
                          ORDER BY occurred_at DESC) FILTER (WHERE news) AS done,
+               (array_agg(verb ORDER BY array_position(:telling, verb))
+                   FILTER (WHERE news AND newest))[1] AS latest_verb,
+               (array_agg(install ORDER BY array_position(:telling, verb))
+                   FILTER (WHERE news AND newest))[1] AS latest_install,
                -- As JSON, since arrays of different lengths do not stack.
+               jsonb_agg(changed) FILTER (WHERE news AND newest) AS newest_changes,
                jsonb_agg(changed)
                    FILTER (WHERE news AND verb = '{Verb.edited.value}') AS edits,
                bool_or(actor = :reader) IS TRUE AS changed
@@ -263,8 +323,12 @@ def _statement(tools: list[str] | None) -> Any:
         GROUP BY kind, id
         HAVING bool_or(news)
     )
-    SELECT i.kind AS entity_type, i.id AS entity_id, i.latest, i.actors,
-           i.installs, i.by_people, i.actor_count, i.verbs,
+    SELECT i.kind AS entity_type, i.id AS entity_id, i.latest,
+           i.actors, i.installs, i.actor_count, i.verbs, i.latest_verb,
+           i.latest_install,
+           (SELECT array_agg(DISTINCT f ORDER BY f)
+              FROM jsonb_array_elements(i.newest_changes) AS e (change),
+                   jsonb_array_elements_text(e.change) AS f) AS latest_changed,
            (SELECT array_agg(DISTINCT f ORDER BY f)
               FROM jsonb_array_elements(i.edits) AS e (edit),
                    jsonb_array_elements_text(e.edit) AS f
@@ -305,12 +369,15 @@ def _statement(tools: list[str] | None) -> Any:
         bindparam("schedule_columns", type_=ARRAY(Text)),
         bindparam("item_tables", type_=ARRAY(Text)),
         bindparam("unnamed", type_=ARRAY(Text)),
+        bindparam("telling", type_=ARRAY(Text)),
     )
     if tools is None:
         return text(sql).bindparams(*shared, bindparam("txns", type_=ARRAY(BigInteger)))
     return text(sql).bindparams(
         *shared,
         bindparam("candidates", type_=Integer),
+        bindparam("plugin_candidates", type_=Integer),
+        bindparam("plugin_quiet", type_=ARRAY(Text)),
         *(bindparam(f"ids_{tool}", type_=ARRAY(Integer)) for tool in tools),
     )
 
@@ -329,10 +396,17 @@ class FeedEntry:
     tool_title: str | None
     latest: datetime
     verbs: list[str]
+    #: The latest of them, what was touched with it (columns and facets), and
+    #: the plug-in that did it, if one did.
+    latest_verb: str
+    latest_changed: list[str]
+    latest_install: int | None
     #: What people edited on it, each once: its columns and facets by name,
     #: :data:`BODY` for its text.
     fields: list[str]
     actors: list[MemberProfile]
+    #: The plug-ins that changed it, by install, after the people.
+    installs: list[int]
     actor_count: int
 
 
@@ -363,26 +437,34 @@ async def readable_tools(
 
 def verb_params() -> dict[str, Any]:
     """What :func:`_verb` and the quiet filter read: the facets that are no
-    news, the columns that reschedule, the tables an item is, and what an
-    entry does not name."""
+    news, the columns that reschedule, the tables an item is, what an entry
+    does not name, and which verb tells of several at once."""
     return {
         "quiet": list(QUIET_FACETS),
         "schedule_columns": list(_SCHEDULE_COLUMNS),
         "item_tables": sorted(CONTENT_KIND_TABLES.values()),
         "unnamed": list(_UNNAMED),
+        "telling": [verb.value for verb in _TELLING],
     }
 
 
 def query(
-    tools: dict[str, list[int]], *, reader_id: int, since: datetime | None = None
+    tools: dict[str, list[int]],
+    *,
+    reader_id: int,
+    since: datetime | None = None,
+    plugins: bool = True,
 ) -> tuple[Any, dict]:
     """The candidates' statement over ``tools``, from ``since`` where that is
-    inside the :data:`WINDOW`, and its parameters."""
+    inside the :data:`WINDOW`, and its parameters. Without ``plugins``, over
+    people's changes alone."""
     start = datetime.now(UTC) - WINDOW
     params: dict[str, Any] = {
         "reader": reader_id,
         "since": max(since, start) if since else start,
         "candidates": CANDIDATE_CHANGES,
+        "plugin_candidates": PLUGIN_CANDIDATE_CHANGES if plugins else 0,
+        "plugin_quiet": [facet for facet in QUIET_FACETS if facet != PLUGIN_VALUES],
         **verb_params(),
         **{f"ids_{tool}": ids for tool, ids in tools.items()},
     }
@@ -392,9 +474,8 @@ def query(
 def batch_query(txns: list[int], *, reader_id: int) -> tuple[Any, dict]:
     """The same statement over the changes of the transactions ``txns``, and
     its parameters: what those transactions did that the reader can see,
-    people's and plug-ins' changes, never the reader's own. ``by_people`` says
-    whether a person made any of an item's, and ``done`` pairs each verb with
-    who did it (``verb:person:install``), newest first."""
+    people's and plug-ins' changes, never the reader's own. ``done`` pairs each
+    verb with who did it (``verb:person:install``), newest first."""
     return _statement(None), {
         "reader": reader_id,
         "since": datetime.now(UTC) - WINDOW,
@@ -421,8 +502,8 @@ async def _involved(
     return found
 
 
-def _score(row: Any, now: datetime, involved: bool) -> float:
-    age = (now - row["latest"]).total_seconds()
+def _score(row: Any, now: datetime, involved: bool, half_life: timedelta) -> float:
+    age = now - row["latest"]
     # Unsubscribing from an item takes back what made it the reader's.
     kept = not row["unsubscribed"]
     relevance = (
@@ -433,9 +514,7 @@ def _score(row: Any, now: datetime, involved: bool) -> float:
         + (OPENED_WEIGHT if row["opened"] else 0)
         + (BOOKMARKED_WEIGHT if row["bookmarked"] else 0)
     )
-    return (
-        2 ** (-age / HALF_LIFE.total_seconds()) * boosted(1, row["level"]) * relevance
-    )
+    return 2 ** (-age / half_life) * boosted(1, row["level"]) * relevance
 
 
 async def feed(
@@ -447,6 +526,8 @@ async def feed(
     tool: Tool | None = None,
     tool_id: int | None = None,
     since: datetime | None = None,
+    plugins: bool = True,
+    days_in: tzinfo | None = None,
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> tuple[list[FeedEntry], bool]:
@@ -454,15 +535,17 @@ async def feed(
 
     Narrowed to one initiative, or to one tool (any :class:`Tool`, with the id
     of the instance), or to the changes since a moment, where those are given.
-    Narrowing only removes changes. Returns the page's entries and whether
-    another page follows.
+    Narrowing only removes changes, as leaving out ``plugins``' does. With
+    ``days_in``, the zone the reader's days are counted in, the newest day comes
+    first and each day is ranked; without, the whole is. Returns the page's
+    entries and whether another page follows.
     """
     tools = await readable_tools(
         session, initiative_id=initiative_id, tool=tool, tool_id=tool_id
     )
     if not tools:
         return [], False
-    statement, params = query(tools, reader_id=reader_id, since=since)
+    statement, params = query(tools, reader_id=reader_id, since=since, plugins=plugins)
     rows = (await session.exec(statement, params=params)).mappings().all()  # type: ignore[call-overload]
 
     by_kind: dict[str, list[int]] = {}
@@ -478,19 +561,20 @@ async def feed(
         return True
 
     now = datetime.now(UTC)
-    ranked = sorted(
-        (row for row in rows if wanted(row)),
-        key=lambda row: (
-            -_score(row, now, (row["entity_type"], row["entity_id"]) in involved),
-            -row["latest"].timestamp(),
-            row["entity_type"],
-            row["entity_id"],
-        ),
-    )
-    start = (page - 1) * page_size
-    shown = ranked[start : start + page_size]
 
-    people_ids = {actor for row in shown for actor in row["actors"]}
+    def order(row: Any) -> tuple:
+        item = (row["entity_type"], row["entity_id"])
+        score = _score(
+            row, now, item in involved, DAY_HALF_LIFE if days_in else HALF_LIFE
+        )
+        day = -row["latest"].astimezone(days_in).toordinal() if days_in else 0
+        return (day, -score, -row["latest"].timestamp(), *item)
+
+    listed = sorted((row for row in rows if wanted(row)), key=order)
+    start = (page - 1) * page_size
+    shown = listed[start : start + page_size]
+
+    people_ids = {actor for row in shown for actor in row["actors"] or ()}
     people = (
         {
             person.id: person
@@ -516,14 +600,18 @@ async def feed(
             tool_title=row["tool_title"],
             latest=row["latest"],
             verbs=list(row["verbs"] or []),
+            latest_verb=row["latest_verb"],
+            latest_changed=list(row["latest_changed"] or ()),
+            latest_install=row["latest_install"],
             fields=sorted(
                 {BODY if name in body else name for name in row["fields"] or ()}
             ),
-            actors=[people[a] for a in row["actors"] if a in people],
+            actors=[people[a] for a in row["actors"] or () if a in people],
+            installs=(row["installs"] or [])[: ACTORS_SHOWN - len(row["actors"] or ())],
             actor_count=row["actor_count"],
         )
         for row in shown
-    ], len(ranked) > start + page_size
+    ], len(listed) > start + page_size
 
 
 async def editable(

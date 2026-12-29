@@ -43,6 +43,10 @@ export interface DataColumn {
   grain?: ColumnGrain;
   /** A SQL DATE encoded at UTC midnight, whose calendar day is zone independent. */
   date_only?: boolean;
+  /** Each number is where it stood at its row, everything before it already
+   *  counted, like a running total: a number written in by hand is. A widget
+   *  reporting one number reads the latest rather than adding them up. */
+  running?: boolean;
 }
 
 /** A cell. Dates are epoch milliseconds, like every other timestamp here. */
@@ -134,7 +138,7 @@ export interface SummaryData {
 export type WidgetData = (TabularData | PluginRows | SummaryData) & { meta?: DataMeta };
 
 /** What a *binding* may name — as distinct from the envelope it produces. */
-export type WidgetSource = "query" | "plugin" | "item";
+export type WidgetSource = "query" | "plugin" | "item" | "values";
 
 /** Widget-level display options, already validated by the backend against the
  *  primitive's allow-list (`WIDGET_SPECS[...].options`). Values are strings —

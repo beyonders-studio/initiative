@@ -5,16 +5,20 @@ import { useTranslation } from "react-i18next";
 import { useGetDataJob } from "@/api/generated/data-jobs/data-jobs";
 import {
   useCancelImportJob,
+  useConnectAsana,
   useConnectAtlassian,
+  useStartAsanaImport,
   useStartAtlassianImport,
   useStartConfluenceExportImport,
 } from "@/api/generated/imports/imports";
 import type {
+  AsanaConnectResponse,
   AtlassianConfluenceSpace,
   AtlassianJiraProject,
   DataJobRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useCommunities } from "@/hooks/useCommunities";
 import { getErrorCode, getErrorMessage, messageForCode } from "@/lib/errorMessage";
 import { uploadInPieces } from "@/lib/resumableUpload";
 import { Button } from "@/ui/button";
@@ -32,11 +36,42 @@ import { Switch } from "@/ui/switch";
 /** Where somebody makes the token the connect step asks for. */
 const API_TOKEN_URL = "https://id.atlassian.com/manage-profile/security/api-tokens";
 
+/** Asana's developer console, where a personal access token is made. */
+const ASANA_TOKEN_URL = "https://app.asana.com/0/my-apps";
+
 const FETCH_POLL_MS = 2000;
 
 /** Statuses a fetch is still working through. Anything else is an answer:
  * ``staged`` is ready for review, the rest are how it ended. */
 const FETCHING = new Set(["queued", "fetching"]);
+
+/** The products read over their API rather than from an uploaded file. Both
+ * run as one kind of job: read, staged for review, then applied. */
+export type SiteSource = "atlassian" | "asana";
+
+/** The refusals whose shared wording speaks of a site's address and sign-in,
+ * or of backups, which read wrong for Asana. */
+const ASANA_WORDED = [
+  "IMPORT_SOURCE_AUTH",
+  "IMPORT_SOURCE_UNREACHABLE",
+  "IMPORT_SUPERADMIN_REQUIRED",
+] as const;
+
+/** A refusal in Asana's words where it has its own, and as everywhere else
+ * otherwise: for a failed request, and for a code that came in a body. */
+function useAsanaMessages() {
+  const { t } = useTranslation("imports");
+  const worded = (code: string | null | undefined): string | null => {
+    const own = ASANA_WORDED.find((candidate) => candidate === code);
+    return own ? t(`wizard.asana.errors.${own}`) : null;
+  };
+  return {
+    forError: (err: unknown, fallbackKey: string): string =>
+      worded(getErrorCode(err)) ?? getErrorMessage(err, fallbackKey),
+    forCode: (code: string | null | undefined, fallbackKey: string): string =>
+      worded(code) ?? messageForCode(code, fallbackKey),
+  };
+}
 
 /** What the site was reached with. Held in memory for the length of the
  * wizard and sent again when the import starts — the job row is what keeps
@@ -53,8 +88,17 @@ export interface AtlassianConnection {
   spaces: AtlassianConfluenceSpace[];
 }
 
+/** A proved Asana token and what it reaches in the workspace listed. The
+ * token is held as the Atlassian credentials are, and sent again to start. */
+export interface AsanaConnection {
+  token: string;
+  listing: AsanaConnectResponse;
+}
+
 /** The plan's ``atlassian`` block. Declared here for the same reason
- * ``PlanPerson`` is: a job's plan crosses the wire as a free-form object. */
+ * ``PlanPerson`` is: a job's plan crosses the wire as a free-form object.
+ * An Asana read fills the same block, with portfolios, posts, goals and what
+ * it leaves behind added. */
 export interface AtlassianPlanSummary {
   projects?: number;
   tasks?: number;
@@ -96,6 +140,10 @@ export interface AtlassianPlanSummary {
   page_comments_resolved?: number;
   labels?: number;
   dropped_macros?: Array<{ name: string; count: number }>;
+  portfolios?: number;
+  posts?: number;
+  goals?: number;
+  left_behind?: Array<{ name: string; count: number }>;
 }
 
 export function atlassianSummary(job: DataJobRead | null | undefined): AtlassianPlanSummary {
@@ -207,6 +255,65 @@ export function AtlassianConnectStep({ onConnected, onUseExport }: AtlassianConn
           {t("wizard.atlassian.export.offer")}
         </Button>
       )}
+    </form>
+  );
+}
+
+export interface AsanaConnectStepProps {
+  onConnected: (connection: AsanaConnection) => void;
+}
+
+/** A personal access token, proved by using it: the answer lists the
+ * workspaces it reaches and what is in the first. */
+export function AsanaConnectStep({ onConnected }: AsanaConnectStepProps) {
+  const { t } = useTranslation("imports");
+  const communityId = useActiveCommunityId();
+  const connect = useConnectAsana();
+  const messages = useAsanaMessages();
+  const [token, setToken] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    const typed = token.trim();
+    try {
+      const listing = await connect.mutateAsync({ communityId, data: { token: typed } });
+      onConnected({ token: typed, listing });
+    } catch (err) {
+      setError(messages.forError(err, "imports:wizard.asana.connect.failed"));
+    }
+  };
+
+  return (
+    <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
+      <Field label={t("wizard.asana.connect.tokenLabel")}>
+        <Input
+          type="password"
+          value={token}
+          autoComplete="off"
+          onChange={(event) => setToken(event.target.value)}
+        />
+        <a
+          href={ASANA_TOKEN_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-primary text-xs hover:underline"
+        >
+          {t("wizard.asana.connect.tokenLink")}
+          <ExternalLink className="h-3 w-3" />
+        </a>
+      </Field>
+      <p className="text-muted-foreground text-xs">{t("wizard.atlassian.connect.note")}</p>
+      {error && <p className="text-destructive text-sm">{error}</p>}
+      <Button
+        type="submit"
+        className="w-full"
+        pending={connect.isPending}
+        disabled={token.trim() === ""}
+      >
+        {t("wizard.atlassian.connect.submit")}
+      </Button>
     </form>
   );
 }
@@ -383,7 +490,16 @@ function useTicks() {
 interface TickListProps {
   label: string;
   idPrefix: string;
-  items: Array<{ key: string; name: string; count: string }>;
+  /** ``code`` is the short key a product shows beside a name, ``note`` a
+   * word about the item, and ``locked`` one that comes with another tick. */
+  items: Array<{
+    key: string;
+    name: string;
+    code?: string;
+    note?: string;
+    locked?: boolean;
+    count: string;
+  }>;
   selected: Set<string>;
   setSelected: (next: Set<string>) => void;
   toggle: (key: string, on: boolean) => void;
@@ -417,12 +533,16 @@ function TickList({ label, idPrefix, items, selected, setSelected, toggle }: Tic
             <li key={item.key} className="flex items-center gap-2 rounded px-1 py-1.5">
               <Checkbox
                 id={id}
-                checked={selected.has(item.key)}
+                checked={item.locked || selected.has(item.key)}
+                disabled={item.locked}
                 onCheckedChange={(checked) => toggle(item.key, checked === true)}
               />
               <Label htmlFor={id} className="flex flex-1 items-baseline gap-2 font-normal">
                 <span className="text-sm">{item.name}</span>
-                <span className="font-mono text-muted-foreground text-xs">{item.key}</span>
+                {item.code && (
+                  <span className="font-mono text-muted-foreground text-xs">{item.code}</span>
+                )}
+                {item.note && <span className="text-muted-foreground text-xs">{item.note}</span>}
                 <span className="ml-auto text-muted-foreground text-xs">{item.count}</span>
               </Label>
             </li>
@@ -498,6 +618,7 @@ export function AtlassianChooseStep({
           items={projects.map((project) => ({
             key: project.key,
             name: project.name,
+            code: project.key,
             count:
               project.issue_count == null
                 ? t("wizard.atlassian.choose.notCounted")
@@ -513,6 +634,7 @@ export function AtlassianChooseStep({
           items={spaces.map((space) => ({
             key: space.key,
             name: space.name,
+            code: space.key,
             count:
               space.page_count == null
                 ? t("wizard.atlassian.choose.notCounted")
@@ -580,12 +702,271 @@ export function AtlassianChooseStep({
   );
 }
 
+export interface AsanaChooseStepProps {
+  connection: AsanaConnection;
+  initiatives: AtlassianTarget[];
+  /** Another workspace has been listed with the same token. */
+  onConnected: (connection: AsanaConnection) => void;
+  onStarted: (job: DataJobRead) => void;
+}
+
+/** Which workspace, which portfolios and projects, where the projects ticked
+ * on their own land, and whether comments and attachments come too. Each
+ * portfolio becomes a new initiative, which takes the community's seat, so
+ * only the seat is offered them. */
+export function AsanaChooseStep({
+  connection,
+  initiatives,
+  onConnected,
+  onStarted,
+}: AsanaChooseStepProps) {
+  const { t } = useTranslation("imports");
+  const communityId = useActiveCommunityId();
+  const { activeCommunity } = useCommunities();
+  const connect = useConnectAsana();
+  const start = useStartAsanaImport();
+  const messages = useAsanaMessages();
+  const portfolioTicks = useTicks();
+  const projectTicks = useTicks();
+  const [initiativeId, setInitiativeId] = useState<string>("");
+  const [includeComments, setIncludeComments] = useState(true);
+  const [includeAttachments, setIncludeAttachments] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const { token, listing } = connection;
+  const workspaces = listing.workspaces ?? [];
+  const projects = listing.projects ?? [];
+  const probe = activeCommunity?.can.seat ? listing.portfolios : undefined;
+  const portfolios = probe?.available ? (probe.portfolios ?? []) : [];
+
+  // What the ticked portfolios bring without a tick of their own: the
+  // portfolios inside them, all the way down, and the projects all of those
+  // hold. The server brings them the same way, so only the outermost ticks
+  // and the projects outside them are sent.
+  const byGid = new Map(portfolios.map((portfolio) => [portfolio.gid, portfolio]));
+  const ticked = portfolios.filter((portfolio) => portfolioTicks.selected.has(portfolio.gid));
+  const inside = new Set<string>();
+  const unvisited = ticked.flatMap((portfolio) => portfolio.portfolio_gids ?? []);
+  for (let gid = unvisited.pop(); gid !== undefined; gid = unvisited.pop()) {
+    if (inside.has(gid)) continue;
+    inside.add(gid);
+    unvisited.push(...(byGid.get(gid)?.portfolio_gids ?? []));
+  }
+  const portfolioGids = ticked.map((p) => p.gid).filter((gid) => !inside.has(gid));
+  const withPortfolio = new Set(
+    [...portfolioGids, ...inside].flatMap((gid) => byGid.get(gid)?.project_gids ?? [])
+  );
+  const projectGids = projects
+    .map((project) => project.gid)
+    .filter((gid) => projectTicks.selected.has(gid) && !withPortfolio.has(gid));
+  const ticksAny = portfolioGids.length > 0 || projectGids.length > 0;
+
+  const targets = initiatives.filter((initiative) => initiative.canCreateProjects);
+  const chosen = targets.some((initiative) => String(initiative.id) === initiativeId)
+    ? initiativeId
+    : targets.length === 1
+      ? String(targets[0].id)
+      : "";
+
+  // A workspace below Asana's Advanced plan refuses the portfolio listing,
+  // which reaches here as unreachable; that refusal is said as the plan.
+  const portfoliosWhy =
+    probe && !probe.available
+      ? !probe.reason || probe.reason === "IMPORT_SOURCE_UNREACHABLE"
+        ? t("wizard.asana.choose.portfoliosUnavailable")
+        : messages.forCode(probe.reason, "imports:wizard.asana.choose.portfoliosUnavailable")
+      : null;
+
+  const handleWorkspace = async (workspaceGid: string) => {
+    setError(null);
+    try {
+      const next = await connect.mutateAsync({
+        communityId,
+        data: { token, workspace_gid: workspaceGid },
+      });
+      portfolioTicks.setSelected(new Set());
+      projectTicks.setSelected(new Set());
+      onConnected({ token, listing: next });
+    } catch (err) {
+      setError(messages.forError(err, "imports:wizard.asana.connect.failed"));
+    }
+  };
+
+  const handleStart = async () => {
+    setError(null);
+    try {
+      const job = await start.mutateAsync({
+        communityId,
+        data: {
+          token,
+          workspace_gid: listing.workspace_gid,
+          portfolio_gids: portfolioGids,
+          project_gids: projectGids,
+          initiative_id: projectGids.length > 0 ? Number(chosen) : null,
+          include_comments: includeComments,
+          include_attachments: includeAttachments,
+        },
+      });
+      onStarted(job);
+    } catch (err) {
+      setError(messages.forError(err, "imports:wizard.atlassian.choose.failed"));
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {workspaces.length > 1 && (
+        <Field label={t("wizard.asana.choose.workspaceLabel")}>
+          <Select
+            value={listing.workspace_gid}
+            disabled={connect.isPending}
+            onValueChange={(gid) => void handleWorkspace(gid)}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {workspaces.map((workspace) => (
+                <SelectItem key={workspace.gid} value={workspace.gid}>
+                  {workspace.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+
+      {connect.isPending ? (
+        <div className="flex justify-center py-6">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : (
+        <>
+          {portfoliosWhy && (
+            <p className="flex items-start gap-2 text-muted-foreground text-xs">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {portfoliosWhy} {t("wizard.asana.choose.projectsOnly")}
+            </p>
+          )}
+          {portfolios.length > 0 && (
+            <div className="space-y-1">
+              <TickList
+                label={t("wizard.asana.choose.portfoliosLabel")}
+                idPrefix="asana-portfolio"
+                items={portfolios.map((portfolio) => ({
+                  key: portfolio.gid,
+                  name: portfolio.name,
+                  locked: inside.has(portfolio.gid),
+                  count: [
+                    t("wizard.asana.choose.projectCount", {
+                      count: portfolio.project_gids?.length ?? 0,
+                    }),
+                    ...((portfolio.portfolio_gids?.length ?? 0) > 0
+                      ? [
+                          t("wizard.asana.choose.portfoliosInside", {
+                            count: portfolio.portfolio_gids?.length ?? 0,
+                          }),
+                        ]
+                      : []),
+                  ].join(" · "),
+                }))}
+                {...portfolioTicks}
+              />
+              <p className="text-muted-foreground text-xs">
+                {t("wizard.asana.choose.portfoliosHint")}
+              </p>
+            </div>
+          )}
+          {projects.length > 0 && (
+            <TickList
+              label={t("wizard.atlassian.choose.projectsLabel")}
+              idPrefix="asana-project"
+              items={projects.map((project) => ({
+                key: project.gid,
+                name: project.name,
+                note: project.archived ? t("wizard.asana.choose.archived") : undefined,
+                locked: withPortfolio.has(project.gid),
+                count:
+                  project.task_count == null
+                    ? t("wizard.atlassian.choose.notCounted")
+                    : t("wizard.asana.choose.tasks", { count: project.task_count }),
+              }))}
+              {...projectTicks}
+            />
+          )}
+          {projects.length === 0 && portfolios.length === 0 && (
+            <p className="text-muted-foreground text-sm">{t("wizard.asana.choose.nothingHere")}</p>
+          )}
+        </>
+      )}
+
+      {projectGids.length > 0 && (
+        <Field
+          label={t("wizard.choose.initiativeLabel")}
+          hint={t("wizard.asana.choose.initiativeHint")}
+        >
+          <Select value={chosen} onValueChange={setInitiativeId}>
+            <SelectTrigger>
+              <SelectValue placeholder={t("wizard.choose.initiativePlaceholder")} />
+            </SelectTrigger>
+            <SelectContent>
+              {targets.map((initiative) => (
+                <SelectItem key={initiative.id} value={String(initiative.id)}>
+                  {initiative.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+
+      <div className="space-y-3 rounded-lg border p-3">
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="asana-comments" className="font-normal text-sm">
+            {t("wizard.atlassian.choose.includeComments")}
+          </Label>
+          <Switch
+            id="asana-comments"
+            checked={includeComments}
+            disabled={!ticksAny}
+            onCheckedChange={setIncludeComments}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="asana-attachments" className="font-normal text-sm">
+            {t("wizard.atlassian.choose.includeAttachments")}
+          </Label>
+          <Switch
+            id="asana-attachments"
+            checked={includeAttachments}
+            disabled={!ticksAny}
+            onCheckedChange={setIncludeAttachments}
+          />
+        </div>
+      </div>
+
+      <p className="text-muted-foreground text-xs">{t("wizard.asana.choose.note")}</p>
+      {error && <p className="text-destructive text-sm">{error}</p>}
+      <Button
+        className="w-full"
+        pending={start.isPending}
+        disabled={!ticksAny || (projectGids.length > 0 && chosen === "") || connect.isPending}
+        onClick={() => void handleStart()}
+      >
+        {t("wizard.atlassian.choose.submit")}
+      </Button>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Fetching
 // ---------------------------------------------------------------------------
 
 export interface AtlassianFetchingStepProps {
   jobId: number;
+  /** What is being read; Atlassian when left out. */
+  source?: SiteSource;
   /** The site has been read and the job is waiting for review. */
   onStaged: (job: DataJobRead) => void;
   /** The fetch is over without a bundle — cancelled, or failed and dismissed. */
@@ -595,10 +976,17 @@ export interface AtlassianFetchingStepProps {
 /** The worker reading the site. Counts climb as each project is read; the
  * job keeps going if the dialog is closed, and the wizard picks it up again
  * when it is reopened. */
-export function AtlassianFetchingStep({ jobId, onStaged, onStopped }: AtlassianFetchingStepProps) {
+export function AtlassianFetchingStep({
+  jobId,
+  source = "atlassian",
+  onStaged,
+  onStopped,
+}: AtlassianFetchingStepProps) {
   const { t } = useTranslation("imports");
   const communityId = useActiveCommunityId();
   const cancel = useCancelImportJob();
+  const asanaMessages = useAsanaMessages();
+  const asana = source === "asana";
   const jobQuery = useGetDataJob(communityId, jobId, {
     query: {
       refetchInterval: (query) =>
@@ -629,7 +1017,10 @@ export function AtlassianFetchingStep({ jobId, onStaged, onStopped }: AtlassianF
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
           <p>
             {job.status === "failed"
-              ? messageForCode(job.error, "imports:wizard.atlassian.fetch.failed")
+              ? (asana ? asanaMessages.forCode : messageForCode)(
+                  job.error,
+                  "imports:wizard.atlassian.fetch.failed"
+                )
               : t("wizard.atlassian.fetch.stopped")}
           </p>
         </div>
@@ -644,14 +1035,21 @@ export function AtlassianFetchingStep({ jobId, onStaged, onStopped }: AtlassianF
   return (
     <div className="flex flex-col items-center gap-3 py-6 text-center">
       <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      <p className="font-medium text-sm">{t("wizard.atlassian.fetch.title")}</p>
+      <p className="font-medium text-sm">
+        {asana ? t("wizard.asana.fetch.title") : t("wizard.atlassian.fetch.title")}
+      </p>
       <p className="text-muted-foreground text-xs">
-        {t("wizard.atlassian.fetch.progress", {
-          projects: summary.projects ?? 0,
-          tasks: summary.tasks ?? 0,
-          spaces: summary.spaces ?? 0,
-          pages: summary.pages ?? 0,
-        })}
+        {asana
+          ? t("wizard.asana.fetch.progress", {
+              projects: summary.projects ?? 0,
+              tasks: summary.tasks ?? 0,
+            })
+          : t("wizard.atlassian.fetch.progress", {
+              projects: summary.projects ?? 0,
+              tasks: summary.tasks ?? 0,
+              spaces: summary.spaces ?? 0,
+              pages: summary.pages ?? 0,
+            })}
       </p>
       <p className="text-muted-foreground text-xs">{t("wizard.atlassian.fetch.note")}</p>
       <Button variant="outline" size="sm" onClick={() => void handleCancel()}>
@@ -670,19 +1068,35 @@ export interface JiraReviewSummaryProps {
   /** Property names unticked so far. */
   excluded: Set<string>;
   onExcludedChange: (next: Set<string>) => void;
+  /** Project id → name, for a source whose report names projects by an id
+   * nobody reads (Asana's gids); the id is shown where none is known. */
+  projectNames?: Record<string, string>;
 }
 
 /** What the fetch found, before anything is written: what will arrive, and —
- * said as plainly — what will not. Each property the import would add to the
- * initiative can be unticked here; an unticked one is not created, and no
+ * said as plainly — what will not. Each property the import would add to its
+ * projects can be unticked here; an unticked one is not created, and no
  * task carries its values. */
-export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraReviewSummaryProps) {
+export function JiraReviewSummary({
+  job,
+  excluded,
+  onExcludedChange,
+  projectNames,
+}: JiraReviewSummaryProps) {
   const { t } = useTranslation("imports");
   const summary = atlassianSummary(job);
   const properties = summary.properties ?? [];
+  const asana = job.source === "asana";
+  const named = (ids: string[] | undefined) =>
+    (ids ?? []).map((id) => projectNames?.[id] ?? id).join(", ");
 
   const arriving = [
+    (summary.portfolios ?? 0) > 0
+      ? t("wizard.asana.review.portfolios", { count: summary.portfolios })
+      : null,
     t("wizard.jira.review.tasks", { count: summary.tasks ?? 0, projects: summary.projects ?? 0 }),
+    (summary.posts ?? 0) > 0 ? t("wizard.asana.review.posts", { count: summary.posts }) : null,
+    (summary.goals ?? 0) > 0 ? t("wizard.asana.review.goals", { count: summary.goals }) : null,
     (summary.links ?? 0) > 0 ? t("wizard.jira.review.links", { count: summary.links }) : null,
     (summary.comments ?? 0) > 0
       ? t("wizard.jira.review.comments", { count: summary.comments })
@@ -699,7 +1113,7 @@ export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraRevie
           size: formatBytes(summary.file_bytes ?? 0),
         })
       : null,
-    (summary.sprint_calendars ?? 0) > 0
+    !asana && (summary.sprint_calendars ?? 0) > 0
       ? t("wizard.jira.review.sprints", {
           count: (summary.sprints ?? 0) - (summary.sprints_undated ?? 0),
           calendars: summary.sprint_calendars,
@@ -709,26 +1123,24 @@ export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraRevie
 
   const leftBehind = [
     (summary.unreadable_projects?.length ?? 0) > 0
-      ? t("wizard.jira.review.unreadableProjects", {
-          keys: (summary.unreadable_projects ?? []).join(", "),
-        })
+      ? t("wizard.jira.review.unreadableProjects", { keys: named(summary.unreadable_projects) })
       : null,
     (summary.projects_over_limit?.length ?? 0) > 0
-      ? t("wizard.jira.review.projectsOverLimit", {
-          keys: (summary.projects_over_limit ?? []).join(", "),
-        })
+      ? t("wizard.jira.review.projectsOverLimit", { keys: named(summary.projects_over_limit) })
       : null,
-    summary.sprints_skipped && (summary.sprints ?? 0) > 0
+    !asana && summary.sprints_skipped && (summary.sprints ?? 0) > 0
       ? t("wizard.jira.review.sprintsSkipped", {
           count: summary.sprints,
           reason: messageForCode(summary.sprints_skipped, "imports:wizard.jira.review.noCalendar"),
         })
       : null,
-    (summary.sprints_undated ?? 0) > 0 && !summary.sprints_skipped
+    !asana && (summary.sprints_undated ?? 0) > 0 && !summary.sprints_skipped
       ? t("wizard.jira.review.sprintsUndated", { count: summary.sprints_undated })
       : null,
     (summary.links_outside_selection ?? 0) > 0
-      ? t("wizard.jira.review.linksOutside", { count: summary.links_outside_selection })
+      ? asana
+        ? t("wizard.asana.review.linksOutside", { count: summary.links_outside_selection })
+        : t("wizard.jira.review.linksOutside", { count: summary.links_outside_selection })
       : null,
     (summary.comments_restricted ?? 0) > 0
       ? t("wizard.jira.review.commentsRestricted", { count: summary.comments_restricted })
@@ -747,8 +1159,20 @@ export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraRevie
         })
       : null,
     (summary.skipped_issues ?? 0) > 0
-      ? t("wizard.jira.review.skippedIssues", { count: summary.skipped_issues })
+      ? asana
+        ? t("wizard.asana.review.skippedTasks", { count: summary.skipped_issues })
+        : t("wizard.jira.review.skippedIssues", { count: summary.skipped_issues })
       : null,
+    // One sentence per kind; a kind this build has no words for yet is said
+    // the way Confluence's dropped macros are.
+    ...(summary.left_behind ?? []).map((item) =>
+      t(`wizard.asana.review.leftBehind.${item.name}` as never, {
+        count: item.count,
+        defaultValue: t("wizard.confluence.review.dropped", {
+          items: `${item.name} ×${item.count}`,
+        }),
+      })
+    ),
   ].filter((line): line is string => line !== null);
 
   return (
@@ -907,15 +1331,26 @@ export function AtlassianReviewSummary({
   job,
   excluded,
   onExcludedChange,
+  projectNames,
 }: JiraReviewSummaryProps) {
   const { t } = useTranslation("imports");
   const summary = atlassianSummary(job);
-  const readJira = (summary.projects ?? 0) > 0 || (summary.unreadable_projects?.length ?? 0) > 0;
-  const readConfluence = (summary.spaces ?? 0) > 0 || (summary.unreadable_spaces?.length ?? 0) > 0;
+  // An Asana read holds no pages, and may hold portfolios and goals without
+  // a project of its own.
+  const asana = job.source === "asana";
+  const readJira =
+    asana || (summary.projects ?? 0) > 0 || (summary.unreadable_projects?.length ?? 0) > 0;
+  const readConfluence =
+    !asana && ((summary.spaces ?? 0) > 0 || (summary.unreadable_spaces?.length ?? 0) > 0);
   return (
     <div className="space-y-4">
       {readJira && (
-        <JiraReviewSummary job={job} excluded={excluded} onExcludedChange={onExcludedChange} />
+        <JiraReviewSummary
+          job={job}
+          excluded={excluded}
+          onExcludedChange={onExcludedChange}
+          projectNames={projectNames}
+        />
       )}
       {readConfluence && <ConfluenceReviewSummary job={job} />}
       {(summary.cross_links ?? 0) > 0 && (

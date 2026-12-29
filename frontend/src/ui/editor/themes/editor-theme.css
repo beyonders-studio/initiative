@@ -15,6 +15,14 @@
   isolation: isolate;
   container-type: inline-size;
 
+  & [data-left-out] {
+    display: none;
+  }
+  /* A click on a locked one is on what is under it. */
+  &[contenteditable="true"] [data-locked] {
+    pointer-events: none;
+  }
+
   @variant canvas-sm {
     /* At an edge, 16px from the text beside it and below it, and below any
        before it, as the exports draw it. */
@@ -46,11 +54,11 @@
       position: absolute;
       left: calc((100% - 100cqw) / 2 + clamp(0px, var(--wrap-x), 100cqw - var(--wrap-width)));
       margin-top: var(--wrap-y);
-      z-index: 1;
+      /* Above the text for every place it can have (`ORDER_LIMIT`). */
+      z-index: calc(1000000001 + var(--order, 0));
     }
-    /* Raised while selected, so its handles and its bar can be reached. */
-    & > :is(p, h1, h2, h3, h4, h5, h6) > [data-wrap="behind"]:not(:has([data-selected])) {
-      z-index: -1;
+    & > :is(p, h1, h2, h3, h4, h5, h6) > [data-wrap="behind"] {
+      z-index: calc(var(--order, 0) - 1000000001);
     }
   }
 }
@@ -91,7 +99,10 @@
   overflow-x: scroll;
   table-layout: fixed;
   width: 100%;
-  margin: 0px 0px 30px 0px;
+}
+/* What follows a table sets its own space over it, but another table has none. */
+:has(> .EditorTheme__table) + :has(> .EditorTheme__table) {
+  margin-top: 1.5rem;
 }
 /* Where a new page starts: a dashed line, with its name in the middle in the
    reader's language. */
@@ -125,6 +136,131 @@
 .EditorTheme__pageBreak[data-selected="true"] {
   outline: 2px solid var(--primary);
 }
+/* Letters keep their true widths, which some systems round to whole pixels, so
+   a line on a page ends where it does in the PDF. */
+[data-pages] {
+  text-rendering: geometricPrecision;
+}
+/* On pages it takes no room of its own: the page ends at it. */
+[data-pages] .EditorTheme__pageBreak {
+  height: 0;
+  margin: 0;
+}
+/* A document laid out on pages (`page-flow.ts`). What starts a page is pushed
+   down to it: from the end of the block above it, or, for a table's row, by a
+   clear line above its cells, as a row has no margin. */
+[data-page-push]:not(tr) {
+  margin-top: var(--page-push) !important;
+}
+tr[data-page-push] > :is(td, th) {
+  border-top: var(--page-push) solid transparent !important;
+}
+/* A paragraph's lines go around the space between pages. */
+[data-page-cut]::before {
+  content: "";
+  float: left;
+  width: 100%;
+  height: var(--page-cut-end);
+  shape-outside: var(--page-cut);
+}
+/* A header or a footer is written in on the page it was opened on, over its
+   edge; its pages show copies of it, and any other layout leaves it out. It is
+   hidden rather than gone, so its height is known. */
+.ContentEditable__root > [data-header-footer] {
+  position: absolute;
+  top: var(--part-top, 0);
+  width: 100%;
+  &[data-header-footer="footer"] {
+    transform: translateY(-100%);
+    align-content: end;
+  }
+  visibility: hidden;
+  [data-pages] &[data-editing] {
+    visibility: visible;
+    z-index: 1;
+    /* Over a table's lines between its pages. */
+    min-height: var(--part-height);
+    background-color: var(--background);
+  }
+  /* The text starts at the top of the page, as it would without one. */
+  & + * {
+    margin-top: 0;
+  }
+}
+[data-editing-part] > .ContentEditable__root > :not([data-header-footer]) {
+  opacity: 0.5;
+}
+/* What a field says, which the page it is on knows. */
+[data-field]::before {
+  content: var(--field-page, "#");
+}
+[data-field="NUMPAGES"]::before {
+  content: var(--field-numpages, "#");
+}
+[data-field="FILENAME"]::before {
+  content: var(--field-filename, "#");
+}
+[data-field="DATE"]::before {
+  content: attr(data-says);
+}
+/* A footnote's number, which the layout counts, raised without making its line
+   taller. */
+[data-footnote] {
+  cursor: pointer;
+}
+[data-footnote]::before,
+[data-footnote-text] > :first-child::before {
+  content: var(--footnote);
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: super;
+}
+[data-footnote-text] > :first-child::before {
+  margin-right: 4px;
+}
+/* Its words are held in the number, and shown where the layout puts them: at
+   the foot of the page, or after the text (`page-flow.ts`). They look the same
+   whatever the number is in. */
+[data-lexical-slot="note"] {
+  position: absolute;
+  top: var(--note-top, 0);
+  left: var(--note-left, 0);
+  width: var(--note-width, 100%);
+  /* Over the clear line above a table's row that starts the next page. */
+  z-index: 1;
+  cursor: text;
+  color: var(--foreground);
+  font-family: var(--theme-body);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 20px;
+  letter-spacing: normal;
+  text-align: start;
+  outline: none;
+  &[data-opens]::before {
+    content: "";
+    position: absolute;
+    top: -12px;
+    width: min(192px, 100%);
+    border-top: 1px solid var(--foreground);
+  }
+  [data-footnote-text] > p {
+    margin: 0;
+    line-height: 20px;
+  }
+}
+/* Not cut off by the table it is written in. */
+.EditorTheme__tableCell:has([data-footnote]) {
+  position: static;
+}
+/* Room after the text for them, where there are no pages. */
+.ContentEditable__root::after {
+  content: "";
+  display: block;
+  clear: both;
+  height: var(--notes-room, 0);
+}
 /* A table whose columns have been resized is as wide as they say. */
 .EditorTheme__table:has(> colgroup) {
   width: fit-content;
@@ -152,7 +288,8 @@
    document's, and a line the cell beside it draws there covers them. */
 [data-gridlines] .ContentEditable__root[contenteditable="true"] [data-no-line] {
   --gridline: 1px dotted color-mix(in oklab, var(--foreground) 35%, transparent);
-  &[data-no-line~="top"] {
+  /* The line over a row that starts a page is the space between the pages. */
+  &[data-no-line~="top"]:not([data-page-push] > *) {
     border-top: var(--gridline) !important;
   }
   &[data-no-line~="right"] {
@@ -210,6 +347,21 @@
 }
 .EditorTheme__tokenFunction {
   color: #dd4a68;
+}
+
+/* A list whose bullet is a picture, as tall as its item's first line. */
+[data-picture-bullet] > li {
+  position: relative;
+  list-style-type: none;
+}
+[data-picture-bullet] > li::before {
+  content: "";
+  position: absolute;
+  top: var(--first-line-shift, 0px);
+  inset-inline-end: calc(100% + 0.5rem);
+  width: 1em;
+  height: 1lh;
+  background: var(--picture-bullet) center / contain no-repeat;
 }
 
 .Collapsible__container {

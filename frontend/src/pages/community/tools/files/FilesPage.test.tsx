@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -44,6 +44,31 @@ describe("FilesView", () => {
     await waitFor(() =>
       expect(created).toEqual({ initiative_id: 1, name: "Round 4", file_ids: [brief.id] })
     );
+  });
+
+  it("moves a collection to the trash from a right click on its card", async () => {
+    let trashed = false;
+    server.use(
+      communityHttp.get("/collections", () =>
+        HttpResponse.json({
+          items: [buildCollection({ id: 5, name: "Round 4" })],
+        })
+      ),
+      communityHttp.delete("/collections/:id", () => {
+        trashed = true;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const user = userEvent.setup();
+    renderPage(() => <FilesView fixedInitiativeId={1} canCreate />, { initialRoute: "/c/1" });
+
+    fireEvent.contextMenu(await screen.findByText("Round 4"));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").at(-1)).toHaveTextContent("Move to trash");
+    await user.click(within(menu).getByRole("menuitem", { name: "Move to trash" }));
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Move to trash" }));
+    await waitFor(() => expect(trashed).toBe(true));
   });
 
   it("shows nothing of collections to a reader who cannot make one, until there is one", async () => {

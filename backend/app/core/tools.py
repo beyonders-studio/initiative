@@ -55,9 +55,9 @@ class ToolRefusals:
         @property
         def value(self) -> str: ...
 
-    def not_found(self, status_code: int = 404) -> CodedError:
+    def not_found(self) -> CodedError:
         """No such <tool>, or not one this reader can see."""
-        return kind_refusal(self.value, KindMessages.NOT_FOUND, status_code)
+        return kind_refusal(self.value, KindMessages.NOT_FOUND, 404)
 
     def no_access(self) -> CodedError:
         """This <tool> is not shared with you."""
@@ -252,7 +252,13 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
             detail="task",
             typed=True,
         ),
-        item_tables=("tasks", "task_statuses", "task_types", "task_assignees"),
+        item_tables=(
+            "tasks",
+            "task_statuses",
+            "task_types",
+            "task_assignees",
+            "task_approvals",
+        ),
     ),
     Tool.file: ToolSpec(
         code=6,
@@ -343,6 +349,9 @@ class Kind:
     #: Inside a tool, and is put away when finished with (every tool is):
     #: :data:`ARCHIVE_TARGETS`.
     archivable: bool = False
+    #: Inside a tool, and holds the properties its tool defines:
+    #: :data:`PROPERTY_ITEM_KINDS`.
+    properties: bool = False
 
     @property
     def table(self) -> str:
@@ -362,9 +371,9 @@ class Kind:
         (a tag)."""
         return self.parent or Tool(self.value)
 
-    def not_found(self, status_code: int = 404) -> CodedError:
+    def not_found(self) -> CodedError:
         """No such <kind>, or not one this reader can see."""
-        return kind_refusal(self.value, KindMessages.NOT_FOUND, status_code)
+        return kind_refusal(self.value, KindMessages.NOT_FOUND, 404)
 
 
 #: Every kind, keyed by its wire name. Append-only: a new kind takes the next
@@ -384,9 +393,16 @@ KINDS: dict[str, Kind] = {
     kind.value: kind
     for kind in (
         *(Kind(tool.value, tool.spec.code) for tool in Tool),
-        Kind("task", 14, parent=Tool.project, commentable=True, archivable=True),
-        Kind("calendar_event", 2, parent=Tool.calendar),
-        Kind("wiki_page", 16, parent=Tool.wiki, commentable=True),
+        Kind(
+            "task",
+            14,
+            parent=Tool.project,
+            commentable=True,
+            archivable=True,
+            properties=True,
+        ),
+        Kind("calendar_event", 2, parent=Tool.calendar, properties=True),
+        Kind("wiki_page", 16, parent=Tool.wiki, commentable=True, properties=True),
         Kind(
             "collection",
             17,
@@ -395,7 +411,8 @@ KINDS: dict[str, Kind] = {
             commentable=True,
             archivable=True,
         ),
-        # Sealed by archiving it, as everything is.
+        # Sealed by archiving it, as everything is. Its answers are what it
+        # holds, and its tags, as a post's.
         Kind("form_response", 21, parent=Tool.form, archivable=True),
         Kind("tag", 13),
     )
@@ -450,11 +467,12 @@ TAG_TARGETS: tuple[str, ...] = tuple(t.value for t in Tool) + TAGGABLE_EXTRAS
 
 
 # Trash surfaces: EVERY tool is trashable, plus everything that lives inside
-# one, the comments on them, the initiative itself, and the guild-level content
+# one, the comments on them, the folders a tool's rows are kept in, the initiative
+# itself, and the guild-level content
 # that isn't a tool (tags). Same shape as TAG_TARGETS above, for the same
 # reason: the trash EntityType and its registry derive from this, so a new Tool
 # reaches the trash can with no per-surface edit.
-TRASHABLE_EXTRAS: tuple[str, ...] = ("comment", "initiative", "tag")
+TRASHABLE_EXTRAS: tuple[str, ...] = ("comment", "folder", "initiative", "tag")
 TRASH_TARGETS: tuple[str, ...] = CONTENT_KINDS + TRASHABLE_EXTRAS
 
 #: Everything archivable. Archiving says "this is finished with", which is true
@@ -468,18 +486,35 @@ ARCHIVE_TARGETS: tuple[str, ...] = (
     "initiative",
 )
 
-# Property surfaces: EVERY tool carries custom properties, plus every sub-tool —
-# the rows inside a tool that are things in their own right. The properties
-# seam (app.services.tenant.metadata.PROPERTY_LINKS), the value table's
-# CHECK, its policies and the property route's kinds all derive from
-# PROPERTY_TARGETS, so a new Tool carries properties with no per-surface edit.
+# Where a property's value may sit: every tool, plus every sub-tool — the rows
+# inside a tool that are things in their own right. The properties seam
+# (app.services.tenant.properties.PROPERTY_LINKS), the value table's CHECK, its
+# policies and the property route's kinds all derive from PROPERTY_TARGETS, so
+# a new Tool needs no per-surface edit.
 PROPERTY_TARGETS: tuple[str, ...] = CONTENT_KINDS
 
-# Owned metadata: the kinds that carry an owner's metadata beside their
-# initiative's properties, as ``MetadataDefinition`` names the owners: a task
-# its project's, a file each collection's it is in, a response its form
-# version's questions. What an installed plug-in keeps is METADATA_TARGETS'.
-OWNED_METADATA_TARGETS: tuple[str, ...] = ("task", Tool.file.value, "form_response")
+# Properties: a tool's own fields, as ``PropertyDefinition`` names its owner,
+# on the items inside it or on the tool itself. Each kind that takes them
+# (``Kind.properties``) carries its tool's — a task its project's, an event its
+# calendar's — and a file each collection's it is in. A tool plug-in's rows
+# carry its tool's too (``ToolSet.property_items``). Every tool holds its own,
+# one value each on itself (``PropertyDefinition.own``). What an installed
+# plug-in keeps is PLUGIN_VALUE_TARGETS'.
+PROPERTY_ITEM_KINDS: tuple[str, ...] = tuple(
+    k for k in CHILD_KINDS if KINDS[k].properties
+)
+ITEM_PROPERTY_OWNERS: tuple[str, ...] = (
+    *(KINDS[k].tool.value for k in PROPERTY_ITEM_KINDS),
+    "collection",
+)
+PROPERTY_OWNERS: tuple[str, ...] = (
+    *dict.fromkeys((*ITEM_PROPERTY_OWNERS[:-1], *(t.value for t in Tool))),
+    "collection",
+)
+OWNED_PROPERTY_TARGETS: tuple[str, ...] = (
+    *PROPERTY_ITEM_KINDS,
+    *(t.value for t in Tool),
+)
 
 # Items: the rows a tool lists one by one — every kind that lives inside a tool
 # but the wiki page, which is a document, the collection, which groups files,
@@ -490,12 +525,12 @@ ITEM_KINDS: tuple[str, ...] = tuple(
     k for k in CHILD_KINDS if k not in ("wiki_page", "collection", "form_response")
 ) + (Tool.post.value,)
 
-# Metadata surfaces: what an installed plug-in keeps its own values on. Every
+# Plug-in value surfaces: what an installed plug-in keeps its own values on. Every
 # item, and the install itself, whose values are on ``(plugin, <install id>)``.
 # The value table's CHECK, its policies and the installation routes derive
-# from METADATA_TARGETS.
-INSTALL_METADATA_KIND = "plugin"
-METADATA_TARGETS: tuple[str, ...] = ITEM_KINDS + (INSTALL_METADATA_KIND,)
+# from PLUGIN_VALUE_TARGETS.
+INSTALL_PROPERTY_KIND = "plugin"
+PLUGIN_VALUE_TARGETS: tuple[str, ...] = ITEM_KINDS + (INSTALL_PROPERTY_KIND,)
 
 # Layouts (``tool_layouts``): how an instance of a tool draws its items, and
 # one of them, as each tool's record says (:class:`Layouts`). The table's
@@ -507,6 +542,9 @@ LAYOUTS_SHARED: tuple[Tool, ...] = tuple(
     t for t in Tool if t.spec.layouts is not None and not t.spec.layouts.per_instance
 )
 LAYOUT_TOOLS: tuple[Tool, ...] = LAYOUTS_PER_INSTANCE + LAYOUTS_SHARED
+#: The tools whose rows are kept in folders: every one that lists them, which
+#: is every one an initiative has more than one page of.
+FOLDER_TOOLS: tuple[Tool, ...] = tuple(t for t in Tool if t not in LAYOUTS_SHARED)
 #: Kinds inside a tool that lay out what they hold themselves, as an instance
 #: does: a collection's files. ``tool_id`` is the row's own id.
 LAYOUT_KIND_TARGETS: tuple[str, ...] = ("collection",)

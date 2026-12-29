@@ -212,9 +212,8 @@ export const RelationsSection = ({
   // The whole section takes a file, not just a box inside the dialog: a file
   // dragged in from the desktop lands wherever the cursor is. Off while the
   // dialog is up — it has a drop target of its own.
-  const drop = useFileDrop(canUpload && !adding, (files) => {
-    const [first] = files;
-    if (first) openDialog(first);
+  const drop = useFileDrop(canUpload && !adding, ([first]) => {
+    if (first) openDialog(first.file);
   });
 
   const unrelate = useUnrelate(anchorTool, {
@@ -406,7 +405,7 @@ export const RelationsSection = ({
               title={entityTitle ?? title ?? t("title")}
               nodes={neighbourhood.nodes}
               edges={neighbourhood.edges}
-              groups={showTags ? [...shown, RELATION_GROUPS.tagged] : shown}
+              groups={shown}
               hops={hops}
               onHopsChange={setHops}
               showTags={showTags}

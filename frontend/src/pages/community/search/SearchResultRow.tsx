@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { SearchHit } from "@/api/generated/initiativeAPI.schemas";
 import { SearchSnippet } from "@/components/search/SearchSnippet";
+import { FolderPath } from "@/components/tools/folders/FolderPath";
 import { MentionText } from "@/components/user/MentionText";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { FROM_SEARCH, hitIcon, searchHitPath } from "@/lib/searchResults";
@@ -32,6 +33,7 @@ function SearchResultRow({ hit }: { hit: SearchHit }) {
           </span>
           <span className="shrink-0 text-muted-foreground text-xs">{kind}</span>
         </div>
+        <FolderPath names={hit.folder_path} />
         {hit.snippet && <SearchSnippet snippet={hit.snippet} className="mt-0.5 line-clamp-2" />}
       </div>
     </>

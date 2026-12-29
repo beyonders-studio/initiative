@@ -17,6 +17,18 @@
     "copied": "Kopiert!",
     "unavailable": "Kopieren nicht möglich — bitte manuell kopieren"
   },
+  "contextMenu": {
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "cut": "Ausschneiden",
+    "paste": "Einfügen",
+    "pasteAsPlainText": "Als reinen Text einfügen",
+    "addToDictionary": "Zum Wörterbuch hinzufügen",
+    "openInBrowser": "Im Browser öffnen",
+    "copyLink": "Link kopieren",
+    "copyImage": "Bild kopieren",
+    "saveImageAs": "Bild speichern unter…"
+  },
   "secret": {
     "saved": "Gespeichert",
     "replace": "Ersetzen",
@@ -59,7 +71,10 @@
   },
   "fileDrop": {
     "release": "Hier ablegen",
-    "unsupported": "Diese Art von Datei kann hier nicht hochgeladen werden."
+    "unsupported": "Diese Art von Datei kann hier nicht hochgeladen werden.",
+    "unreadable": "Diese Dateien konnten nicht gelesen werden.",
+    "chooseFiles": "Dateien auswählen",
+    "chooseFolder": "Ordner auswählen"
   },
   "imagePicker": {
     "chooseImage": "Bild auswählen",
@@ -501,7 +516,7 @@
   "presetShapes": {
     "find": "Form suchen",
     "noMatch": "Keine Form passt zu Ihrer Suche.",
-    "recent": "Zuletzt verwendet",
+    "all": "Formen",
     "groups": {
       "lines": "Linien",
       "rectangles": "Rechtecke",
@@ -703,6 +718,27 @@
       "actionButtonBlank": "Interaktive Schaltfläche: Leer"
     }
   },
+  "gallery": {
+    "recent": "Zuletzt verwendet",
+    "jump": "Zu einer Gruppe springen"
+  },
+  "symbols": {
+    "find": "Symbol nach Name oder Code suchen",
+    "noMatch": "Kein Symbol passt zu Ihrer Suche.",
+    "all": "Symbole",
+    "code": "Zeichencode: {{code}}",
+    "groups": {
+      "punctuation": "Satz- und Aufzählungszeichen",
+      "currency": "Währungen",
+      "math": "Mathematik",
+      "arrows": "Pfeile",
+      "shapes": "Formen",
+      "signs": "Zeichen und Symbole",
+      "greek": "Griechisch",
+      "letters": "Buchstaben mit Akzent",
+      "cyrillic": "Kyrillisch"
+    }
+  },
   "find": {
     "searchPlaceholder": "Suchen",
     "replacePlaceholder": "Ersetzen durch",
@@ -726,5 +762,17 @@
     "all": "Alle: {{name}}",
     "increase": "{{name}}: mehr",
     "decrease": "{{name}}: weniger"
+  },
+  "layers": {
+    "label": "Ebenen",
+    "text": "Text",
+    "name": "Name",
+    "rename": "Zum Umbenennen doppelklicken",
+    "move": "{{name}} verschieben",
+    "parts": "Teile von {{name}}",
+    "hide": "{{name}} ausblenden",
+    "show": "{{name}} einblenden",
+    "lock": "{{name}} sperren",
+    "unlock": "{{name}} entsperren"
   }
 }

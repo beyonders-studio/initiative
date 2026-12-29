@@ -1,5 +1,4 @@
 import { useNavigate } from "@tanstack/react-router";
-import { MoreHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ContentKind, ItemMode, Tool } from "@/api/generated/initiativeAPI.schemas";
@@ -8,7 +7,9 @@ import { ReportButton } from "@/components/moderation/ReportButton";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
@@ -22,13 +23,6 @@ import { usePluginMenuActions } from "@/lib/layouts/plugins";
 import { POST_DETAIL } from "@/lib/layouts/postLayout";
 import { toast } from "@/lib/mascotToast";
 import { toolListRoute, toolSettingsRoute } from "@/lib/tools";
-import { Button } from "@/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
 import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
@@ -98,6 +92,7 @@ export function PostPage() {
           initiativeId={post.initiative_id}
           starId={post.id}
           settingsTo={canEdit ? toolSettingsRoute(Tool.post, initiativeId, post.id) : undefined}
+          properties={<ToolProperties tool={ContentKind.post} entity={post} readOnly={!editing} />}
           chest={
             <ToolChest tool={Tool.post} entity={post} readOnly={!editing}>
               {canPin ? (
@@ -125,27 +120,12 @@ export function PostPage() {
                 communityId={post.community_id}
                 onGone={() => void navigate({ to: gp(toolListRoute(Tool.post, initiativeId)) })}
               />
-              {history.item || pluginActions.items.length > 0 ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label={t("common:toolbar.moreActions")}
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {history.item}
-                    {history.item && pluginActions.items.length > 0 ? (
-                      <DropdownMenuSeparator />
-                    ) : null}
-                    {pluginActions.items}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
+              <ToolItemPageMenu
+                tool={Tool.post}
+                item={post}
+                own={pluginActions.items}
+                history={history.item}
+              />
             </div>
           }
         />

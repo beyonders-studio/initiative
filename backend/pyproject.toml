@@ -20,7 +20,7 @@ dependencies = [
     "pyotp>=2.9.0,<3",                   # RFC 6238 TOTP arithmetic
     "webauthn>=2.5.0,<4",                # WebAuthn/FIDO2 ceremony verification
     "pydantic-settings>=2.14.2,<3",
-    "python-multipart>=0.0.31,<0.0.35",
+    "python-multipart>=0.0.31,<0.0.38",
     "email-validator>=2.3.0,<3",
     "httpx2>=2.16.0,<3",
     "httpx>=0.28.1,<0.29",               # fastmcp's client, which app/mcp_server.py hooks into
@@ -56,6 +56,10 @@ dependencies = [
     "openai>=2,<4",                      # OpenAI and OpenAI-compatible connections
     "defusedxml>=0.7.1",                # openpyxl parses uploaded workbooks through it when installed
     "python-calamine>=0.9.0",           # reads .xls and .ods for Convert; run in a worker process
+    # Pages and Numbers files, for Convert; each run only in a worker process.
+    # Pinned: both are read below their documented surface.
+    "docling-slim[format-iwork]==2.159.2",  # .pages, and .numbers from iWork '09 (app/services/pages_worker.py)
+    "numbers-parser==4.23.2",            # .numbers since 2013 (app/services/sheet_worker.py)
     "aiosmtpd>=1.4.6,<2",                # the inbound mail listener (app/services/inbound_email.py)
     "authheaders>=0.16,<1",              # DKIM, SPF and DMARC of received mail
     "pyspf>=2.0.14,<3",                  # SPF, for authheaders
@@ -72,7 +76,7 @@ dev = [
     "pytest-testmon>=2.1,<3",
     "pytest-xdist>=3.6",
     "ruff>=0.4.7,<0.18",
-    "ty>=0.0.48,<0.1",
+    "ty>=0.0.48,<1.6",
 ]
 
 [tool.uv]

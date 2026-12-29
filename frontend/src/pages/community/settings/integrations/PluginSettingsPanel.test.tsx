@@ -35,6 +35,7 @@ const prefix: CommunityPluginSettingRead = {
   key: "task_prefix",
   label: { en: "Task prefix" },
   description: { en: "Starts each task's reference." },
+  suffix: {},
   unique: true,
   value: "acme",
   aliases: ["acmeold", "acorp"],
@@ -65,6 +66,21 @@ describe("PluginSettingsPanel", () => {
     await rename("acmeco");
 
     await waitFor(() => expect(sent).toHaveBeenCalledWith("task_prefix", { value: "acmeco" }));
+  });
+
+  it("shows the text after the box beside it", async () => {
+    const shop: CommunityPluginSettingRead = {
+      key: "shop",
+      label: { en: "Store" },
+      description: {},
+      suffix: { en: ".myshopify.com" },
+      unique: false,
+      value: "acme",
+      aliases: [],
+    };
+    renderPage(() => <PluginSettingsPanel pluginId={3} settings={[shop]} />);
+
+    expect(await screen.findByLabelText("Store")).toHaveAccessibleDescription(".myshopify.com");
   });
 
   it("says why a value was refused", async () => {

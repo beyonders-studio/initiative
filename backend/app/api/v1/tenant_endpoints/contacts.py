@@ -32,7 +32,22 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import ContactMessages
+from app.api.refusals import (
+    refuses,
+)
+from app.core.messages import (
+    AttachmentMessages,
+    CommonMessages,
+    ContactMessages,
+    FolderMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    SharingMessages,
+    TagMessages,
+)
 from app.core.tools import Tool
 from app.models.platform.user import User
 from app.models.tenant.comment import Comment, said_on
@@ -42,8 +57,9 @@ from app.schemas.tenant.resource_grant import initiative_readable
 from app.schemas.tenant.tool import serialize_tool
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import contacts as contacts_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import ownership as ownership_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 
 router = APIRouter(route_class=ActorRoute)
@@ -54,7 +70,16 @@ ContactsRead = Annotated[ActorContext, Depends(plugin_scope("contacts:read"))]
 ContactsWrite = Annotated[ActorContext, Depends(plugin_scope("contacts:write"))]
 
 
-@router.get("/{contact_id}", response_model=ContactRead)
+@router.get(
+    "/{contact_id}",
+    response_model=ContactRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_contact(
     contact_id: int,
     session: ActorSessionDep,
@@ -70,7 +95,44 @@ async def read_contact(
     )
 
 
-@router.post("", response_model=ContactRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ContactRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                ContactMessages.PLUGIN_INITIATIVE_REQUIRED,
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                ContactMessages.PHONE_INVALID,
+                ContactMessages.WEBSITE_INVALID,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+        }
+    ),
+)
 async def create_contact(
     contact_in: ContactCreate,
     session: ActorSessionDep,
@@ -127,20 +189,39 @@ async def create_contact(
             grants=contact_in.grants,
             actor_user_id=current_user.id,
         )
-    if contact_in.tag_ids:
+    if contact_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.contact],
             guild_id=guild_context.guild_id,
             entity_id=contact.id,
-            tag_ids=contact_in.tag_ids,
+            tags=contact_in.tags,
         )
-    await metadata_service.write_on_create(session, contact, contact_in.properties)
+    await folders_service.write_on_create(session, contact, contact_in.folder_id)
     await session.commit()
     return await read_after_write(session, contact.id, current_user, guild_context)
 
 
-@router.patch("/{contact_id}", response_model=ContactRead)
+@router.patch(
+    "/{contact_id}",
+    response_model=ContactRead,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                ContactMessages.PHONE_INVALID,
+                ContactMessages.WEBSITE_INVALID,
+            ],
+        }
+    ),
+)
 async def update_contact(
     contact_id: int,
     contact_in: ContactUpdate,
@@ -164,7 +245,30 @@ async def update_contact(
     return await read_after_write(session, contact_id, current_user, guild_context)
 
 
-@router.post("/{contact_id}/move", response_model=ContactRead)
+@router.post(
+    "/{contact_id}/move",
+    response_model=ContactRead,
+    responses=refuses(
+        {
+            400: [ContactMessages.ALREADY_IN_COMMUNITY],
+            403: [
+                ContactMessages.PLUGIN_INITIATIVE_REQUIRED,
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def move_contact(
     contact_id: int,
     session: RLSSessionDep,
@@ -197,14 +301,16 @@ async def move_contact(
     holder = await contacts_service.community_holder(session, guild_context)
     await resource_access.require_stays_in(session, contact.initiative_id, None)
 
-    await metadata_service.drop_values(
+    await properties_service.drop_values(
         session, Tool.contact.value, [contact.id], moved=True
     )
+    # The community's contacts are in no folder.
+    await folders_service.purge_for_entities(session, Tool.contact.value, [contact.id])
     contact.initiative = None
     contact.initiative_id = None
     contact.updated_at = datetime.now(UTC)
     session.add(contact)
-    await session.flush()
+    await tags_service.moved(session, Tool.contact.value, [contact.id])
     await ownership_service.give_to_install(
         session,
         Tool.contact,

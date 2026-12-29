@@ -167,6 +167,38 @@ class ToolSet:
         return parents
 
     @cached_property
+    def property_items(self) -> dict[str, tuple[str, str, str]]:
+        """Each kind that carries the properties of the tool it is inside
+        (``Kind.properties``), with that tool's kind, its own table and the
+        column naming the tool, which points at the tool's own table."""
+        kinds = self.table_kinds
+        carrying = {kind.table for kind in self.child_kinds if kind.properties}
+        return {
+            kinds[item.name]: (record.kind, item.name, fk.parent.name)
+            for record in self.records
+            for item in record.items
+            if item.name in carrying
+            for fk in item.foreign_keys
+            if fk.column.table is record.table and fk.column.name == "id"
+        }
+
+    @cached_property
+    def item_property_owners(self) -> tuple[str, ...]:
+        """What gives the items inside it properties: each tool whose items
+        carry them (:attr:`property_items`), and a collection, whose files
+        do."""
+        owners = (owner for owner, _, _ in self.property_items.values())
+        return (*dict.fromkeys(owners), "collection")
+
+    @cached_property
+    def property_owners(self) -> tuple[str, ...]:
+        """What a property may belong to: every tool, whose own properties are
+        on itself, then a collection."""
+        *tools, collection = self.item_property_owners
+        kinds = (record.kind for record in self.records)
+        return (*dict.fromkeys((*tools, *kinds)), collection)
+
+    @cached_property
     def child_kinds(self) -> tuple[Kind, ...]:
         """Every kind inside a tool: the built-in ones in the order
         :data:`~app.core.tools.KINDS` declares them, then the rest."""

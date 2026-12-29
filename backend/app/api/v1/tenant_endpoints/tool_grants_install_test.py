@@ -8,6 +8,7 @@ person share. ``sharing:read`` is what shows it a resource's grants.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from sqlmodel import select
@@ -61,13 +62,15 @@ async def _own_project(client: Any, installed: Any, headers: dict, **extra) -> A
     )
 
 
-async def _grant_rows(session: Any, guild_id: int, project_id: int) -> set[tuple]:
+async def _grant_rows(
+    session: Any, guild_id: int, resource_id: int, tool: Tool = Tool.project
+) -> set[tuple]:
     await route_session_to_guild(session, guild_id)
     rows = (
         await session.exec(
             select(ResourceGrant).where(
-                ResourceGrant.resource_type == Tool.project.value,
-                ResourceGrant.resource_id == project_id,
+                ResourceGrant.resource_type == tool.value,
+                ResourceGrant.resource_id == resource_id,
             )
         )
     ).all()
@@ -183,3 +186,38 @@ async def test_an_install_shares_what_it_owns_with_the_scopes_it_carries(
         body = read.json()
         assert bool(body["grants"]) is sees
         assert isinstance(body["owner_id"], str)
+
+
+async def test_an_install_shares_an_upload_with_a_person_it_names(
+    client, session, acting_user, role_session
+):
+    """An upload's sharing is read with its request, as a create's body is, so
+    a person in it is the install's reference for them; their row id names
+    nobody."""
+    await lift_person_and_guild_ids(session)
+    scopes = [*SHARE, "files:write"]
+    installed = await install_plugin(session, acting_user, role_session, granted=scopes)
+    headers = install_headers(installed, scopes)
+    gid = installed.guild.id
+    seat_ref = await _seat_ref(client, session, installed, headers)
+
+    def upload(person: Any):
+        return client.post(
+            guild_url(gid, "/files/upload"),
+            headers=headers,
+            data={
+                "name": "Map",
+                "initiative_id": str(installed.placed.id),
+                "grants": json.dumps([{"user_id": person, "level": "read"}]),
+            },
+            files={"file": ("map.txt", b"Vallaki", "text/plain")},
+        )
+
+    shared = await upload(seat_ref)
+    assert shared.status_code == 201, shared.text
+    assert await _grant_rows(session, gid, shared.json()["id"], Tool.file) == {
+        (ResourceAccessLevel.owner, None, installed.plugin.id, False),
+        (ResourceAccessLevel.read, installed.seat.user.id, None, False),
+    }
+    refused = await upload(installed.seat.user.id)
+    assert refused.status_code == 422, refused.text

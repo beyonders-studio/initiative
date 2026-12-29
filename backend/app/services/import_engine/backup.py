@@ -36,7 +36,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -66,6 +66,7 @@ from app.schemas.tenant.backup_export import (
     ManifestEntry,
     ManifestInitiative,
 )
+from app.schemas.tenant.folder import FolderTool
 from app.schemas.tenant.import_envelopes import EnvelopePropertyValue
 from app.schemas.tenant.import_job import (
     BackupImportPlan,
@@ -112,6 +113,7 @@ from app.services.import_engine.zip_bounds import (
     read_member,
 )
 from app.services.marketplace.publish_profile import shift_dates
+from app.services.tenant import folders as folders_service
 from app.services.tenant import pins as pins_service
 from app.services.tenant.attachments import claim_shown
 
@@ -129,18 +131,21 @@ _BUILTIN_COUNTER_GROUP = "initiative-counter-group"
 # inside it. They carry no Tool and no registry importer — like ``file``
 # entries, they are applied here — and they go FIRST, because the content
 # behind them refers to what they establish: a value binds to a property
-# definition, and a member holds a role. Its collections go LAST: each is put
-# together from files the entries before it made.
+# definition, a member holds a role, and an item is put in its folder. Its
+# collections go LAST: each is put together from files the entries before it
+# made.
 _STRUCTURAL_TOOL = "initiative"
 #: The ``tool`` of the community's own files that sit beside its rows of no
 #: initiative (``guild/sharing.json``, ``guild/activity.json``).
 _COMMUNITY_TOOL = "community"
 _COLLECTIONS_TYPE = "initiative-collections"
+_FOLDERS_TYPE = "initiative-folders"
 _STRUCTURAL_TYPES = frozenset(
     {
         "initiative-structure",
         "initiative-properties",
         _COLLECTIONS_TYPE,
+        _FOLDERS_TYPE,
         backup_extras.SHARING_TYPE,
         backup_extras.LAYOUTS_TYPE,
         backup_extras.ACTIVITY_TYPE,
@@ -1385,6 +1390,8 @@ async def _apply_entry(
     }
     if include is not None and not include.get(entry.tool, True):
         return EntryResult(**base, status="skipped")
+    if context is not None:
+        context.folder_id = context.folders.get((entry.tool, entry.entity_id))
     if entry.type == "file":
         outcome = await _apply_file_entry(
             session,
@@ -1410,6 +1417,7 @@ async def _apply_entry(
             context=context,
             created=created,
             shift_days=shift_days,
+            include=include,
         )
     importer = importers.get(entry.type)
     if importer is None:
@@ -1437,6 +1445,18 @@ async def _apply_entry(
                 importer=user,
                 context=context,
             )
+            if (
+                context is not None
+                and context.folder_id is not None
+                and detail.entity_id is not None
+            ):
+                await folders_service.place_new(
+                    session,
+                    Tool(entry.tool),
+                    detail.entity_id,
+                    initiative.id,
+                    context.folder_id,
+                )
             await raise_flag(session, gucs.IMPORTING, False)
     except ImportEngineError as exc:
         logger.warning(
@@ -1511,6 +1531,7 @@ async def _apply_structural_entry(
     context: ImportContext | None = None,
     created: bool = True,
     shift_days: int = 0,
+    include: dict[str, bool] | None = None,
 ) -> EntryResult:
     """An initiative's own shape: its property definitions, its roles and
     members, or its collections; and what is written about its content — its
@@ -1555,6 +1576,10 @@ async def _apply_structural_entry(
             elif entry.type == _COLLECTIONS_TYPE:
                 made = await _apply_collections(
                     session, initiative, user, payload, context=context
+                )
+            elif entry.type == _FOLDERS_TYPE:
+                made = await _apply_folders(
+                    session, initiative, user, payload, include, context=context
                 )
             elif entry.type == backup_extras.SHARING_TYPE and context is not None:
                 made = {
@@ -1638,8 +1663,8 @@ async def _apply_property_definitions(
 
 class _CollectionRecord(SanitizedBaseModel):
     """One collection as a backup carries it: its files and cover by the ids
-    they had where it was exported, its metadata, each file's values of it by
-    the file's id there, and its layouts, naming its metadata by place and
+    they had where it was exported, its properties, each file's values of them by
+    the file's id there, and its layouts, naming its properties by place and
     then the initiative's properties they name (``layout_properties``)."""
 
     model_config = ConfigDict(extra="ignore")
@@ -1675,17 +1700,17 @@ async def _apply_collections(
     value names is placed as any property's is, and a value placing nobody is
     left out."""
     from app.models.tenant.collection import Collection
-    from app.models.tenant.metadata import (
-        MetadataDefinition,
-        MetadataType,
-        MetadataValue,
+    from app.models.tenant.property import (
+        PropertyDefinition,
+        PropertyType,
+        PropertyValue,
     )
     from app.services.import_engine.importers._base import (
         PropertyRestore,
         TagRestore,
     )
     from app.services.tenant import collections as collections_service
-    from app.services.tenant import metadata as metadata_service
+    from app.services.tenant import properties as properties_service
     from app.services.tenant import tool_layouts as tool_layouts_service
     from app.services.tenant.layout_community import CommunityNames, placed_community
 
@@ -1715,14 +1740,15 @@ async def _apply_collections(
         await collections_service.add_files(
             session, collection, reversed(files.values()), added_by=user.id
         )
-        made_ids = await metadata_service.copy_definitions(
+        made_ids = await properties_service.copy_definitions(
             session,
             [
-                MetadataDefinition(id=place, **field.model_dump(exclude={"project"}))
+                PropertyDefinition(id=place, **field.model_dump(exclude={"project"}))
                 for place, field in enumerate(record.fields, start=1)
             ],
             initiative_id=initiative.id,
-            collection_id=collection.id,
+            owner="collection",
+            owner_id=int(collection.id or 0),
         )
         fields = {
             (field.name, field.type): made_ids[place]
@@ -1738,38 +1764,36 @@ async def _apply_collections(
                 )
                 if columns is not None:
                     session.add(
-                        MetadataValue(
+                        PropertyValue(
                             entity_type=Tool.file.value,
                             entity_id=files[source_id],
                             property_id=field_id,
                             **columns,
                         )
                     )
-        # The initiative's properties its layouts name bind as an envelope's
-        # do, and are named at their places after its own metadata.
+        # The initiative's tags its layouts name bind as an envelope's
+        # fields do, and are named at their places after its own properties.
         props = PropertyRestore(session, initiative_id=initiative.id, context=context)
         await props.declare(record.layout_properties)
-        placed = {
-            **made_ids,
-            **{
-                len(record.fields) + place: props.bound_id(declared.name, declared.type)
-                for place, declared in enumerate(record.layout_properties, start=1)
-            },
-        }
+        _, promoted = props.placed(
+            record.layout_properties, start=len(record.fields) + 1
+        )
         remap = tool_layouts_service.Remap(
             statuses=lambda _: None,
-            properties=placed.get,
+            properties=made_ids.get,
+            promoted=promoted,
             community=False,
             people=frozenset(
                 place
                 for place, declared in enumerate(
                     (*record.fields, *record.layout_properties), start=1
                 )
-                if declared.type == MetadataType.user_reference
+                if declared.type == PropertyType.user_reference
             ),
             **await placed_community(
                 session,
                 CommunityNames.of(record),
+                initiative_id=initiative.id,
                 people=context.people,
                 member_handles=members,
             ),
@@ -1800,6 +1824,58 @@ async def _apply_collections(
         made += 1
     await session.flush()
     return {"collections": made}
+
+
+class _FolderRecord(SanitizedBaseModel):
+    """One folder as a backup carries it, after the one it is in, with what is
+    in it by the ids that had where it was exported."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: int
+    parent_id: int | None = None
+    tool: FolderTool
+    name: str = Field(min_length=1, max_length=255)
+    item_ids: list[int] = []
+
+
+async def _apply_folders(
+    session: AsyncSession,
+    initiative,
+    user: User,
+    payload: dict,
+    include: dict[str, bool] | None,
+    *,
+    context: ImportContext | None,
+) -> dict:
+    """Make each folder of a tool being imported, and note what is to be put
+    in it. Folders already here keep their names: one restored beside a folder
+    of its name is numbered, as a moved one is."""
+    from app.models.tenant.folder import Folder
+
+    if context is None:
+        return {}
+    made: dict[int, int] = {}
+    for raw in payload.get("folders") or []:
+        record = _FolderRecord.model_validate(raw)
+        if include is not None and not include.get(record.tool.value, True):
+            continue
+        folder = await folders_service.restore_folder(
+            session,
+            Folder(
+                initiative_id=initiative.id,
+                tool=record.tool,
+                parent_id=made.get(record.parent_id or 0),
+                name=record.name,
+                created_by=user.id,
+                created_by_kind=ActorKind.member,
+            ),
+        )
+        made[record.id] = folder.id  # ty: ignore[invalid-assignment] — flushed
+        context.folders |= dict.fromkeys(
+            ((record.tool.value, i) for i in record.item_ids), folder.id
+        )
+    return {"folders": len(made)}
 
 
 async def _apply_initiative_structure(
@@ -2093,6 +2169,10 @@ async def _apply_file_entry(
                 target_initiative=initiative,
                 importer=user,
             )
+            if context is not None:
+                await folders_service.place_new(
+                    session, Tool.file, file.id, initiative.id, context.folder_id
+                )
             if stored:
                 await file_versions.add_version(
                     session,

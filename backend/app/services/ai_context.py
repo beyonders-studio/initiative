@@ -36,8 +36,8 @@ from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.comment import Comment, in_thread, said_on
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyType
 from app.models.tenant.revision import Revision
 from app.models.tenant.tag import Tag
 from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory, TaskType
@@ -147,6 +147,7 @@ async def activity_context(
         tool=tool,
         tool_id=tool_id,
         since=start,
+        plugins=False,
         page_size=activity_feed.CANDIDATE_CHANGES,
     )
     told = [
@@ -219,8 +220,8 @@ async def _moved(
     since: datetime,
 ) -> dict[tuple[str, int], dict[str, tuple[Any, Any]]]:
     """What each of ``items``' own fields went from and to since ``since``, by
-    people other than the reader, as the items' history says: like the feed,
-    a plug-in's change and one nobody made (a sweep) tell nothing.
+    people other than the reader, as the items' history says: a
+    plug-in's change and one nobody made (a sweep) tell nothing.
 
     Read on the reader's session, so only what they can read of it is told
     (``revisions_path``: whoever can edit the item). Only a field its table's
@@ -308,11 +309,11 @@ def _shown(field: PropertySummary) -> Any:
         if isinstance(value, list):
             return [labels.get(item, item) for item in value]
         return labels.get(value, value)
-    if field.type is MetadataType.user_reference and isinstance(value, dict):
+    if field.type is PropertyType.user_reference and isinstance(value, dict):
         return display_name(SimpleNamespace(**value))
-    if field.type is MetadataType.file and isinstance(value, dict):
+    if field.type is PropertyType.file and isinstance(value, dict):
         return value.get("name")
-    if field.type is MetadataType.signature and isinstance(value, dict):
+    if field.type is PropertyType.signature and isinstance(value, dict):
         return f"{value['name']}, {value['signed_at']}"
     return value
 

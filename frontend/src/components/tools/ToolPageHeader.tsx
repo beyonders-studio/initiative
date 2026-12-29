@@ -2,8 +2,8 @@
  * The head of every tool page: a band in the initiative's colour that runs the
  * width of the content area and up under the shell's sticky bar, fading into
  * the page. On it, three rows: the breadcrumb with Settings across from it and
- * nothing else; the name and description; and the tool chest, the strip of
- * what the tool is and what only it has.
+ * nothing else; the name, its own properties and its description; and the
+ * tool chest, the strip of what the tool is and what only it has.
  *
  * The breadcrumb names where the page lives and the title names the page, so
  * neither repeats the other. The colour is the initiative's on every tool, so
@@ -71,7 +71,10 @@ export interface ToolPageHeaderProps {
   modeSwitch?: ReactNode;
   /** Beside the title: a status. */
   titleExtras?: ReactNode;
-  /** Under the title: the description, a byline. */
+  /** Under the title: the tool's own properties (`ToolProperties`), which
+   *  are facts about it, as a document's sit under its title. */
+  properties?: ReactNode;
+  /** Under those: the description, a byline. */
   children?: ReactNode;
   /** The tool chest under the name and description. */
   chest?: ReactNode;
@@ -89,6 +92,7 @@ export const ToolPageHeader = ({
   starId,
   modeSwitch,
   titleExtras,
+  properties,
   children,
   chest,
 }: ToolPageHeaderProps) => {
@@ -161,6 +165,7 @@ export const ToolPageHeader = ({
             ) : null}
             {titleExtras}
           </div>
+          {properties}
           {children}
         </div>
       </div>

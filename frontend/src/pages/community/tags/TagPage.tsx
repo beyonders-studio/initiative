@@ -4,6 +4,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { TagMenuItems } from "@/components/tags/TagMenu";
+import { useCanManageTag } from "@/hooks/useCanManageTag";
+import { useInitiatives } from "@/hooks/useInitiatives";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useDeleteTag, useTag, useTagCounts, useUpdateTag } from "@/hooks/useTags";
 import {
@@ -16,6 +19,7 @@ import {
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { Input } from "@/ui/input";
 import { colorCss } from "@/ui/lib/colors";
 import { TableSkeleton, TagDetailSkeleton } from "@/ui/page-skeletons";
@@ -30,10 +34,19 @@ export const TagPage = () => {
 
   const router = useRouter();
   const navigate = useNavigate();
-  const { tool: toolSegment } = useSearch({ strict: false }) as { tool?: string };
+  const { tool: toolSegment, choice } = useSearch({ strict: false }) as {
+    tool?: string;
+    choice?: string;
+  };
 
   const { data: tag, isLoading: tagLoading, error: tagError } = useTag(tagId);
-  const { data: tagCounts, isError: countsFailed, refetch: refetchCounts } = useTagCounts(tagId);
+  const {
+    data: tagCounts,
+    isError: countsFailed,
+    refetch: refetchCounts,
+  } = useTagCounts(tagId, choice);
+  const { data: initiatives = [] } = useInitiatives();
+  const canManage = useCanManageTag(initiatives);
   const deleteTagMutation = useDeleteTag();
   const updateTagMutation = useUpdateTag();
 
@@ -117,47 +130,66 @@ export const TagPage = () => {
     ({ count }) => count > 0
   );
   const requested = toolSegment ? toolForRouteSegment(toolSegment) : null;
+  // Narrowed to one choice of a choice tag, it is named as its row is.
+  const choiceLabel = choice
+    ? (tag.options?.find((option) => option.value === choice)?.label ?? choice)
+    : null;
   const selected = groups.find(({ tool }) => tool === requested)?.tool ?? groups[0]?.tool ?? null;
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <TagIcon className="h-8 w-8 shrink-0" style={{ color: colorCss(tag.color) }} />
-          <div>
-            {isEditing ? (
-              <div className="flex items-center gap-2">
-                <Input
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="h-9 w-64"
-                  autoFocus
-                />
-                <ColorPickerPopover required value={editColor} onChange={setEditColor} />
-                <Button
-                  size="sm"
-                  onClick={() => void handleSaveEdit()}
-                  disabled={!editName.trim() || updateTagMutation.isPending}
-                >
-                  {updateTagMutation.isPending ? t("detail.saving") : t("detail.save")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={handleCancelEdit}>
-                  {t("common:cancel")}
-                </Button>
+        {/* The tag's menu, whose Edit and Delete are the buttons beside it. */}
+        <ContextMenu>
+          <ContextMenuTrigger asChild disabled={isEditing}>
+            <div className="flex items-center gap-3">
+              <TagIcon className="h-8 w-8 shrink-0" style={{ color: colorCss(tag.color) }} />
+              <div>
+                {isEditing ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="h-9 w-64"
+                      autoFocus
+                    />
+                    <ColorPickerPopover required value={editColor} onChange={setEditColor} />
+                    <Button
+                      size="sm"
+                      onClick={() => void handleSaveEdit()}
+                      disabled={!editName.trim() || updateTagMutation.isPending}
+                    >
+                      {updateTagMutation.isPending ? t("detail.saving") : t("detail.save")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={handleCancelEdit}>
+                      {t("common:cancel")}
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <h1 className="font-semibold text-3xl tracking-tight">
+                      {choiceLabel ? `${tag.name}: ${choiceLabel}` : tag.name}
+                    </h1>
+                    <p className="text-muted-foreground text-sm">
+                      {t("detail.taggedItems", { count: totalCount })}
+                    </p>
+                  </>
+                )}
               </div>
-            ) : (
-              <>
-                <h1 className="font-semibold text-3xl tracking-tight">{tag.name}</h1>
-                <p className="text-muted-foreground text-sm">
-                  {t("detail.taggedItems", { count: totalCount })}
-                </p>
-              </>
-            )}
-          </div>
-        </div>
+            </div>
+          </ContextMenuTrigger>
+          {/* Edit focuses the name field it opens, which closing would take back. */}
+          <ContextMenuContent onCloseAutoFocus={(event) => event.preventDefault()}>
+            <TagMenuItems
+              tag={tag}
+              onEdit={handleStartEdit}
+              onDelete={() => setConfirmingDelete(true)}
+            />
+          </ContextMenuContent>
+        </ContextMenu>
 
-        {!isEditing && (
+        {!isEditing && canManage(tag) && (
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={handleStartEdit}>
               <Settings className="h-4 w-4" />
@@ -192,7 +224,7 @@ export const TagPage = () => {
           onValueChange={(value) =>
             void navigate({
               to: ".",
-              search: { tool: toolRouteSegment(value as Tool) },
+              search: { tool: toolRouteSegment(value as Tool), choice },
               replace: true,
             })
           }
@@ -214,7 +246,7 @@ export const TagPage = () => {
           </TabsBar>
           {groups.map(({ tool }) => (
             <TabsContent key={tool} value={tool}>
-              <TagToolTab tool={tool} tagId={tag.id} counts={counts} />
+              <TagToolTab tool={tool} tagId={tag.id} choice={choice} counts={counts} />
             </TabsContent>
           ))}
         </Tabs>

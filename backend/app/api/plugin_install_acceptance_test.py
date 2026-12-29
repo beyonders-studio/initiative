@@ -28,6 +28,7 @@ from app.core.identity_boundary import BoundaryPhase
 from app.core.image_headers import validate_image
 from app.core.messages import PluginMessages
 from app.core.plugin_scopes import ALL_SCOPES
+from app.core.tools import Tool
 from app.db.search_index import COMMENT_PREVIEW_CHARS
 from app.main import app
 from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
@@ -37,8 +38,8 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment
 from app.models.tenant.file import File
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.plugin_placement import PluginPlacement
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.services.marketplace import plugin_refs
 from app.services.platform import user_avatars
@@ -46,6 +47,7 @@ from app.services.platform.user_avatars_test import png
 from app.testing import (
     create_comment,
     create_file,
+    create_folder,
     create_guild_calendar,
     create_post,
     create_project,
@@ -562,8 +564,7 @@ async def test_a_person_is_named_to_a_plugin_only_under_members_read(
     client, session, acting_user, role_session
 ):
     await lift_person_and_guild_ids(session)
-    # A property's definition is read under initiatives:read.
-    reads = ["projects:read", "comments:read", "initiatives:read"]
+    reads = ["projects:read", "comments:read"]
     installed = await install_plugin(
         session, acting_user, role_session, granted=[*reads, "members:read"]
     )
@@ -576,7 +577,11 @@ async def test_a_person_is_named_to_a_plugin_only_under_members_read(
     task = await create_task(session, project, assignees=[seat.user])
     await create_comment(session, seat.user, task=task)
     owner = await create_property_definition(
-        session, installed.placed, name="Owner", type=MetadataType.user_reference
+        session,
+        installed.placed,
+        name="Owner",
+        type=PropertyType.user_reference,
+        project=project,
     )
     await create_property_value(session, task, owner, value_user_id=seat.user.id)
     guild_id = installed.guild.id
@@ -880,7 +885,8 @@ async def test_a_mention_it_writes_is_stored_by_row_id(
     [ref] = [
         item["id"]
         for item in members.json()["items"]
-        if item["username"] == member.user.username
+        if (item["username"], item["discriminator"])
+        == (member.user.username, member.user.discriminator)
     ]
 
     posted = await client.post(
@@ -953,6 +959,33 @@ async def _suggest(client: Any, installed: Any, headers: dict[str, str], **param
     return await client.get(
         guild_url(installed.guild.id, "/search/suggest"), headers=headers, params=params
     )
+
+
+async def test_suggests_the_folders_of_the_tools_it_reads(
+    client, session, acting_user, role_session
+):
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=["files:read", "tags:read"]
+    )
+    seat = installed.seat.user
+    files, _projects = [
+        await create_folder(
+            session, installed.placed, seat, name=f"harbor {tool.value}", tool=tool
+        )
+        for tool in (Tool.file, Tool.project)
+    ]
+    asked = {"search": "harbor", "types": ["folder"]}
+
+    found = await _suggest(
+        client, installed, install_headers(installed, ["files:read"]), **asked
+    )
+    assert found.status_code == 200, found.text
+    assert [r["entity_id"] for r in found.json()["items"]] == [files.id]
+
+    refused = await _suggest(
+        client, installed, install_headers(installed, ["tags:read"]), **asked
+    )
+    assert refused.status_code == 403
 
 
 async def test_suggests_only_what_it_could_read(

@@ -2,10 +2,11 @@ import type { FlatNamespace } from "i18next";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ResourceGrantSchema, Tool } from "@/api/generated/initiativeAPI.schemas";
+import type { FolderRead, ResourceGrantSchema, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { CreateAccessSection } from "@/components/access/CreateAccessSection";
 import { DEFAULT_GRANTS } from "@/components/access/grants";
 import { BrowseMarketplaceButton } from "@/components/tools/BrowseMarketplaceButton";
+import { CreateInFolderField } from "@/components/tools/folders/CreateInFolderField";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useToolCreateAccess } from "@/hooks/useInitiativeAccess";
 import { useInitiatives } from "@/hooks/useInitiatives";
@@ -44,6 +45,7 @@ type ToolCreatePayload = {
   name: string;
   description?: string;
   initiative_id?: number;
+  folder_id?: number;
   grants: ResourceGrantSchema[];
 };
 
@@ -66,6 +68,8 @@ export type CreateToolDialogProps = DialogProps & {
   /** Create one belonging to the community rather than to any initiative, the way
    * the calendar plug-in's own calendars do. There is no initiative to pick. */
   communityScope?: boolean;
+  /** The folder it is made in, which the dialog names; none without one. */
+  folder?: Pick<FolderRead, "id" | "name"> | null;
   /** False for a tool that carries no description: a contact. */
   hasDescription?: boolean;
   /** False starts the access section closed, under a long form of the tool's own. */
@@ -100,6 +104,7 @@ export const CreateToolDialog = ({
   initiativeId,
   defaultInitiativeId,
   communityScope = false,
+  folder = null,
   hasDescription = true,
   accessDefaultOpen = true,
   extra,
@@ -178,6 +183,7 @@ export const CreateToolDialog = ({
       description: description.trim() || undefined,
       // Omitted for a community-level one: no initiative is what makes it one.
       ...(effectiveInitiativeId ? { initiative_id: effectiveInitiativeId } : {}),
+      ...(folder ? { folder_id: folder.id } : {}),
       grants,
     });
   };
@@ -252,6 +258,8 @@ export const CreateToolDialog = ({
               )}
             </Field>
           )}
+
+          {folder ? <CreateInFolderField folder={folder} /> : null}
 
           <CreateAccessSection
             initiativeId={effectiveInitiativeId}

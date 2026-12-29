@@ -2,6 +2,7 @@ import { Building2, Mail, Phone, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { type ContactSummary, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { getInitials } from "@/lib/initials";
 import { toolDetailRoute } from "@/lib/tools";
@@ -53,6 +54,13 @@ export const ContactCard = ({ contact }: { contact: ContactSummary }) => {
       to={toolDetailRoute(Tool.contact, contact.initiative_id, contact.id)}
       name={contact.name}
       tags={contact.tags}
+      folder={
+        <RowFolderPath
+          tool={Tool.contact}
+          initiativeId={contact.initiative_id}
+          folderId={contact.folder_id}
+        />
+      }
       mark={<ContactAvatar contact={contact} />}
     >
       <p className="text-muted-foreground text-xs">

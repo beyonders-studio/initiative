@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 
 import type { InitiativeRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { TagBadgeList } from "@/components/tags/TagBadge";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { MentionText } from "@/components/user/MentionText";
 import { communityPath } from "@/lib/communityUrl";
 import { TOOL_HAS_DETAIL, type ToolRow } from "@/lib/toolRows";
@@ -48,15 +49,21 @@ const detailColumnKey = (tool: Tool): DetailColumnKey =>
 const initiativeKey = (communityId: number | null, initiativeId: number) =>
   `${communityId}:${initiativeId}`;
 
-const NameCell = ({ row }: { row: ToolRow }) => (
+/** A row's name, with the folders it is in under it where `folders` says. */
+const NameCell = ({ tool, row, folders }: { tool: Tool; row: ToolRow; folders: boolean }) => (
   <div className="flex min-w-[220px] items-center gap-2 sm:min-w-0">
     {row.glyph}
-    <Link
-      to={communityPath(row.communityId, row.href)}
-      className="truncate font-medium text-primary hover:underline"
-    >
-      {row.name}
-    </Link>
+    <div className="min-w-0">
+      <Link
+        to={communityPath(row.communityId, row.href)}
+        className="block truncate font-medium text-primary hover:underline"
+      >
+        {row.name}
+      </Link>
+      {folders ? (
+        <RowFolderPath tool={tool} initiativeId={row.initiativeId} folderId={row.folderId} />
+      ) : null}
+    </div>
   </div>
 );
 
@@ -233,7 +240,10 @@ export const ToolTable = ({
       {
         accessorKey: "name",
         header: header("name", t("columns.name")),
-        cell: ({ row }) => <NameCell row={row.original} />,
+        // Folders are read from the community open, where another
+        // community's initiative ids name other folders: a table across
+        // communities draws none.
+        cell: ({ row }) => <NameCell tool={tool} row={row.original} folders={!communities} />,
         enableSorting: sortFields.includes("name"),
         enableHiding: false,
       },

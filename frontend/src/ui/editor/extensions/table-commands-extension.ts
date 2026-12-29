@@ -27,6 +27,7 @@ import {
 } from "lexical";
 
 import { $cellBlock, $selectedCells } from "@/ui/editor/extensions/table-cell-format-extension";
+import { rowHeight } from "@/ui/editor/page-flow";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { host } from "@/ui/host";
 
@@ -168,7 +169,10 @@ export function $distributeRows(
     .filter($isTableRowNode)
     .slice(top, bottom + 1);
   const height = Math.max(
-    ...rows.map((row) => editor.getElementByKey(row.getKey())?.offsetHeight ?? 0)
+    ...rows.map((row) => {
+      const element = editor.getElementByKey(row.getKey());
+      return element ? rowHeight(element) : 0;
+    })
   );
   if (height > 0) for (const row of rows) row.setHeight(height);
 }

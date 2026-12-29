@@ -13,6 +13,10 @@
     "reminder": {
       "title": "Reminder",
       "body": "{{task}}"
+    },
+    "approvalRequested": {
+      "title": "Asked to approve",
+      "body": "{{asker}} asks you to approve {{title}}"
     }
   },
   "comingUp": {

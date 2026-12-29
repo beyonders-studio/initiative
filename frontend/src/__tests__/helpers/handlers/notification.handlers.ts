@@ -98,4 +98,16 @@ export const notificationHandlers = [
   http.get("/api/v1/notifications", () =>
     HttpResponse.json({ notifications: [], unread_count: 0, next_cursor: null })
   ),
+  // A server with no push service set up.
+  http.get("/api/v1/settings/fcm-config", () =>
+    HttpResponse.json({
+      enabled: false,
+      project_id: null,
+      application_id: null,
+      api_key: null,
+      sender_id: null,
+      push_relay_server_id: null,
+      android_via_relay: false,
+    })
+  ),
 ];

@@ -40,6 +40,7 @@ import {
 import {
   INSTANCE_LAYOUT_TOOLS,
   isBuiltInTool,
+  PROPERTY_ITEMS,
   toolDetailRoute,
   toolSettingsSectionRoute,
 } from "@/lib/tools";
@@ -167,6 +168,17 @@ export const ToolSettingsLayout = ({
       label: tab.label,
       path: sectionPath(tab.value),
     })),
+    // A tool in an initiative whose items carry its own properties: a
+    // built-in that holds items, or a tool plug-in with item tables under its
+    // own. A community's own tool holds none.
+    {
+      value: "properties",
+      label: t("common:toolSettings.tabProperties"),
+      path: sectionPath("properties"),
+      visible:
+        entity.initiative_id != null &&
+        (plugin ? plugin.table.items.length > 0 : PROPERTY_ITEMS[tool] !== undefined),
+    },
     // Advanced holds a tool's own extra operations, duplicating, archiving,
     // exporting and deletion, so it is offered only when this entity has one
     // of them to offer.

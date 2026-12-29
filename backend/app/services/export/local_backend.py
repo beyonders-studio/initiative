@@ -25,9 +25,14 @@ import asyncio
 import json
 import logging
 import re
-from functools import lru_cache
+from contextlib import suppress
+from functools import cache, lru_cache
 from pathlib import Path
+from typing import Any
 
+from docx.image.image import Image
+
+from app.core.image_headers import read_image_header
 from app.services.export import faces, lexical, spreadsheet, tabular, typst_pool
 from app.services.export.contract import (
     RenderedArtifact,
@@ -114,6 +119,8 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
         else None
     )
     content_type = _CONTENT_TYPES[format]
+    if format in ("pdf", "docx", "md") and "blocks" in item.data:
+        lexical.write_dates(item.data["blocks"], item.data.get("now"))
     if format in ("pdf", "docx") and "blocks" in item.data:
         # A PDF draws a document's shapes, and a Word file names their presets.
         lexical.draw_shapes(item.data["blocks"])
@@ -158,7 +165,7 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
     elif format == "docx":
         content = lexical.render_docx(
             item.data,
-            _blob_reader(req.guild_id),
+            _word_reader(req.guild_id),
             fonts={
                 # The app's own, which few readers have.
                 "Outfit": {
@@ -214,6 +221,24 @@ def _blob_reader(guild_id: int):
         return b"".join(blob.stream or ())
 
     return read
+
+
+def _word_reader(guild_id: int) -> lexical.ReadBlob:
+    """:func:`_blob_reader` for a Word file, which holds no WebP: one is
+    redrawn as a picture it can show, once however often the file shows it."""
+    from app.services.tenant import thumbnails
+
+    read = _blob_reader(guild_id)
+
+    @cache
+    def read_for_word(key: str) -> bytes:
+        data = read(key)
+        header = read_image_header(data)
+        if header is not None and header.content_type == "image/webp":
+            return thumbnails.for_word(data, key)
+        return data
+
+    return read_for_word
 
 
 @lru_cache(maxsize=8)
@@ -287,6 +312,8 @@ def _compile_with_assets(
         ):
             (brand_dir / f"{index}.ttf").write_bytes(cut)
         staged: set[str] = set()
+        # How many pixels wide each picture is, for one drawn at its own size.
+        naturals: dict[str, int] = {}
         for asset in item.data.get("assets") or []:
             try:
                 content = read(asset["key"])
@@ -297,6 +324,10 @@ def _compile_with_assets(
             # Names come from safe_filename_component — no traversal.
             (assets_dir / asset["name"]).write_bytes(content)
             staged.add(asset["name"])
+            # Read from its header, never decoded; one of a kind python-docx
+            # doesn't know is measured by Typst.
+            with suppress(Exception):
+                naturals[asset["name"]] = Image.from_blob(content).px_width
         # Inline assets (filename -> bytes) are already validated (raster,
         # size-capped) at the branding layer; filenames are literals we choose.
         for name, blob in item.assets_inline.items():
@@ -305,33 +336,58 @@ def _compile_with_assets(
 
         # Typst FAILS the compile on a missing image file, so any picture
         # whose asset didn't stage degrades to its alt text: an image block,
-        # or a picture in a table cell's runs. A callout and a column hold
+        # or a picture in a table cell's or a header's runs. A callout and a column hold
         # blocks of their own, so the walk goes into them too.
         def alt_run(picture: dict) -> dict | None:
             if picture.get("asset") and picture["asset"] not in staged:
                 return {"text": picture.get("alt") or "[image]"}
             return None
 
+        def sized(picture: dict) -> dict:
+            natural = naturals.get(picture.get("asset") or "")
+            return {**picture, "natural": natural} if natural else picture
+
+        def bulleted(block: dict) -> dict:
+            """A list whose own bullet didn't stage has the usual one."""
+            asset = (block.get("bullet") or {}).get("asset")
+            return {
+                **block,
+                "bullet": {}
+                if asset and asset not in staged
+                else block.get("bullet") or {},
+                "items": [
+                    {
+                        **item,
+                        "children": [bulleted(c) for c in item.get("children") or []],
+                    }
+                    for item in block.get("items") or []
+                ],
+            }
+
+        def in_runs(value: Any) -> Any:
+            """The same for each picture among the words anywhere in ``value``."""
+            if isinstance(value, list):
+                return [in_runs(each) for each in value]
+            if not isinstance(value, dict):
+                return value
+            if picture := value.get("picture"):
+                return alt_run(picture) or {"picture": sized(picture)}
+            return {key: in_runs(each) for key, each in value.items()}
+
         def degrade(blocks: list) -> list:
             out = []
             for b in blocks:
                 if b.get("type") == "image" and (run := alt_run(b)):
                     b = {"type": "paragraph", "runs": [run]}
+                elif b.get("type") == "image":
+                    b = sized(b)
                 elif b.get("type") == "table":
-                    b = {
-                        **b,
-                        "rows": [
-                            [
-                                [
-                                    ("picture" in r and alt_run(r["picture"])) or r
-                                    for r in cell
-                                ]
-                                for cell in row
-                            ]
-                            for row in b.get("rows") or []
-                        ],
-                    }
-                elif b.get("type") == "callout":
+                    b = {**b, "rows": in_runs(b.get("rows") or [])}
+                elif b.get("type") == "list":
+                    b = bulleted(b)
+                elif b.get("type") == "headerfooter":
+                    b = {**b, "blocks": in_runs(degrade(b["blocks"]))}
+                elif b.get("type") in ("callout", "shape"):
                     b = {**b, "blocks": degrade(b.get("blocks") or [])}
                 elif b.get("type") == "columns":
                     b = {**b, "columns": [degrade(c) for c in b.get("columns") or []]}

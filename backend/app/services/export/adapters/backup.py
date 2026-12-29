@@ -236,7 +236,7 @@ async def _resolve_scope(
     initiative = (await session.exec(statement)).one_or_none()
     if initiative is None:
         # Unreachable initiative — indistinguishable from absent.
-        raise ExportError(ExportMessages.EXPORT_INVALID_PARAMS, status_code=404)
+        raise ExportError(InitiativeMessages.NOT_FOUND, status_code=404)
     # An initiative's export is its settings' to take: those who manage it.
     if "manage" not in (initiative.actions or ()):
         raise ExportError(InitiativeMessages.MANAGER_REQUIRED, status_code=403)
@@ -641,6 +641,7 @@ class _ScopeBuilder:
         await self._add_initiative_structure(initiative, folder)
         await self._add_initiative_properties(initiative, folder)
         await self._add_initiative_collections(initiative, folder)
+        await self._add_initiative_folders(initiative, folder)
         await self._add_shared_layouts(initiative, folder)
         await self._link_wiki_files(initiative)
         await self._record_pins(initiative)
@@ -882,10 +883,10 @@ class _ScopeBuilder:
                 "uploads_excluded",
             )
             return True
-        self._add_uploaded_file(file, initiative, path_stem, _file_metadata(file))
+        self._add_uploaded_file(file, initiative, path_stem, _file_properties(file))
         return True
 
-    def _add_uploaded_file(self, file, initiative, path_stem: str, metadata) -> None:
+    def _add_uploaded_file(self, file, initiative, path_stem: str, values) -> None:
         from app.schemas.tenant.backup_export import ManifestEntry
 
         self._refs.setdefault(Tool.file.value, set()).add(file.id)
@@ -908,8 +909,8 @@ class _ScopeBuilder:
                     entity_id=file.id,
                     title=file.name,
                     initiative_id=initiative.id,
-                    tags=metadata["tags"],
-                    properties=metadata["properties"],
+                    tags=values["tags"],
+                    properties=values["properties"],
                     asset=asset_path,
                 )
             )
@@ -1360,25 +1361,26 @@ class _ScopeBuilder:
         )
 
     async def _add_initiative_properties(self, initiative, folder: str) -> None:
-        """The initiative's property definitions.
+        """The initiative's tags that hold a value, as definitions.
 
-        Envelopes carry property VALUES by name and type; the definitions are
-        what say a property exists at all, what a select may be set to, and
-        what order they read in. Without them an import rebuilds a definition
-        from the first value it sees, so a select arrives holding only the
-        options somebody happened to use.
+        Envelopes carry their VALUES by name and type; the definitions are
+        what say a tag exists at all, what a select may be set to, and what
+        order they read in. Without them an import rebuilds one from the first
+        value it sees, so a select arrives holding only the options somebody
+        happened to use. An archive from before tags held values carries the
+        initiative's fields here, which a restore reads as its tags.
         """
         if self.mode != "backup":
             return
-        from sqlmodel import select
+        from sqlmodel import col, select
 
-        from app.models.tenant.metadata import MetadataDefinition
+        from app.models.tenant.tag import Tag
 
         rows = list(
             await self.session.exec(
-                select(MetadataDefinition)
-                .where(MetadataDefinition.of_initiative(initiative.id))
-                .order_by(MetadataDefinition.position.asc())
+                select(Tag)
+                .where(Tag.initiative_id == initiative.id, col(Tag.type).is_not(None))
+                .order_by(col(Tag.position).asc())
             )
         )
         if not rows:
@@ -1403,8 +1405,8 @@ class _ScopeBuilder:
 
     async def _add_initiative_collections(self, initiative, folder: str) -> None:
         """The initiative's collections the creator can see, each under the id
-        it has here, holding its files by theirs, with its metadata, each
-        file's values of it and its layouts, which name its metadata by place:
+        it has here, holding its files by theirs, with its properties, each
+        file's values of them and its layouts, which name its properties by place:
         an import puts each one together from the files it made of them."""
         if self.mode != "backup" or not _included(self.params, Tool.file.value):
             return
@@ -1412,11 +1414,10 @@ class _ScopeBuilder:
 
         from app.models.tenant.collection import Collection, CollectionFile
         from app.models.tenant.file import File
-        from app.models.tenant.metadata import MetadataType
+        from app.models.tenant.property import PropertyType
         from app.services.export.property_values import property_export_dict
-        from app.services.import_engine.common import load_initiative_properties
         from app.services.tenant import collections as collections_service
-        from app.services.tenant import metadata as metadata_service
+        from app.services.tenant import properties as properties_service
         from app.services.tenant import tags as tags_service
         from app.services.tenant import tool_layouts as tool_layouts_service
         from app.services.tenant.layout_community import carry_community
@@ -1444,12 +1445,12 @@ class _ScopeBuilder:
         ):
             held.setdefault(collection_id, []).append(file_id)
         await tags_service.annotate_tags(self.session, rows)
-        await metadata_service.annotate_properties(self.session, rows)
-        fields = await collections_service.metadata_of(
+        await properties_service.annotate_properties(self.session, rows)
+        fields = await collections_service.properties_of(
             self.session, [row.id for row in rows]
         )
         values = {
-            row.id: await metadata_service.summaries_by_id(
+            row.id: await properties_service.summaries_by_id(
                 self.session,
                 Tool.file.value,
                 held.get(row.id, []),
@@ -1458,37 +1459,18 @@ class _ScopeBuilder:
             for row in rows
         }
 
-        properties = {
-            definition.id: definition
-            for definition in (
-                await load_initiative_properties(
-                    self.session, initiative_id=initiative.id
-                )
-            ).values()
-        }
-
         async def layouts(row) -> dict:
-            """The collection's layouts, naming its metadata by place, and
-            the initiative's properties they name at the places after it
-            (``layout_properties``)."""
+            """The collection's layouts, naming its properties by place, and
+            the tags, people and plug-ins they name by place in lists of their
+            names (``layout_community``)."""
             own = fields.get(row.id, [])
             places = {field.id: place for place, field in enumerate(own, start=1)}
-            named: list = []
-
-            def place(property_id: int) -> int | None:
-                if property_id not in places and property_id in properties:
-                    named.append(properties[property_id])
-                    places[property_id] = len(places) + 1
-                return places.get(property_id)
-
             remap = tool_layouts_service.Remap(
                 statuses=lambda _: None,
-                properties=place,
+                properties=places.get,
                 community=False,
                 people=frozenset(
-                    defn.id
-                    for defn in (*own, *properties.values())
-                    if defn.type == MetadataType.user_reference
+                    defn.id for defn in own if defn.type == PropertyType.user_reference
                 ),
             )
             rows = await tool_layouts_service.list_rows(
@@ -1503,7 +1485,6 @@ class _ScopeBuilder:
                     {"kind": layout.kind, "definition": definition}
                     for layout, definition in zip(rows, definitions)
                 ],
-                "layout_properties": [_definition_record(defn) for defn in named],
                 **community.as_fields(),
             }
 
@@ -1520,7 +1501,7 @@ class _ScopeBuilder:
                     if row.cover_file_id in held.get(row.id, [])
                     else None,
                     "file_ids": held.get(row.id, []),
-                    **_file_metadata(row),
+                    **_file_properties(row),
                     "fields": [
                         _definition_record(field) for field in fields.get(row.id, [])
                     ],
@@ -1546,19 +1527,73 @@ class _ScopeBuilder:
             initiative_id=initiative.id,
         )
 
+    async def _add_initiative_folders(self, initiative, folder: str) -> None:
+        """The folders the creator is shown of each tool in the backup, those
+        above first, each holding what is in it the creator can open by the
+        ids that has here."""
+        if self.mode != "backup":
+            return
+        from sqlmodel import select
+
+        from app.models.tenant.folder import FolderItem
+        from app.services.tenant import folders as folders_service
+
+        rows = {
+            row.id: row
+            for row in await folders_service.list_folders(self.session, initiative.id)
+            if _included(self.params, row.tool)
+        }
+        if not rows:
+            return
+        held: dict[int, list[int]] = {}
+        for tool in {Tool(row.tool) for row in rows.values()}:
+            model = folders_service.MODELS[tool]
+            for folder_id, item_id in await self.session.exec(
+                select(FolderItem.folder_id, FolderItem.item_id)
+                .join(model, model.id == FolderItem.item_id)
+                .where(
+                    FolderItem.initiative_id == initiative.id, FolderItem.tool == tool
+                )
+            ):
+                held.setdefault(folder_id, []).append(item_id)
+        payload = {
+            "type": "initiative-folders",
+            "schema_version": 1,
+            "initiative_id": initiative.id,
+            "folders": [
+                {
+                    "id": row.id,
+                    "tool": row.tool,
+                    "parent_id": row.parent_id,
+                    "name": row.name,
+                    "item_ids": held.get(row.id, []),
+                }
+                for row in folders_service.parents_first(rows)
+            ],
+        }
+        path = f"{folder}/folders.json"
+        await self._append_backup(
+            RenderItem(key=path, data=payload, filename=path, format="json"),
+            path=path,
+            tool=_STRUCTURAL_TOOL,
+            type="initiative-folders",
+            schema_version=1,
+            entity_id=initiative.id,
+            title=initiative.name,
+            initiative_id=initiative.id,
+        )
+
     async def _add_shared_layouts(self, initiative, folder: str) -> None:
         """How the initiative lists what its tools hold where they are laid
         out once for the whole initiative rather than per item — its calendar,
-        its notices, a tool plug-in's own lists — naming its properties by
-        place after their definitions, and the community's tags, people and
-        plug-ins by place in lists of their names (``layout_community``)."""
+        its notices, a tool plug-in's own lists — naming the tags, people and
+        plug-ins they name by place in lists of their names
+        (``layout_community``)."""
         if self.mode != "backup":
             return
         from sqlmodel import col, select
 
-        from app.models.tenant.metadata import MetadataType
         from app.models.tenant.tool_layout import ToolLayout
-        from app.services.import_engine.common import load_initiative_properties
         from app.services.tenant import tool_layouts as tool_layouts_service
         from app.services.tenant.layout_community import carry_community
 
@@ -1574,33 +1609,11 @@ class _ScopeBuilder:
         )
         if not rows:
             return
-        properties = {
-            definition.id: definition
-            for definition in (
-                await load_initiative_properties(
-                    self.session, initiative_id=initiative.id
-                )
-            ).values()
-        }
-        places: dict[int, int] = {}
-
-        def place(property_id: int) -> int | None:
-            if property_id not in properties:
-                return None
-            return places.setdefault(property_id, len(places) + 1)
-
         definitions, community = await carry_community(
             self.session,
             [row.definition for row in rows],
             tool_layouts_service.Remap(
-                statuses=lambda _: None,
-                properties=place,
-                community=False,
-                people=frozenset(
-                    defn.id
-                    for defn in properties.values()
-                    if defn.type == MetadataType.user_reference
-                ),
+                statuses=lambda _: None, properties=lambda _: None, community=False
             ),
         )
         payload = {
@@ -1610,9 +1623,6 @@ class _ScopeBuilder:
             "layouts": [
                 {"tool": row.tool, "kind": row.kind, "definition": definition}
                 for row, definition in zip(rows, definitions)
-            ],
-            "layout_properties": [
-                _definition_record(properties[property_id]) for property_id in places
             ],
             **community.as_fields(),
         }
@@ -1962,11 +1972,11 @@ def _definition_record(definition) -> dict:
     }
 
 
-def _file_metadata(file) -> dict:
-    from app.services.export.property_values import exported_properties
+def _file_properties(file) -> dict:
+    from app.services.export.property_values import exported_properties, plain_tags
 
     return {
-        "tags": sorted(tag.name for tag in file.tags or []),
+        "tags": sorted(tag.name for tag in plain_tags(file)),
         "properties": exported_properties(file),
     }
 

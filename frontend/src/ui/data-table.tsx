@@ -6,6 +6,7 @@ import {
   flexRender,
   type GroupingState,
   type PaginationState,
+  type Renderable,
   type RowData,
   type RowSelectionState,
   type SortingState,
@@ -29,6 +30,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
+import { ContextMenuArea } from "@/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -67,6 +69,9 @@ interface DataTableProps<TData extends RowData> {
   columns: AppColumnDef<TData>[];
   data: TData[];
   rowWrapper?: (props: DataTableRowWrapperProps<TData>) => ReactNode;
+  /** The menu a right click or a long press on a row opens: its
+   *  `ContextMenuContent`, and any dialog its entries open. */
+  rowMenu?: (row: TData) => ReactNode;
   /** Wraps a group's header row, as ``rowWrapper`` does a row: it renders the
    *  row element around ``children``. */
   groupRowWrapper?: (props: DataTableRowWrapperProps<TData>) => ReactNode;
@@ -175,6 +180,7 @@ export function DataTable<TData extends RowData>({
   columns,
   data,
   rowWrapper,
+  rowMenu,
   groupRowWrapper,
   enableFilterInput = false,
   filterInputPlaceholder,
@@ -713,9 +719,9 @@ export function DataTable<TData extends RowData>({
           {headerGroup.headers.map((header) => {
             return (
               <TableHead key={header.id}>
-                {header.isPlaceholder
-                  ? null
-                  : flexRender(header.column.columnDef.header, header.getContext())}
+                {header.isPlaceholder ? null : (
+                  <ColumnSlot render={header.column.columnDef.header} props={header.getContext()} />
+                )}
               </TableHead>
             );
           })}
@@ -723,7 +729,7 @@ export function DataTable<TData extends RowData>({
       ))}
     </TableHeader>
   );
-  const body = (
+  const rowsBody = (
     <TableBody ref={bodyRef}>
       {rows.length ? (
         enableVirtualization ? (
@@ -749,6 +755,7 @@ export function DataTable<TData extends RowData>({
                   rowWrapper={rowWrapper}
                   groupRowWrapper={groupRowWrapper}
                   visibleColumnKey={visibleColumnKey}
+                  menu={Boolean(rowMenu)}
                 />
               );
             })}
@@ -773,13 +780,11 @@ export function DataTable<TData extends RowData>({
                 />
               );
             }
-            const cells = row
-              .getVisibleCells()
-              .map((cell) => (
-                <TableCell key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </TableCell>
-              ));
+            const cells = row.getVisibleCells().map((cell) => (
+              <TableCell key={cell.id} data-menu-item={rowMenu ? row.id : undefined}>
+                <ColumnSlot render={cell.column.columnDef.cell} props={cell.getContext()} />
+              </TableCell>
+            ));
             if (rowWrapper) {
               return (
                 <Fragment key={row.id}>
@@ -805,6 +810,18 @@ export function DataTable<TData extends RowData>({
         </TableRow>
       )}
     </TableBody>
+  );
+  const body = rowMenu ? (
+    <ContextMenuArea
+      menu={(id) => {
+        const row = table.getCoreRowModel().rowsById[id];
+        return row ? rowMenu(row.original) : null;
+      }}
+    >
+      {rowsBody}
+    </ContextMenuArea>
+  ) : (
+    rowsBody
   );
 
   return (
@@ -1155,6 +1172,24 @@ function GroupedRow<TData extends RowData>({
 }
 
 /**
+ * What a column draws in a header or a cell. The column's function is called
+ * here, not mounted as a component of its own: a caller rebuilds its columns
+ * when what they draw changes, and a new function would be a new component,
+ * remounting every cell and closing a menu open in one.
+ */
+function ColumnSlot<P extends object>({
+  render,
+  props,
+}: {
+  render: Renderable<P> | undefined;
+  props: P;
+}): ReactNode {
+  return typeof render === "function"
+    ? (render as (props: P) => ReactNode)(props)
+    : flexRender(render, props);
+}
+
+/**
  * Memoized cell content for virtual rows. Only re-renders when the underlying
  * row data, its selection, whether it is open or the columns change — NOT on
  * every scroll position update.
@@ -1166,10 +1201,13 @@ const MemoizedVirtualCells = memo(
     row,
     visibleColumnKey,
     isSelected,
+    menu,
   }: {
     row: AppRow<Record<string, unknown>>;
     visibleColumnKey: string;
     isSelected: boolean;
+    /** The table has a row menu, which each cell names its row for. */
+    menu: boolean;
     /** Read only by the comparison: a row's fold control draws whether it is open. */
     isExpanded: boolean;
     /** Read only by the comparison: the cells draw what the columns say, and
@@ -1180,8 +1218,8 @@ const MemoizedVirtualCells = memo(
     return (
       <>
         {row.getVisibleCells().map((cell) => (
-          <TableCell key={cell.id}>
-            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+          <TableCell key={cell.id} data-menu-item={menu ? row.id : undefined}>
+            <ColumnSlot render={cell.column.columnDef.cell} props={cell.getContext()} />
           </TableCell>
         ))}
       </>
@@ -1192,7 +1230,8 @@ const MemoizedVirtualCells = memo(
     prev.isSelected === next.isSelected &&
     prev.isExpanded === next.isExpanded &&
     prev.columns === next.columns &&
-    prev.visibleColumnKey === next.visibleColumnKey
+    prev.visibleColumnKey === next.visibleColumnKey &&
+    prev.menu === next.menu
 );
 
 function VirtualRow<TData extends RowData>({
@@ -1204,6 +1243,7 @@ function VirtualRow<TData extends RowData>({
   rowWrapper,
   groupRowWrapper,
   visibleColumnKey,
+  menu,
 }: {
   row: AppRow<TData>;
   virtualRow: { index: number; start: number; size: number };
@@ -1213,6 +1253,7 @@ function VirtualRow<TData extends RowData>({
   rowWrapper?: (props: DataTableRowWrapperProps<TData>) => ReactNode;
   groupRowWrapper?: (props: DataTableRowWrapperProps<TData>) => ReactNode;
   visibleColumnKey: string;
+  menu: boolean;
 }) {
   if (groupingEnabled && row.getIsGrouped()) {
     return (
@@ -1231,6 +1272,7 @@ function VirtualRow<TData extends RowData>({
       row={row as unknown as AppRow<Record<string, unknown>>}
       visibleColumnKey={visibleColumnKey}
       isSelected={row.getIsSelected()}
+      menu={menu}
       isExpanded={row.getIsExpanded()}
       columns={row.table.options.columns}
     />
@@ -1265,9 +1307,11 @@ function VirtualRow<TData extends RowData>({
 function GroupedRowContent<TData extends RowData>({ row }: { row: AppRow<TData> }) {
   const labelId = useId();
   const groupedCell = row.getAllCells().find((cell) => cell.getIsGrouped?.());
-  const groupContent = groupedCell?.column.columnDef.cell
-    ? flexRender(groupedCell.column.columnDef.cell, groupedCell.getContext())
-    : ((groupedCell?.getValue() ?? row.id) as ReactNode);
+  const groupContent = groupedCell?.column.columnDef.cell ? (
+    <ColumnSlot render={groupedCell.column.columnDef.cell} props={groupedCell.getContext()} />
+  ) : (
+    ((groupedCell?.getValue() ?? row.id) as ReactNode)
+  );
   const toggleExpandHandler = row.getToggleExpandedHandler?.();
   const canToggle = typeof toggleExpandHandler === "function";
   const isExpanded = row.getIsExpanded();

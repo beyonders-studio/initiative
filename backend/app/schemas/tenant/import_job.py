@@ -78,7 +78,8 @@ class ContactCsvTarget(str, Enum):
     websites = "websites"
     organization = "organization"
     tags = "tags"
-    property = "property"
+    #: One tag's value.
+    tag = "tag"
 
 
 #: The most columns a spreadsheet of contacts is read by.
@@ -98,8 +99,8 @@ class ContactCsvColumn(SanitizedBaseModel):
     target: ContactCsvTarget
     label_column: int | None = Field(default=None, ge=0, lt=MAX_CSV_COLUMNS)
     """A detail's label, read from this column beside its value."""
-    property_id: int | None = None
-    """The initiative property a ``property`` column fills."""
+    tag_id: int | None = None
+    """The tag whose value a ``tag`` column fills."""
 
 
 class ContactCsvPreview(SanitizedBaseModel):
@@ -182,7 +183,8 @@ class BackupPlanPlugin(SanitizedBaseModel):
 
 
 class AtlassianPlanProperty(SanitizedBaseModel):
-    """One property the import would create, for the review step's list."""
+    """One field the import would add to its projects as a property, for the
+    review step's list."""
 
     name: str
     type: str
@@ -191,16 +193,19 @@ class AtlassianPlanProperty(SanitizedBaseModel):
 
 
 class AtlassianDroppedItem(SanitizedBaseModel):
-    """One kind of thing a page held that will not come over, and how many."""
+    """One kind of thing the source held that will not come over, and how
+    many."""
 
-    #: A Confluence macro's name (``toc``, ``drawio``), or ``image`` for a
-    #: picture that could not be placed.
+    #: A Confluence macro's name (``toc``, ``drawio``), ``image`` for a
+    #: picture that could not be placed, or a kind an Asana import leaves
+    #: behind (``AtlassianFetchSummary.left_behind``).
     name: str
     count: int = 0
 
 
 class AtlassianFetchSummary(SanitizedBaseModel):
-    """What reading an Atlassian site found, for the review step.
+    """What reading an Atlassian site or an Asana workspace found, for the
+    review step.
 
     Counts only, never a title or a body. Written while the fetch runs, so the
     wizard can show it climbing, and final once the job is staged.
@@ -294,6 +299,18 @@ class AtlassianFetchSummary(SanitizedBaseModel):
     #: Jira macros and issue links, and an issue's links to pages — which the
     #: import joins up.
     cross_links: int = 0
+    #: Asana portfolios read, each a new initiative.
+    portfolios: int = 0
+    #: Status updates that will come over as posts.
+    posts: int = 0
+    #: Goals that will come over as Progress widgets.
+    goals: int = 0
+    #: What an Asana workspace held that will not come over, by kind
+    #: (``time_entries``, ``followers``, ``likes``, ``approval_answers``,
+    #: ``other_project_values``, ``contribution_weights``,
+    #: ``cross_initiative_links``, ``projects_in_other_portfolios``,
+    #: ``goals_without_work``), with how many.
+    left_behind: list[AtlassianDroppedItem] = []
 
 
 class BackupImportPlan(SanitizedBaseModel):

@@ -37,6 +37,8 @@ class TaskTypeStartingValues(SanitizedBaseModel):
     recurrence_strategy: RecurrenceStrategy | None = None
     """Whether the next one is counted from the due date (``fixed``) or from when this
     one was finished (``rolling``)."""
+    recurrence_limit: int | None = Field(default=None, ge=1, le=24, strict=True)
+    """The most times a day one that repeats by the hour may be done."""
 
     def is_empty(self) -> bool:
         return not (
@@ -69,9 +71,10 @@ class TaskTypeRead(SanitizedBaseModel):
 
 class TaskTypeCreated(TaskTypeRead):
     """A type just added, and the fields it brought from the gallery (the
-    initiative's properties it created or reused), for its page to place."""
+    initiative's tags it created or reused), for its page to place."""
 
-    field_ids: list[int] = Field(default_factory=list)
+    tag_ids: list[int] = Field(default_factory=list)
+    """The initiative's tags it created or reused."""
 
 
 class TaskTypeCreate(SanitizedBaseModel):

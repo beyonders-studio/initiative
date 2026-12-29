@@ -1,5 +1,19 @@
+import { FileDown } from "lucide-react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
 import type { ExportTasksParams } from "@/api/generated/initiativeAPI.schemas";
-import { ExportButton, type ExportFormatOption } from "@/components/exports/ExportButton";
+import {
+  ExportButton,
+  type ExportFormatOption,
+  useExportFormat,
+} from "@/components/exports/ExportButton";
+import {
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/ui/dropdown-menu";
 
 export type ExportParams = Pick<
   ExportTasksParams,
@@ -44,5 +58,35 @@ export function ExportTasksButton({ params, label, resumePending }: ExportTasksB
       label={label}
       resumePending={resumePending}
     />
+  );
+}
+
+/**
+ * Export Selected, as a menu's entry: each format downloads at once. The page
+ * calls it, so an export that takes a while outlives the menu. Nothing
+ * without `params`.
+ */
+export function useExportSelectedEntry(params: ExportParams | undefined): ReactNode {
+  const { t } = useTranslation("exports");
+  const { busy, exportAs } = useExportFormat({
+    endpoint: "/exports/tasks",
+    params: params ?? {},
+    filenameStem: "tasks",
+  });
+  if (!params) return null;
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger disabled={busy}>
+        <FileDown />
+        {t("export.selected")}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        {TASK_FORMATS.map((option) => (
+          <DropdownMenuItem key={option.labelKey} onSelect={() => void exportAs(option)}>
+            {t(option.labelKey as never)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }

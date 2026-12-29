@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { RelationshipType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { type FolderRead, RelationshipType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { CreateToolDialog } from "@/components/tools/CreateToolDialog";
 import { useContactsList } from "@/hooks/useContacts";
 import { useRelate } from "@/hooks/useRelationships";
@@ -77,6 +77,8 @@ type CreateContactDialogProps = DialogProps & {
   /** The organization a new person is at, already chosen: an organization's
    *  Add person. */
   organization?: Organization;
+  /** The folder the list is open on, which the contact goes in. */
+  folder?: FolderRead | null;
   onSuccess?: (created: { id: number }) => void;
 };
 
@@ -89,6 +91,7 @@ export const CreateContactDialog = ({
   onOpenChange,
   initiativeId,
   organization: fixedOrganization,
+  folder,
   onSuccess,
 }: CreateContactDialogProps) => {
   const { t } = useTranslation("contacts");
@@ -122,6 +125,7 @@ export const CreateContactDialog = ({
       }}
       initiativeId={initiativeId}
       communityScope={initiativeId === undefined}
+      folder={folder}
       hasDescription={false}
       accessDefaultOpen={false}
       onSuccess={(created) => {

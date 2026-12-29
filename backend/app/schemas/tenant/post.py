@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import AwareDatetime, ConfigDict, Field, model_validator
 
+from app.core.editor_nodes import nodes_in
 from app.core.identity_boundary import PersonId, with_mention_markup
 from app.schemas.base import LexicalState, MentionStr, SanitizedBaseModel, TitleStr
 from app.schemas.platform.user import ProfileDecorations
@@ -13,9 +14,9 @@ from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.comment import CommentAuthor
 from app.schemas.tenant.post_poll import PollRead, PollWrite, serialize_poll
-from app.schemas.tenant.property import PropertiesOnCreate
 from app.schemas.tenant.reaction import ReactionGroup
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
+from app.schemas.tenant.tag import TagsIn
 from app.schemas.tenant.tool import ToolSummaryBase
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -44,12 +45,12 @@ class PostBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=255)
 
 
-class PostCreate(PostBase, PropertiesOnCreate):
+class PostCreate(PostBase):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     initiative_id: int
     body: LexicalState = Field(default_factory=dict)
     """The notice's text, as the editor stores it (Lexical JSON). It may be empty."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
     """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
     initiative can read it."""
@@ -278,10 +279,8 @@ def post_text(body: Any) -> str:
         text = node.get("text")
         if isinstance(text, str) and text:
             parts.append(text)
-        children = node.get("children")
-        if isinstance(children, list):
-            for child in children:
-                walk(child)
+        for child in nodes_in(node):
+            walk(child)
 
     if isinstance(body, dict):
         walk(body.get("root"))

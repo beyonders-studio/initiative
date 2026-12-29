@@ -96,6 +96,7 @@ export function buildProject(overrides: Partial<ProjectRead> = {}): ProjectRead 
     // Every project has at least one type; it starts with these four.
     task_types: overrides.task_types ?? buildDefaultTaskTypes(id),
     tags: [],
+    folder_id: null,
     properties: [],
     comments_enabled: true,
     ...overrides,

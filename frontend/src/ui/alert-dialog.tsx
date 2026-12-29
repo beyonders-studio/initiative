@@ -31,8 +31,9 @@ const AlertDialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => (
   <AlertDialogPortal container={usePortalContainer()}>
-    {/* Inside its overlay, so it always paints above it (see DialogContent). */}
-    <AlertDialogOverlay>
+    {/* Inside its overlay, so it always paints above it, and its clicks stay
+      its own (see DialogContent). */}
+    <AlertDialogOverlay onClick={(event) => event.stopPropagation()}>
       <AlertDialogPrimitive.Content
         ref={ref}
         className={cn(dialogContentClassName, className)}

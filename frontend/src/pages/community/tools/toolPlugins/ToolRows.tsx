@@ -17,7 +17,6 @@ import type { GridToggleOptions } from "@/hooks/useGridSelection";
 import { LAYOUT_NAMESPACES } from "@/hooks/useLayoutEnv";
 import {
   pluginToolRowSaves,
-  useDeletePluginToolRow,
   usePluginToolRow,
   usePluginToolSteps,
   useUpdatePluginToolRow,
@@ -34,7 +33,7 @@ import {
 } from "@/lib/toolPlugins";
 import type { TranslateFn } from "@/types/i18n";
 import { Card, CardContent } from "@/ui/card";
-import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenuArea } from "@/ui/context-menu";
 import { DataTable } from "@/ui/data-table";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/ui/dialog";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
@@ -62,7 +61,7 @@ import { withinBounds } from "@/ui/properties/propertyHelpers";
 
 import { SelectableGridItem } from "../SelectableGridItem";
 import { ITEM_CARD_PARTS, ItemCard, ItemMenu } from "./ItemCard";
-import { RowActions } from "./RowActions";
+import { RowActions, RowContextMenu } from "./RowActions";
 import { toolDetail } from "./toolDetail";
 import { toolFields } from "./toolFields";
 
@@ -87,7 +86,8 @@ export const NAME_CARD: LayoutNode = {
  * the built-in tools drew theirs: tiles or rows, each card in its tint, its
  * counter large between its buttons, with a handle that drags it while no
  * sort is picked and a menu that opens its counter full screen, runs its
- * actions, edits it in a dialog, duplicates it and removes it.
+ * actions, edits it in a dialog, duplicates it and deletes it. A right click
+ * or a long press on a row opens its menu.
  */
 export const ToolRows = <R extends ToolRow>({
   tool,
@@ -189,12 +189,27 @@ export const ToolRows = <R extends ToolRow>({
     [fields, env, editing, node, shape]
   );
 
+  // Another row's item, listed under this one, is managed under its own.
+  const rowMenu = (row: ToolRow) => (
+    <RowContextMenu
+      table={table}
+      row={row}
+      to={toolPluginRowRoute(initiativeId, table.kind, row.id)}
+      elsewhere={parentId !== undefined && row.parent_id !== parentId}
+    />
+  );
+  const menuOf = (key: string) => {
+    const row = sorted.find((each) => String(each.id) === key);
+    return row ? rowMenu(row) : null;
+  };
+
   if (list.kind === "table") {
     return (
       <DataTable
         columns={columns}
         data={sorted}
         getRowId={(row) => String(row.id)}
+        rowMenu={editing ? undefined : rowMenu}
         manualSorting
         sorting={sorting}
         onSortingChange={onSortingChange}
@@ -241,21 +256,25 @@ export const ToolRows = <R extends ToolRow>({
     );
   // A wall lets each card stand as tall as it is; a grid lines them up, each
   // as wide as a built-in tool's card, and rows stand one under another.
-  return list.kind === "masonry" ? (
-    <ul className="columns-2xs gap-3">
-      {sorted.map((row) => (
-        <li key={row.id} className="mb-3 break-inside-avoid">
-          {drawn(row)}
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <ul className={list.kind === "rows" ? "space-y-2" : "grid grid-cols-fill-60/3 gap-3"}>
-      {sorted.map((row) => (
-        <li key={row.id}>{drawn(row)}</li>
-      ))}
-    </ul>
-  );
+  const cards =
+    list.kind === "masonry" ? (
+      <ul className="columns-2xs gap-3">
+        {sorted.map((row) => (
+          <li key={row.id} data-menu-item={row.id} className="mb-3 break-inside-avoid">
+            {drawn(row)}
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <ul className={list.kind === "rows" ? "space-y-2" : "grid grid-cols-fill-60/3 gap-3"}>
+        {sorted.map((row) => (
+          <li key={row.id} data-menu-item={row.id}>
+            {drawn(row)}
+          </li>
+        ))}
+      </ul>
+    );
+  return editing ? cards : <ContextMenuArea menu={menuOf}>{cards}</ContextMenuArea>;
 };
 
 /**
@@ -288,14 +307,12 @@ const ItemCards = ({
   const { t, i18n } = useTranslation(["plugins", "common"]);
   const sensors = useDragSensors();
   const update = useUpdatePluginToolRow(table.kind);
-  const remove = useDeletePluginToolRow(table.kind);
   // The order just dragged into, shown until the list is read again.
   const [moved, setMoved] = useState<number[] | null>(null);
   useEffect(() => setMoved(null), [rows]);
   const ordered = moved ? moved.flatMap((id) => rows.find((row) => row.id === id) ?? []) : rows;
   const [fullScreen, setFullScreen] = useState<number | null>(null);
   const [edited, setEdited] = useState<number | null>(null);
-  const [removing, setRemoving] = useState<ToolRow | null>(null);
   // The first counter a card shows: the one its menu opens full screen.
   const counter = table.fields.find(
     (field) => field.kind === "counter" && namesField(node, field.key)
@@ -309,6 +326,13 @@ const ItemCards = ({
   // A row of another parent, listed as part of this one, keeps its place in
   // its own parent's order and comes after this one's own.
   const isOwn = (row: ToolRow) => row.parent_id === parentId;
+  // What its ⋯ and a right click on it offer.
+  const menuOptions = (row: ToolRow) => ({
+    to: toolPluginRowRoute(initiativeId, table.kind, row.id),
+    onFullScreen: counter ? () => setFullScreen(row.id) : undefined,
+    onEdit: () => setEdited(row.id),
+    elsewhere: !isOwn(row),
+  });
 
   const drop = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
@@ -336,44 +360,56 @@ const ItemCards = ({
 
   const focused = rows.find((row) => row.id === fullScreen);
   const editedRow = rows.find((row) => row.id === edited);
+  const cards = (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
+      <SortableContext
+        items={ordered.map((row) => String(row.id))}
+        strategy={shape === "grid" ? rectSortingStrategy : verticalListSortingStrategy}
+      >
+        <div className={shape === "grid" ? "grid grid-cols-fill-36/5 gap-3" : "space-y-2"}>
+          {ordered.map((row) => (
+            <ItemCard
+              key={row.id}
+              row={row}
+              shape={shape}
+              node={node}
+              view={view}
+              tint={tintOfRow(row)}
+              canMove={!editing && !sorted && isOwn(row) && row.can.edit}
+              counterAt={counter?.key ?? null}
+              setCount={setCount(row)}
+              menu={(fg, light) =>
+                editing ? null : (
+                  <ItemMenu
+                    table={table}
+                    row={row}
+                    fg={fg}
+                    light={light}
+                    language={i18n.language}
+                    {...menuOptions(row)}
+                  />
+                )
+              }
+            />
+          ))}
+        </div>
+      </SortableContext>
+    </DndContext>
+  );
   return (
     <>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
-        <SortableContext
-          items={ordered.map((row) => String(row.id))}
-          strategy={shape === "grid" ? rectSortingStrategy : verticalListSortingStrategy}
+      {editing ? (
+        cards
+      ) : (
+        <ContextMenuArea
+          menu={(key) => {
+            const row = ordered.find((each) => String(each.id) === key);
+            return row ? <RowContextMenu table={table} row={row} {...menuOptions(row)} /> : null;
+          }}
         >
-          <div className={shape === "grid" ? "grid grid-cols-fill-36/5 gap-3" : "space-y-2"}>
-            {ordered.map((row) => (
-              <ItemCard
-                key={row.id}
-                row={row}
-                shape={shape}
-                node={node}
-                view={view}
-                tint={tintOfRow(row)}
-                canMove={!editing && !sorted && isOwn(row) && row.can.edit}
-                counterAt={counter?.key ?? null}
-                setCount={setCount(row)}
-                menu={(fg, light) =>
-                  editing ? null : (
-                    <ItemMenu
-                      table={table}
-                      row={row}
-                      fg={fg}
-                      light={light}
-                      language={i18n.language}
-                      onFullScreen={counter ? () => setFullScreen(row.id) : undefined}
-                      onEdit={() => setEdited(row.id)}
-                      onRemove={isOwn(row) ? () => setRemoving(row) : undefined}
-                    />
-                  )
-                }
-              />
-            ))}
-          </div>
-        </SortableContext>
-      </DndContext>
+          <div>{cards}</div>
+        </ContextMenuArea>
+      )}
       {field && focused ? (
         <FullScreen
           // One row's: a step still on its way stays with the row it was for.
@@ -408,20 +444,6 @@ const ItemCards = ({
           onClose={() => setEdited(null)}
         />
       ) : null}
-      <ConfirmDialog
-        open={removing !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null);
-        }}
-        title={t("tool.item.remove", { name })}
-        description={t("tool.item.removeConfirm", { name: removing?.name ?? "" })}
-        confirmLabel={t("tool.item.remove", { name })}
-        destructive
-        isLoading={remove.isPending}
-        onConfirm={() => {
-          if (removing) remove.mutate(removing.id, { onSuccess: () => setRemoving(null) });
-        }}
-      />
     </>
   );
 };

@@ -12,16 +12,13 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
-import type {
-  PropertyDefinitionRead,
-  PropertySummary,
-} from "@/api/generated/initiativeAPI.schemas";
+import type { PropertySummary, TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/lib/utils";
 import {
-  type MetadataOwner,
   ownProperties,
   type PropertyDefinition,
+  type PropertyOwner,
 } from "@/ui/properties/propertyHelpers";
 
 import {
@@ -38,11 +35,16 @@ import {
 import { indexPaths } from "./draft";
 import { ItemDraftContext } from "./editing";
 import { type ItemSaves, PlacedPropertyField, PropertiesField } from "./fieldEditors";
-import { type FieldDef, type LayoutEnv, PROPERTY_FIELD_PREFIX } from "./fields";
+import { type FieldDef, type LayoutEnv, PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX } from "./fields";
 import { LAYOUT_PARTS, type LayoutContext, type LayoutNode, type Parts, renderNode } from "./tree";
 
 /** What every kind of item drawn on a detail has. */
-export type DetailItem = { id: number; properties: PropertySummary[]; updated_at?: string };
+export type DetailItem = {
+  id: number;
+  properties: PropertySummary[];
+  tags?: TagSummary[] | null;
+  updated_at?: string;
+};
 
 /** Where one item lives, which the parts every item's detail has read. */
 export interface ItemHome<I, P> {
@@ -57,9 +59,9 @@ export interface ItemHome<I, P> {
   /** The tool it is opened in (an Initiative tool, or a plug-in's own kind):
    *  whose members a person-valued property names. */
   canOpen: { tool: string; id: number };
-  /** The project whose metadata it holds beside its initiative's properties:
-   *  a task's. */
-  owner?: MetadataOwner;
+  /** The tool whose properties it holds beside its tags: a task's project, an
+   *  event's calendar, a plug-in's row's tool. */
+  owner?: PropertyOwner;
   /** The menu of what else can be done with it. */
   actions?: ReactNode;
 }
@@ -101,7 +103,7 @@ export interface DetailKind<
   C,
   P,
   H extends object = object,
-  D extends PropertyDefinition = PropertyDefinitionRead,
+  D extends PropertyDefinition = PropertyDefinition,
 > {
   spec: DetailLayoutSpec;
   /** For a kind laid out once per type of item (a task): the type an item is,
@@ -136,6 +138,9 @@ export interface DetailKind<
    *  (`requiredKey`), with what is being sent for it (an item being added)
    *  applied: a kind whose layout requires nothing has none. */
   filled?: (item: I, key: string, sent?: Partial<P>) => boolean;
+  /** The fields an item's page shows whatever its layout places: where the
+   *  layout leaves one out, it heads the detail, as the item's actions do. */
+  keepsShown?: (item: I) => readonly string[];
 }
 
 interface Drawn {
@@ -170,6 +175,7 @@ const propertiesOf = <I extends DetailItem>(
   env: view.env.properties,
   id: item.id,
   properties: item.properties,
+  tags: item.tags ?? [],
   readOnly: home.readOnly,
   initiativeId: home.initiativeId,
   canOpen: home.canOpen,
@@ -193,13 +199,19 @@ const ItemField = <I extends DetailItem>({
     key: string,
     options?: Record<string, unknown>
   ) => string;
-  if (id.startsWith(PROPERTY_FIELD_PREFIX)) {
-    return home.initiativeId === null ? null : (
-      <PlacedPropertyField
-        {...propertiesOf(item, home, view)}
-        propertyId={Number(id.slice(PROPERTY_FIELD_PREFIX.length))}
-      />
-    );
+  for (const [prefix, tag] of [
+    [PROPERTY_FIELD_PREFIX, false],
+    [TAG_FIELD_PREFIX, true],
+  ] as const) {
+    if (id.startsWith(prefix)) {
+      return home.initiativeId === null ? null : (
+        <PlacedPropertyField
+          {...propertiesOf(item, home, view)}
+          propertyId={Number(id.slice(prefix.length))}
+          tag={tag}
+        />
+      );
+    }
   }
   const field = view.fields.get(id);
   if (!field) return null;
@@ -420,9 +432,12 @@ const ItemDetail = <I extends DetailItem, C, P>({
   }, [spec, layout, more, upFront]);
   const placed = useMemo(() => placedProperties(tree), [tree]);
   // What can be done with the item is always on its page: where its layout
-  // does not place it, it heads the detail.
-  const placesActions = useMemo(() => pageParts(tree).includes("actions"), [tree]);
-  const unplacedActions = !adding && Boolean(home.actions) && !placesActions;
+  // does not place it, it heads the detail. So do the fields it keeps shown.
+  const onPage = useMemo(() => new Set(pageParts(tree)), [tree]);
+  const unplacedActions = !adding && Boolean(home.actions) && !onPage.has("actions");
+  const unplacedFields = adding
+    ? []
+    : (detail.keepsShown?.(item) ?? []).filter((field) => !onPage.has(field));
   const view = useMemo<LayoutContext<I>>(
     () => ({
       fields: detail.fields([], added),
@@ -445,6 +460,11 @@ const ItemDetail = <I extends DetailItem, C, P>({
           <ItemActions />
         </div>
       ) : null}
+      {unplacedFields.map((field) => (
+        <Fragment key={field}>
+          {renderNode({ type: "field", props: { field } }, item, view, parts)}
+        </Fragment>
+      ))}
       {renderNode(tree, item, view, parts)}
     </PlacedProperties.Provider>
   );

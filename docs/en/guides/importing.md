@@ -28,7 +28,7 @@ The import reads exports from **Todoist**, **TickTick** and **Vikunja**. Export 
 ![The Import window asking where the work is coming from: an Initiative backup, Jira & Confluence, Todoist, TickTick or Vikunja](../images/importing/choose-app.webp#only-light)
 ![The Import window asking where the work is coming from: an Initiative backup, Jira & Confluence, Todoist, TickTick or Vikunja](../images/importing/choose-app.dark.webp#only-dark)
 
-The import runs in the background, so you can close the window. You get a notification when it's done, and the report stays on the **Data** tab. Each list or project arrives as a new project with its dates, priorities, tags, assignees, checklists, comments and when things were finished. Its own sections or lists become your statuses, so nothing has to be mapped onto columns by hand. Anyone assigned or named in it is added to the initiative, if you manage it, and gets access to what came in.
+The import runs in the background, so you can close the window. You get a notification when it's done, and the report stays on the **Data** tab. Each list or project arrives as a new project with its dates, priorities, tags, assignees, subtasks, checklists, comments and when things were finished. Its own sections or lists become your statuses, so nothing has to be mapped onto columns by hand. Anyone assigned or named in it is added to the initiative, if you manage it, and gets access to what came in.
 
 !!! note "Todoist leaves out what you finished"
     Todoist's export holds outstanding work only, so completed tasks won't come across. The import window says so before you upload, rather than after.
@@ -53,16 +53,16 @@ Jira and Confluence have no file to drop in, so the import reads your Atlassian 
 8. Tick **Bring comments** and **Bring attachments** if you want them.
 9. Select **Start reading**.
 10. Wait while it reads. A big project takes a few minutes, and you can close the window: opening the import again picks up where it was.
-11. Check what it found. Nothing has been written yet. Untick any Jira fields you don't want added as metadata.
+11. Check what it found. Nothing has been written yet. Untick any Jira fields you don't want added as properties.
 12. Select **Next**. If nobody in it needs matching, the button says **Start import** instead, and selecting it finishes the job.
 13. Under **Who are these people here?**, check who each person is here. Somebody who's in both Jira and Confluence is asked about once.
 14. Select **Start import**.
 
 The token is used only to read what you picked, and it's deleted as soon as it's been read. The review lists everything coming across, and just as plainly, anything that won't: a project the token can't read, a sprint that never started, the macro somebody installed in 2017 and never mentioned again.
 
-**Each Jira project** becomes a new project here, with its columns, fields, links between issues, and sub-tasks under their parents. Each sprint becomes an event on a calendar named after its board, so an initiative without calendars gets everything except the sprints, and the review says so first. Pictures sit where the issue showed them, and other attached files land in Files, attached to their task.
+**Each Jira project** becomes a new project here, with its columns, sub-tasks under their parents, and its fields as the project's own **Properties**. Links between issues come too, and an issue that waits on another in Jira waits on it here. Each sprint becomes an event on a calendar named after its board, so an initiative without calendars gets everything except the sprints, and the review says so first. Pictures sit where the issue showed them, and other attached files land in Files, attached to their task.
 
-**Each Confluence space** becomes a [wiki](wikis.md) with its page tree kept as it was: the home page is the home page, children sit under their parents, and labels become tags. A folder, or a parent page that only ever existed to hold its children, becomes a page listing what's inside it. Links between pages point at the imported pages. Panels become callouts, status lozenges become statuses in their own colors, and a decision log becomes a checklist ticked where things were decided. Pictures sit where the page showed them, and other attached files land in Files, in the wiki under the page they were attached to, so the spreadsheet everyone was told to "just check the attachment" for is one click away. Comments come too, footer and inline, with replies under what they answer; an inline comment marked resolved stays behind. Attachments need Files switched on in the initiative.
+**Each Confluence space** becomes a [wiki](wikis.md) with its page tree kept as it was: the home page is the home page, children sit under their parents, and labels become tags. A folder, or a parent page that only ever existed to hold its children, becomes a page listing what's inside it. Links between pages point at the imported pages. Panels become callouts, status lozenges become statuses in their own colors, and a decision log becomes a checklist ticked where things were decided. Text and table cells keep their colors, columns their widths, and Mermaid diagrams stay diagrams. Pictures sit where the page showed them, captions and all, and other attached files land in Files, in the wiki under the page they were attached to, so the spreadsheet everyone was told to "just check the attachment" for is one click away. Comments come too, footer and inline, with replies under what they answer; an inline comment marked resolved stays behind. Attachments need Files switched on in the initiative.
 
 Bring a project and its space over together and they arrive joined up. A page that mentions an issue points at the task it became, with a [smart chip](mentions-and-links.md) showing that task's status as it is today. An issue that links to a page points at the wiki page. A page that mentions an issue from an earlier Jira import is joined up too.
 
@@ -81,6 +81,35 @@ No token to hand, or a Confluence your server can't reach, like one on the offic
 9. Carry on from checking what it found, as above.
 
 It's read the same way and you get the same review, though comments stay behind, and people are matched by the names the export prints.
+
+## Import from Asana
+
+Asana has no export that holds everything, so the import reads your workspace directly, from the portfolio down to the status update somebody posted at 11 p.m. the night before the launch. You'll need a personal access token from Asana's developer console; the import window links to where you make one.
+
+1. Open **Community settings** and select **Data**.
+2. Select **Import…**.
+3. Choose **Asana**.
+4. Paste your **Personal access token**.
+5. Select **Connect**.
+6. If your token reaches more than one workspace, choose the **Workspace**.
+7. Tick the **Portfolios you own** and **Projects** to bring over.
+8. Choose the initiative the projects you ticked on their own land in.
+9. Tick **Bring comments** and **Bring attachments** if you want them.
+10. Select **Start reading**.
+11. Wait while it reads, then check what it found. Nothing has been written yet. Untick any fields you don't want added.
+12. Select **Next**. If nobody in it needs matching, the button says **Start import** instead, and selecting it finishes the job.
+13. Under **Who are these people here?**, check who each person is here.
+14. Select **Start import**.
+
+As with Jira, the token is used only to read what you picked, and it's deleted as soon as it's been read. The review lists what won't come across too: time logged entry by entry (the total does come), followers, likes, formula fields, and whatever somebody already answered on an approval task.
+
+**Each portfolio** becomes a new initiative under its name, and so does any portfolio inside it. Portfolios are offered to superadmins only, since each one makes an initiative, and only the ones you own in Asana, which are the ones Asana lists for your token. The portfolio's fields become [tags](tags.md) holding each project's value, and its status updates become posts.
+
+**Each project** becomes a project with its dates and description, archived if it was archived in Asana. Its status (On track, At risk and the rest) is the project's own **Status** property, and each status update is a post on it, by whoever wrote it. When its sections are the stages of the work, like To do, Doing and Done, they become its statuses. When they're something else, like Design and Marketing or Week 1 and Week 2, each task keeps its section in a **Section** property and the project's views start grouped by it. Either way, a task ticked done in Asana arrives done.
+
+Tasks keep their assignees, dates, tags, comments and attachments, with subtasks under their parents and the project's fields as its **Properties**. Time tracked arrives as each task's total in hours. A task that waits on another waits on it here, in the same way. A milestone comes in as a Milestone task, and an approval task asks whoever it was assigned to in Asana to approve it. A task in several projects lives in the first one you ticked and shows in the others' lists.
+
+**Each goal** becomes a Progress widget on a **Goals** dashboard in the initiative its work landed in, with the goal's target and due date as its **Target** and **Target date**. A goal Asana measures by its tasks counts them here, and one somebody updates by hand gets its latest number [written in](dashboards.md).
 
 ## Put back an Initiative backup
 

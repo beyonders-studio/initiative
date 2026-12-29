@@ -7,7 +7,7 @@ import { buildPropertyOption, buildPropertySummary, buildTask } from "@/__tests_
 import i18n from "@/__tests__/helpers/i18n-test";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import { MetadataType, type TaskListRead } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType, type TaskListRead } from "@/api/generated/initiativeAPI.schemas";
 import {
   addablePluginParts,
   fieldsInParts,
@@ -318,7 +318,7 @@ describe("a plug-in on a card", () => {
       buildPropertyOption({ value: "won", label: "Gewonnen" }),
       buildPropertyOption({ value: "lost", label: "Verloren" }),
     ];
-    const kept = (key: string, type: MetadataType, value: unknown, extra = {}) =>
+    const kept = (key: string, type: PropertyType, value: unknown, extra = {}) =>
       buildPropertySummary({ install_id: 8, key, type, value, ...extra });
     draw(
       {
@@ -331,17 +331,17 @@ describe("a plug-in on a card", () => {
       },
       buildTask({
         properties: [
-          kept("deal.price", MetadataType.currency, 1250, { currency: "EUR" }),
-          kept("deal.site", MetadataType.url, "https://shop.example/12"),
-          kept("deal.stage", MetadataType.select, { value: "won", state: {} }, { options: stages }),
-          kept("deal.areas", MetadataType.multi_select, ["won", "lost"], { options: stages }),
-          kept("deal.owner", MetadataType.user_reference, {
+          kept("deal.price", PropertyType.currency, 1250, { currency: "EUR" }),
+          kept("deal.site", PropertyType.url, "https://shop.example/12"),
+          kept("deal.stage", PropertyType.select, { value: "won", state: {} }, { options: stages }),
+          kept("deal.areas", PropertyType.multi_select, ["won", "lost"], { options: stages }),
+          kept("deal.owner", PropertyType.user_reference, {
             id: 4,
             display_name: "Ada Lovelace",
           }),
           kept(
             "deal.picks",
-            MetadataType.select,
+            PropertyType.select,
             [
               { ref: "a", value: "lost" },
               { ref: "b", value: "won" },

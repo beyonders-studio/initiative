@@ -149,6 +149,7 @@
     "title": "Settings",
     "tabDetails": "Details",
     "tabAccess": "Access",
+    "tabProperties": "Properties",
     "tabAdvanced": "Advanced",
     "namePlaceholder": "Enter a name",
     "descriptionPlaceholder": "Optional description",
@@ -157,7 +158,6 @@
     "tags": "Tags",
     "tagsDescription": "Add tags to organize and filter.",
     "tagsNoAccess": "You need write access to manage tags.",
-    "propertiesDescription": "Values for the metadata this initiative defines.",
     "comments": "Comments",
     "commentsDescription": "Let people comment on this. Turning comments off keeps everything already posted — it comes back when you turn them on again.",
     "commentsToggle": "Enable comments",
@@ -218,6 +218,13 @@
     "emptyTemplatesTitle": "No templates yet",
     "emptyTemplatesBody": "Mark one as a template in its settings to reuse it later."
   },
+  "itemMenu": {
+    "open": "Open",
+    "openInNewTab": "Open in new tab",
+    "copyText": "Copy text",
+    "textCopied": "Text copied",
+    "textCopyFailed": "Couldn't copy the text"
+  },
   "toolbar": {
     "filters": "Filters",
     "filtersActive_one": "Filters ({{count}} active)",
@@ -228,6 +235,7 @@
     "view": "View",
     "viewGrid": "Grid",
     "viewList": "List",
+    "viewFolders": "Folders",
     "viewTags": "Tags",
     "details": "Details"
   },
@@ -438,5 +446,40 @@
     "priorDenials_other": "Denied {{count}} times before",
     "approve": "Approve",
     "deny": "Deny"
+  },
+  "folders": {
+    "heading": "Folders",
+    "new": "New folder",
+    "newInside": "New folder inside",
+    "all": "All",
+    "unfiled": "Not in a folder",
+    "expand": "Show what's in {{name}}",
+    "collapse": "Hide what's in {{name}}",
+    "name": "Name",
+    "create": "Create folder",
+    "rename": "Rename",
+    "renameTitle": "Rename this folder",
+    "move": "Move",
+    "moveTitle": "Move {{name}}",
+    "moveDescription": "Moving doesn't change who can open what's inside.",
+    "search": "Search folders",
+    "noneFound": "No folders found",
+    "top": "Not in another folder",
+    "movedTo_one": "Moved to {{name}}",
+    "movedTo_other": "{{count}} moved to {{name}}",
+    "movedOut_one": "Moved out of its folder",
+    "movedOut_other": "{{count}} moved out of their folders",
+    "dragging_one": "{{count}} selected",
+    "dragging_other": "{{count}} selected",
+    "trash": "Move to trash",
+    "trashTitle": "Move {{name}} to the trash?",
+    "trashDescription": "What's in it goes too. Anything you can't delete stays, in the folder this one was in. You can restore the folder from the trash before the retention period ends.",
+    "trashed": "Folder moved to the trash",
+    "empty": "Nothing in this folder yet",
+    "error": "Couldn't change the folder",
+    "folder": "Folder",
+    "moveItems": "Move to folder",
+    "moveItemsTitle_one": "Move to a folder",
+    "moveItemsTitle_other": "Move {{count}} to a folder"
   }
 }

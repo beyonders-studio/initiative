@@ -9,6 +9,7 @@ import { useInitiative } from "@/hooks/useInitiatives";
 import { type ReferenceKinds, useReferenceKinds } from "@/hooks/useReferenceKinds";
 import { useCommunityPickerSuggestions } from "@/hooks/useSearch";
 import { type MemberSearchScope, useMemberSearch } from "@/hooks/useUsers";
+import { folderPathText } from "@/lib/folders";
 import { getInitials } from "@/lib/initials";
 import type { ActiveMention } from "@/lib/mentions";
 import { linkableToolTypes } from "@/lib/references";
@@ -88,7 +89,7 @@ const suggestionRow = (suggestion: SearchSuggestion, kinds: ReferenceKinds): Row
   return {
     key: `${suggestion.entity_type}-${suggestion.entity_id}`,
     label: suggestion.title,
-    subtitle: null,
+    subtitle: suggestion.folder_path ? folderPathText(suggestion.folder_path) : null,
     leading: <Icon className="h-4 w-4 shrink-0" />,
     choose: { user: false, suggestion },
   };

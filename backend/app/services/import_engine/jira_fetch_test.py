@@ -16,9 +16,9 @@ import httpx2
 import pytest
 
 from app.core.messages import ImportEngineMessages
-from app.services.import_engine import atlassian, jira_fetch
+from app.services.import_engine import atlassian, jira_fetch, source_api
 from app.services.import_engine import limits as import_limits
-from app.services.import_engine.atlassian_bundle import BundleWriter
+from app.services.import_engine.atlassian_bundle import BundleInitiative, BundleWriter
 from app.services.import_engine.atlassian_test import answered
 from app.services.import_engine.contract import ImportEngineError
 
@@ -31,7 +31,7 @@ def _no_waiting(monkeypatch):
     async def fake_sleep(seconds: float) -> None:
         return None
 
-    monkeypatch.setattr(atlassian, "_sleep", fake_sleep)
+    monkeypatch.setattr(source_api, "_sleep", fake_sleep)
 
 
 CREDENTIAL = atlassian.AtlassianCredential(
@@ -107,7 +107,7 @@ def _site(monkeypatch, *, issues=None, pages=None, project_status=200, boards=Tr
             return httpx2.Response(200, json={"issues": issues or []})
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     return calls
 
 
@@ -124,14 +124,19 @@ async def _bundle(monkeypatch, **kw):
             **kw,
         )
         bundle = writer.finish(
-            projects=fetched.envelopes,
-            task_files=fetched.files,
-            calendars=fetched.calendars,
+            initiatives=[
+                BundleInitiative(
+                    name="Imported",
+                    target_initiative_id=42,
+                    projects=fetched.envelopes,
+                    task_files=fetched.files,
+                    calendars=fetched.calendars,
+                )
+            ],
             images=fetched.images,
             people=fetched.people,
             guild_id=1,
             guild_name="Acme",
-            target_initiative_id=42,
             app_version="0.78.0-test",
             site_url=CREDENTIAL.site_url,
         ).read_bytes()
@@ -318,7 +323,7 @@ async def test_an_unreadable_project_is_counted_and_heard_not_fatal(monkeypatch)
             return httpx2.Response(200, json={"issues": [_issue("ACME-1", "One")]})
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     _payload, report = await _bundle(monkeypatch, project_keys=["ACME", "LOCKED"])
 
     assert report.projects == 1
@@ -338,7 +343,7 @@ async def test_an_unreadable_project_is_counted_and_heard_not_fatal(monkeypatch)
             return httpx2.Response(200, json={"issues": [_issue("ACME-1", "One")]})
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", locked_request)
+    monkeypatch.setattr(source_api, "request_public_target", locked_request)
     heard: list[tuple[int, int, list[str]]] = []
 
     async def progress(report):
@@ -368,7 +373,7 @@ async def test_being_throttled_stops_the_whole_fetch(monkeypatch):
     async def fake_request(method, url, *, headers=None, json=None, timeout=None, **kw):
         return httpx2.Response(429, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     with pytest.raises(ImportEngineError) as exc:
         await _bundle(monkeypatch, project_keys=["ACME", "OTHER"])
     assert exc.value.code == ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED
@@ -387,7 +392,7 @@ async def test_being_throttled_stops_the_whole_fetch(monkeypatch):
             return httpx2.Response(200, json={"key": "ACME", "name": "ACME"})
         return httpx2.Response(200, json={"issues": []})
 
-    monkeypatch.setattr(atlassian, "request_public_target", board_request)
+    monkeypatch.setattr(source_api, "request_public_target", board_request)
     with pytest.raises(ImportEngineError) as exc:
         await _bundle(monkeypatch)
     assert exc.value.code == ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED
@@ -409,7 +414,7 @@ async def test_a_progress_listener_can_stop_the_walk(monkeypatch):
         await _bundle(monkeypatch, project_keys=["ACME", "OTHER"], progress=progress)
     assert not any("/project/OTHER" in call["url"] for call in calls)
 
-    monkeypatch.setattr(atlassian, "HEARTBEAT_SECONDS", 0)
+    monkeypatch.setattr(source_api, "HEARTBEAT_SECONDS", 0)
     calls = _site(
         monkeypatch,
         pages=[
@@ -441,7 +446,7 @@ def _two_projects(monkeypatch, issues_by_project):
             return httpx2.Response(200, json={"issues": issues_by_project[key]})
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     return calls
 
 
@@ -568,7 +573,7 @@ async def test_the_field_catalog_is_read_once_and_counts_sum_across_projects(
             )
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     _payload, report = await _bundle(monkeypatch, project_keys=["ACME", "OPS"])
 
     assert len(catalog_calls) == 1
@@ -611,7 +616,7 @@ def _sprint_site(monkeypatch, issues):
             return httpx2.Response(200, json={"issues": issues})
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
 
 
 def _sprinted(key, *sprint_ids):
@@ -747,7 +752,7 @@ async def test_comments_come_with_their_issue_and_the_rest_are_paged_in(monkeypa
             )
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     payload, report = await _bundle(monkeypatch)
 
     assert len(comment_calls) == 1 and "/issue/ACME-1/comment" in comment_calls[0]
@@ -821,7 +826,7 @@ def _image_site(monkeypatch, issues, content=b"\x89PNG-bytes"):
             return httpx2.Response(200, json={"issues": issues})
         return httpx2.Response(404, json={})
 
-    monkeypatch.setattr(atlassian, "request_public_target", fake_request)
+    monkeypatch.setattr(source_api, "request_public_target", fake_request)
     return calls
 
 

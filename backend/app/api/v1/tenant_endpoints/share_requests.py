@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import select
 
 from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
+from app.api.refusals import refuses
 from app.core.messages import ShareRequestMessages
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
@@ -38,7 +39,11 @@ router = APIRouter()
 CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
 
 
-@router.get("/standing", response_model=ShareStanding)
+@router.get(
+    "/standing",
+    response_model=ShareStanding,
+    responses=refuses({404: [ShareRequestMessages.NOT_FOUND]}),
+)
 async def read_share_standing(
     kind: Annotated[SearchEntityType, Query()],
     entity_id: Annotated[int, Query()],
@@ -67,7 +72,21 @@ async def read_share_standing(
     )
 
 
-@router.post("", response_model=ShareRequestBatch, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ShareRequestBatch,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            404: [ShareRequestMessages.NOT_FOUND],
+            409: [
+                ShareRequestMessages.ALREADY_PENDING,
+                ShareRequestMessages.ALREADY_SHARED,
+                ShareRequestMessages.NOTHING_TO_ASK,
+            ],
+        }
+    ),
+)
 async def create_share_request(
     payload: ShareRequestCreate,
     session: RLSSessionDep,
@@ -166,7 +185,11 @@ async def list_share_requests(
     return ItemList(items=await _read(session, rows))
 
 
-@router.post("/answer", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/answer",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [ShareRequestMessages.CANNOT_ANSWER]}),
+)
 async def answer_share_requests(
     payload: ShareRequestAnswer,
     session: RLSSessionDep,

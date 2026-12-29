@@ -93,6 +93,7 @@ from app.api.v1.tenant_endpoints import (
     exports,
     field_catalog,
     files,
+    folders,
     forms,
     guild_plugins,
     history,
@@ -358,6 +359,10 @@ guild_router.include_router(files.router, **_tool_mount(Tool.file))
 # A collection is part of Files, and answers under its tag.
 guild_router.include_router(
     collections.router, prefix="/collections", tags=_tool_mount(Tool.file)["tags"]
+)
+# So is a folder.
+guild_router.include_router(
+    folders.router, prefix="/folders", tags=_tool_mount(Tool.file)["tags"]
 )
 guild_router.include_router(
     attachments.router, prefix="/attachments", tags=["attachments"]

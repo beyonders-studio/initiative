@@ -56,7 +56,7 @@ class ManifestEntry(SanitizedBaseModel):
     # Absent for a guild-level entry — a thing the community owns directly
     # rather than through one of its initiatives.
     initiative_id: int | None = None
-    # Metadata for entries whose file format can't carry it itself
+    # Tags and properties for entries whose file format can't carry it itself
     # (file entries are raw blobs; envelopes carry their own tags/properties).
     tags: list[str] = []
     properties: list[dict] = []

@@ -28,7 +28,7 @@ from app.core.tools import (
     Tool,
     tool_envelope_type,
 )
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.task import TaskPriority, TaskStatusCategory
 from app.schemas.base import SanitizedBaseModel
 from app.schemas.recurrence import validate_task_recurrence
@@ -100,7 +100,7 @@ class ProjectExportTaskType(SanitizedBaseModel):
 
 class ProjectExportPropertyDefinition(SanitizedBaseModel):
     name: str
-    type: MetadataType
+    type: PropertyType
     position: float = 0.0
     color: str | None = None
     options: list[dict] | None = None
@@ -109,12 +109,12 @@ class ProjectExportPropertyDefinition(SanitizedBaseModel):
     #: A counter's settings; a counter carried without them takes the
     #: defaults, and every other type drops them.
     counter: CounterSettings | None = None
-    #: The project's own metadata, not one of the initiative's properties.
+    #: The project's own property, not one of the initiative's properties.
     project: bool = False
 
     @model_validator(mode="after")
     def _counter_settings(self) -> ProjectExportPropertyDefinition:
-        if self.type is not MetadataType.counter:
+        if self.type is not PropertyType.counter:
             self.counter = None
         elif self.counter is None:
             self.counter = CounterSettings()
@@ -210,6 +210,10 @@ class ProjectExportTask(SanitizedBaseModel):
     # What the community called each assignee, beside ``assignee_handles``
     # (which an import matches on), for a reader of the file.
     assignee_names: list[str] = []
+    # Who it asks to approve it, as its assignees are named. An import asks
+    # them again, unanswered: an answer is the approver's own.
+    approver_handles: list[str] = []
+    approver_names: list[str] = []
     # The handles the description mentions, as a comment's are.
     mention_handles: list[str] = []
 

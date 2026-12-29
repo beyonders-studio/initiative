@@ -199,3 +199,33 @@ async def test_a_word_file_becomes_a_document_and_its_pictures_uploads(
 
     (name,) = removed
     assert name.endswith(".png")
+
+
+async def test_a_mac_file_keeps_its_type_and_a_locked_one_is_refused(
+    client: AsyncClient, acting_user
+):
+    """A Pages or Numbers file converts and a Keynote file doesn't. Each
+    downloads as what it is, and one that needs a password says so."""
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    locked = io.BytesIO()
+    with zipfile.ZipFile(locked, "w") as package:
+        package.writestr("Index/Document.iwa", b"")
+        package.writestr(".iwpv2", b"")
+    for name, target, media in (
+        ("notes.pages", "lexical", "pages"),
+        ("budget.numbers", "sheet", "numbers"),
+        ("pitch.key", None, "keynote"),
+    ):
+        uploaded = await _upload(client, owner, name, locked.getvalue(), name=name)
+        assert uploaded["converts_to"] == target
+
+        download = await client.get(
+            owner.g(f"/files/{uploaded['id']}/download"), headers=owner.headers
+        )
+        assert download.headers["content-type"] == f"application/vnd.apple.{media}"
+
+        refused = await _convert(client, owner, uploaded["id"])
+        assert refused.status_code == 400
+        assert refused.json()["code"] == (
+            "FILE_PASSWORD_PROTECTED" if target else "FILE_NOT_CONVERTIBLE"
+        )

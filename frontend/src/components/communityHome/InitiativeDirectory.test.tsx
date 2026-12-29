@@ -23,7 +23,7 @@ import {
   type FormResponseWrite,
   type InitiativeDirectoryEntry,
   InitiativeJoinPolicy,
-  MetadataType,
+  PropertyType,
   Tool,
   type UserRead,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -356,7 +356,7 @@ describe("InitiativeDirectory", () => {
     const joined: string[] = [];
     const question = buildFormQuestion({
       required: true,
-      definition: { id: 401, name: "Why join?", type: MetadataType.text },
+      definition: { id: 401, name: "Why join?", type: PropertyType.text },
     });
     server.use(
       communityHttp.get("/forms/:formId", () =>

@@ -2,8 +2,9 @@
 
 ``search_entries`` carries the same ``initiative_member_*`` policies as the
 content tables it mirrors, per-resource sharing included: its read policy asks
-``resource_access`` of the tool each entry names. So a query here states only
-what it is looking for, and the database decides what the reader may see.
+what ``resource_access`` asks, of the tool each entry names. So a query here
+states only what it is looking for, and the database decides what the reader may
+see.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
 from sqlalchemy import (
+    CTE,
     Select,
     String,
     Text,
@@ -34,8 +36,9 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.core.errors import CodedError
 from app.core.messages import KindMessages, PluginMessages
 from app.core.plugin_scopes import tool_resource
+from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, ToolRecord, ToolSet
-from app.core.tools import Kind, Tool, kind_refusal
+from app.core.tools import FOLDER_TOOLS, Kind, Tool, kind_refusal
 from app.db.authorization import standing_arg
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.plugin_rls import SEARCH_ENTRY_READ_SCOPE
@@ -47,6 +50,7 @@ from app.models.tenant.engagement_level import EngagementLevel
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.search_entry import SearchEntry
 from app.schemas.tenant.search import SearchHit, SearchResults, SearchSuggestion
+from app.services.tenant import folders as folders_service
 from app.services.tenant.engagement_levels import boosted, level_of
 
 
@@ -116,17 +120,19 @@ def install_entity_types(
 ) -> tuple[str, ...]:
     """The kinds an installed plug-in's search reaches: those asked for (the
     default scope when none are) whose read scope it holds, per
-    ``SEARCH_ENTRY_READ_SCOPE``. Writing implies reading.
+    ``SEARCH_ENTRY_READ_SCOPE``, and folders with that of any tool that has
+    them. Writing implies reading.
 
     Raises :class:`SearchScopeError` when that leaves none, so a plug-in asking
     only for kinds it cannot read is told so rather than answered with nothing.
     """
     asked = tuple(types) if types else entity_types(default_scope_only=True)
+    needs = {kind: [resource] for kind, resource in SEARCH_ENTRY_READ_SCOPE.items()}
+    needs[SearchEntityType.folder.value] = [tool_resource(t) for t in FOLDER_TOOLS]
     readable = tuple(
         kind
         for kind in asked
-        if (resource := SEARCH_ENTRY_READ_SCOPE.get(kind)) is not None
-        and install.holds(f"{resource.value}:read")
+        if any(install.holds(f"{need.value}:read") for need in needs.get(kind, ()))
     )
     if not readable:
         raise SearchScopeError(PluginMessages.SCOPE_REQUIRED)
@@ -265,6 +271,15 @@ def _people_named(term: str) -> ColumnElement:
     )
 
 
+def _may_name_people(context: ActorContext) -> bool:
+    """Whether this request's words are looked up among the members' names: not
+    a guest's, whose role reads no roster, nor an installed plug-in's without
+    ``members:read``."""
+    if isinstance(context, InstallContext):
+        return context.holds("members:read")
+    return not context.routes_as_guest
+
+
 def _with_people(parsed, targets: Iterable[tuple[ColumnElement, str]]):
     """``parsed`` with each target also matching a mention of anybody its term
     names.
@@ -287,7 +302,7 @@ def _with_people(parsed, targets: Iterable[tuple[ColumnElement, str]]):
     return parsed
 
 
-def _tsquery(query: str):
+def _tsquery(query: str, context: ActorContext):
     """The parsed query. ``websearch_to_tsquery`` takes what a person types —
     bare words, "quoted phrases", ``or``, ``-excluded`` — and never raises on
     input it cannot make sense of.
@@ -297,7 +312,8 @@ def _tsquery(query: str):
     prefix and ANDed onto the rest, which keeps every bit of the syntax above
     and answers as the reader types.
 
-    A word naming a member also finds what mentions them (:func:`_with_people`).
+    A word naming a member also finds what mentions them (:func:`_with_people`),
+    where the request may name people.
     """
     head, prefix = _trailing_prefix(query)
     if prefix is None:
@@ -308,6 +324,8 @@ def _tsquery(query: str):
         parsed = func.to_tsquery("simple", f"{prefix}:*")
         if head.strip():
             parsed = func.websearch_to_tsquery("simple", head).op("&&")(parsed)
+    if not _may_name_people(context):
+        return parsed
     # Each term parsed alone by the function that parsed the whole gives the
     # subtree it became there.
     targets = [
@@ -361,6 +379,11 @@ class Filters:
             clause = clause & (SearchEntry.initiative_id == self.initiative_id)
         if not self.include_archived:
             clause = clause & SearchEntry.archived.is_(False)
+        # Which folders a reader is shown is not the index's to know.
+        clause = clause & (
+            (SearchEntry.entity_type != SearchEntityType.folder.value)
+            | SearchEntry.entity_id.in_(folders_service.visible_ids(self.initiative_id))
+        )
         if self.template is not None:
             clause = clause & SearchEntry.template.is_(self.template)
         if self.subject is not None:
@@ -376,7 +399,7 @@ class Filters:
         return clause
 
 
-def _best_chunk(clause: ColumnElement[bool], parsed) -> Select:
+def _best_chunk(clause: ColumnElement[bool], parsed) -> CTE:
     """One row per entity — the chunk that matched best.
 
     Long text is split across rows, so a file can match several times. The
@@ -400,7 +423,7 @@ def _best_chunk(clause: ColumnElement[bool], parsed) -> Select:
         .where(clause)
         .ext(distinct_on(SearchEntry.entity_type, SearchEntry.entity_id))
         .order_by(SearchEntry.entity_type, SearchEntry.entity_id, rank.desc())
-        .subquery()
+        .cte()
     )
 
 
@@ -455,10 +478,23 @@ async def _close_titles(
     return [SearchHit.model_validate(row, from_attributes=True) for row in rows]
 
 
+async def in_folders(
+    session: AsyncSession, found: Sequence[SearchHit | SearchSuggestion]
+) -> None:
+    """Tell each of ``found`` the folders it is in: a file's name is unique only
+    in its folder, so a title alone can name two things."""
+    paths = await folders_service.paths_of(
+        session, [(each.entity_type, each.entity_id) for each in found]
+    )
+    for each in found:
+        each.folder_path = paths.get((each.entity_type, each.entity_id))
+
+
 async def search(
     session: AsyncSession,
     *,
     query: str,
+    context: ActorContext,
     filters: Filters = Filters(),
     page: int = 1,
     page_size: int = 20,
@@ -477,10 +513,12 @@ async def search(
     # Parsed once, by itself: the people its words name are looked up there,
     # not again by each clause below that matches, ranks or quotes with it.
     parsed = cast(
-        literal(await session.scalar(select(cast(_tsquery(query), Text)))), TSQUERY
+        literal(await session.scalar(select(cast(_tsquery(query, context), Text)))),
+        TSQUERY,
     )
+    # Read once, for the count and the page both: the reading is the cost.
     chunks = _best_chunk(search_match_clause(parsed) & filters.clause(), parsed)
-    total = await session.scalar(select(func.count()).select_from(chunks)) or 0
+    count = select(func.count()).select_from(chunks)
     # Each match beside its engagement level, read once it has matched.
     best = select(
         chunks, level_of(chunks.c.entity_type, chunks.c.entity_id).label("level")
@@ -515,6 +553,7 @@ async def search(
                 func.ts_headline("simple", chunk.body, parsed, _HEADLINE_OPTIONS).label(
                     "snippet"
                 ),
+                count.scalar_subquery().label("total"),
             )
             .select_from(window)
             .join(
@@ -533,19 +572,17 @@ async def search(
         # than an empty page — flagged, so the reader is told which they got.
         close = await _close_titles(session, query=query, filters=filters)
         if close:
+            await in_folders(session, close)
             return SearchResults(
                 **build_paginated_response(close, len(close), page, page_size),
                 fuzzy=True,
             )
 
-    return SearchResults(
-        **build_paginated_response(
-            [SearchHit.model_validate(r, from_attributes=True) for r in rows],
-            total,
-            page,
-            page_size,
-        )
-    )
+    # A page past the last has no row to carry the count.
+    total = rows[0].total if rows else await session.scalar(count) if page > 1 else 0
+    hits = [SearchHit.model_validate(r, from_attributes=True) for r in rows]
+    await in_folders(session, hits)
+    return SearchResults(**build_paginated_response(hits, total, page, page_size))
 
 
 #: The columns a picker row is built from, before it is told where it lives.
@@ -679,7 +716,9 @@ async def suggest(
             )
         )
     ).all()
-    return [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
+    found = [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
+    await in_folders(session, found)
+    return found
 
 
 async def recent(
@@ -753,7 +792,9 @@ async def recent(
             )
         )
     ).all()
-    return [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
+    found = [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
+    await in_folders(session, found)
+    return found
 
 
 def prefix_tsquery(text: str):
@@ -790,9 +831,9 @@ def tool_search_clause(
 
     The same index the search page reads, so a tool's filter box and the search
     page agree about what matches — and it reaches a description, not just a
-    name, and what mentions a member the words name. An installed plug-in finds a
-    mention by a name only when it may read names (``members:read``). ``None``
-    when there is nothing to search for, so a caller appends it conditionally.
+    name, and what mentions a member the words name. A mention is found by
+    a name only where the request may name people (:func:`_may_name_people`).
+    ``None`` when there is nothing to search for, so a caller appends it conditionally.
 
     The subquery reads ``search_entries``, which is gated by its own policies;
     the caller's own access clause still applies to the rows it returns.
@@ -805,7 +846,7 @@ def tool_search_clause(
         # Nothing matches it, which is a truer answer than the unfiltered list
         # a caller would read as "the filter was ignored".
         return false()
-    if not isinstance(context, InstallContext) or context.holds("members:read"):
+    if _may_name_people(context):
         # The same words, typed: ``brave-otter`` is matched as ``braveotter``
         # but names somebody as itself.
         typed = (part for part in search.split() if any(map(str.isalnum, part)))

@@ -23,12 +23,13 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import refuses
 from app.core.errors import CodedError
-from app.core.messages import TaskTypeMessages
+from app.core.messages import KindMessages, PluginMessages, TaskTypeMessages
 from app.core.task_type_gallery import GALLERY_BY_KEY
 from app.core.task_types import MAX_TASK_TYPES
 from app.core.tools import Tool
-from app.db import gucs
+from app.db import gucs, post_commit
 from app.db.query import ids_in
 from app.db.session import raise_flag
 from app.models.platform.user import User
@@ -46,6 +47,7 @@ from app.schemas.tenant.task_type import (
     TaskTypeReorderRequest,
     TaskTypeUpdate,
 )
+from app.services.tenant import attachments as attachments_service
 from app.services.tenant import task_types as task_types_service
 from app.services.tenant import tool_layouts as tool_layouts_service
 
@@ -104,7 +106,16 @@ async def _require_free_name(
         )
 
 
-@router.get("", response_model=ItemList[TaskTypeRead])
+@router.get(
+    "",
+    response_model=ItemList[TaskTypeRead],
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def list_task_types(
     project_id: int,
     session: ActorSessionDep,
@@ -122,7 +133,16 @@ async def list_task_types(
     return ItemList(items=await task_types_service.list_types(session, project_id))
 
 
-@router.get("/gallery", response_model=ItemList[TaskTypeGalleryGroup])
+@router.get(
+    "/gallery",
+    response_model=ItemList[TaskTypeGalleryGroup],
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def list_task_type_gallery(
     project_id: int,
     session: ActorSessionDep,
@@ -143,7 +163,24 @@ async def list_task_type_gallery(
     )
 
 
-@router.post("", response_model=TaskTypeCreated, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TaskTypeCreated,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [TaskTypeMessages.LIMIT_REACHED],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+            409: [TaskTypeMessages.NAME_TAKEN],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def create_task_type(
     project_id: int,
     type_in: TaskTypeCreate,
@@ -155,8 +192,8 @@ async def create_task_type(
     of the project's types, it takes that type's shape, colour, icon and
     starting values unless it names its own, and a copy of its page. Started
     from the gallery, it takes the gallery type's, and its fields: the
-    initiative's properties of those names, made where it has none, which its
-    page is then given (``field_ids``)."""
+    initiative's tags of those names, made where it has none, which its page
+    is then given (``tag_ids``)."""
     project = await _writable_project(session, project_id, current_user, guild_context)
     types = await task_types_service.list_types(session, project.id)
     if len(types) >= MAX_TASK_TYPES:
@@ -220,8 +257,8 @@ async def create_task_type(
                     definition=page.definition,
                 )
             )
-    field_ids = (
-        await task_types_service.gallery_fields(
+    tag_ids = (
+        await task_types_service.gallery_tags(
             session, project.initiative_id, entry, locale=locale
         )
         if entry is not None
@@ -230,11 +267,24 @@ async def create_task_type(
     await session.commit()
     await session.refresh(created)
     return TaskTypeCreated.model_validate(
-        {**TaskTypeRead.model_validate(created).model_dump(), "field_ids": field_ids}
+        {**TaskTypeRead.model_validate(created).model_dump(), "tag_ids": tag_ids}
     )
 
 
-@router.post("/copy", response_model=ItemList[TaskTypeRead])
+@router.post(
+    "/copy",
+    response_model=ItemList[TaskTypeRead],
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+        }
+    ),
+)
 async def copy_task_types(
     project_id: int,
     copy_in: TaskTypeCopyRequest,
@@ -246,7 +296,7 @@ async def copy_task_types(
     look, its starting values and its page, after this project's own. One
     whose name this project has is left out, and so is any past the limit;
     the response is the copies made. A page from another initiative leaves out
-    the properties it placed, which are that initiative's."""
+    the properties it placed and that initiative's tags."""
     project = await _writable_project(session, project_id, current_user, guild_context)
     source_project = await resource_access.load_authorized(
         session,
@@ -269,6 +319,9 @@ async def copy_task_types(
         session, sources, target_project_id=project.id
     )
     same_initiative = source_project.initiative_id == project.initiative_id
+    tags = await tool_layouts_service.tags_crossing(
+        session, source_project.initiative_id, project.initiative_id
+    )
     pages = (
         await session.exec(
             select(ToolLayout).where(ids_in(col(ToolLayout.task_type_id), copies))
@@ -288,6 +341,7 @@ async def copy_task_types(
                     tool_layouts_service.Remap(
                         statuses=lambda _id: None,
                         properties=None if same_initiative else lambda _id: None,
+                        tags=tags,
                     ),
                 ),
             )
@@ -298,7 +352,22 @@ async def copy_task_types(
     return ItemList(items=list(copies.values()))
 
 
-@router.patch("/{type_id}", response_model=TaskTypeRead)
+@router.patch(
+    "/{type_id}",
+    response_model=TaskTypeRead,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+            409: [TaskTypeMessages.NAME_TAKEN],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def update_task_type(
     project_id: int,
     type_id: int,
@@ -321,8 +390,18 @@ async def update_task_type(
         if changes.get(field) is not None:
             setattr(target, field, changes[field])
     if "starting_values" in changes:
+        previous = target.starting_values
         target.starting_values = task_types_service.stored_starting_values(
             type_in.starting_values
+        )
+        attachments_service.release_after_commit(
+            session,
+            guild_context.guild_id,
+            attachments_service.upload_urls_in_starting_values(previous)
+            - attachments_service.upload_urls_in_starting_values(
+                target.starting_values
+            ),
+            pasted_only=True,
         )
     if changes.get("is_default"):
         for other in types:
@@ -335,11 +414,26 @@ async def update_task_type(
     task_types_service.resequence(types)
     task_types_service.ensure_one_default(types)
     await session.commit()
+    await post_commit.settle(session)
     await session.refresh(target)
     return target
 
 
-@router.post("/reorder", response_model=ItemList[TaskTypeRead])
+@router.post(
+    "/reorder",
+    response_model=ItemList[TaskTypeRead],
+    responses=refuses(
+        {
+            400: [TaskTypeMessages.DUPLICATE_ID],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+        }
+    ),
+)
 async def reorder_task_types(
     project_id: int,
     reorder_in: TaskTypeReorderRequest,
@@ -372,7 +466,24 @@ async def reorder_task_types(
     return ItemList(items=await task_types_service.list_types(session, project_id))
 
 
-@router.delete("/{type_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{type_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [
+                TaskTypeMessages.CANNOT_REMOVE_LAST,
+                TaskTypeMessages.FALLBACK_MUST_DIFFER,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+        }
+    ),
+)
 async def delete_task_type(
     project_id: int,
     type_id: int,
@@ -424,8 +535,15 @@ async def delete_task_type(
         )
     if target.is_default:
         fallback.is_default = True
+    attachments_service.release_after_commit(
+        session,
+        guild_context.guild_id,
+        attachments_service.upload_urls_in_starting_values(target.starting_values),
+        pasted_only=True,
+    )
     await session.delete(target)
     await session.flush()
     task_types_service.resequence(others)
     task_types_service.ensure_one_default(others)
     await session.commit()
+    await post_commit.settle(session)

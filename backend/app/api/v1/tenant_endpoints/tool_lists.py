@@ -34,6 +34,7 @@ keep in step. :mod:`app.api.v1.tenant_endpoints.tool_grants` reads it.
 # have to be real objects for FastAPI to read them.
 
 import inspect
+from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -58,6 +59,7 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import refuses
 from app.api.v1.tenant_endpoints import calendars as calendars_endpoints
 from app.api.v1.tenant_endpoints import contacts as contacts_endpoints
 from app.api.v1.tenant_endpoints import dashboards as dashboards_endpoints
@@ -67,10 +69,15 @@ from app.api.v1.tenant_endpoints import posts as posts_endpoints
 from app.api.v1.tenant_endpoints import projects as projects_endpoints
 from app.api.v1.tenant_endpoints import wikis as wikis_endpoints
 from app.core.file_types import FileKind, FileType
-from app.core.messages import QueryMessages
+from app.core.messages import (
+    FolderMessages,
+    KindMessages,
+    PluginMessages,
+    QueryMessages,
+)
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tool_set import ToolRecord, ToolSet
-from app.core.tools import Tool
+from app.core.tools import FOLDER_TOOLS, Tool
 from app.db.query import build_paginated_response, ids_in
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
@@ -133,10 +140,11 @@ from app.services.tenant import comments as comments_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import files as files_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import list_conditions as list_conditions_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import posts as posts_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import timeline as timeline_service
 from app.services.tenant import tool_listing
@@ -235,6 +243,28 @@ def _tag_ids(tool: Tool, description: str | None = None) -> ListParam:
         description = f"Only {plural} carrying any of these tags."
     return ListParam(
         "tag_ids", list[int] | None, Query(default=None, description=description)
+    )
+
+
+def _folder_filters(tool: Tool) -> tuple[ListParam, ListParam]:
+    """A list of a tool that has folders narrows to one folder, or to what is
+    in none (:func:`~app.services.tenant.folders.list_clauses`)."""
+    plural = tool.plural.replace("_", " ")
+    return (
+        ListParam(
+            "folder_id",
+            int | None,
+            Query(
+                default=None,
+                description=f"Only the {plural} in one folder and in every "
+                "folder under it.",
+            ),
+        ),
+        ListParam(
+            "unfiled",
+            bool | None,
+            Query(default=None, description=f"Only the {plural} in no folder."),
+        ),
     )
 
 
@@ -465,6 +495,7 @@ async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     so every list narrows by them the same way."""
     return [
         *await (spec.conditions or _default_conditions)(spec, req),
+        *await folders_service.list_clauses(req.session, spec.tool, req.values),
         *await condition_clauses(
             req.session,
             spec.tool.plural,
@@ -489,7 +520,7 @@ def _summaries(
 
     async def serialize(spec: ToolListSpec, req: ListRequest, rows: list) -> list:
         await tags_service.annotate_tags(req.session, rows)
-        await metadata_service.annotate_properties(req.session, rows)
+        await properties_service.annotate_properties(req.session, rows)
         if "comment_count" in schema.model_fields:
             await comments_service.annotate_comment_counts(
                 req.session, rows, kind=spec.tool.value
@@ -840,6 +871,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             _tool_sort("the reader's own manual order"),
             _tag_ids(Tool.project),
+            *_folder_filters(Tool.project),
             _conditions(),
             page_param(),
             page_size_param(0, ge=0, le=100),
@@ -879,6 +911,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 Query(default=None, description="Filter by kind of file"),
             ),
             _COLLECTION_FILTER,
+            *_folder_filters(Tool.file),
             page_param(),
             page_size_param(20, ge=0, le=100),
             _tool_sort(),
@@ -931,6 +964,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             search_param(),
             _tool_sort(),
             _tag_ids(Tool.dashboard),
+            *_folder_filters(Tool.dashboard),
             _conditions(),
             _archived(),
             _include_preview(),
@@ -1013,6 +1047,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             _tool_sort("newest first"),
             _tag_ids(Tool.wiki),
+            *_folder_filters(Tool.wiki),
             _conditions(),
             _archived(),
             page_param(),
@@ -1039,6 +1074,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             _tool_sort("by name"),
             _tag_ids(Tool.contact),
+            *_folder_filters(Tool.contact),
             _conditions(),
             _archived(),
             ListParam(
@@ -1073,6 +1109,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             _tool_sort("by name"),
             _tag_ids(Tool.form),
+            *_folder_filters(Tool.form),
             _conditions(),
             _archived(),
             page_param(),
@@ -1261,6 +1298,16 @@ def _mount_list(spec: ToolListSpec) -> None:
         methods=["GET"],
         response_model=spec.response_model,
         name=f"list_{spec.tool.plural}",
+        responses=refuses(
+            {
+                400: [
+                    QueryMessages.INVALID_CONDITIONS,
+                    QueryMessages.INVALID_SORT_FIELDS,
+                ],
+                404: [FolderMessages.NOT_FOUND],
+                422: [PluginMessages.REFERENCE_UNKNOWN],
+            }
+        ),
         description=(
             f"List the {spec.tool.plural} the caller can see. An administrator "
             f"of the community sees every one. {spec.list_note}"
@@ -1320,7 +1367,18 @@ async def get_tool_counts_by_initiative(
     return ToolCountsByInitiativeResponse(counts=counts)
 
 
-@router.get("/tools/{tool}/counts", response_model=ToolCountsResponse, tags=["tools"])
+@router.get(
+    "/tools/{tool}/counts",
+    response_model=ToolCountsResponse,
+    tags=["tools"],
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [KindMessages.NOT_FOUND],
+            422: [QueryMessages.UNKNOWN_VIEW],
+        }
+    ),
+)
 async def get_tool_counts(
     tool: str,
     session: RLSSessionDep,
@@ -1341,6 +1399,11 @@ async def get_tool_counts(
     include_tags: bool = Query(
         default=False, description="Also count the tag tree beside ``view``"
     ),
+    include_folders: bool = Query(
+        default=False,
+        description="For a tool that has folders, also count each folder "
+        "beside ``view``",
+    ),
 ) -> ToolCountsResponse:
     """How many rows sit in each of one tool's views, and, when asked, the tag
     tree beside the one being shown.
@@ -1349,9 +1412,10 @@ async def get_tool_counts(
     in the initiative (or the community) whatever the page's filters, so a toggle
     says how much sits behind each view before it is opened. The tag counts
     are for ``view`` after ``search`` and the tool's own filters, so the tree
-    and the list beside it agree; tags are not a filter here, because the tree
-    shows every one. A page with no tree leaves ``include_tags`` off and its
-    request runs the view counts alone. ``tool`` is a built-in tool or an
+    and the list beside it agree; tags are not a filter on them, because the
+    tree shows every one. The folder counts are the same, narrowed by tags and
+    not by folder. A page with no tree leaves both off and its request runs
+    the view counts alone. ``tool`` is a built-in tool or an
     installed tool plug-in's kind.
     """
     spec = counted_lists(guild_context.tools)[
@@ -1363,19 +1427,10 @@ async def get_tool_counts(
             detail=QueryMessages.UNKNOWN_VIEW,
         )
     scope = {"initiative_id": initiative_id}
-    # Checked whether or not the tag counts are asked for. The tree shows
-    # every tag, so tags are what it counts, not what it narrows by; and what
-    # the views select by (the archive, templates) is the view's to say.
-    set_aside = {
-        "tag_ids",
-        "untagged",
-        *(key for v in spec.views.values() for key in v),
-    }
-    narrowing = {
-        name: value
-        for name, value in _list_filters(spec.filters, filters).items()
-        if name not in set_aside
-    }
+    # Checked whether or not a tree is asked for.
+    listed = _list_filters(spec.filters, filters)
+    # What the views select by (the archive, templates) is the view's to say.
+    by_view = {key for v in spec.views.values() for key in v}
 
     async def where(**values: Any) -> list:
         return await spec.conditions(
@@ -1394,26 +1449,43 @@ async def get_tool_counts(
             )
         )
     ).all()
-    if not include_tags:
-        return ToolCountsResponse(views=dict(view_counts))
+    counts = ToolCountsResponse(views=dict(view_counts))
 
-    shown = select(spec.model.id).where(
-        *await where(**scope, **narrowing, **spec.views[view])
-    )
-    link = tags_service.tag_links(guild_context.tools)[spec.kind]
-    tag_rows = (await session.exec(tags_service.tag_counts_for(link, shown))).all()
-    shown_subq = shown.subquery()
-    untagged_count = await session.scalar(
-        select(func.count())
-        .select_from(shown_subq)
-        .where(tags_service.untagged_clause(link, shown_subq.c.id))
-    )
+    async def shown(*itself: str) -> Any:
+        """The rows of ``view`` after the filters, but the ones a tree of
+        ``itself`` picks by: it shows every one of them."""
+        narrowing = {
+            name: value
+            for name, value in listed.items()
+            if name not in by_view and name not in itself
+        }
+        return select(spec.model.id).where(
+            *await where(**scope, **narrowing, **spec.views[view])
+        )
 
-    return ToolCountsResponse(
-        views=dict(view_counts),
-        tag_counts=dict(tag_rows),
-        untagged_count=untagged_count,
-    )
+    if include_tags:
+        tagged = await shown("tag_ids", "untagged")
+        link = tags_service.tag_links(guild_context.tools)[spec.kind]
+        rows = (await session.exec(tags_service.tag_counts_for(link, tagged))).all()
+        counts.tag_counts = dict(rows)
+        choice_counts: dict[int, dict[str, int]] = defaultdict(dict)
+        for tag_id, option, count in await session.exec(
+            tags_service.choice_counts_for(link, tagged)
+        ):
+            choice_counts[tag_id][option] = count
+        counts.choice_counts = choice_counts
+        subq = tagged.subquery()
+        counts.untagged_count = await session.scalar(
+            select(func.count())
+            .select_from(subq)
+            .where(tags_service.untagged_clause(link, subq.c.id))
+        )
+    if include_folders and spec.kind in FOLDER_TOOLS:
+        filed = await shown("folder_id", "unfiled")
+        by_folder = await folders_service.counts(session, Tool(spec.kind), filed)
+        counts.unfiled_count = by_folder.pop(None, 0)
+        counts.folder_counts = {f: n for f, n in by_folder.items() if f is not None}
+    return counts
 
 
 for _spec in TOOL_LISTS.values():
@@ -1446,12 +1518,12 @@ async def _serialize_collection_files(
     collection_id = req.values["collection_id"]
     ids = [row.id for row in rows]
     added = await collections_service.added_at_of(req.session, collection_id, ids)
-    fields = await metadata_service.summaries_by_id(
+    fields = await properties_service.summaries_by_id(
         req.session, Tool.file.value, ids, collection_id=collection_id
     )
     for row in rows:
         object.__setattr__(row, "added_at", added[row.id])
-        object.__setattr__(row, "metadata", fields.get(row.id, []))
+        object.__setattr__(row, "collection_properties", fields.get(row.id, []))
     return await files_endpoints.serialize_file_page(
         req.session, req.user_id, rows, CollectionFileSummary
     )
@@ -1539,6 +1611,13 @@ router.add_api_route(
     methods=["GET"],
     response_model=CollectionFileListResponse,
     name="list_collection_files",
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS, QueryMessages.INVALID_SORT_FIELDS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
     tags=_tags(TOOL_LISTS[Tool.file]),
 )
 
@@ -1596,5 +1675,12 @@ router.add_api_route(
     methods=["GET"],
     response_model=TimelineResponse,
     name="get_collection_files_timeline",
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
     tags=_tags(TOOL_LISTS[Tool.file]),
 )

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { type ProjectRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { TagBadgeList } from "@/components/tags/TagBadge";
 import { BookmarkButton } from "@/components/tools/BookmarkButton";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { PinButton } from "@/components/tools/PinButton";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toolDetailRoute } from "@/lib/tools";
@@ -52,6 +53,11 @@ export const ProjectCard = ({ project }: { project: ProjectRead }) => {
               <span>{project.name}</span>
               <ProjectStateBadge project={project} />
             </CardTitle>
+            <RowFolderPath
+              tool={Tool.project}
+              initiativeId={project.initiative_id}
+              folderId={project.folder_id}
+            />
           </CardHeader>
           <CardFooter className="flex flex-col gap-3 text-muted-foreground text-sm">
             <div className="flex w-full justify-between gap-6">

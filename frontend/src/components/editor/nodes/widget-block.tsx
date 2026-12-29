@@ -46,7 +46,6 @@ import {
   WIDGET_ID_ATTR,
 } from "@/lib/widgets/pictures";
 import { WIDGET_GAP, WIDGET_ROW_HEIGHT, widgetHeight } from "@/lib/widgets/size";
-import { pressedOn } from "@/ui/editor/editor-ui/resizer";
 import { cn } from "@/ui/lib/utils";
 import { themeVariables, useFileTheme } from "@/ui/theme";
 
@@ -94,7 +93,7 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
       CLICK_COMMAND,
       (event) => {
         const target = event.target as Element;
-        if (!pressedOn(event, blockRef.current) || target.closest?.("button, a, input")) {
+        if (!blockRef.current?.contains(target) || target.closest?.("button, a, input")) {
           return false;
         }
         if (event.shiftKey) {

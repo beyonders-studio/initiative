@@ -36,7 +36,14 @@
  */
 import { ContentKind, type PostRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { queryClient } from "@/lib/queryClient";
-import { isBuiltInTool, PARENT_TOOL, TOOLS, toolApiPath, toolRouteSegment } from "@/lib/tools";
+import {
+  FOLDER_TOOLS,
+  isBuiltInTool,
+  PARENT_TOOL,
+  TOOLS,
+  toolApiPath,
+  toolRouteSegment,
+} from "@/lib/tools";
 
 // The active community is per-tab React state in `CommunityProvider`, mirrored here (a
 // module var is per-JS-context, so it stays per-tab — unlike shared storage) so
@@ -289,9 +296,6 @@ const projectTaskTypes = (projectId: number): Spec => ({
 
 // What the reader keeps about items: a community's stars and each item's
 // state, and every community's tabs and stars (`/me/personal-items`).
-// The activity feed, whose order follows what the reader subscribes to.
-const activity = (): Spec => ({ communityPrefix: ["/api/v1/activity"] });
-
 const personalItems = (): Spec => ({
   communityPrefix: ["/api/v1/personal-items"],
   personalExact: ["/api/v1/me/personal-items"],
@@ -559,6 +563,10 @@ const shareRequests = (): Spec => ({ communityPrefix: ["/api/v1/share-requests"]
  *  What is in one shows on its card (a count, a cover) and in its list. */
 const allCollections = (): Spec => ({ communityPrefix: ["/api/v1/collections"] });
 
+/** The folders of an initiative's tools: which the reader is shown moves with
+ *  what is in them. */
+const allFolders = (): Spec => ({ communityPrefix: ["/api/v1/folders"] });
+
 /** One collection's own read and its files. The trailing slash keeps
  *  collection 1 from reaching collection 10. */
 const collection = (id: number): Spec => ({
@@ -675,9 +683,14 @@ const toolLists = (which: Tool): Spec => {
   return lists;
 };
 
-/** Every list of one tool and the counts beside them — what adding or
- *  removing one makes stale. */
-const toolList = (which: Tool): Spec => compose(toolLists(which), toolCounts());
+/** Every list of one tool, and the counts and folders beside them — what adding
+ *  or removing one makes stale. */
+const toolList = (which: Tool): Spec =>
+  compose(toolLists(which), toolCounts(), ...(FOLDER_TOOLS.has(which) ? [allFolders()] : []));
+
+/** What a change to a folder, or to what is in one, makes stale: the lists of
+ *  every tool that has them, and the collections a renamed file shows in. */
+const folderContents = (): Spec => compose(...[...FOLDER_TOOLS].map(toolList), allCollections());
 
 /** One tool entity's own read. */
 const toolEntity = (which: Tool, id: number): Spec => ({
@@ -769,6 +782,8 @@ export const q = {
   allContacts,
   allDashboards,
   allFiles,
+  allFolders,
+  folderContents,
   allForms,
   allCollections,
   allCommunities,
@@ -817,7 +832,6 @@ export const q = {
   emailSettings,
   personalItems,
   people,
-  activity,
   fcmConfig,
   communityAIConnections,
   communityContent,

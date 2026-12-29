@@ -4,6 +4,8 @@
 // state is written as, so these never become a document's ids. And `URL`,
 // when the editor refuses a document: Lexical's error names its code and
 // values in a link, and these hold only what building that link reads.
+// `TextEncoder` and `TextDecoder` carry text to and from the formula engine, as
+// UTF-8, and `performance` times it.
 const nothing = () => {};
 Object.assign(globalThis, {
   self: globalThis,
@@ -49,6 +51,28 @@ Object.assign(globalThis, {
     }
     toString() {
       return this.pairs.join("&");
+    }
+  },
+  performance: { now: () => Date.now() },
+  TextEncoder: class {
+    encode(text) {
+      // One character per byte of the text's UTF-8.
+      const bytes = unescape(encodeURIComponent(text.toWellFormed()));
+      return Uint8Array.from(bytes, (byte) => byte.charCodeAt(0));
+    }
+    encodeInto(text, into) {
+      const bytes = this.encode(text);
+      into.set(bytes);
+      return { read: text.length, written: bytes.length };
+    }
+  },
+  TextDecoder: class {
+    decode(bytes = []) {
+      let text = "";
+      for (let at = 0; at < bytes.length; at += 8192) {
+        text += String.fromCharCode(...bytes.subarray(at, at + 8192));
+      }
+      return decodeURIComponent(escape(text));
     }
   },
   crypto: {

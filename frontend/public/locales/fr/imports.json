@@ -16,6 +16,7 @@
       "names": {
         "backup": "Sauvegarde Initiative",
         "atlassian": "Jira et Confluence",
+        "asana": "Asana",
         "todoist": "Todoist",
         "ticktick": "TickTick",
         "vikunja": "Vikunja"
@@ -23,6 +24,7 @@
       "descriptions": {
         "backup": "Un .zip exporté depuis Initiative, remis en l'état.",
         "atlassian": "Des projets et des espaces lus directement depuis votre site Atlassian.",
+        "asana": "Des portefeuilles et des projets lus directement depuis votre espace de travail Asana.",
         "todoist": "Un projet exporté en CSV.",
         "ticktick": "Un CSV de sauvegarde contenant toutes les listes.",
         "vikunja": "Le data.json d'un export Vikunja."
@@ -88,7 +90,7 @@
     "people": {
       "prompt": "Qui sont ces personnes ici ?",
       "note": "Indiquez qui est chaque personne ici. Les identifiants identiques sont déjà remplis ; laissez vide pour ne garder que le nom.",
-      "access": "Toute personne assignée, invitée ou nommée dans des métadonnées est ajoutée à l'initiative si vous la gérez, et obtient l'accès à ce qui est importé.",
+      "access": "Toute personne assignée, invitée ou nommée dans une étiquette est ajoutée à l'initiative si vous la gérez, et obtient l'accès à ce qui est importé.",
       "comments_one": "{{count}} commentaire",
       "comments_other": "{{count}} commentaires",
       "unmapped": "Personne ici",
@@ -176,6 +178,77 @@
       "crossLinks_one": "{{count}} lien entre un ticket et une page, relié",
       "crossLinks_other": "{{count}} liens entre des tickets et des pages, reliés"
     },
+    "asana": {
+      "connect": {
+        "prompt": "Connectez-vous à votre compte Asana.",
+        "tokenLabel": "Jeton d'accès personnel",
+        "tokenLink": "En créer un dans la console développeur d'Asana",
+        "failed": "Nous n'avons pas pu nous connecter à Asana."
+      },
+      "choose": {
+        "workspaceLabel": "Espace de travail",
+        "portfoliosLabel": "Vos propres portefeuilles",
+        "projectCount_one": "{{count}} projet",
+        "projectCount_other": "{{count}} projets",
+        "portfoliosInside_one": "{{count}} portefeuille à l'intérieur",
+        "portfoliosInside_other": "{{count}} portefeuilles à l'intérieur",
+        "portfoliosHint": "Chaque portefeuille coché devient une nouvelle initiative, tout comme chaque portefeuille qu'il contient. Leurs projets viennent avec eux.",
+        "portfoliosUnavailable": "Asana ne liste pas de portefeuilles dans cet espace de travail : ils font partie de son offre Advanced.",
+        "projectsOnly": "Ses projets peuvent quand même être importés.",
+        "tasks_one": "{{count}} tâche",
+        "tasks_other": "{{count}} tâches",
+        "archived": "archivé",
+        "initiativeHint": "Les projets cochés seuls arrivent ici.",
+        "nothingHere": "Ce jeton ne voit rien à importer dans cet espace de travail.",
+        "note": "Chaque projet arrive comme un nouveau projet. Rien n'est écrit avant que vous ayez vérifié ce que nous avons trouvé."
+      },
+      "fetch": {
+        "title": "Lecture de votre espace de travail Asana…",
+        "progress": "{{tasks}} tâches de {{projects}} projets lues jusqu'ici"
+      },
+      "review": {
+        "portfolios_one": "{{count}} portefeuille, comme nouvelle initiative",
+        "portfolios_other": "{{count}} portefeuilles, chacun comme nouvelle initiative",
+        "posts_one": "{{count}} mise à jour de statut, comme publication",
+        "posts_other": "{{count}} mises à jour de statut, comme publications",
+        "goals_one": "{{count}} objectif, comme widget Progression sur un tableau de bord Goals",
+        "goals_other": "{{count}} objectifs, comme widgets Progression sur un tableau de bord Goals",
+        "linksOutside_one": "{{count}} lien vers une tâche que vous n'avez pas choisie",
+        "linksOutside_other": "{{count}} liens vers des tâches que vous n'avez pas choisies",
+        "skippedTasks_one": "{{count}} tâche que nous n'avons pas pu lire",
+        "skippedTasks_other": "{{count}} tâches que nous n'avons pas pu lire",
+        "note": "Lancer l'import écrit tout cela : chaque portefeuille dans une nouvelle initiative, et les projets cochés seuls dans l'initiative choisie. Annuler l'abandonne.",
+        "leftBehind": {
+          "time_entries_one": "Les saisies de temps de {{count}} tâche ; le total arrive comme Time tracked (hours)",
+          "time_entries_other": "Les saisies de temps de {{count}} tâches ; les totaux arrivent comme Time tracked (hours)",
+          "followers_one": "Les abonnés de {{count}} tâche",
+          "followers_other": "Les abonnés de {{count}} tâches",
+          "likes_one": "{{count}} j'aime sur une tâche",
+          "likes_other": "{{count}} j'aime sur des tâches",
+          "approval_answers_one": "Les réponses de {{count}} tâche d'approbation, qui arrive terminée",
+          "approval_answers_other": "Les réponses de {{count}} tâches d'approbation, qui arrivent terminées",
+          "other_project_values_one": "Les valeurs de section et de champ de {{count}} tâche dans ses autres projets",
+          "other_project_values_other": "Les valeurs de section et de champ de {{count}} tâches dans leurs autres projets",
+          "contribution_weights_one": "Les poids de contribution fixés à la main sur {{count}} objectif",
+          "contribution_weights_other": "Les poids de contribution fixés à la main sur {{count}} objectifs",
+          "cross_initiative_links_one": "{{count}} lien qui passerait dans une autre initiative",
+          "cross_initiative_links_other": "{{count}} liens qui passeraient dans une autre initiative",
+          "projects_in_other_portfolios_one": "{{count}} projet dans plusieurs portefeuilles cochés, qui n'arrive qu'avec le premier",
+          "projects_in_other_portfolios_other": "{{count}} projets dans plusieurs portefeuilles cochés, qui n'arrivent qu'avec le premier",
+          "goals_without_work_one": "{{count}} objectif dont ni les projets ni les tâches ne sont importés",
+          "goals_without_work_other": "{{count}} objectifs dont ni les projets ni les tâches ne sont importés",
+          "posts_not_allowed_one": "{{count}} mise à jour de statut, car l'initiative choisie n'accepte pas vos publications",
+          "posts_not_allowed_other": "{{count}} mises à jour de statut, car l'initiative choisie n'accepte pas vos publications",
+          "goals_not_allowed_one": "{{count}} objectif, car l'initiative choisie n'accepte pas vos tableaux de bord",
+          "goals_not_allowed_other": "{{count}} objectifs, car l'initiative choisie n'accepte pas vos tableaux de bord"
+        }
+      },
+      "errors": {
+        "IMPORT_SOURCE_AUTH": "Asana a refusé ce jeton. Vérifiez qu'il s'agit d'un jeton d'accès personnel qui n'a pas été révoqué.",
+        "IMPORT_SOURCE_UNREACHABLE": "Nous n'avons pas pu joindre Asana, ou pas pu lire sa réponse. Réessayez dans quelques minutes.",
+        "IMPORT_SUPERADMIN_REQUIRED": "Seul un superadmin peut importer des portefeuilles, car chacun devient une nouvelle initiative."
+      }
+    },
     "jira": {
       "review": {
         "prompt": "Voici ce que nous avons trouvé. Rien n'a encore été écrit.",
@@ -191,8 +264,8 @@
         "files_other": "{{count}} fichiers joints, chacun en fichier sur sa tâche ({{size}})",
         "sprints_one": "{{count}} sprint dans {{calendars}} calendrier(s)",
         "sprints_other": "{{count}} sprints dans {{calendars}} calendrier(s)",
-        "propertiesTitle": "Champs qui deviennent des métadonnées",
-        "propertiesHint": "Décochez ceux que vous ne voulez pas ajouter à cette initiative.",
+        "propertiesTitle": "Champs qui deviennent des propriétés",
+        "propertiesHint": "Décochez ceux que vous ne voulez pas ajouter aux nouveaux projets.",
         "propertyCount_one": "{{count}} tâche",
         "propertyCount_other": "{{count}} tâches",
         "leftBehindTitle": "Ne sera pas importé",
@@ -266,8 +339,7 @@
         "addresses": "Adresse",
         "websites": "Site web",
         "organization": "Organisation",
-        "tags": "Étiquettes",
-        "properties": "Propriétés"
+        "tags": "Étiquettes"
       }
     }
   },
@@ -312,6 +384,8 @@
       "expired": "Expiré"
     },
     "source": {
+      "asana": "Asana",
+      "atlassian": "Jira et Confluence",
       "backup": "Sauvegarde",
       "initiative-project": "Projet",
       "initiative-file": "Fichier",

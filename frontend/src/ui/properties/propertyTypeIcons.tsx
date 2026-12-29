@@ -19,27 +19,27 @@ import {
   User,
 } from "lucide-react";
 
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 
-export const PROPERTY_TYPE_ICONS: Record<MetadataType, LucideIcon> = {
-  [MetadataType.text]: AlignLeft,
-  [MetadataType.number]: Hash,
-  [MetadataType.checkbox]: CircleCheck,
-  [MetadataType.date]: CalendarDays,
-  [MetadataType.datetime]: CalendarClock,
-  [MetadataType.url]: LinkIcon,
-  [MetadataType.select]: List,
-  [MetadataType.multi_select]: ListChecks,
-  [MetadataType.user_reference]: User,
-  [MetadataType.currency]: Banknote,
-  [MetadataType.scale]: Gauge,
-  [MetadataType.counter]: Tally5,
-  [MetadataType.file]: Paperclip,
-  [MetadataType.signature]: Signature,
-  [MetadataType.link]: Link2,
-  [MetadataType.badge]: Badge,
-  [MetadataType.json]: Braces,
+export const PROPERTY_TYPE_ICONS: Record<PropertyType, LucideIcon> = {
+  [PropertyType.text]: AlignLeft,
+  [PropertyType.number]: Hash,
+  [PropertyType.checkbox]: CircleCheck,
+  [PropertyType.date]: CalendarDays,
+  [PropertyType.datetime]: CalendarClock,
+  [PropertyType.url]: LinkIcon,
+  [PropertyType.select]: List,
+  [PropertyType.multi_select]: ListChecks,
+  [PropertyType.user_reference]: User,
+  [PropertyType.currency]: Banknote,
+  [PropertyType.scale]: Gauge,
+  [PropertyType.counter]: Tally5,
+  [PropertyType.file]: Paperclip,
+  [PropertyType.signature]: Signature,
+  [PropertyType.link]: Link2,
+  [PropertyType.badge]: Badge,
+  [PropertyType.json]: Braces,
 };
 
-export const iconForPropertyType = (type: MetadataType): LucideIcon =>
+export const iconForPropertyType = (type: PropertyType): LucideIcon =>
   PROPERTY_TYPE_ICONS[type] ?? AlignLeft;

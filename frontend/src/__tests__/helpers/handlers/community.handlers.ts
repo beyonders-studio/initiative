@@ -24,4 +24,16 @@ export const communityHandlers = [
   communityHttp.get("/email", () =>
     HttpResponse.json({ domain: null, enabled: false, mail_name: null })
   ),
+
+  // AI off, so nothing offers to write or summarise.
+  communityHttp.get("/settings/ai/resolved", () =>
+    HttpResponse.json({
+      enabled: false,
+      provider: null,
+      has_api_key: false,
+      base_url: null,
+      model: null,
+      source: "disabled",
+    })
+  ),
 ];

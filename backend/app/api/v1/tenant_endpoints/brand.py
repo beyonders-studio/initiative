@@ -15,8 +15,9 @@ from app.api.deps import (
     SettingsRLSSessionDep,
     require_surface,
 )
+from app.api.refusals import refuses
 from app.core.file_types import FileKind, spec_of, type_of_media
-from app.core.messages import GuildMessages
+from app.core.messages import AttachmentMessages, FileMessages, GuildMessages
 from app.db.guild_standing import GuildContext
 from app.models.platform.guild import AdminSurface
 from app.schemas.tenant.brand import Brand, BrandFont, BrandFontRole
@@ -64,7 +65,16 @@ async def read_community_brand(
     return brand_service.read(await brand_service.settings_row(session))
 
 
-@router.put("", response_model=Brand)
+@router.put(
+    "",
+    response_model=Brand,
+    responses=refuses(
+        {
+            400: [GuildMessages.BRAND_FONT_INVALID],
+            403: [GuildMessages.BRANDING_NOT_ENTITLED],
+        }
+    ),
+)
 async def set_community_brand(
     brand_in: Brand, session: SettingsRLSSessionDep, guild_context: ProfileWrite
 ) -> Brand:
@@ -84,7 +94,22 @@ async def set_community_brand(
     return brand_service.read(settings)
 
 
-@router.put("/fonts/{role}", response_model=Brand)
+@router.put(
+    "/fonts/{role}",
+    response_model=Brand,
+    responses=refuses(
+        {
+            400: [FileMessages.REFUSED_BY_SCAN, GuildMessages.BRAND_FONT_INVALID],
+            403: [GuildMessages.BRANDING_NOT_ENTITLED],
+            413: [GuildMessages.BRAND_FONT_TOO_LARGE],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def set_community_brand_font(
     role: BrandFontRole,
     session: SettingsRLSSessionDep,

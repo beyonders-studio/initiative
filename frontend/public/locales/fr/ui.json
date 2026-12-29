@@ -17,6 +17,18 @@
     "copied": "Copié !",
     "unavailable": "Copie impossible — copiez-le à la main"
   },
+  "contextMenu": {
+    "undo": "Annuler",
+    "redo": "Rétablir",
+    "cut": "Couper",
+    "paste": "Coller",
+    "pasteAsPlainText": "Coller en texte brut",
+    "addToDictionary": "Ajouter au dictionnaire",
+    "openInBrowser": "Ouvrir dans le navigateur",
+    "copyLink": "Copier le lien",
+    "copyImage": "Copier l'image",
+    "saveImageAs": "Enregistrer l'image sous…"
+  },
   "secret": {
     "saved": "Enregistré",
     "replace": "Remplacer",
@@ -59,7 +71,10 @@
   },
   "fileDrop": {
     "release": "Dépose-le ici",
-    "unsupported": "Ce type de fichier ne peut pas être envoyé ici."
+    "unsupported": "Ce type de fichier ne peut pas être envoyé ici.",
+    "unreadable": "Ces fichiers n'ont pas pu être lus.",
+    "chooseFiles": "Choisir des fichiers",
+    "chooseFolder": "Choisir un dossier"
   },
   "imagePicker": {
     "chooseImage": "Choisir une image",
@@ -501,7 +516,7 @@
   "presetShapes": {
     "find": "Rechercher une forme",
     "noMatch": "Aucune forme ne correspond à votre recherche.",
-    "recent": "Récentes",
+    "all": "Formes",
     "groups": {
       "lines": "Lignes",
       "rectangles": "Rectangles",
@@ -703,6 +718,27 @@
       "actionButtonBlank": "Bouton d'action : vide"
     }
   },
+  "gallery": {
+    "recent": "Récentes",
+    "jump": "Aller à un groupe"
+  },
+  "symbols": {
+    "find": "Rechercher un symbole par nom ou code",
+    "noMatch": "Aucun symbole ne correspond à votre recherche.",
+    "all": "Symboles",
+    "code": "Code du caractère : {{code}}",
+    "groups": {
+      "punctuation": "Ponctuation et puces",
+      "currency": "Devises",
+      "math": "Mathématiques",
+      "arrows": "Flèches",
+      "shapes": "Formes",
+      "signs": "Signes et marques",
+      "greek": "Grec",
+      "letters": "Lettres accentuées",
+      "cyrillic": "Cyrillique"
+    }
+  },
   "find": {
     "searchPlaceholder": "Rechercher",
     "replacePlaceholder": "Remplacer par",
@@ -726,5 +762,17 @@
     "all": "Tous : {{name}}",
     "increase": "{{name}} : plus",
     "decrease": "{{name}} : moins"
+  },
+  "layers": {
+    "label": "Calques",
+    "text": "Texte",
+    "name": "Nom",
+    "rename": "Double-cliquez pour renommer",
+    "move": "Déplacer {{name}}",
+    "parts": "Éléments de {{name}}",
+    "hide": "Masquer {{name}}",
+    "show": "Afficher {{name}}",
+    "lock": "Verrouiller {{name}}",
+    "unlock": "Déverrouiller {{name}}"
   }
 }

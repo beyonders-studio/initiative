@@ -16,7 +16,9 @@ from fastapi import (
 from fastapi import (
     File as FormFile,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import text
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -39,6 +41,11 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    AI_PROVIDER_CODES,
+    AI_SETUP_CODES,
+    refuses,
+)
 from app.core.body_limit import max_document_body
 from app.core.file_types import (
     FileKind,
@@ -50,8 +57,17 @@ from app.core.file_types import (
 )
 from app.core.image_headers import read_image_header
 from app.core.messages import (
+    AIMessages,
+    AttachmentMessages,
     CommonMessages,
     FileMessages,
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    ResumableMessages,
+    SharingMessages,
 )
 from app.core.rate_limit import limiter
 from app.core.search import SearchEntityType
@@ -73,11 +89,12 @@ from app.schemas.tenant.file import (
     FileRead,
     FileSummary,
     FileUpdate,
+    FileUploadSharing,
     FileVersionRead,
     SpreadsheetImportRead,
     serialize_file,
 )
-from app.schemas.tenant.resource_grant import initiative_readable
+from app.schemas.tenant.resource_grant import ResourceGrantSchema
 from app.schemas.tenant.tool import serialize_tool
 from app.services import ai_generation, reachability, resumable, storage_config
 from app.services import notifications as notifications_service
@@ -100,8 +117,9 @@ from app.services.tenant import (
     tool_listing,
 )
 from app.services.tenant import files as files_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import ownership as ownership_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.collaboration import (
     current_content,
@@ -114,6 +132,7 @@ logger = logging.getLogger(__name__)
 
 
 router = APIRouter(route_class=ActorRoute)
+
 
 #: The routes an installed plug-in may call, under the files scopes.
 FilesRead = Annotated[ActorContext, Depends(plugin_scope("files:read"))]
@@ -152,7 +171,7 @@ def _file_download_response(
         filename, byte_range=requested_range(request.headers.get("range"))
     )
     if blob is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        raise Tool.file.not_found()
 
     headers: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
     if not _shown_as_is(content_type):
@@ -168,7 +187,10 @@ def _file_download_response(
     if inline:
         return build_upload_response(blob, media_type=content_type, headers=headers)
     return build_upload_response(
-        blob, filename=original_filename or filename, headers=headers
+        blob,
+        media_type=content_type,
+        filename=original_filename or filename,
+        headers=headers,
     )
 
 
@@ -251,7 +273,7 @@ async def serialize_file_page(
     ``me_tools.MY_TOOL_LISTS``; a collection's, in its own ``schema``.
     """
     await tags_service.annotate_tags(session, files)
-    await metadata_service.annotate_properties(session, files)
+    await properties_service.annotate_properties(session, files)
     await comments_service.annotate_comment_counts(session, files, kind="file")
     await ownership_service.annotate_owner_plugins(session, files)
     context = require_actor_context(session)
@@ -260,7 +282,47 @@ async def serialize_file_page(
     ]
 
 
-@router.post("", response_model=FileRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=FileRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.NAME_REQUIRED,
+                FileMessages.SMART_LINK_URL_INVALID,
+                FileMessages.SMART_LINK_URL_REQUIRED,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            409: [FileMessages.NAME_ALREADY_EXISTS],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 @max_document_body
 async def create_file(
     file_in: FileCreate,
@@ -281,11 +343,18 @@ async def create_file(
             detail=FileMessages.NAME_REQUIRED,
         )
 
+    if file_in.folder_id is not None:
+        await folders_service.get_folder(
+            session,
+            file_in.folder_id,
+            tool=Tool.file,
+            initiative_id=initiative.id,
+        )
     await ensure_name_free(
         session,
         File.name,
         name,
-        File.initiative_id == initiative.id,
+        *folders_service.beside(initiative.id, file_in.folder_id),
         detail=FileMessages.NAME_ALREADY_EXISTS,
     )
 
@@ -325,18 +394,89 @@ async def create_file(
     )
     await attachments_service.claim_uploads(session, file)
 
-    await metadata_service.write_on_create(session, file, file_in.properties)
+    await folders_service.place_new(
+        session, Tool.file, file.id, file.initiative_id, file_in.folder_id
+    )
     await session.commit()
     return await read_after_write(session, file.id, current_user, guild_context)
 
 
-@router.post("/upload", response_model=FileRead, status_code=status.HTTP_201_CREATED)
+_GRANTS = TypeAdapter(list[ResourceGrantSchema])
+
+
+async def _upload_sharing(
+    grants: str | None = Form(
+        None,
+        description="Who it is shared with, as ``PUT …/grants`` takes it, in "
+        "JSON. Left out, the initiative's members may read it.",
+    ),
+) -> FileUploadSharing:
+    """An upload's sharing, read with its request as a body is: a person an
+    installed plug-in names in it is its reference, resolved here, before the
+    route runs."""
+    if grants is None:
+        return FileUploadSharing()
+    try:
+        return FileUploadSharing(grants=_GRANTS.validate_json(grants))
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [
+                {**error, "loc": ("body", "grants", *error["loc"])}
+                for error in exc.errors()
+            ]
+        ) from exc
+
+
+@router.post(
+    "/upload",
+    response_model=FileRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.INVALID_FILE,
+                FileMessages.NAME_REQUIRED,
+                FileMessages.REFUSED_BY_SCAN,
+                FileMessages.TYPE_NOT_ALLOWED,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                ResumableMessages.NOT_FOUND,
+            ],
+            410: [ResumableMessages.EXPIRED],
+            413: [FileMessages.FILE_TOO_LARGE],
+            422: [
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def upload_file(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FilesWrite,
+    # After the install's scope, which resolves the references it names.
+    sharing: Annotated[FileUploadSharing, Depends(_upload_sharing)],
     name: str = Form(...),
     initiative_id: int = Form(...),
+    folder_id: int | None = Form(
+        None, description="The folder of the initiative to put it in."
+    ),
     upload: UploadFile | None = FormFile(
         None, alias="file", description="The file. Not with ``upload_id``."
     ),
@@ -345,7 +485,9 @@ async def upload_file(
     ),
 ) -> FileRead:
     """Upload a file: sent with the request as ``file``, or sent in pieces
-    before it as a resumable upload, named by ``upload_id``."""
+    before it as a resumable upload, named by ``upload_id``. A name a file in
+    its folder has already is numbered, as a move numbers it: "photo (1)"."""
+    resource_access.refuse_plugin_sharing(guild_context, sharing, "grants")
     initiative = await resource_access.prepare_create(
         session, Tool.file, initiative_id, current_user, guild_context
     )
@@ -355,16 +497,16 @@ async def upload_file(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=FileMessages.NAME_REQUIRED,
         )
-    await ensure_name_free(
-        session,
-        File.name,
-        name,
-        File.initiative_id == initiative.id,
-        detail=FileMessages.NAME_ALREADY_EXISTS,
-    )
+    if folder_id is not None:
+        await folders_service.get_folder(
+            session, folder_id, tool=Tool.file, initiative_id=initiative.id
+        )
     stored = await _store_file(
         session, guild_context, upload, upload_id, initiative_id=initiative.id
     )
+    # Named once the bytes are in, so the folders' turn is held only from
+    # here to the commit.
+    name = await folders_service.free_file_name(session, name, initiative.id, folder_id)
 
     file = File(
         name=name,
@@ -382,8 +524,8 @@ async def upload_file(
         user=current_user,
         resource_id=file.id,
         initiative_id=initiative.id,
-        payload=None,
-        grants=initiative_readable(),
+        payload=sharing,
+        grants=sharing.grants,
     )
     # The grants land before the version row: writing a version is the
     # file owner's to do, and the uploader is its owner only once the
@@ -391,6 +533,9 @@ async def upload_file(
     await session.flush()
 
     version = await file_versions.add_version(session, file, **stored)
+    await folders_service.place_new(
+        session, Tool.file, file.id, file.initiative_id, folder_id
+    )
     await file_versions.commit_version(session, guild_context.guild_id, version)
     return await read_after_write(session, file.id, current_user, guild_context)
 
@@ -502,6 +647,31 @@ async def _store_file(
     "/{file_id}/versions",
     response_model=FileVersionRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.INVALID_FILE,
+                FileMessages.NOT_AN_UPLOADED_FILE,
+                FileMessages.REFUSED_BY_SCAN,
+                FileMessages.TYPE_NOT_ALLOWED,
+                FileMessages.VERSION_TYPE_MISMATCH,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, ResumableMessages.NOT_FOUND],
+            409: [CommonMessages.VERSION_CONFLICT],
+            410: [ResumableMessages.EXPIRED],
+            413: [FileMessages.FILE_TOO_LARGE],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
 )
 async def upload_file_version(
     session: ActorSessionDep,
@@ -556,7 +726,36 @@ async def upload_file_version(
     return file_versions.read(FileVersionRead, version, file)
 
 
-@router.post("/{file_id}/convert", response_model=FileRead)
+@router.post(
+    "/{file_id}/convert",
+    response_model=FileRead,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.INVALID_FILE,
+                FileMessages.NOT_CONVERTIBLE,
+                FileMessages.PASSWORD_PROTECTED,
+                FileMessages.REFUSED_BY_SCAN,
+                FileMessages.SPREADSHEET_FILE_TOO_LARGE,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                FileMessages.SPREADSHEET_UNREADABLE_FILE,
+                FileMessages.UNREADABLE_TEXT,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            413: [FileMessages.TOO_LARGE_TO_CONVERT],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def convert_file(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -593,6 +792,20 @@ _FRAME_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 @router.put(
     "/{file_id}/versions/{version_id}/thumbnail",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [FileMessages.INVALID_FILE, FileMessages.REFUSED_BY_SCAN],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [CommonMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+            409: [FileMessages.THUMBNAIL_NOT_WANTED],
+            413: [FileMessages.FILE_TOO_LARGE],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+        }
+    ),
 )
 async def put_video_thumbnail(
     session: RLSSessionDep,
@@ -659,7 +872,17 @@ async def put_video_thumbnail(
     await session.commit()
 
 
-@router.get("/{file_id}/versions", response_model=ItemList[FileVersionRead])
+@router.get(
+    "/{file_id}/versions",
+    response_model=ItemList[FileVersionRead],
+    responses=refuses(
+        {
+            400: [FileMessages.NOT_AN_UPLOADED_FILE],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def list_file_versions(
     file_id: int,
     session: RLSSessionDep,
@@ -687,6 +910,21 @@ async def list_file_versions(
 @router.delete(
     "/{file_id}/versions/{version_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [
+                CommonMessages.CANNOT_DELETE_LAST_VERSION,
+                FileMessages.NOT_AN_UPLOADED_FILE,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.OWNER_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [CommonMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def delete_file_version(
     file_id: int,
@@ -715,7 +953,16 @@ async def delete_file_version(
     await file_versions.release_files(guild_context.guild_id, deleted)
 
 
-@router.get("/{file_id}", response_model=FileRead)
+@router.get(
+    "/{file_id}",
+    response_model=FileRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_file(
     file_id: int,
     session: ActorSessionDep,
@@ -726,7 +973,7 @@ async def read_file(
         bool,
         Query(
             description=(
-                "Include the file body. Pass false for the metadata alone —"
+                "Include the file body. Pass false to leave it out —"
                 " a file's body is the largest thing this API returns, and a"
                 " caller reacting to a change (a name, a tag, a property) does"
                 " not need it. Everything else is unchanged."
@@ -755,7 +1002,40 @@ async def read_file(
     return await versioned(read, guild_context.guild_id, SearchEntityType.file.value)
 
 
-@router.patch("/{file_id}", response_model=FileRead)
+@router.patch(
+    "/{file_id}",
+    response_model=FileRead,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.NAME_REQUIRED,
+                FileMessages.NOT_AN_UPLOADED_FILE,
+                FileMessages.SMART_LINK_URL_INVALID,
+                FileMessages.SMART_LINK_URL_REQUIRED,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [CommonMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+            409: [
+                CommonMessages.CONTENT_CHANGED,
+                CommonMessages.LIVE_SESSION_OWNS_CONTENT,
+                FileMessages.NAME_ALREADY_EXISTS,
+            ],
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 @max_document_body
 async def update_file(
     file_id: int,
@@ -776,7 +1056,20 @@ async def update_file(
     return await read_after_write(session, file.id, current_user, guild_context)
 
 
-@router.post("/{file_id}/mentions", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{file_id}/mentions",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def notify_mentions(
     file_id: int,
     session: RLSSessionDep,
@@ -816,7 +1109,23 @@ async def notify_mentions(
     "/{file_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
     dependencies=[AIRequestDep],
-    responses={200: {"model": AIStreamEvent}},
+    responses={
+        200: {"model": AIStreamEvent},
+        **refuses(
+            {
+                400: [
+                    *AI_SETUP_CODES,
+                    AIMessages.DOCUMENT_EMPTY,
+                    FileMessages.AI_NATIVE_ONLY,
+                ],
+                402: [AIMessages.NO_CREDITS],
+                403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+                404: [KindMessages.NOT_FOUND],
+                429: [AIMessages.BUSY],
+                502: AI_PROVIDER_CODES,
+            }
+        ),
+    },
 )
 async def generate_summary(
     file_id: int,
@@ -1036,6 +1345,22 @@ async def download_file_version(
 @router.post(
     "/{file_id}/spreadsheet/import",
     response_model=SpreadsheetImportRead,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.SPREADSHEET_FILE_TOO_LARGE,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                FileMessages.SPREADSHEET_UNREADABLE_FILE,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            413: [FileMessages.FILE_TOO_LARGE],
+        }
+    ),
 )
 async def import_spreadsheet_file(
     file_id: int,

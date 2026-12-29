@@ -170,11 +170,16 @@ export const ColorTrigger = ({
   const drawn = (
     <span
       aria-hidden
-      className={cn("flex flex-col items-center gap-0.5", look === "big" && "pb-1")}
+      className={cn("flex flex-col items-center gap-0.5", look === "big" && "relative")}
     >
       {icon}
       <span
-        className={cn("h-1 w-4 rounded-full", !(active && draft) && "border border-border")}
+        className={cn(
+          "h-1 w-4 rounded-full",
+          !(active && draft) && "border border-border",
+          // In the space over the label, so the label lines up with the others'.
+          look === "big" && "absolute -bottom-1"
+        )}
         style={{ backgroundColor: active ? colorCss(draft) : undefined }}
       />
     </span>

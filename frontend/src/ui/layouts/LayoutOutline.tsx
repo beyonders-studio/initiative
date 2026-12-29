@@ -17,7 +17,7 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import type { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { isRequired, LAYOUT_REGIONS, withRequired } from "@/ui/layouts/detailLayout";
@@ -41,7 +41,7 @@ import {
   type Selection,
   sameSelection,
 } from "@/ui/layouts/draft";
-import { type FieldDef, groupFields, type LayoutEnv, propertyFieldId } from "@/ui/layouts/fields";
+import { type FieldDef, fieldIdOf, groupFields, type LayoutEnv } from "@/ui/layouts/fields";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { cn } from "@/ui/lib/utils";
@@ -51,7 +51,7 @@ import {
   NewPropertyForm,
   PROPERTY_TYPES,
 } from "@/ui/properties/NewPropertyForm";
-import type { MetadataOwner, PropertyDefinition } from "@/ui/properties/propertyHelpers";
+import type { PropertyDefinition, PropertyOwner } from "@/ui/properties/propertyHelpers";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 
@@ -117,9 +117,10 @@ export type AddChoices = {
   fields: FieldDef[];
   plugins: PickerPlugin[];
   parts: PickerPart[];
-  /** Where a new field is made, where one can be placed: among the
-   *  initiative's metadata, or the project's or collection's properties. */
-  newField?: { initiativeId?: number; owner?: MetadataOwner; create: CreateProperty };
+  /** Where a new field is made, where one can be placed: a tag of the
+   *  initiative's holding a value, or the project's or collection's
+   *  property. */
+  newField?: { initiativeId?: number; owner?: PropertyOwner; create: CreateProperty };
 };
 
 /** What a pick in the Add picker does. */
@@ -787,7 +788,7 @@ export const AddPicker = ({
   const [open, setOpenState] = useState(false);
   const [search, setSearch] = useState("");
   // The kind of field being made, while its form is open.
-  const [making, setMaking] = useState<MetadataType | null>(null);
+  const [making, setMaking] = useState<PropertyType | null>(null);
   // While a field is being made the picker stays open, so no other edit lands
   // before it is placed.
   const [creating, setCreating] = useState(false);
@@ -832,7 +833,7 @@ export const AddPicker = ({
       ),
     }))
     .filter((plugin) => plugin.fields.length > 0 || plugin.parts.length > 0);
-  const typeName = (type: MetadataType) => t(`properties:types.${type}`);
+  const typeName = (type: PropertyType) => t(`properties:types.${type}`);
   // A search no kind matches may be the new field's name, so every kind stays.
   const typesFound = PROPERTY_TYPES.filter((type) => matches(query, typeName(type)));
   const newTypes =
@@ -888,7 +889,7 @@ export const AddPicker = ({
             create={newField.create}
             type={making}
             name={search.trim()}
-            onCreated={(created) => pick(() => onField(propertyFieldId(created.id)))}
+            onCreated={(created) => pick(() => onField(fieldIdOf(created)))}
             onCancel={() => setMaking(null)}
             onPendingChange={setCreating}
           />
@@ -935,9 +936,7 @@ export const AddPicker = ({
               </PickerGroup>
             ) : null}
             {newTypes.length > 0 ? (
-              <PickerGroup
-                heading={t(newField?.owner ? "layouts:newProperty" : "layouts:newMetadata")}
-              >
+              <PickerGroup heading={t(newField?.owner ? "layouts:newProperty" : "layouts:newTag")}>
                 {newTypes.map((type) => {
                   const Icon = iconForPropertyType(type);
                   return (

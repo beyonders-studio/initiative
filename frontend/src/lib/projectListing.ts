@@ -15,10 +15,10 @@ import {
   ActorKind,
   type CounterSettingsOutput,
   type CurrencyCode,
-  type MetadataType,
   type PropertyDefinitionRead,
   type PropertyOption,
   type PropertySummary,
+  type PropertyType,
   type RecurrenceStrategy,
   type TaskListRead,
   type TaskPriority,
@@ -39,7 +39,7 @@ export interface ProjectListingStatus {
 
 export interface ProjectListingPropertyValue {
   property_name: string;
-  property_type: MetadataType;
+  property_type: PropertyType;
   value_text?: string | null;
   value_number?: number | null;
   value_boolean?: boolean | null;
@@ -48,7 +48,7 @@ export interface ProjectListingPropertyValue {
 
 export interface ProjectListingPropertyDefinition {
   name: string;
-  type: MetadataType;
+  type: PropertyType;
   position: number;
   color?: string | null;
   options?: PropertyOption[] | null;
@@ -223,8 +223,10 @@ export const projectListingBoard = (
       options: definition.options ?? null,
       currency: definition.currency ?? null,
       counter: definition.counter ?? null,
-      project_id: null,
-      collection_id: null,
+      // The previewed project's, on its tasks.
+      owner: "project",
+      owner_id: 0,
+      own: false,
       created_at: "",
       updated_at: "",
     })
@@ -238,8 +240,9 @@ export const projectListingBoard = (
         property_id: definition.id,
         name: definition.name,
         type: definition.type,
-        project_id: null,
-        collection_id: null,
+        owner: null,
+        owner_id: null,
+        own: false,
         install_id: null,
         key: null,
         options: definition.options,
@@ -291,6 +294,7 @@ export const projectListingBoard = (
       created_by_kind: ActorKind.system,
       created_by_install: null,
       assignees: [],
+      approvals: [],
       comment_count: 0,
       blocked_by_open_count: 0,
       community_id: null,

@@ -346,8 +346,14 @@ export const Markdown = ({
       onChange(content.slice(0, box) + (content[box] === " " ? "x" : " ") + content.slice(box + 1));
     });
 
+  // Written text: a right click on a link in it keeps the platform's own
+  // menu, which copies the link's address (ui/context-menu.tsx).
   const rendered = (
-    <div ref={ref} className={cn(BASE_CLASS, preset.prose, !compact && preset.spacing, className)}>
+    <div
+      ref={ref}
+      data-written=""
+      className={cn(BASE_CLASS, preset.prose, !compact && preset.spacing, className)}
+    >
       <TaskToggleContext.Provider value={toggleTask ?? null}>
         <ReactMarkdown
           remarkPlugins={remarkPlugins}

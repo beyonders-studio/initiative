@@ -62,6 +62,7 @@
     "checklist": "Lista de verificación",
     "comments": "Comentarios",
     "blockers": "Bloqueada por",
+    "approvals": "Aprobación",
     "label": "Elemento",
     "user_id": "Miembro",
     "notes": "Notas",
@@ -111,7 +112,7 @@
     "websites": "Sitio web {{n}}",
     "websitesLabel": "Etiqueta de sitio web {{n}}",
     "partOf": "Organización",
-    "metadata": "Metadatos: {{name}}"
+    "tag": "Etiqueta: {{name}}"
   },
   "forms": {
     "respondent": "Persona que responde",

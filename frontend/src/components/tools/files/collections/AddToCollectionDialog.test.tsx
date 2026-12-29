@@ -59,7 +59,7 @@ describe("AddToCollectionDialog", () => {
     server.use(
       communityHttp.get("/collections", () =>
         HttpResponse.json({
-          items: [buildCollection({ id: 2, name: "Store assets", metadata: [credit] })],
+          items: [buildCollection({ id: 2, name: "Store assets", file_properties: [credit] })],
         })
       ),
       communityHttp.get("/layouts", () =>
@@ -103,7 +103,7 @@ describe("AddToCollectionDialog", () => {
     await waitFor(() =>
       expect(added).toEqual({
         file_ids: [4, 5],
-        metadata: [{ property_id: 21, value: "Ada" }],
+        properties: [{ property_id: 21, value: "Ada" }],
       })
     );
   });
@@ -149,7 +149,7 @@ describe("AddToCollectionDialog", () => {
                   name: "Catalog",
                   hint: "Things to choose from, priced and rated.",
                   lists: ["grid", "table"],
-                  metadata: [
+                  properties: [
                     { name: "Price", type: "currency", display: null, currency: "USD" },
                     { name: "Rating", type: "scale", display: "stars", currency: null },
                   ],

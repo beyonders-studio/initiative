@@ -2,12 +2,14 @@
 "API conventions"), read from the document itself."""
 
 import re
+from collections import defaultdict
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 
 from app.core.errors import PROBLEM_JSON
+from app.core.messages import MarketplaceRegistryMessages
 from app.main import app, plugin_openapi
 
 pytestmark = pytest.mark.always
@@ -53,6 +55,18 @@ def test_every_route_keeps_the_api_conventions():
         for fault in _faults(where, operation)
     ]
     assert faults == []
+
+
+def test_a_code_answers_with_one_status():
+    """The status is the code's, not the route's: a client keys on the code."""
+    statuses = defaultdict(set)
+    for example in app.openapi()["components"]["examples"]:
+        status, code = example.split("-", 1)
+        statuses[code].add(status)
+    # What is wrong with the metadata is the caller's in a bundle they upload,
+    # and the registry's in what is fetched from it.
+    assert statuses.pop(MarketplaceRegistryMessages.METADATA_REJECTED) == {"422", "502"}
+    assert {code: found for code, found in statuses.items() if len(found) > 1} == {}
 
 
 def test_everything_in_the_plugin_document_is_described():

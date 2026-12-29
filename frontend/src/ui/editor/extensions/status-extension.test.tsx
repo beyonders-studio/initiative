@@ -3,7 +3,7 @@ import { $convertFromMarkdownString, $convertToMarkdownString } from "@lexical/m
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
 import { RichTextExtension } from "@lexical/rich-text";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   $createParagraphNode,
@@ -123,13 +123,15 @@ describe("a status on the page", () => {
   it("opens to change its colour", async () => {
     renderPage(Harness);
     await waitFor(() => expect(editor).toBeTruthy());
-    editor.update(
-      () => {
-        $getRoot()
-          .clear()
-          .append($createParagraphNode().append($createStatusNode("Blocked", "neutral")));
-      },
-      { discrete: true }
+    act(() =>
+      editor.update(
+        () => {
+          $getRoot()
+            .clear()
+            .append($createParagraphNode().append($createStatusNode("Blocked", "neutral")));
+        },
+        { discrete: true }
+      )
     );
 
     await userEvent.click(await screen.findByRole("button", { name: /change status/i }));
@@ -147,17 +149,21 @@ describe("a status on the page", () => {
   it("stays open when focus moves away as it is inserted", async () => {
     renderPage(Harness);
     await waitFor(() => expect(editor).toBeTruthy());
-    editor.update(
-      () => {
-        const paragraph = $createParagraphNode();
-        $getRoot().clear().append(paragraph);
-        paragraph.select();
-      },
-      { discrete: true }
+    act(() =>
+      editor.update(
+        () => {
+          const paragraph = $createParagraphNode();
+          $getRoot().clear().append(paragraph);
+          paragraph.select();
+        },
+        { discrete: true }
+      )
     );
-    editor.update(() => editor.dispatchCommand(INSERT_STATUS_COMMAND, undefined), {
-      discrete: true,
-    });
+    act(() =>
+      editor.update(() => editor.dispatchCommand(INSERT_STATUS_COMMAND, undefined), {
+        discrete: true,
+      })
+    );
 
     const field = await screen.findByRole("textbox", { name: /status text/i });
     // What the insert menu does as it closes: hand focus back to its button.
@@ -181,17 +187,21 @@ describe("a status on the page", () => {
   it("takes a colour picked on a new status, before or after its word", async () => {
     renderPage(Harness);
     await waitFor(() => expect(editor).toBeTruthy());
-    editor.update(
-      () => {
-        const paragraph = $createParagraphNode();
-        $getRoot().clear().append(paragraph);
-        paragraph.select();
-      },
-      { discrete: true }
+    act(() =>
+      editor.update(
+        () => {
+          const paragraph = $createParagraphNode();
+          $getRoot().clear().append(paragraph);
+          paragraph.select();
+        },
+        { discrete: true }
+      )
     );
-    editor.update(() => editor.dispatchCommand(INSERT_STATUS_COMMAND, undefined), {
-      discrete: true,
-    });
+    act(() =>
+      editor.update(() => editor.dispatchCommand(INSERT_STATUS_COMMAND, undefined), {
+        discrete: true,
+      })
+    );
 
     await userEvent.click(await screen.findByRole("button", { name: /^green$/i }));
     const field = await screen.findByRole("textbox", { name: /status text/i });

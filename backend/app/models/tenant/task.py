@@ -13,6 +13,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     event,
     text,
 )
@@ -48,6 +49,13 @@ class TaskPriority(str, Enum):
     medium = "medium"
     high = "high"
     urgent = "urgent"
+
+
+class ApprovalAnswer(str, Enum):
+    """What somebody asked to approve a task answered."""
+
+    approved = "approved"
+    changes_requested = "changes_requested"
 
 
 class RecurrenceStrategy(str, Enum):
@@ -182,6 +190,48 @@ class TaskAssignee(SQLModel, table=True):
         )
     )
     user_id: int = Field(foreign_key="users.id", primary_key=True, index=True)
+
+
+class TaskApproval(CreatedByMixin, table=True):
+    """Somebody asked to approve a task, and what they answered: nothing yet,
+    until they do. ``created_by`` is who asked. While any of a task's
+    approvals is not approved, it cannot move to a done status
+    (``app.services.tenant.task_completion``).
+
+    Only the approver answers; only whoever asked, or whoever may change who
+    the project is shared with, takes one off (``app.db.guild_ddl``)."""
+
+    __tablename__ = "task_approvals"
+    __table_args__ = (
+        UniqueConstraint("task_id", "user_id", name="uq_task_approvals_approver"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    task_id: int = Field(
+        sa_column=Column(
+            Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False
+        )
+    )
+    # Emptied when the approver leaves, and the task stays held until somebody
+    # asks another (``NAMED_PEOPLE``).
+    user_id: int | None = Field(default=None, foreign_key="users.id", index=True)
+    answer: ApprovalAnswer | None = Field(
+        default=None, sa_column=Column(String(length=20), nullable=True)
+    )
+    answered_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+    approver: Optional["MemberProfile"] = Relationship(
+        sa_relationship_kwargs={
+            "primaryjoin": "foreign(TaskApproval.user_id) == MemberProfile.id",
+            "viewonly": True,
+        }
+    )
 
 
 class Task(
@@ -320,6 +370,9 @@ class Task(
             "secondaryjoin": "foreign(TaskAssignee.user_id) == MemberProfile.id",
             "viewonly": True,
         }
+    )
+    approvals: list[TaskApproval] = Relationship(
+        sa_relationship_kwargs={"viewonly": True, "order_by": "TaskApproval.id"}
     )
     # Read-only link to the author (``created_by``) so reads can expose a
     # ``creator`` summary without a separate roster fetch. The join is spelled

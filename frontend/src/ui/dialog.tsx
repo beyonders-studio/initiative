@@ -80,7 +80,9 @@ const DialogContent = React.forwardRef<
       {/* The content sits inside its overlay. Radix portals each child of the
         portal separately, appended to the body in the order they mount, so
         as siblings an overlay mounted after its content paints over it. */}
-      <DialogOverlay>
+      {/* A dialog's clicks are its own too. React hands a portal's events to the
+        components around where it was opened, a card's link among them. */}
+      <DialogOverlay onClick={(event) => event.stopPropagation()}>
         <DialogPrimitive.Content
           ref={ref}
           data-slot="dialog-content"

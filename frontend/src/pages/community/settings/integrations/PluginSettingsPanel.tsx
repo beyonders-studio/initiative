@@ -63,6 +63,7 @@ function SettingField({
   const id = `plugin-${pluginId}-setting-${setting.key}`;
   const value = draft ?? setting.value ?? "";
   const description = localized(setting.description, language);
+  const suffix = localized(setting.suffix, language);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -84,14 +85,22 @@ function SettingField({
       <Label htmlFor={id}>{localized(setting.label, language) ?? setting.key}</Label>
       {description && <p className="text-muted-foreground text-xs">{description}</p>}
       <form className="flex flex-wrap gap-2" onSubmit={submit}>
-        <Input
-          id={id}
-          className="min-w-48 flex-1"
-          autoComplete="off"
-          placeholder={t("plugins:installSettings.notSet")}
-          value={value}
-          onChange={(event) => setDraft(event.target.value)}
-        />
+        <div className="flex min-w-48 flex-1 items-center gap-2">
+          <Input
+            id={id}
+            className="flex-1"
+            autoComplete="off"
+            placeholder={t("plugins:installSettings.notSet")}
+            value={value}
+            aria-describedby={suffix ? `${id}-suffix` : undefined}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          {suffix && (
+            <span id={`${id}-suffix`} className="text-muted-foreground text-sm">
+              {suffix}
+            </span>
+          )}
+        </div>
         <Button
           type="submit"
           disabled={draft === null || draft.trim() === (setting.value ?? "")}

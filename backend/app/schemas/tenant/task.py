@@ -7,8 +7,14 @@ from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_val
 
 from app.core.identity_boundary import GuildId, PersonId
 from app.core.intake import Conversation, IntakeStream
+from app.core.messages import ChecklistMessages
 from app.models.platform.user import UserStatus
-from app.models.tenant.task import RecurrenceStrategy, TaskPriority, TaskStatusCategory
+from app.models.tenant.task import (
+    ApprovalAnswer,
+    RecurrenceStrategy,
+    TaskPriority,
+    TaskStatusCategory,
+)
 from app.schemas.base import (
     MentionStr,
     RichMentionStr,
@@ -30,7 +36,7 @@ from app.schemas.tenant.property import (
     PropertySummary,
 )
 from app.schemas.tenant.relationship import TaskEdgeRead
-from app.schemas.tenant.tag import TagSummary
+from app.schemas.tenant.tag import TagsIn, TagSummary
 from app.schemas.tenant.task_status import TaskStatusRead
 from app.schemas.tenant.task_type import TaskTypeRead
 
@@ -56,14 +62,37 @@ class TaskAssigneeSummary(PersonShape):
     status: UserStatus = UserStatus.active
 
 
+class TaskApprovalRead(CreatedByRead):
+    """Somebody asked to approve a task, and their answer. ``created_by`` is who
+    asked."""
+
+    model_config = ConfigDict(
+        from_attributes=True, json_schema_serialization_defaults_required=True
+    )
+
+    id: int
+    approver: TaskAssigneeSummary | None = None
+    """Who is asked; ``null`` once they have left, until somebody asks another in
+    their place."""
+    answer: ApprovalAnswer | None = None
+    """What they answered; ``null`` until they answer."""
+    answered_at: datetime | None = None
+    """When they answered."""
+
+
+class TaskApprovalAnswer(SanitizedBaseModel):
+    """The caller's answer to the approval a task asks of them."""
+
+    answer: ApprovalAnswer
+    comment: RichMentionStr | None = None
+    """Posted on the task as an ordinary comment."""
+
+
 #: Characters a checklist item id may hold. The client mints one per item so a
 #: new line is addressable before it round-trips; anything arriving from an
 #: import or the AI batch is minted here instead.
 _ITEM_ID_CHARS: Final = frozenset(ascii_letters + digits + "-_")
 _MAX_ITEM_ID_LENGTH: Final = 36
-
-#: Flat code raised for an id outside that set, mapped in ``errors.json``.
-INVALID_CHECKLIST_ITEM_ID = "INVALID_CHECKLIST_ITEM_ID"
 
 
 def mint_checklist_item_id() -> str:
@@ -82,7 +111,7 @@ class ChecklistItemInput(SanitizedBaseModel):
     @field_validator("id")
     def id_is_an_identifier(cls, value: str | None) -> str | None:
         if value is not None and (not value or set(value) - _ITEM_ID_CHARS):
-            raise ValueError(INVALID_CHECKLIST_ITEM_ID)
+            raise ValueError(ChecklistMessages.INVALID_ITEM_ID)
         return value
 
 
@@ -157,11 +186,13 @@ class TaskCreate(TaskBase, PropertiesOnCreate):
     from it. Omitted, the rule's days are UTC days."""
     assignee_ids: list[PersonId] = Field(default_factory=list)
     """The people to put on it."""
+    approver_ids: list[PersonId] = Field(default_factory=list, max_length=100)
+    """The people to ask to approve it. It is not done until each has."""
     task_status_id: int | None = None
     """The status it starts in. Omitted, the project's default."""
     task_type_id: int | None = None
     """One of the project's task types; its default when not given."""
-    tag_ids: list[int] = Field(default_factory=list, max_length=100)
+    tags: TagsIn = Field(default_factory=list)
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     """Its checklist, in order."""
     parent_task_id: int | None = None
@@ -199,6 +230,11 @@ class TaskUpdate(PropertiesOnUpdate):
     """People to put on the task beside whoever is on it. Not with ``assignee_ids``."""
     remove_assignee_ids: list[PersonId] | None = Field(default=None, max_length=100)
     """People to take off the task. Not with ``assignee_ids``."""
+    add_approver_ids: list[PersonId] | None = Field(default=None, max_length=100)
+    """People to ask to approve it, beside whoever it asks already."""
+    remove_approval_ids: list[int] | None = Field(default=None, max_length=100)
+    """Approvals to take off it, by their ``id``: each by whoever asked for it, or
+    whoever may change who the project is shared with."""
     start_date: datetime | None = None
     """When work on it starts. ``null`` clears it."""
     due_date: datetime | None = None
@@ -218,7 +254,7 @@ class TaskUpdate(PropertiesOnUpdate):
     merge_properties: bool = False
     """Whether ``properties`` changes only the values it names. Otherwise it replaces
     them all."""
-    tag_ids: list[int] | None = Field(default=None, max_length=100)
+    tags: TagsIn | None = None
     """Its tags, replacing the ones it has."""
     checklist: list[ChecklistItemInput] | None = None
     """Its checklist, in order, replacing the one it has."""
@@ -292,6 +328,8 @@ class TaskRead(TaskBase, CreatedByRead):
     """Who made it."""
     assignees: list[UserPublic] = []
     """The people on it."""
+    approvals: list[TaskApprovalRead] = []
+    """Who it asks to approve it, in the order they were asked."""
     recurrence_occurrence_count: int = 0
     """How many of its series came before it."""
     recurrence_shift: int = 0
@@ -354,6 +392,8 @@ class TaskListRead(TaskBase, CreatedByRead):
     archived_at: datetime | None = None
     assignees: list[TaskAssigneeSummary] = []
     """The people on it."""
+    approvals: list[TaskApprovalRead] = []
+    """Who it asks to approve it, in the order they were asked."""
     recurrence_occurrence_count: int = 0
     """How many of its series came before it."""
     recurrence_shift: int = 0

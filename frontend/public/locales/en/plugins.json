@@ -301,7 +301,6 @@
       "comments": "Comments",
       "relationships": "Links",
       "tags": "Tags",
-      "properties": "Metadata",
       "sharing": "Sharing",
       "members": "Members",
       "initiatives": "Initiatives",
@@ -351,10 +350,6 @@
       "tags": {
         "read": "Read tags",
         "write": "Read and change tags"
-      },
-      "properties": {
-        "read": "Read the initiative's metadata and its options",
-        "write": "Read, create and change the initiative's metadata"
       },
       "sharing": {
         "read": "See who has access to what",
@@ -439,8 +434,6 @@
     "item": {
       "add": "Add {{name}}",
       "edit": "Edit {{name}}",
-      "remove": "Remove {{name}}",
-      "removeConfirm": "{{name}} goes to the trash, with everything under it.",
       "more": "More actions",
       "dragToReorder": "Drag to reorder",
       "fullScreen": "Open full screen"

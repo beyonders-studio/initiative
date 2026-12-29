@@ -39,7 +39,25 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    AI_PROVIDER_CODES,
+    AI_SETUP_CODES,
+    refuses,
+)
 from app.core.body_limit import max_document_body
+from app.core.messages import (
+    AIMessages,
+    AttachmentMessages,
+    CommonMessages,
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    SharingMessages,
+    TagMessages,
+    WikiMessages,
+)
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.core.tools import KINDS, Tool
@@ -65,7 +83,8 @@ from app.schemas.tenant.wiki import (
 from app.services import ai_generation
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import content_references
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import folders as folders_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import relationships as relationships_service
 from app.services.tenant import share_requests as share_requests_service
 from app.services.tenant import soft_delete as soft_delete_service
@@ -98,7 +117,7 @@ async def _serialized_page(
     """A page as every page route answers with it: its tags and properties,
     and the body it reads as now with that body's version."""
     await tags_service.annotate_tags(session, [page])
-    await metadata_service.annotate_properties(session, [page])
+    await properties_service.annotate_properties(session, [page])
     return await versioned(
         serialize_wiki_page(page, context=guild_context),
         guild_context.guild_id,
@@ -111,7 +130,16 @@ async def _serialized_page(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{wiki_id}", response_model=WikiRead)
+@router.get(
+    "/{wiki_id}",
+    response_model=WikiRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_wiki(
     wiki_id: int,
     session: ActorSessionDep,
@@ -136,7 +164,43 @@ async def read_wiki(
     return read
 
 
-@router.post("", response_model=WikiRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=WikiRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def create_wiki(
     wiki_in: WikiCreate,
     session: ActorSessionDep,
@@ -171,21 +235,43 @@ async def create_wiki(
         payload=wiki_in,
         grants=wiki_in.grants,
     )
-    if wiki_in.tag_ids:
+    if wiki_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.wiki],
             guild_id=guild_context.guild_id,
             entity_id=wiki.id,
-            tag_ids=wiki_in.tag_ids,
+            tags=wiki_in.tags,
         )
     await attachments_service.claim_uploads(session, wiki)
-    await metadata_service.write_on_create(session, wiki, wiki_in.properties)
+    await folders_service.write_on_create(session, wiki, wiki_in.folder_id)
     await session.commit()
     return await read_after_write(session, wiki.id, current_user, guild_context)
 
 
-@router.patch("/{wiki_id}", response_model=WikiRead)
+@router.patch(
+    "/{wiki_id}",
+    response_model=WikiRead,
+    responses=refuses(
+        {
+            400: [WikiMessages.HOME_NOT_IN_WIKI, WikiMessages.TEMPLATE_NOT_IN_WIKI],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def update_wiki(
     wiki_id: int,
     wiki_in: WikiUpdate,
@@ -230,7 +316,16 @@ async def read_after_write(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{wiki_id}/pages", response_model=WikiPageTree)
+@router.get(
+    "/{wiki_id}/pages",
+    response_model=WikiPageTree,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def list_wiki_pages(
     wiki_id: int,
     session: ActorSessionDep,
@@ -249,7 +344,7 @@ async def list_wiki_pages(
     rows = await wikis_service.load_list(session, wiki)
     pages = [row for row, _ in rows if isinstance(row, WikiPage)]
     await tags_service.annotate_tags(session, pages)
-    await metadata_service.annotate_properties(session, pages)
+    await properties_service.annotate_properties(session, pages)
     # The position a borrowed row is SERVED with is its place in the list as
     # drawn: what the wiki keeps of it is not what a client counts with.
     known = {page.id for page in pages if page.wiki_id == wiki.id}
@@ -277,7 +372,20 @@ async def list_wiki_pages(
     return WikiPageTree(items=items)
 
 
-@router.put("/{wiki_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.put(
+    "/{wiki_id}/files/{file_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def add_file_to_wiki(
     wiki_id: int,
     file_id: int,
@@ -311,7 +419,20 @@ async def add_file_to_wiki(
     await session.commit()
 
 
-@router.post("/{wiki_id}/files/{file_id}/move", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{wiki_id}/files/{file_id}/move",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def move_wiki_file(
     wiki_id: int,
     file_id: int,
@@ -350,7 +471,20 @@ async def move_wiki_file(
     await session.commit()
 
 
-@router.delete("/{wiki_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{wiki_id}/files/{file_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def remove_file_from_wiki(
     wiki_id: int,
     file_id: int,
@@ -383,6 +517,31 @@ async def remove_file_from_wiki(
     "/{wiki_id}/pages",
     response_model=WikiPageRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
 )
 @max_document_body
 async def create_wiki_page(
@@ -436,13 +595,13 @@ async def create_wiki_page(
     session.add(page)
     await session.flush()
 
-    if page_in.tag_ids:
+    if page_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TAG_LINKS["wiki_page"],
             guild_id=guild_context.guild_id,
             entity_id=page.id,
-            tag_ids=page_in.tag_ids,
+            tags=page_in.tags,
         )
 
     # What the body names becomes `references` edges, the same way a file's
@@ -454,13 +613,19 @@ async def create_wiki_page(
         author_id=guild_context.user_id,
     )
     await attachments_service.claim_uploads(session, page)
-    await metadata_service.write_on_create(session, page, page_in.properties)
+    await properties_service.write_on_create(session, page, page_in.properties)
     await session.commit()
     hydrated = await resource_access.reload_child(session, WikiPage, page.id)
     return await _serialized_page(session, hydrated, guild_context)
 
 
-@pages_router.get("/wiki-pages/{page_id}", response_model=WikiPageRead)
+@pages_router.get(
+    "/wiki-pages/{page_id}",
+    response_model=WikiPageRead,
+    responses=refuses(
+        {403: [KindMessages.TOOL_NOT_ENABLED], 404: [KindMessages.NOT_FOUND]}
+    ),
+)
 async def read_wiki_page(
     page_id: int,
     session: ActorSessionDep,
@@ -477,7 +642,19 @@ async def read_wiki_page(
     "/wiki-pages/{page_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
     dependencies=[AIRequestDep],
-    responses={200: {"model": AIStreamEvent}},
+    responses={
+        200: {"model": AIStreamEvent},
+        **refuses(
+            {
+                400: [*AI_SETUP_CODES, AIMessages.DOCUMENT_EMPTY],
+                402: [AIMessages.NO_CREDITS],
+                403: [KindMessages.TOOL_NOT_ENABLED],
+                404: [KindMessages.NOT_FOUND],
+                429: [AIMessages.BUSY],
+                502: AI_PROVIDER_CODES,
+            }
+        ),
+    },
 )
 async def summarize_wiki_page(
     page_id: int,
@@ -511,6 +688,16 @@ async def summarize_wiki_page(
     "/wiki-pages/{page_id}/duplicate",
     response_model=WikiPageRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
 )
 async def duplicate_wiki_page(
     page_id: int,
@@ -536,7 +723,38 @@ async def duplicate_wiki_page(
     return await _serialized_page(session, hydrated, guild_context)
 
 
-@pages_router.patch("/wiki-pages/{page_id}", response_model=WikiPageRead)
+@pages_router.patch(
+    "/wiki-pages/{page_id}",
+    response_model=WikiPageRead,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+            409: [
+                CommonMessages.CONTENT_CHANGED,
+                CommonMessages.LIVE_SESSION_OWNS_CONTENT,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 @max_document_body
 async def update_wiki_page(
     page_id: int,
@@ -557,7 +775,21 @@ async def update_wiki_page(
     return await _serialized_page(session, hydrated, guild_context)
 
 
-@pages_router.post("/wiki-pages/{page_id}/move", response_model=WikiPageRead)
+@pages_router.post(
+    "/wiki-pages/{page_id}/move",
+    response_model=WikiPageRead,
+    responses=refuses(
+        {
+            400: [WikiMessages.PAGE_PARENT_DESCENDANT, WikiMessages.PAGE_PARENT_ITSELF],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def move_wiki_page(
     page_id: int,
     move: WikiPageMove,
@@ -591,7 +823,16 @@ async def move_wiki_page(
     return await _serialized_page(session, hydrated, guild_context)
 
 
-@pages_router.delete("/wiki-pages/{page_id}", status_code=status.HTTP_204_NO_CONTENT)
+@pages_router.delete(
+    "/wiki-pages/{page_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def delete_wiki_page(
     page_id: int,
     session: RLSSessionDep,

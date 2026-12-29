@@ -2,12 +2,16 @@ import { EraserIcon, ListChevronsUpDownIcon } from "lucide-react";
 import type { CSSProperties, JSX } from "react";
 import { useTranslation } from "react-i18next";
 
+import { DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
+import { BulletMenu } from "@/ui/editor/plugins/ribbon/bullet-menu";
+import type { HostPicture } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { CodeLanguageToolbarPlugin } from "@/ui/editor/plugins/toolbar/code-language-toolbar-plugin";
 import { useCurrentAlignment } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
 import { FontColorToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-color-toolbar-plugin";
 import { FontFamilyToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-family-toolbar-plugin";
 import { FontSizeToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-size-toolbar-plugin";
+import { ListStartItem } from "@/ui/editor/plugins/toolbar/list-start-item";
 import { SpacingItems } from "@/ui/editor/plugins/toolbar/spacing-toolbar-plugin";
 import {
   BLOCK_FORMAT_ORDER,
@@ -71,7 +75,7 @@ const FontGroup = () => {
   );
 };
 
-const ParagraphGroup = () => {
+const ParagraphGroup = ({ pictures }: { pictures: readonly HostPicture[] }) => {
   const { t } = useTranslation("editor");
   const lists = useBlockFormatActions(LIST_TYPES);
   const numberFormats = useNumberFormatActions();
@@ -80,7 +84,9 @@ const ParagraphGroup = () => {
   return (
     <RibbonRows>
       <RibbonRow>
-        <Icons actions={lists.slice(0, 2)} />
+        <Icons actions={lists.slice(0, 1)} />
+        <BulletMenu pictures={pictures} />
+        <Icons actions={lists.slice(1, 2)} />
         <RibbonMenu
           look="icon"
           icon={null}
@@ -89,6 +95,8 @@ const ParagraphGroup = () => {
           className="-ml-1 min-w-5 px-0.5 has-[>svg]:px-0.5"
         >
           <RibbonChoices choices={numberFormats} />
+          <DropdownMenuSeparator />
+          <ListStartItem />
         </RibbonMenu>
         <Icons actions={[...lists.slice(2), outdent, indent]} />
       </RibbonRow>
@@ -148,8 +156,12 @@ const StylesGroup = () => {
 };
 
 /** Home: how words and paragraphs look. While suggesting, only what a
- *  suggestion carries; in a code block, the language it is written in. */
-export function useHomeGroups(suggesting: boolean): RibbonGroup[] {
+ *  suggestion carries; in a code block, the language it is written in.
+ *  `pictures` is where the host keeps pictures, for a list's bullet. */
+export function useHomeGroups(
+  suggesting: boolean,
+  pictures: readonly HostPicture[]
+): RibbonGroup[] {
   const { t } = useTranslation("editor");
   const { blockType } = useToolbarContext();
   const group = (id: "font" | "paragraph" | "styles" | "code", node: JSX.Element) => ({
@@ -163,7 +175,7 @@ export function useHomeGroups(suggesting: boolean): RibbonGroup[] {
   }
   return [
     group("font", <FontGroup />),
-    group("paragraph", <ParagraphGroup />),
+    group("paragraph", <ParagraphGroup pictures={pictures} />),
     group("styles", <StylesGroup />),
   ];
 }

@@ -16,9 +16,9 @@ from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.comment import Comment
 from app.models.tenant.intake import IntakeBinding, IntakeCase
-from app.models.tenant.metadata import MetadataDefinition, MetadataValue
 from app.models.tenant.moderation import ModerationReport, ModerationReportReporter
 from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import Task
 from app.testing import (
     create_comment,
@@ -297,7 +297,7 @@ async def test_a_report_lands_in_its_initiative_for_its_moderators(
     # takes the standing the moderation tables take — which a guild admin
     # holds without being in the initiative.
     url = _sharing_url(scene)
-    assert (await client.get(url, headers=scene["member"].headers)).status_code == 404
+    assert (await client.get(url, headers=scene["member"].headers)).status_code == 403
     response = await client.get(url, headers=scene["mod"].headers)
     assert response.status_code == 200
     # The fixture shares its project with the whole initiative.
@@ -489,14 +489,11 @@ async def test_what_no_community_owns_goes_to_the_platform(
     await set_rls_context(session, SystemGuild(operations["guild"].id))
     subject_guild = (
         await session.exec(
-            select(MetadataValue.value_number)
-            .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
-            )
-            .where(MetadataValue.entity_type == "task")
-            .where(MetadataValue.entity_id == task_id)
-            .where(MetadataDefinition.name == CaseField.subject_guild.value)
+            select(TagValue.value_number)
+            .join(Tag, Tag.id == TagValue.tag_id)
+            .where(TagValue.entity_type == "task")
+            .where(TagValue.entity_id == task_id)
+            .where(Tag.name == CaseField.subject_guild.value)
         )
     ).one()
     assert int(subject_guild) == scene["guild"].id

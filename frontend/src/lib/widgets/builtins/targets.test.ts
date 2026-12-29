@@ -12,6 +12,7 @@ import type { MetricNode, ProgressNode, SeriesNode } from "@/ui/scene/sceneSpec"
 import { validateScene } from "@/ui/scene/validateScene";
 
 import type { CellValue, TabularData } from "../dataShapes";
+import { writtenRows } from "../normalize";
 import { builtinWidgetSource } from "../registry";
 import { renderInSandbox } from "../runtime/sandbox";
 
@@ -242,6 +243,43 @@ describe("the progress bar", () => {
     );
     expect(scene.caption).toBe("30 of 100 · Target 50 · Missed");
     expect(scene.tone).toBe("negative");
+  });
+});
+
+describe("a number written in", () => {
+  // Written in each week, out of order: 10 on Jan 5, up to 40 on Jan 26.
+  const written = writtenRows(
+    [
+      { day: "2026-01-26", value: "40" },
+      { day: "2026-01-05", value: 10 },
+      { day: "2026-01-12", value: "20" },
+      { day: "2026-01-19", value: "30" },
+    ],
+    { day: "Day", value: "Value" }
+  );
+
+  it("stands where it was last written rather than adding up", async () => {
+    const stat = await draw<MetricNode>(
+      "stat",
+      written,
+      { target: "100", pick: "first" },
+      { value: [1] }
+    );
+    expect(stat.value).toBe(40);
+    expect(stat.caption).toBe("Target 100 · 60 to go");
+    const bar = await draw<ProgressNode>("progress", written, { target: "100" }, { value: [1] });
+    expect([bar.value, bar.max]).toEqual([40, 100]);
+    expect(bar.caption).toBe("40 of 100 · Target 100 · 60 to go");
+  });
+
+  it("projects its trend on a chart", async () => {
+    const scene = await draw<SeriesNode>(
+      "chart",
+      written,
+      { target: "100", target_date: "2026-03-30" },
+      { label: [0], value: [1] }
+    );
+    expect(scene.targetLabel).toBe("Target 100 · On track");
   });
 });
 

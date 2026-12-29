@@ -35,6 +35,8 @@
   "clearFormatting": "Limpiar formato",
   "collapseCallout": "Contraer aviso",
   "columnsLayout": "Columnas",
+  "footnote": "Nota al pie",
+  "footnoteNotHere": "No en un encabezado, un pie de página u otra nota al pie",
   "tableCommands": {
     "insertRowsAbove_one": "Insertar fila arriba",
     "insertRowsAbove_other": "Insertar {{count}} filas arriba",
@@ -66,6 +68,18 @@
     "size": "Tabla de {{columns}} × {{rows}}",
     "custom": "Tamaño personalizado…"
   },
+  "bullets": {
+    "label": "Estilo de viñeta",
+    "disc": "Punto",
+    "circle": "Círculo",
+    "square": "Cuadrado",
+    "diamonds": "Rombos",
+    "arrow": "Flecha",
+    "check": "Marca de verificación",
+    "dash": "Guion",
+    "symbol": "Símbolo…",
+    "symbolTitle": "Símbolo de viñeta"
+  },
   "numberFormats": {
     "decimal": "1. 2. 3.",
     "lower-alpha": "a. b. c.",
@@ -73,6 +87,12 @@
     "lower-roman": "i. ii. iii.",
     "upper-roman": "I. II. III.",
     "label": "Estilo de numeración"
+  },
+  "listStart": {
+    "label": "Empezar en…",
+    "title": "Empezar la numeración en",
+    "number": "Número",
+    "apply": "Aplicar"
   },
   "diagram": "Diagrama",
   "diagramError": "Este diagrama tiene un error: {{message}}",
@@ -121,6 +141,7 @@
   "strikethrough": "Tachado",
   "subscript": "Subíndice",
   "superscript": "Superíndice",
+  "symbol": "Símbolo",
   "table": "Tabla",
   "tableActions": "Acciones de tabla",
   "textColor": "Color de texto",
@@ -435,11 +456,33 @@
     "degrees": "°",
     "flipHorizontal": "Voltear horizontalmente",
     "flipVertical": "Voltear verticalmente",
-    "fillTransparency": "Transparencia del relleno",
     "shadow": "Sombra",
     "altText": "Texto alternativo",
     "altTextHint": "Descríbelo para quien no pueda verlo",
-    "transparency": "Transparencia"
+    "transparency": "Transparencia",
+    "lineUp": "Alinear entre sí",
+    "edges": {
+      "left": "Alinear los bordes izquierdos",
+      "center": "Alinear los centros",
+      "right": "Alinear los bordes derechos",
+      "top": "Alinear los bordes superiores",
+      "middle": "Alinear los puntos medios",
+      "bottom": "Alinear los bordes inferiores"
+    },
+    "onPageLabel": "Colocar en la página",
+    "onPage": {
+      "left": "A la izquierda de la página",
+      "center": "En el centro de la página",
+      "right": "A la derecha de la página"
+    },
+    "sizeAndPosition": "Tamaño y posición",
+    "widthSign": "An",
+    "heightSign": "Al",
+    "leftSign": "X",
+    "lineSign": "Y",
+    "quarterTurn": "Girar un cuarto a la derecha",
+    "effects": "Efectos",
+    "noShadow": "Sin sombra"
   },
   "pictureBorder": "Borde de la imagen",
   "wrap": {
@@ -452,7 +495,6 @@
     "nested": "El texto solo se ajusta alrededor de una imagen o forma en un párrafo o título normal, no en una lista, tabla, cita, aviso o columna.",
     "fromLeft": "Desde la izquierda",
     "fromLine": "Desde la línea",
-    "px": "px",
     "command": "Ajustar texto",
     "selectFirst": "Ajustar texto (selecciona primero una imagen o una forma)"
   },
@@ -470,7 +512,7 @@
     "code": "Código",
     "tables": "Tablas",
     "illustrations": "Ilustraciones",
-    "live": "Desde Initiative",
+    "live": "Conexiones de Initiative",
     "text": "Texto",
     "pageSetup": "Configurar página",
     "arrange": "Organizar",
@@ -481,7 +523,10 @@
     "rowsAndColumns": "Filas y columnas",
     "merge": "Combinar",
     "cellSize": "Tamaño de celda",
-    "data": "Datos"
+    "data": "Datos",
+    "headerFooter": "Encabezado y pie de página",
+    "picture": "Imagen",
+    "shape": "Forma"
   },
   "largerText": "Texto más grande",
   "smallerText": "Texto más pequeño",
@@ -502,6 +547,12 @@
     "recent": "Recientes",
     "address": "Dirección web",
     "addressNote": "Escribe o pega un enlace"
+  },
+  "blocks": {
+    "label": "Bloques",
+    "textBox": "Cuadro de texto",
+    "date": "Fecha y hora",
+    "dateUpdates": "Actualizar automáticamente"
   },
   "page": {
     "margins": "Márgenes",
@@ -542,6 +593,57 @@
     "indentLeft": "Sangría izquierda",
     "indentRight": "Sangría derecha"
   },
+  "headerFooter": {
+    "header": "Encabezado",
+    "footer": "Pie de página",
+    "pageNumber": "Número de página",
+    "edit": {
+      "header": "Editar encabezado",
+      "footer": "Editar pie de página"
+    },
+    "remove": {
+      "header": "Quitar encabezado",
+      "footer": "Quitar pie de página"
+    },
+    "fileName": "Nombre del archivo",
+    "pageOf": "Página {{page}} de {{pages}}",
+    "numberAt": {
+      "header": {
+        "center": "Arriba, en el centro",
+        "right": "Arriba, a la derecha"
+      },
+      "footer": {
+        "center": "Abajo, en el centro",
+        "right": "Abajo, a la derecha"
+      }
+    },
+    "firstPage": "Primera página diferente",
+    "evenPages": "Páginas pares e impares diferentes",
+    "startAt": "Iniciar en",
+    "startAtName": "Número de la primera página",
+    "close": "Cerrar",
+    "headerOn": {
+      "default": "Encabezado",
+      "first": "Encabezado de la primera página",
+      "even": "Encabezado de páginas pares"
+    },
+    "footerOn": {
+      "default": "Pie de página",
+      "first": "Pie de la primera página",
+      "even": "Pie de páginas pares"
+    },
+    "atCaret": {
+      "PAGE": "Número de página en el cursor",
+      "NUMPAGES": "Cantidad de páginas en el cursor"
+    },
+    "designs": {
+      "brand": "Nombre e icono de la comunidad",
+      "fileName": "Nombre del archivo",
+      "fileNameAndPage": "Nombre del archivo y número de página",
+      "page": "Número de página",
+      "pageOf": "Número y cantidad de páginas"
+    }
+  },
   "autoFit": {
     "label": "Autoajustar",
     "contents": "Ajustar al contenido",
@@ -559,6 +661,9 @@
     "web": "Diseño web",
     "read": "Modo de lectura",
     "ruler": "Regla",
+    "grid": "Cuadrícula de página",
+    "noGrid": "Ninguna",
+    "snapToGrid": "Ajustar a la cuadrícula",
     "gridlines": "Cuadrícula de tabla",
     "zoom": "Zoom",
     "zoomIn": "Acercar",
@@ -567,5 +672,21 @@
     "pageWidth": "Ancho de página"
   },
   "delete": "Eliminar",
-  "shading": "Sombreado"
+  "shading": "Sombreado",
+  "arrange": {
+    "layers": "Capas",
+    "panel": "Capas y formato",
+    "forward": "Traer adelante",
+    "front": "Traer al frente",
+    "backward": "Enviar atrás",
+    "back": "Enviar al fondo",
+    "group": "Agrupar",
+    "ungroup": "Desagrupar",
+    "groupName": "Grupo",
+    "none": "Aquí aparecen las imágenes y formas que añadas.",
+    "nothingSelected": "Selecciona una imagen o una forma para darle formato.",
+    "locked": "Está bloqueado. Desbloquéalo para cambiarlo.",
+    "unlock": "Desbloquear"
+  },
+  "cropPicture": "Recortar"
 }

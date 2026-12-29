@@ -12,6 +12,7 @@ import { HelpLink } from "@/components/support/HelpLink";
 import { useBillingPortal } from "@/hooks/useBillingPortal";
 import { useCommunities } from "@/hooks/useCommunities";
 import type { InviteLinkLimits, useCommunityInvites } from "@/hooks/useCommunityInvites";
+import { useServerUrl } from "@/hooks/useCopyLink";
 import { useInitiativeRoles } from "@/hooks/useInitiativeRoles";
 import { useCommunityInitiatives, useInitiatives } from "@/hooks/useInitiatives";
 import { toast } from "@/lib/mascotToast";
@@ -22,12 +23,6 @@ import { Input } from "@/ui/input";
 import { useRelativeTime } from "@/ui/lib/useRelativeTime";
 import { ListSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
-
-const inviteLinkForCode = (code: string) => {
-  const base = import.meta.env.VITE_APP_URL?.trim() || window.location.origin;
-  const normalizedBase = base.endsWith("/") ? base.slice(0, -1) : base;
-  return `${normalizedBase}/invite/${encodeURIComponent(code)}`;
-};
 
 /** The two limits every invite link takes: how many may use it, and for how long. */
 export const InviteLimitFields = ({
@@ -65,9 +60,10 @@ export const InviteLimitFields = ({
 /** The link of an invite just made, with a copy button. Its code is shown this once. */
 export const NewInviteLink = ({ code }: { code: string }) => {
   const { t } = useTranslation("communities");
+  const link = useServerUrl()(`/invite/${encodeURIComponent(code)}`);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(inviteLinkForCode(code));
+      await navigator.clipboard.writeText(link);
       toast.success(t("users.inviteLinkCopied"));
     } catch (error) {
       console.error(error);
@@ -76,7 +72,7 @@ export const NewInviteLink = ({ code }: { code: string }) => {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-primary/40 bg-primary/5 p-4 text-sm">
       <div>
-        <p className="break-all font-medium">{inviteLinkForCode(code)}</p>
+        <p className="break-all font-medium">{link}</p>
         <p className="text-muted-foreground text-xs">{t("users.newInviteLinkOnce")}</p>
       </div>
       <Button variant="outline" size="icon" onClick={() => void copy()}>

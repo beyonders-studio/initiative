@@ -15,6 +15,7 @@ from pydantic import ConfigDict, Field
 from app.core.references import REF_SEPARATOR
 from app.core.relationships import RelationshipType
 from app.schemas.base import SanitizedBaseModel
+from app.schemas.kinds import BULK_IDS_MAX
 from app.schemas.tenant.created_by import CreatedByRead
 
 
@@ -44,6 +45,24 @@ class RelationshipCreate(SanitizedBaseModel):
     """What the link means."""
     target: EndpointRef
     """What the link is to."""
+
+
+#: How many things a bulk link links each of its things to.
+MAX_BULK_TARGETS = 100
+
+
+class RelationshipBulkCreate(SanitizedBaseModel):
+    """Link each of many things of one kind to each of ``targets``: every link
+    or none. One already there is left as it is."""
+
+    source_type: str
+    """The kind of the things the links are from."""
+    source_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
+    """Their ids."""
+    relationship_type: RelationshipType
+    """What each link means."""
+    targets: list[EndpointRef] = Field(min_length=1, max_length=MAX_BULK_TARGETS)
+    """What each is linked to."""
 
 
 class RelatedEnd(SanitizedBaseModel):

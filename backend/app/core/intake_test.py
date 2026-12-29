@@ -21,7 +21,7 @@ from app.core.intake import (
     IntakeStream,
     meta,
 )
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.models.tenant.task import TaskStatusCategory
 
 pytestmark = pytest.mark.always
@@ -32,7 +32,7 @@ def test_case_fields_name_property_types_and_tracker_key_is_security_alone():
     this is the type each one declares. The tracker key names a finding in the
     private repository, which only security gets."""
     for field, declared in CASE_FIELD_TYPES.items():
-        assert MetadataType(declared), field
+        assert PropertyType(declared), field
 
     carrying = {
         s for s, fields in STREAM_FIELDS.items() if CaseField.tracker_key in fields
@@ -68,7 +68,7 @@ def test_every_streams_blueprint_agrees_with_the_registry():
             if not definition.project
         }
         expected = {
-            field.value: MetadataType(CASE_FIELD_TYPES[field])
+            field.value: PropertyType(CASE_FIELD_TYPES[field])
             for field in STREAM_FIELDS[stream]
         }
         if defined != expected:
@@ -84,8 +84,8 @@ def test_every_streams_blueprint_agrees_with_the_registry():
             if (
                 own
                 != {
-                    CATEGORY_FIELD: MetadataType.select,
-                    RELEASE_FIELD: MetadataType.text,
+                    CATEGORY_FIELD: PropertyType.select,
+                    RELEASE_FIELD: PropertyType.text,
                 }
                 or [s.category for s in shipped] != [TaskStatusCategory.done]
                 or not any(

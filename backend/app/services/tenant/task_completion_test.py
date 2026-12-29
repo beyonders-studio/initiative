@@ -10,7 +10,7 @@ from app.models.tenant.task import Task
 from app.services.tenant.task_completion import sync_completed_at
 
 
-def test_an_unresolved_status_counts_as_incomplete():
+async def test_an_unresolved_status_counts_as_incomplete(session):
     """A caller that cannot resolve a status (a bulk creator whose mapping
     missed) must not leave a stale completion behind."""
     task = Task(
@@ -21,6 +21,8 @@ def test_an_unresolved_status_counts_as_incomplete():
         completed_at=datetime(2026, 8, 7, 12, 0, tzinfo=UTC),
     )
 
-    sync_completed_at(task, None, now=datetime(2026, 8, 10, 12, 0, tzinfo=UTC))
+    await sync_completed_at(
+        session, task, None, now=datetime(2026, 8, 10, 12, 0, tzinfo=UTC)
+    )
 
     assert task.completed_at is None

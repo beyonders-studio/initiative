@@ -425,6 +425,8 @@ describe("CalendarsView on a community calendar", () => {
       await screen.findByRole("heading", { level: 1, name: "Community calendar" })
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    // Under its name, its status and tags, as every tool's are.
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Active");
 
     // Exactly this calendar, no task leg, and no initiative to narrow to.
     expect(entries[0].getAll("calendar_ids")).toEqual([String(communityCalendar.id)]);
@@ -441,6 +443,50 @@ describe("CalendarsView on a community calendar", () => {
       within(dialog).getByRole("heading", { name: "Subscribe to Community calendar" })
     ).toBeInTheDocument();
     expect(within(dialog).getAllByRole("button", { name: "Get link" })).toHaveLength(1);
+  });
+});
+
+describe("CalendarsView on one calendar's page", () => {
+  beforeEach(() => {
+    keepViewPreferences(1);
+  });
+
+  /** Plans' own page, with its menu as the title's extras. */
+  const renderFocused = () =>
+    renderPage(
+      () => (
+        <CalendarsView
+          focusCalendarId={1}
+          titleExtras={<button type="button">Plans' menu</button>}
+        />
+      ),
+      {
+        queryClient: withViews("list"),
+        initialRoute: "/c/$communityId/i/$initiativeId/calendars/$calendarId",
+        routeParams: { communityId: "1", initiativeId: String(INITIATIVE_ID), calendarId: "1" },
+      }
+    );
+
+  it("draws the calendar's menu beside its name only while it is the one in view", async () => {
+    stubEntries({}, [calendarOf(1, "Plans"), calendarOf(2, "Shifts")]);
+    const user = userEvent.setup();
+    renderFocused();
+
+    await user.click(await screen.findByRole("button", { name: "All calendars" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Shifts" }));
+    expect(await screen.findByRole("button", { name: "Plans' menu" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Shifts" }));
+    await user.click(screen.getByRole("checkbox", { name: "Plans" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Plans' menu" })).toBeNull());
+  });
+
+  it("keeps an archived calendar's menu, which the list leaves it out of", async () => {
+    stubEntries({}, [calendarOf(2, "Shifts")]);
+    renderFocused();
+
+    expect(await screen.findByRole("button", { name: "All calendars" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Plans' menu" })).toBeInTheDocument();
   });
 });
 

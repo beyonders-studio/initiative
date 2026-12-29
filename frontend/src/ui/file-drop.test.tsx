@@ -6,7 +6,7 @@
  * still made — and that a drag which began on the page is not mistaken for
  * files arriving.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setHost } from "@/ui/host";
@@ -19,6 +19,28 @@ const pdf = () => new File(["%PDF"], "brief.pdf", { type: "application/pdf" });
 const binary = () => new File(["MZ"], "setup.exe", { type: "application/octet-stream" });
 
 const drag = (files: File[]) => ({ dataTransfer: { types: ["Files"], files } });
+
+/** A folder as a browser hands it to a drop: its entries a batch at a time. */
+const folderEntry = (name: string, batches: FileSystemEntry[][]) =>
+  ({
+    name,
+    isFile: false,
+    isDirectory: true,
+    createReader: () => {
+      const left = [...batches];
+      return {
+        readEntries: (take: (batch: FileSystemEntry[]) => void) => take(left.shift() ?? []),
+      };
+    },
+  }) as unknown as FileSystemEntry;
+
+const fileEntry = (file: File) =>
+  ({
+    name: file.name,
+    isFile: true,
+    isDirectory: false,
+    file: (take: (file: File) => void) => take(file),
+  }) as unknown as FileSystemEntry;
 
 const mount = () => {
   const onFile = vi.fn();
@@ -84,5 +106,39 @@ describe("FileDropArea", () => {
     fireEvent.drop(area, drag([pdf()]));
 
     expect(onFile).not.toHaveBeenCalled();
+  });
+
+  it("takes a dropped folder as the files in it, each with the folders it was in", async () => {
+    const onFiles = vi.fn();
+    render(<FileDropArea onFile={vi.fn()} onFiles={onFiles} prompt="Drop files here" />);
+    const area = screen.getByText("Drop files here").parentElement as HTMLElement;
+    const photo = new File(["a"], "beach.jpg");
+    const later = new File(["b"], "dinner.jpg");
+    const loose = pdf();
+    const trip = folderEntry("Trip", [
+      [
+        fileEntry(photo),
+        folderEntry("Day 1", [[fileEntry(later), fileEntry(new File([""], ".DS_Store"))]]),
+      ],
+      [fileEntry(new File([""], "Thumbs.db"))],
+    ]);
+
+    fireEvent.drop(area, {
+      dataTransfer: {
+        types: ["Files"],
+        files: [loose],
+        items: [trip, fileEntry(loose)].map((entry) => ({
+          kind: "file",
+          webkitGetAsEntry: () => entry,
+        })),
+      },
+    });
+
+    await waitFor(() => expect(onFiles).toHaveBeenCalled());
+    expect(onFiles.mock.calls[0][0]).toEqual([
+      { file: photo, folders: ["Trip"] },
+      { file: later, folders: ["Trip", "Day 1"] },
+      { file: loose, folders: [] },
+    ]);
   });
 });

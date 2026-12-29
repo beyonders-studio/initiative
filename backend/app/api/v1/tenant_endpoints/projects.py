@@ -18,7 +18,22 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import ProjectMessages
+from app.api.refusals import (
+    refuses,
+)
+from app.core.messages import (
+    AttachmentMessages,
+    CommonMessages,
+    FolderMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    ProjectMessages,
+    PropertyMessages,
+    SharingMessages,
+    ToolPluginMessages,
+)
 from app.core.tools import Tool
 from app.db.query import ids_in
 from app.db.session import require_actor_context
@@ -47,11 +62,12 @@ from app.services import notifications as notifications_service
 from app.services import reachability
 from app.services.tenant import archive as archive_service
 from app.services.tenant import attachments as attachments_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import named_people, project_grants, tool_listing
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import personal_items as personal_items_service
 from app.services.tenant import pins as pins_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant import task_types as task_types_service
@@ -136,11 +152,13 @@ def project_load_options(*, slim: bool = False) -> list:
             selectinload(Project.grants),
             selectinload(Project.initiative),
             undefer(Project.actions),
+            undefer(Project.folder_id),
         ]
     return [
         selectinload(Project.grants).selectinload(ResourceGrant.user),
         selectinload(Project.initiative),
         undefer(Project.actions),
+        undefer(Project.folder_id),
     ]
 
 
@@ -188,7 +206,7 @@ async def _project_reads(
 
     await _attach_task_summaries(session, projects)
     await tags_service.annotate_tags(session, projects)
-    await metadata_service.annotate_properties(session, projects)
+    await properties_service.annotate_properties(session, projects)
     await ownership_service.annotate_owner_plugins(session, projects)
     await pins_service.annotate_pinned(session, Tool.project.value, projects)
     context = require_actor_context(session)
@@ -269,7 +287,49 @@ async def _project_read_for_user(
     return (await _project_reads(session, user_id, [project]))[0]
 
 
-@router.post("", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ProjectRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                ProjectMessages.INITIATIVE_REQUIRED,
+                ProjectMessages.INVALID_TEMPLATE,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+            ],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+                ToolPluginMessages.FIELD_INVALID,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def create_project(
     project_in: ProjectCreate,
     session: ActorSessionDep,
@@ -311,6 +371,7 @@ async def create_project(
                 ),
             },
             grants=project_in.grants,
+            in_its_folder=False,
         )
     else:
         if project_in.initiative_id is None:
@@ -354,7 +415,7 @@ async def create_project(
             session, project.id, locale=locale
         )
         await attachments_service.claim_uploads(session, project)
-    await metadata_service.write_on_create(session, project, project_in.properties)
+    await folders_service.write_on_create(session, project, project_in.folder_id)
     settled = named_people.Governing.of(Tool.project, project)
     await session.commit()
     if project_in.template_id is not None:
@@ -374,7 +435,16 @@ async def create_project(
     return await _project_read_for_user(session, guild_context.user_id, project)
 
 
-@router.get("/{project_id}", response_model=ProjectRead)
+@router.get(
+    "/{project_id}",
+    response_model=ProjectRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_project(
     project_id: int,
     session: ActorSessionDep,
@@ -389,7 +459,30 @@ async def read_project(
     return await _project_read_for_user(session, guild_context.user_id, project)
 
 
-@router.patch("/{project_id}", response_model=ProjectRead)
+@router.patch(
+    "/{project_id}",
+    response_model=ProjectRead,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def update_project(
     project_id: int,
     project_in: ProjectUpdate,

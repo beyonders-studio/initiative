@@ -2,15 +2,16 @@ import { Link } from "@tanstack/react-router";
 import { Ban, CornerLeftUp, MessageSquare } from "lucide-react";
 import { memo } from "react";
 
-import type {
-  ChecklistProgress,
-  DetailLayoutDefinitionInput,
-  PropertyDefinitionRead,
-  TaskAssigneeSummary,
-  TaskListRead,
-  TaskParentSummary,
-  TaskPriority,
-  TaskTypeRead,
+import {
+  ApprovalAnswer,
+  type ChecklistProgress,
+  type DetailLayoutDefinitionInput,
+  type TaskApprovalRead,
+  type TaskAssigneeSummary,
+  type TaskListRead,
+  type TaskParentSummary,
+  type TaskPriority,
+  type TaskTypeRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { TagsFieldBadges } from "@/components/tags/TagBadge";
@@ -42,15 +43,15 @@ import {
   ExcerptField,
   type FieldDef,
   type FieldRendererProps,
+  fieldIdOf,
   type LayoutEnv,
-  propertyFieldId,
   propertyFields,
   TitleField,
 } from "@/ui/layouts/fields";
 import type { PresetKind } from "@/ui/layouts/presets";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { cn } from "@/ui/lib/utils";
-import { listedValue } from "@/ui/properties/propertyHelpers";
+import { listedValue, type PropertyDefinition } from "@/ui/properties/propertyHelpers";
 import { summarizeStored } from "@/ui/recurrence/recurrence";
 
 // A table's title cell carries what the card shows as fields of their own,
@@ -174,6 +175,28 @@ const AssigneesField = memo(function AssigneesField({ value, variant }: FieldRen
   return <TaskAssigneeList assignees={people} className="text-xs" />;
 });
 
+// How many of those asked have approved, warning while one asks for changes.
+// One who has left has not. A task that asks nobody shows nothing on a card.
+const ApprovalsField = memo(function ApprovalsField({ value, variant, env }: FieldRendererProps) {
+  const approvals = value as TaskApprovalRead[] | null;
+  if (!approvals) {
+    return variant === "cell" ? (
+      <span className="text-muted-foreground text-sm">&mdash;</span>
+    ) : null;
+  }
+  const approved = approvals.filter(
+    (approval) => approval.approver && approval.answer === ApprovalAnswer.approved
+  ).length;
+  const changes = approvals.some(
+    (approval) => approval.answer === ApprovalAnswer.changes_requested
+  );
+  return (
+    <Badge variant={changes ? "warning" : approved === approvals.length ? "default" : "secondary"}>
+      {env.t("projects:approvals.progress", { approved, total: approvals.length })}
+    </Badge>
+  );
+});
+
 const RecurrenceField = memo(function RecurrenceField({
   value,
   item,
@@ -275,7 +298,7 @@ const builtin = (
  * properties that share a name are told apart in their labels.
  */
 export const taskFields = (
-  definitions: PropertyDefinitionRead[],
+  definitions: PropertyDefinition[],
   plugins: FieldDef<TaskListRead>[] = [],
   { typed = true }: { typed?: boolean } = {}
 ): Map<string, FieldDef<TaskListRead>> => {
@@ -309,6 +332,12 @@ export const taskFields = (
       render: AssigneesField,
       requireable: true,
       value: (task) => task.assignees,
+    }),
+    builtin({
+      id: "approvals",
+      render: ApprovalsField,
+      requireable: true,
+      value: (task) => (task.approvals.length > 0 ? task.approvals : null),
     }),
     builtin({
       id: "startDate",
@@ -371,7 +400,7 @@ export const taskFields = (
       value: (task) => task.tags,
     }),
     ...propertyFields<TaskListRead>(definitions, (task, definition) =>
-      listedValue(task.properties, definition)
+      listedValue(task, definition)
     ),
     ...plugins,
   ];
@@ -389,6 +418,7 @@ export const TASK_COLUMNS = [
   "priority",
   "tags",
   "comments",
+  "approvals",
 ];
 
 // A table's column for a task's field, where its id is not the field's: what
@@ -434,6 +464,7 @@ export const TASK_CARD: LayoutNode = {
         field("priority"),
         field("comments"),
         field("blockers"),
+        field("approvals"),
         field("tags"),
         { type: "properties" },
       ],
@@ -483,6 +514,7 @@ const PLAIN: Record<Region, LayoutNode[]> = {
         { type: "status" },
         field("priority"),
         field("assignees"),
+        field("approvals"),
         { type: "dates" },
         field("recurrence"),
         field("tags"),
@@ -518,6 +550,7 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
           field("priority"),
           { type: "status" },
           field("assignees"),
+          field("approvals"),
           { type: "dates" },
           field("tags"),
           { type: "properties" }
@@ -537,9 +570,16 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
     side: [
       at(
         2,
-        section(field("type"), { type: "status" }, field("assignees"), field("tags"), {
-          type: "properties",
-        })
+        section(
+          field("type"),
+          { type: "status" },
+          field("assignees"),
+          field("approvals"),
+          field("tags"),
+          {
+            type: "properties",
+          }
+        )
       ),
       at(4, { type: "relations" }),
     ],
@@ -562,6 +602,7 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
           { type: "dates" },
           { type: "status" },
           field("assignees"),
+          field("approvals"),
           field("priority"),
           field("tags"),
           { type: "properties" }
@@ -587,6 +628,7 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
           { type: "dates" },
           { type: "status" },
           field("assignees"),
+          field("approvals"),
           field("priority"),
           field("tags"),
           { type: "properties" }
@@ -611,6 +653,7 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
           field("type"),
           { type: "status" },
           field("assignees"),
+          field("approvals"),
           { type: "dates" },
           field("recurrence"),
           field("priority"),
@@ -651,16 +694,16 @@ export const taskLayoutFor = (shape: string | null | undefined) =>
   SHAPE_SPECS.get(shape ?? "plain") ?? TASK_LAYOUT;
 
 /**
- * A type's page as its shape draws it, with these properties placed at the
+ * A type's page as its shape draws it, with these tags placed at the
  * end of the side's first section, as stored: what a ready-made type's fields
  * are given when it is added.
  */
 export const taskPageWithFields = (
   shape: string | null | undefined,
-  propertyIds: readonly number[]
+  tagIds: readonly number[]
 ): DetailLayoutDefinitionInput => {
   const stored = storedLayout(taskLayoutFor(shape).root(null));
-  const fields = propertyIds.map((id) => field(propertyFieldId(id)));
+  const fields = tagIds.map((id) => field(fieldIdOf({ id, tag: true })));
   const side = [...((stored.side ?? []) as LayoutNode[])];
   const index = side.findIndex((node) => node.type === "section");
   if (index === -1) {

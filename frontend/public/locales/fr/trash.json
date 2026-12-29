@@ -34,6 +34,7 @@
     "form": "Formulaire",
     "form_response": "Réponse à un formulaire",
     "collection": "Collection",
-    "pluginItem": "Élément de plug-in"
+    "pluginItem": "Élément de plug-in",
+    "folder": "Dossier"
   }
 }

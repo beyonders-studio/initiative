@@ -28,6 +28,7 @@ Nothing here commits.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime, time, timedelta
 from types import EllipsisType
 from typing import Any
@@ -38,9 +39,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.user_input_validators import resolve_zone
-from app.db.query import ids_in
 from app.models.tenant.project import Project
-from app.models.tenant.tag import Tag
 from app.models.tenant.task import (
     RecurrenceStrategy,
     Task,
@@ -50,8 +49,8 @@ from app.models.tenant.task import (
 )
 from app.schemas.recurrence import OccurrenceScope
 from app.services.tenant import descriptions as descriptions_service
-from app.services.tenant import metadata as metadata_service
-from app.services.tenant import personal_items
+from app.services.tenant import personal_items, task_approvals
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_statuses as task_statuses_service
@@ -457,12 +456,6 @@ async def reschedule_hourly(
         task.due_date = minimum
 
 
-async def retag(session: AsyncSession, task_id: int, tag_ids: list[int]) -> None:
-    """Give the task these tags, leaving out any trashed since."""
-    live = (await session.exec(select(Tag.id).where(ids_in(Tag.id, tag_ids)))).all()
-    await tags_service.replace_entity_tags(session, _TAGS, task_id, sorted(live))
-
-
 async def advance_recurrence_if_needed(
     session: AsyncSession,
     task: Task,
@@ -504,7 +497,7 @@ async def advance_recurrence_if_needed(
         .execution_options(populate_existing=True)
     )
     await tags_service.annotate_tags(session, [new_task])
-    await metadata_service.annotate_properties(session, [new_task])
+    await properties_service.annotate_properties(session, [new_task])
 
     task.recurrence = None
     task.recurrence_strategy = RecurrenceStrategy.fixed
@@ -588,7 +581,7 @@ async def _next_task(
         session, values["task_type_id"], task.project_id
     ):
         following.task_type_id = values["task_type_id"]
-    sync_completed_at(following, default_status.category, now=now)
+    await sync_completed_at(session, following, default_status.category, now=now)
     following.start_date, following.due_date = dates
     following.recurrence_occurrence_count = task.recurrence_occurrence_count + 1
     following.checklist = checklist_service.cloned(task.checklist)
@@ -621,13 +614,17 @@ async def _next_task(
             next_due=dates[1],
         )
     if "tag_ids" in values:
-        await retag(session, following.id, values["tag_ids"])
+        await tags_service.carry_tags(
+            session, _TAGS, task.id, [following.id], values["tag_ids"]
+        )
     elif not in_place:
         await tags_service.copy_entity_tags(session, _TAGS, {task.id: following.id})
     if not in_place:
-        # Its property and project metadata values too, as a duplicate takes
-        # them; a skipped task already holds its own.
-        await metadata_service.copy_values(session, Task, {task.id: following.id})
+        # Its tag and project property values too, as a duplicate takes
+        # them, and the approvals it asks for, unanswered and asked by whoever
+        # asked them before; a skipped task already holds its own.
+        await properties_service.copy_values(session, Task, {task.id: following.id})
+        await task_approvals.copy(session, {task.id: following.id}, keep_asker=True)
     if "description" in values or (not in_place and following.description):
         await descriptions_service.record_references(
             session, following, author_id=task.created_by
@@ -663,18 +660,31 @@ async def others(session: AsyncSession, task: Task) -> list[Task]:
 
 async def apply_to_others(
     session: AsyncSession,
+    task: Task,
     members: list[Task],
     after: dict[str, Any],
     fields: set[str],
     *,
     now: datetime,
     author_id: int | None,
+    revalued: Collection[int] = (),
 ) -> None:
-    """Give every other task of the series the task's new :data:`SHARED`
-    values. The caller has checked it may change each one."""
+    """Give every other task of the series ``task``'s new :data:`SHARED`
+    values, and the values of the tags of ``revalued`` it changed: their
+    own tags stay where only values changed. The caller has checked it may
+    change each one."""
     fields = fields & SHARED
-    if not fields:
+    if not fields and not revalued:
         return
+    if "tag_ids" in fields or revalued:
+        await tags_service.carry_tags(
+            session,
+            _TAGS,
+            task.id,
+            [member.id for member in members],
+            after["tag_ids"] if "tag_ids" in fields else None,
+            revalued,
+        )
     # A type is its project's: a task of the series that was moved to another
     # project keeps its own.
     shared_type = (
@@ -695,10 +705,6 @@ async def apply_to_others(
                 after["assignee_ids"],
                 project=member.project,
                 carried=True,
-            )
-        if "tag_ids" in fields:
-            await tags_service.replace_entity_tags(
-                session, _TAGS, member.id, after["tag_ids"]
             )
         if "description" in fields:
             await descriptions_service.record_references(

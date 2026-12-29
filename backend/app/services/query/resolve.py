@@ -103,8 +103,12 @@ _REFUSAL_STATUS = {
 class QueryError(CodedError):
     """A query this surface will not run, and the word that has to change."""
 
-    def __init__(self, code: str, subject: str = "") -> None:
-        super().__init__(code, _REFUSAL_STATUS.get(code))
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def __init__(
+        self, code: str, subject: str = "", *, status_code: int | None = None
+    ) -> None:
+        super().__init__(code, status_code or _REFUSAL_STATUS.get(code))
         self.subject = subject
 
     def __str__(self) -> str:
@@ -1345,7 +1349,7 @@ def _check_controls(
     class Check(Visitor):
         def visit_FuncCall(self, ancestors: Any, call: ast.FuncCall) -> None:
             names = _name_parts(call.funcname)
-            args = tuple(call.args or ())
+            args: tuple[Any, ...] = tuple(call.args or ())
             if names[-1:] == ["date_trunc"] and args and _is_word(args[0], GRAIN):
                 follows.add("grain")
                 # A constant from a closed set, not a parameter: ``GROUP BY``

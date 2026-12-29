@@ -64,7 +64,11 @@ from app.services.import_engine import (
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import limits as import_limits
 from app.services.import_engine.atlassian import AtlassianCredential
-from app.services.import_engine.atlassian_bundle import BundleWriter, merge_people
+from app.services.import_engine.atlassian_bundle import (
+    BundleInitiative,
+    BundleWriter,
+    merge_people,
+)
 from app.services.import_engine.common import load_guild_member_handles
 from app.services.import_engine.contract import ImportEngineError
 from app.services.import_engine.zip_bounds import open_zip
@@ -74,6 +78,10 @@ logger = logging.getLogger(__name__)
 
 #: ``data_jobs.source`` for every import read from an Atlassian site.
 SOURCE = "atlassian"
+
+#: The manifest's name for the one initiative a fetch files into; the apply
+#: files into the one the person chose, so it is never shown.
+_IMPORTED_NAME = "Imported from Atlassian"
 
 #: The importer whose permission a Jira project needs.
 _PROJECT_ENVELOPE = tool_envelope_type(Tool.project)
@@ -94,7 +102,12 @@ EXPORT_SUFFIX = "confluence-export.zip"
 
 def awaits_fetch(job: DataJob) -> bool:
     """Whether the worker should read the source for this job rather than
-    apply it: a site not yet read, or an export not yet converted."""
+    apply it: a site or a workspace not yet read, or an export not yet
+    converted."""
+    from app.services.import_engine import asana_fetch
+
+    if job.source == asana_fetch.SOURCE:
+        return not job.file_ref
     return job.source == SOURCE and (
         not job.file_ref
         or (bool((job.params or {}).get("confluence_export")) and job.plan is None)
@@ -428,13 +441,18 @@ async def _convert_export(
 
         path = await asyncio.to_thread(
             writer.finish,
+            initiatives=[
+                BundleInitiative(
+                    name=_IMPORTED_NAME,
+                    target_initiative_id=initiative.id,
+                    wikis=fetched.envelopes,
+                    wiki_files=fetched.files,
+                )
+            ],
             images=fetched.images,
-            wikis=fetched.envelopes,
-            wiki_files=fetched.files,
             people=merge_people([], fetched.people),
             guild_id=guild_id,
             guild_name="Confluence export",
-            target_initiative_id=initiative.id,
             app_version=get_version(),
             site_url=site_url,
         )
@@ -543,14 +561,18 @@ async def fetch(
     open_user_session: Callable[[], AbstractAsyncContextManager[AsyncSession]],
     progress: Callable[[AtlassianFetchSummary], Awaitable[None]] | None = None,
 ) -> StagedFetch:
-    """:func:`_read`, within :data:`~limits.IMPORT_FETCH_DEADLINE_SECONDS`.
+    """:func:`_read`, or for Asana :func:`asana_fetch.read`, within
+    :data:`~limits.IMPORT_FETCH_DEADLINE_SECONDS`.
 
     A fetch still going when the time runs out fails with
     ``IMPORT_SOURCE_TOO_SLOW``, and nothing it read so far is kept.
     """
+    from app.services.import_engine import asana_fetch
+
+    reader = asana_fetch.read if job.source == asana_fetch.SOURCE else _read
     try:
         async with asyncio.timeout(import_limits.IMPORT_FETCH_DEADLINE_SECONDS):
-            return await _read(
+            return await reader(
                 job,
                 guild_id=guild_id,
                 open_user_session=open_user_session,
@@ -767,18 +789,23 @@ async def _read(
         wiki_envelopes = pages.envelopes if pages else []
         path = await asyncio.to_thread(
             writer.finish,
-            projects=project_envelopes,
-            calendars=jira.calendars if jira else [],
+            initiatives=[
+                BundleInitiative(
+                    name=_IMPORTED_NAME,
+                    target_initiative_id=target_initiative_id,
+                    projects=project_envelopes,
+                    calendars=jira.calendars if jira else [],
+                    wikis=wiki_envelopes,
+                    wiki_files=pages.files if pages else {},
+                    task_files=jira.files if jira else [],
+                )
+            ],
             images=[*(jira.images if jira else []), *(pages.images if pages else [])],
-            wikis=wiki_envelopes,
-            wiki_files=pages.files if pages else {},
-            task_files=jira.files if jira else [],
             people=merge_people(
                 jira.people if jira else [], pages.people if pages else Counter()
             ),
             guild_id=guild_id,
             guild_name=source_name,
-            target_initiative_id=target_initiative_id,
             app_version=get_version(),
             site_url=site_url,
         )

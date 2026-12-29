@@ -18,11 +18,11 @@ import { uploadPastedImage } from "@/lib/attachmentUtils";
 export const WIDGET_ID_ATTR = "data-widget-id";
 
 /** How wide a widget is drawn for its picture, in CSS pixels, by the format
- *  it is exported in: so narrow that a widget's 14px text prints at the size
- *  of the format's own once the picture fills the width its text runs. A PDF
- *  sets 10pt across 17.4cm; a Word file 11pt across the 6 inches of
- *  python-docx's page. Markdown has no size of its own, so takes the PDF's. */
-const pictureWidth = (format: string) => (format === "docx" ? 550 : 690);
+ *  it is exported in: A PDF prints the page as the editor shows it, 11pt
+ *  for 16px, so a widget is as wide as the 17.4cm its text runs is there. A
+ *  Word file's is so narrow that its 14px text prints at 11pt across the 6
+ *  inches of python-docx's page. Markdown takes the PDF's. */
+const pictureWidth = (format: string) => (format === "docx" ? 550 : 717);
 
 /** How long a copy holds still before it is pictured, and the longest it is
  *  waited for, in milliseconds: long enough for a chart to grow in. */

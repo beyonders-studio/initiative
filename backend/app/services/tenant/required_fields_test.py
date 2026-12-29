@@ -14,7 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.messages import ToolLayoutMessages
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.services.tenant import task_types as task_types_service
 from app.testing import (
     create_calendar,
@@ -93,16 +93,16 @@ def _refused(response: Any, *fields: str) -> None:
 async def test_only_what_a_person_fills_in_and_items_carry_can_be_required(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A title, a type, a plug-in's field or a status are never asked of a
-    person, and a property only of the items that carry it: a collection's
-    metadata is what its file page requires. A file joins the collection with
+    """A title, a type, a plug-in's field, a status or a checkbox are never
+    asked of a person, and a property only of the items that carry it: a
+    collection's properties are what its file page requires. A file joins the collection with
     it and cannot empty it; the file already in it lacks it, and may still be
     changed."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     first = await create_file(session, a.initiative, a.user)
     second = await create_file(session, a.initiative, a.user)
-    checkbox = await create_property_definition(
-        session, a.initiative, type=MetadataType.checkbox
+    checkbox = await create_tag(
+        session, a.guild, initiative=a.initiative, type=PropertyType.checkbox
     )
     collection = await create_collection(session, a.initiative, a.user, files=[first])
     credit = await create_property_definition(
@@ -116,8 +116,8 @@ async def test_only_what_a_person_fills_in_and_items_carry_can_be_required(
         "a type": (_required("type"), not_allowed),
         "a plug-in's field": (_required("plugin:3:ci.state"), not_allowed),
         "a status": ({"type": "status", "props": {"required": True}}, not_allowed),
-        "a checkbox": (_required(f"property:{checkbox.id}"), None),
-        "a collection's metadata": (_required(f"property:{credit.id}"), None),
+        "a checkbox": (_required(f"tag:{checkbox.id}"), None),
+        "a collection's properties": (_required(f"property:{credit.id}"), None),
     }
     saved: dict[str, tuple[int, Any]] = {}
     for case, (part, detail) in cases.items():
@@ -153,18 +153,18 @@ async def test_only_what_a_person_fills_in_and_items_carry_can_be_required(
         url,
         json={
             "file_ids": [second.id],
-            "metadata": [{"property_id": credit.id, "value": "Ada"}],
+            "properties": [{"property_id": credit.id, "value": "Ada"}],
         },
         headers=a.headers,
     )
     assert added.status_code == 200, added.text
 
     cleared = await client.put(
-        f"{url}/{second.id}/metadata", json={"values": []}, headers=a.headers
+        f"{url}/{second.id}/properties", json={"values": []}, headers=a.headers
     )
     _refused(cleared, "Credit")
     kept = await client.put(
-        f"{url}/{first.id}/metadata", json={"values": []}, headers=a.headers
+        f"{url}/{first.id}/properties", json={"values": []}, headers=a.headers
     )
     assert kept.status_code == 200, kept.text
 
@@ -178,9 +178,12 @@ async def test_a_task_is_held_to_what_its_type_requires(
     """A filled required field cannot be emptied. A task made before keeps what
     it lacks: it is edited as before, and its repeat makes the next one without
     it. A person adding a task gives each required field, and a required
-    checklist takes one item. A deleted required property requires nothing."""
+    checklist takes one item, one at a time or in bulk. A required tag in the
+    trash requires nothing."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    size = await create_property_definition(session, a.initiative, name="Size")
+    size = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Size", type=PropertyType.text
+    )
     recurring = (
         await client.post(
             a.g("/tasks"),
@@ -196,11 +199,11 @@ async def test_a_task_is_held_to_what_its_type_requires(
     filled = await create_task(session, a.project, description="Filled")
     await create_resource_grant(session, a.project, all_initiative_members=True)
     await client.put(
-        a.g(f"/properties/task/{filled.id}"),
-        json={"values": [{"property_id": size.id, "value": "Large"}]},
+        a.g(f"/tags/values/task/{filled.id}"),
+        json={"tags": [{"tag_id": size.id, "value": "Large"}]},
         headers=a.headers,
     )
-    page = (_required("description"), _required(f"property:{size.id}"))
+    page = (_required("description"), _required(f"tag:{size.id}"))
     type_id = await _require_on_tasks(client, session, a, *page)
 
     cleared = await client.patch(
@@ -208,9 +211,20 @@ async def test_a_task_is_held_to_what_its_type_requires(
     )
     _refused(cleared, "description")
     taken_off = await client.put(
-        a.g(f"/properties/task/{filled.id}"), json={"values": []}, headers=a.headers
+        a.g(f"/tags/values/task/{filled.id}"), json={"tags": []}, headers=a.headers
     )
     _refused(taken_off, "Size")
+    in_bulk = await client.post(
+        a.g("/tags/bulk"),
+        json={
+            "target_type": "task",
+            "target_ids": [filled.id],
+            "add_tags": [],
+            "remove_tag_ids": [size.id],
+        },
+        headers=a.headers,
+    )
+    _refused(in_bulk, "Size")
     changed = await client.patch(
         a.g(f"/tasks/{filled.id}"),
         json={"description": "Still here"},
@@ -248,7 +262,7 @@ async def test_a_task_is_held_to_what_its_type_requires(
             **task,
             "description": "What and why",
             "due_date": "2099-01-01T09:00:00Z",
-            "properties": [{"property_id": size.id, "value": "Large"}],
+            "tags": [{"tag_id": size.id, "value": "Large"}],
         },
         headers=a.headers,
     )
@@ -274,10 +288,8 @@ async def test_a_task_is_held_to_what_its_type_requires(
     _refused(emptied, "checklist")
 
     await _require_on_tasks(client, session, a, *page)
-    deleted = await client.delete(
-        a.g(f"/property-definitions/{size.id}"), headers=a.headers
-    )
-    assert deleted.status_code == 204, deleted.text
+    trashed = await client.delete(a.g(f"/tags/{size.id}"), headers=a.headers)
+    assert trashed.status_code == 204, trashed.text
     # The page still saves as it is, and asks only for what remains.
     await _require(
         client,
@@ -309,8 +321,12 @@ async def test_a_task_given_another_type_meets_its_page(
     the series; one task's Size does not, so the first task would be of the
     type without it."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    size = await create_property_definition(session, a.initiative, name="Size")
-    note = await create_property_definition(session, a.initiative, name="Note")
+    size, note = [
+        await create_property_definition(
+            session, a.initiative, name=name, project=a.project
+        )
+        for name in ("Size", "Note")
+    ]
     plain, _, other, *_ = await _types(session, a, a.project.id)
     await _require(
         client,
@@ -608,18 +624,18 @@ async def test_an_event_and_a_post_are_added_with_what_their_pages_require(
     _refused(refused, "tags")
 
     posted = await client.post(
-        a.g("/posts"), json={**post, "tag_ids": [tag.id]}, headers=a.headers
+        a.g("/posts"), json={**post, "tags": [{"tag_id": tag.id}]}, headers=a.headers
     )
     assert posted.status_code == 201, posted.text
 
     untagged = await client.put(
-        a.g(f"/tools/post/{posted.json()['id']}/tags"),
-        json={"tag_ids": []},
+        a.g(f"/tags/values/post/{posted.json()['id']}"),
+        json={"tags": []},
         headers=a.headers,
     )
     _refused(untagged, "tags")
     older = await create_post(session, a.initiative, a.user)
     untouched = await client.put(
-        a.g(f"/tools/post/{older.id}/tags"), json={"tag_ids": []}, headers=a.headers
+        a.g(f"/tags/values/post/{older.id}"), json={"tags": []}, headers=a.headers
     )
     assert untouched.status_code == 200, untouched.text

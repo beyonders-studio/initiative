@@ -15,6 +15,7 @@ from app.models.tenant._mixins import (
     SoftDeleteMixin,
     attach_actions,
 )
+from app.models.tenant.folder import attach_folder
 
 if TYPE_CHECKING:  # pragma: no cover - imported lazily for type checking only
     from app.models.tenant.initiative import Initiative
@@ -37,7 +38,7 @@ class Project(
     # back by no RETURNING clause: the id comes from the sequence first and
     # the INSERT stands alone. See app/db/initiative_rls.py.
     __table_args__ = (
-        # What a project's metadata is keyed to, so it is in the project's
+        # What a project's properties are keyed to, so it is in the project's
         # initiative.
         UniqueConstraint("id", "initiative_id", name="uq_projects_id_initiative"),
         {"implicit_returning": False},
@@ -90,3 +91,4 @@ class Project(
 
 
 attach_actions(Project, Tool.project)
+attach_folder(Project, Tool.project)

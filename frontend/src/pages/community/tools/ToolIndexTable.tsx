@@ -7,17 +7,18 @@
 
 import { Link } from "@tanstack/react-router";
 import type { ColumnVisibilityState, SortingState } from "@tanstack/react-table";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { TagBadgeList } from "@/components/tags/TagBadge";
 import { BookmarkButton } from "@/components/tools/BookmarkButton";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { PinButton } from "@/components/tools/PinButton";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import type { GridToggleOptions } from "@/hooks/useGridSelection";
-import { useProperties } from "@/hooks/useProperties";
+import { useProperties, useTagDefinitions } from "@/hooks/useProperties";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toolDetailRoute, toolRouteSegment } from "@/lib/tools";
@@ -67,9 +68,13 @@ type ToolIndexTableProps = {
   /** Whether a row carries its pin: not on a list of templates, which are
    *  never pinned. */
   pinnable?: boolean;
+  /** What a right click or a long press on a row opens. */
+  rowMenu?: (row: ToolIndexRow) => ReactNode;
   /** Whether its rows are dragged into order, each by a handle at its start:
    *  for a table drawn in a `SortableList`. */
   reorderable?: boolean;
+  /** Draws each row, for one dragged elsewhere. */
+  rowWrapper?: (props: DataTableRowWrapperProps<ToolIndexRow>) => ReactNode;
   selection: TableSelection;
   sorting: SortingState;
   onSortingChange: (sorting: SortingState) => void;
@@ -94,7 +99,9 @@ export const ToolIndexTable = ({
   onOpen,
   virtualize,
   pinnable = true,
+  rowMenu,
   reorderable = false,
+  rowWrapper,
   selection,
   sorting,
   onSortingChange,
@@ -107,10 +114,15 @@ export const ToolIndexTable = ({
   const communityId = useActiveCommunityId();
   const unread = useUnreadTree();
 
-  const { data: definitions = [] } = useProperties({
+  // What a row holds beside its tags' chips: the tags that hold a value and
+  // reach it (the community's alone outside an initiative), and its tool's
+  // properties, as a file holds its collections'.
+  const valued = useTagDefinitions({ initiativeId, enabled: !laidOut }).data;
+  const owned = useProperties({
     initiativeId: initiativeId ?? undefined,
     enabled: !laidOut && initiativeId !== null,
-  });
+  }).data;
+  const definitions = useMemo(() => [...(owned ?? []), ...(valued ?? [])], [owned, valued]);
   // Property columns start hidden; the column menu turns them on.
   const hiddenByDefault = useMemo(() => propertyColumnIds(definitions), [definitions]);
   // A property column nobody chose about starts hidden.
@@ -136,17 +148,24 @@ export const ToolIndexTable = ({
       cell: ({ row }) => (
         <div className="flex min-w-[220px] items-center gap-2 sm:min-w-0">
           {row.original.mark}
-          <Link
-            to={gp(toolDetailRoute(tool, row.original.initiative_id, row.original.id))}
-            className="font-medium text-primary hover:underline"
-            onClick={(event) => {
-              if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey) return;
-              event.preventDefault();
-              onOpen(row.original);
-            }}
-          >
-            {row.original.name}
-          </Link>
+          <div className="min-w-0">
+            <Link
+              to={gp(toolDetailRoute(tool, row.original.initiative_id, row.original.id))}
+              className="font-medium text-primary hover:underline"
+              onClick={(event) => {
+                if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey) return;
+                event.preventDefault();
+                onOpen(row.original);
+              }}
+            >
+              {row.original.name}
+            </Link>
+            <RowFolderPath
+              tool={tool}
+              initiativeId={row.original.initiative_id}
+              folderId={row.original.folder_id}
+            />
+          </div>
           {unread.hasResource(communityId, tool, row.original.id) ? <UnreadDot /> : null}
           <BookmarkButton
             tool={tool}
@@ -247,7 +266,11 @@ export const ToolIndexTable = ({
               size: 150,
               enableSorting: false,
             },
-            ...buildPropertyColumns<ToolIndexRow>(definitions, (row) => row.properties),
+            ...buildPropertyColumns<ToolIndexRow>(
+              definitions,
+              (row) => row.properties,
+              (row) => row.tags
+            ),
             ...columns,
           ] satisfies AppColumnDef<ToolIndexRow>[])),
     ];
@@ -285,7 +308,8 @@ export const ToolIndexTable = ({
       enableResetSorting
       getRowId={(row) => String(row.id)}
       enableVirtualization={virtualize}
-      rowWrapper={reorderable ? sortableRow : undefined}
+      rowWrapper={reorderable ? sortableRow : rowWrapper}
+      rowMenu={rowMenu}
     />
   );
 };

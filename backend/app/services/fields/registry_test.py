@@ -68,6 +68,7 @@ VIRTUAL_FIELDS = {
     "tag_ids",
     "initiative_ids",
     "property_values",
+    "tag_values",
     "plugin_values",
 }
 
@@ -135,7 +136,7 @@ def test_a_task_field_is_a_column_or_a_computation_used_as_it_can_be():
 
 def test_each_virtual_field_compiles_to_the_clause_it_always_did():
     """A tag id names a row in the routed schema and nothing else, so its clause
-    walks the relationship edges and carries no guild leg. An unknown or
+    reads the tags' values and carries no guild leg. An unknown or
     malformed property, or a plug-in field the reader is not drawn, is SQL's
     unknown, which holds for no row, negated or not. ``date_group`` is a CASE
     over two dates, grouping the same row by whose day it is."""
@@ -158,7 +159,7 @@ def test_each_virtual_field_compiles_to_the_clause_it_always_did():
     tags = _sql(
         allowed_fields("tasks", _ctx(guild_id=1234))["tag_ids"](FilterOp.in_, [1])
     )
-    assert "relationships" in tags and "tags" in tags
+    assert "tag_values" in tags and "tags" in tags
     assert "1234" not in tags
 
     initiatives = _sql(fields["initiative_ids"](FilterOp.in_, [3]))

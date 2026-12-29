@@ -70,7 +70,7 @@ describe("readingEdit", () => {
       title: "Send the invoice",
       due_date: DUE.toISOString(),
       priority: "high",
-      tag_ids: [9],
+      tags: [{ tag_id: 9 }],
       assignee_ids: [2],
     });
     expect(edit?.shows).toMatchObject({
@@ -125,12 +125,12 @@ describe("readingEdit", () => {
     const alex = buildTaskAssignee({ id: 3 });
     const task = blank({ tags: [picked], assignees: [alex] });
     const first = readingEdit(task, reading({ tags: [named], people: [sam] }), NOTHING_APPLIED);
-    expect(first.edit?.patch.tag_ids).toEqual([1, 9]);
+    expect(first.edit?.patch.tags).toEqual([{ tag_id: 1 }, { tag_id: 9 }]);
     expect(first.edit?.patch.assignee_ids).toEqual([3, 2]);
 
     const now = blank({ tags: [picked, named], assignees: [alex] });
     const { edit } = readingEdit(now, reading(), first.applied);
-    expect(edit?.patch.tag_ids).toEqual([1]);
+    expect(edit?.patch.tags).toEqual([{ tag_id: 1 }]);
     expect(edit?.patch.assignee_ids).toEqual([3]);
   });
 
@@ -297,7 +297,7 @@ describe("readingCreate", () => {
       title: "Send the invoice",
       due_date: DUE.toISOString(),
       priority: "high",
-      tag_ids: [9],
+      tags: [{ tag_id: 9 }],
       assignee_ids: [7, 2],
     });
   });

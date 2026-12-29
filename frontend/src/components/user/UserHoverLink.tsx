@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { PersonContextMenu } from "@/components/connections/ConnectionActionsMenu";
 import { type MiniProfileSummary, UserMiniProfile } from "@/components/user/UserMiniProfile";
 import { getUrlHandle } from "@/lib/userDisplay";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/ui/hover-card";
@@ -28,22 +29,29 @@ interface UserHoverLinkProps {
  *
  * Without a resolved person there is no link to make: a profile is addressed
  * by username and number. Then this is the words and nothing else, which is
- * what a name has always been.
+ * what a name has always been. A right click or a long press on a resolved
+ * name opens what can be done about them.
  */
 export const UserHoverLink = ({ user, disableLink, className, children }: UserHoverLinkProps) => {
   const handle = getUrlHandle(user);
 
   if (disableLink || !handle) {
-    return <span className={className}>{children}</span>;
+    return (
+      <PersonContextMenu user={user}>
+        <span className={className}>{children}</span>
+      </PersonContextMenu>
+    );
   }
 
   return (
     <HoverCard openDelay={200} closeDelay={100}>
-      <HoverCardTrigger asChild>
-        <Link to="/u/$handle" params={{ handle }} className={cn("hover:underline", className)}>
-          {children}
-        </Link>
-      </HoverCardTrigger>
+      <PersonContextMenu user={user}>
+        <HoverCardTrigger asChild>
+          <Link to="/u/$handle" params={{ handle }} className={cn("hover:underline", className)}>
+            {children}
+          </Link>
+        </HoverCardTrigger>
+      </PersonContextMenu>
       {/* Unpadded, because the banner runs to its edges; the card pads its own
           body. Mounted only while open, which is what makes the profile read
           cost nothing until somebody points at a name. */}

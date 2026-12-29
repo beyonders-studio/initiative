@@ -116,10 +116,10 @@ def share(
 
 
 def tag(c: Community, row: SQLModel, names: Iterable[str]) -> None:
-    """Label ``row`` with the community's tags, as the edges the app stores."""
+    """Label ``row`` with the community's tags, as the rows the app stores."""
     spec = tags_service.spec_for(row)
     for name in names:
-        c.session.add(tags_service.tag_edge(spec, row.id, c.tags[name].id))
+        c.session.add(tags_service.tag_value(spec, row.id, c.tags[name].id))
 
 
 # --- Lexical bodies ---------------------------------------------------------

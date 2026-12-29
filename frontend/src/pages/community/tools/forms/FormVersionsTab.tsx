@@ -11,7 +11,9 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Card, CardContent } from "@/ui/card";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/ui/dialog";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
 import { Skeleton } from "@/ui/skeleton";
@@ -133,56 +135,80 @@ export const FormVersionsTab = ({
       {published.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("versions.empty")}</p>
       ) : (
-        <ul className="space-y-3">
-          {published.map((version) => (
-            <li key={version.id}>
-              <Card>
-                <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-                  <div className="min-w-0 space-y-1">
-                    <p className="flex flex-wrap items-center gap-2 font-medium">
-                      {t("versions.name", { number: version.version_number })}
-                      {version.id === form.current_version_id ? (
-                        <Badge variant="secondary">{t("versions.current")}</Badge>
-                      ) : null}
-                      {(version.version_number ?? 0) < form.counts_from_version ? (
-                        <Badge variant="outline">{t("states.stale")}</Badge>
-                      ) : null}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-sm">
-                      <Person userId={version.published_by} variant="chip" />
-                      <span>
-                        {version.published_at ? when.format(new Date(version.published_at)) : ""}
-                      </span>
-                      <span aria-hidden>·</span>
-                      <span>{t("versions.responses", { count: version.response_count ?? 0 })}</span>
+        // A right click on a version offers what its buttons do.
+        <ContextMenuArea
+          menu={(id) => {
+            const version = published.find((each) => String(each.id) === id);
+            return version ? (
+              <ContextMenuContent>
+                <DropdownMenuItem onSelect={() => setOpened(version)}>
+                  <Eye />
+                  {t("versions.open")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={startDraft.isPending}
+                  onSelect={() => editFrom(version)}
+                >
+                  <PencilLine />
+                  {t("versions.editFrom")}
+                </DropdownMenuItem>
+              </ContextMenuContent>
+            ) : null;
+          }}
+        >
+          <ul className="space-y-3">
+            {published.map((version) => (
+              <li key={version.id} data-menu-item={version.id}>
+                <Card>
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+                    <div className="min-w-0 space-y-1">
+                      <p className="flex flex-wrap items-center gap-2 font-medium">
+                        {t("versions.name", { number: version.version_number })}
+                        {version.id === form.current_version_id ? (
+                          <Badge variant="secondary">{t("versions.current")}</Badge>
+                        ) : null}
+                        {(version.version_number ?? 0) < form.counts_from_version ? (
+                          <Badge variant="outline">{t("states.stale")}</Badge>
+                        ) : null}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-sm">
+                        <Person userId={version.published_by} variant="chip" />
+                        <span>
+                          {version.published_at ? when.format(new Date(version.published_at)) : ""}
+                        </span>
+                        <span aria-hidden>·</span>
+                        <span>
+                          {t("versions.responses", { count: version.response_count ?? 0 })}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setOpened(version)}
-                    >
-                      <Eye className="h-4 w-4" />
-                      {t("versions.open")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={startDraft.isPending}
-                      onClick={() => editFrom(version)}
-                    >
-                      <PencilLine className="h-4 w-4" />
-                      {t("versions.editFrom")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </li>
-          ))}
-        </ul>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setOpened(version)}
+                      >
+                        <Eye className="h-4 w-4" />
+                        {t("versions.open")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={startDraft.isPending}
+                        onClick={() => editFrom(version)}
+                      >
+                        <PencilLine className="h-4 w-4" />
+                        {t("versions.editFrom")}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </ContextMenuArea>
       )}
 
       <ConfirmDialog

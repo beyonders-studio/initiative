@@ -47,7 +47,7 @@ import { Input } from "@/ui/input";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { SkeletonRegion, TableSkeleton } from "@/ui/page-skeletons";
 import { RelativeTime } from "@/ui/relative-time";
-import { RowActionsMenu } from "@/ui/row-actions-menu";
+import { RowActionsContextMenu, RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
 
@@ -214,6 +214,31 @@ export const GuestsPage = () => {
     );
   };
 
+  /** A guest's actions, from the row's ⋯ and from a right click on the row. */
+  const guestActions = (guest: UserCommunityMember) => (
+    <>
+      <DropdownMenuItem onSelect={() => setExtending(guest)}>
+        <CalendarPlus className="h-4 w-4" />
+        {t("guests.extend")}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={makeMember.isPending}
+        onSelect={() => makeMember.mutate({ communityId, userId: guest.id })}
+      >
+        <UserCheck className="h-4 w-4" />
+        {t("guests.makeMember")}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        className="text-destructive"
+        onSelect={() => setRemoving({ userId: guest.id, name: getUserDisplayName(guest) })}
+      >
+        <UserMinus className="h-4 w-4" />
+        {t("users.removeFromCommunity")}
+      </DropdownMenuItem>
+    </>
+  );
+
   const columns: AppColumnDef<UserCommunityMember>[] = [
     {
       id: "username",
@@ -238,34 +263,11 @@ export const GuestsPage = () => {
           {
             id: "actions",
             header: t("users.actionsColumn"),
-            cell: ({ row }) => {
-              const guest = row.original;
-              return (
-                <RowActionsMenu subject={getUserDisplayName(guest)}>
-                  <DropdownMenuItem onSelect={() => setExtending(guest)}>
-                    <CalendarPlus className="h-4 w-4" />
-                    {t("guests.extend")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={makeMember.isPending}
-                    onSelect={() => makeMember.mutate({ communityId, userId: guest.id })}
-                  >
-                    <UserCheck className="h-4 w-4" />
-                    {t("guests.makeMember")}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-destructive"
-                    onSelect={() =>
-                      setRemoving({ userId: guest.id, name: getUserDisplayName(guest) })
-                    }
-                  >
-                    <UserMinus className="h-4 w-4" />
-                    {t("users.removeFromCommunity")}
-                  </DropdownMenuItem>
-                </RowActionsMenu>
-              );
-            },
+            cell: ({ row }) => (
+              <RowActionsMenu subject={getUserDisplayName(row.original)}>
+                {guestActions(row.original)}
+              </RowActionsMenu>
+            ),
           } satisfies AppColumnDef<UserCommunityMember>,
         ]
       : []),
@@ -396,6 +398,11 @@ export const GuestsPage = () => {
             columns={columns}
             data={guests}
             getRowId={(row) => String(row.id)}
+            rowMenu={
+              managesMembers
+                ? (guest) => <RowActionsContextMenu>{guestActions(guest)}</RowActionsContextMenu>
+                : undefined
+            }
             enableFilterInput
             filterInputPlaceholder={t("users.filterByHandle")}
             enablePagination

@@ -142,6 +142,8 @@ async def test_mcp_tools_are_curated():
         "column_limits",
         # A collection in Files, read through the files tag.
         "collection",
+        # Its folders, likewise.
+        "folder",
         "backlink",
         # The edges between them, which belong to no one tool.
         "relationship",

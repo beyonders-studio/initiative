@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { format } from "date-fns";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -585,6 +586,49 @@ describe("a target", () => {
     await user.clear(screen.getByLabelText("Target date"));
     await user.click(saveButton());
     expect(onSave.mock.lastCall?.[0].options).toBeUndefined();
+  });
+});
+
+describe("a number written in", () => {
+  const takesValues: WidgetCatalog = {
+    widgets: [
+      {
+        type: "stat",
+        sources: ["query", "values"],
+        kinds: [],
+        min_w: 2,
+        min_h: 2,
+        default_w: 3,
+        default_h: 2,
+        shape: [],
+        options: [],
+      },
+    ],
+    presets: [],
+  };
+
+  it("is today's beside the ones before it, saved without the query", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <WidgetConfigDialog
+        widget={widget({ source: "query", sql: SHIPPED_SQL })}
+        catalog={takesValues}
+        initiativeId={7}
+        open
+        onOpenChange={() => {}}
+        onSave={onSave}
+      />,
+      { communities: { activeCommunityId: 2 } }
+    );
+
+    await user.click(await screen.findByRole("combobox", { name: "Number" }));
+    await user.click(await screen.findByRole("option", { name: "Written in" }));
+    await user.type(await screen.findByLabelText("Today's number"), "40");
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+    expect(onSave.mock.lastCall?.[0].binding).toEqual({
+      source: "values",
+      values: [{ day: format(new Date(), "yyyy-MM-dd"), value: "40" }],
+    });
   });
 });
 

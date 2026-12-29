@@ -20,7 +20,7 @@ import {
   FormAnswersPer,
   type FormResponseWrite,
   type FormVersionRead,
-  MetadataType,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 
 import { FormFillIn } from "./FormFillIn";
@@ -30,13 +30,13 @@ import { FormFillIn } from "./FormFillIn";
 const rsvpForm = () => {
   const name = buildFormQuestion({
     required: true,
-    definition: { id: 101, name: "Your name", type: MetadataType.text },
+    definition: { id: 101, name: "Your name", type: PropertyType.text },
   });
   const guest = buildFormQuestion({
     definition: {
       id: 102,
       name: "Coming with a guest?",
-      type: MetadataType.select,
+      type: PropertyType.select,
       options: [
         buildPropertyOption({ value: "yes", label: "Yes" }),
         buildPropertyOption({ value: "no", label: "No" }),
@@ -45,7 +45,7 @@ const rsvpForm = () => {
   });
   const guestName = buildFormQuestion({
     required: true,
-    definition: { id: 103, name: "Guest's name", type: MetadataType.text },
+    definition: { id: 103, name: "Guest's name", type: PropertyType.text },
   });
   const version = buildFormVersion({
     id: 10,
@@ -173,7 +173,7 @@ describe("FormFillIn", () => {
     // asking again, so that answer still counts.
     const asked = (id: number, name: string) =>
       buildFormSection({
-        questions: [buildFormQuestion({ definition: { id, name, type: MetadataType.text } })],
+        questions: [buildFormQuestion({ definition: { id, name, type: PropertyType.text } })],
       });
     const first = buildFormVersion({ id: 10, form_id: 7, sections: [asked(101, "Your name")] });
     const second = buildFormVersion({ id: 20, form_id: 7, sections: [asked(201, "Your stall")] });

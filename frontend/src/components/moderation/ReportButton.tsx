@@ -81,21 +81,32 @@ export const ReportHost = () => {
   );
 };
 
-export const ReportButton = ({
+/** Reporting a thing, from the flag or a menu: handed the element the thing
+ *  is drawn in, or null for whoever may not report it. */
+export const useReport = ({
   targetType,
   targetId,
   authorId,
   communityId,
-  className,
-  size = "icon",
-}: ReportButtonProps) => {
-  const { t } = useTranslation("moderation");
+}: Omit<ReportButtonProps, "className" | "size">) => {
   const { user } = useAuth();
   const activeCommunityId = useActiveCommunityId();
-
   // Signed in, and not the author. A signed-out reader has nothing to report
   // with, and the author has delete instead.
   if (!user || (authorId != null && authorId === user.id)) return null;
+  return (thing: Element | null) =>
+    setReport({
+      targetType,
+      targetId,
+      communityId: (communityId === undefined ? activeCommunityId : communityId) ?? null,
+      thing: thing?.closest("[data-report-target]") ?? null,
+    });
+};
+
+export const ReportButton = ({ className, size = "icon", ...target }: ReportButtonProps) => {
+  const { t } = useTranslation("moderation");
+  const report = useReport(target);
+  if (!report) return null;
 
   return (
     // Its own provider: there is none at the app root, and this button is
@@ -108,14 +119,7 @@ export const ReportButton = ({
             size={size}
             className={className}
             aria-label={t("report.action")}
-            onClick={(event) =>
-              setReport({
-                targetType,
-                targetId,
-                communityId: (communityId === undefined ? activeCommunityId : communityId) ?? null,
-                thing: event.currentTarget.closest("[data-report-target]"),
-              })
-            }
+            onClick={(event) => report(event.currentTarget)}
           >
             <Flag className="h-4 w-4" aria-hidden="true" />
             {size === "sm" && <span className="sr-only">{t("report.action")}</span>}

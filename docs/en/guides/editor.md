@@ -18,7 +18,7 @@ A text document or wiki page has tabs along the top, with each command where Wor
 - **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
 - **Highlight color** and **Text Color**, each with a bar under it in the color the selected words already have.
 - **Clear Formatting**.
-- **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs, and the arrow beside **Numbered list** picks how it counts.
+- **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs, and the arrow beside **Numbered list** picks how it counts and, with **Start at…**, the number it starts from. The arrow beside **Bulleted list** has [bullets to pick from](#bullets).
 - Alignment, and **Line & paragraph spacing**.
 - The styles, each drawn as it will look: **Normal text**, **Title**, **Subtitle**, **Heading 1** to **Heading 6**, **Quote** and **Code block**.
 
@@ -53,12 +53,34 @@ Markdown shortcuts work as you type: `#` and a space starts a heading, `-` and a
 
 Type `/` at the start of a line, or anywhere, and keep typing to narrow the list. Pick an entry with the mouse or ++enter++.
 
-The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
+The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, symbols, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
 
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.webp#only-light)
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.dark.webp#only-dark)
 
 The **Insert** tab has the same things for people who'd rather click. Columns are on the **Layout** tab. In a post, **Insert** at the end of the toolbar holds pictures, tables, videos, smart chips, embeds and widgets.
+
+## Change a list's bullets { #bullets }
+
+Open the arrow beside **Bulleted list** on the **Home** tab and pick a bullet. For one of your own:
+
+- **Symbol…** opens the same panel as **Insert** › **Symbol**, to search by name.
+- **Picture** takes one from your computer, from the initiative's files or from a web address, and draws it as tall as the text.
+
+A bullet belongs to the level your cursor is in, so a list inside a list can have its own. PDF and Word copies keep your bullets. Both show the usual one in place of a picture from a web address, and Markdown has only one kind.
+
+## Add a symbol
+
+For the characters your keyboard doesn't have: a bullet, a Greek letter, ©, ½, → or the é in *café*.
+
+1. Choose **Insert** › **Symbol**, or type `/symbol`.
+2. Type what it's called, like `degree` or `omega`, or select a group from the row under the search, like **Math** or **Greek**, to jump to it.
+3. Click the symbol.
+
+It goes in as ordinary text where your cursor is, so it takes the font, size and color around it. Point at a symbol to see its Unicode name and character code. If you already know the code, search for that (`00A9` finds ©). The last few you picked wait under **Recent**.
+
+![The Symbol panel open over a document at its math signs, showing the name and code of the not equal sign](../../images/releases/symbols.webp#only-light)
+![The Symbol panel open over a document at its math signs, showing the name and code of the not equal sign](../../images/releases/symbols.dark.webp#only-dark)
 
 ## Add a callout
 
@@ -105,7 +127,7 @@ In a post, the same commands are in **Table actions** (the small arrow in the ce
 You can also paste a picture, or drag one onto the page. Then:
 
 - Drag the handles on a selected picture to resize it.
-- **Add Caption** puts a caption under it.
+- **Add Caption** puts a caption under it, on the page and in PDF, Word and Markdown copies.
 - Click a picture while reading to see it full size, and zoom with a pinch, a double-tap, ++ctrl++ and the scroll wheel, or the buttons along the top.
 
 A picture from **This initiative** goes in as the file is right now. Upload a newer version of the logo tomorrow and this page keeps today's, which is usually what you want for the minutes. Pictures in a document belong to its initiative, and anyone who can read the document sees them, whoever the original file is shared with.
@@ -118,7 +140,7 @@ A picture or shape starts in line, sitting in the text like one very large lette
 2. Select **Text wrapping** on the bar that appears with it.
 3. Pick a layout.
 
-The same choice is under **Layout** › **Wrap text**, and in the menu you get by right-clicking it.
+The same choice is under **Wrap text** on the **Picture** or **Shape** tab, which shows up while one is selected, under **Layout** › **Wrap text**, and in the menu you get by right-clicking it.
 
 | Layout | What the text does |
 |---|---|
@@ -128,11 +150,54 @@ The same choice is under **Layout** › **Wrap text**, and in the menu you get b
 | **Behind text** | Runs over it, as if it weren't there |
 | **In front of text** | Runs under it, so it can hide a few words |
 
-To move one, select it and drag it. In line, it goes where you let go in the text. At an edge, it goes to the start of the paragraph or heading you drop it on, and to the edge on the side you dropped it. Behind or in front, it stays exactly where you drop it, and ++ctrl++ (++cmd++ on a Mac) with an arrow key nudges it a pixel at a time (++shift++ makes that ten). **Format** gives its exact place too, as **From the left** and **From the line**.
+To move one, select it and drag it. In line, it goes where you let go in the text. At an edge, it goes to the start of the paragraph or heading you drop it on, and to the edge on the side you dropped it. Behind or in front, it stays exactly where you drop it, and ++ctrl++ (++cmd++ on a Mac) with an arrow key nudges it a pixel at a time (++shift++ makes that ten). **Format** gives its exact place too, as **X** (from the left of the text) and **Y** (from its line).
+
+### Line things up on a grid
+
+1. Choose **View** › **Layout** › **Page layout**.
+2. Choose **View** › **Page grid** and pick how far apart the lines are.
+3. Drag a picture or shape that is behind or in front of the text. Its top left corner jumps to the nearest lines, which carry on unseen into the margins.
+
+Resizing works the same way for any picture or shape that isn't in line with the text or turned: the edge that moves stops at a line. Hold ++alt++ while you drag to put something between the lines, or untick **Snap to grid** in the same menu. The grid is for your eyes only and never prints.
+
+### What else to know about wrapping
 
 Text wraps only around a picture or shape in a plain paragraph or heading. One in a list, a table, a quote, a callout or a column stays in line, and **Text wrapping** is greyed out there with the reason. On a narrow screen, like a phone, everything sits in line so the words have room, and goes back to its layout on a wider one.
 
 PDF and Word exports keep the layout. Markdown has no way to say it, so there the picture sits where it was in the text.
+
+## Stack and group pictures and shapes { #layers }
+
+Pictures and shapes behind or in front of the text lie on top of each other like stickers on a laptop. **Layers** lists the pile, top one first, with **Text** where the words are. It works in documents, wiki pages and posts.
+
+1. Select a picture or shape.
+2. Choose **Layers** on the bar that appears with it. The list opens beside the page.
+3. Drag one up or down by its handle to put it over or under the others. Drag it past **Text** to put it behind the words.
+
+![A shape's tab open on Layers, listing a group named Crest over the text and a banner behind it](../images/editor/layers.webp#only-light)
+![A shape's tab open on Layers, listing a group named Crest over the text and a banner behind it](../images/editor/layers.dark.webp#only-dark)
+
+In the list you can also:
+
+- Click a layer to select it on the page, which is how you get at the one buried under four others.
+- Double-click its name to type a better one than "Rectangle: Rounded Corners".
+- Hide it with the eye. Nobody sees it on the page or in exports until you show it again.
+- Lock it with the padlock, so it can't be moved, changed or deleted by accident.
+
+**Bring forward** and **Send backward** do the same without the list, on the bar or by right-clicking. The menu you get by right-clicking also goes all the way: **Bring to front** and **Send to back**.
+
+### Keep several together as a group
+
+1. Hold ++shift++ and click each picture or shape. They have to be behind or in front of the text, and on the same page.
+2. Choose **Group** on the bar, or press ++ctrl+g++ (++cmd+g++ on a Mac).
+
+The group now moves, resizes and stacks as one. Double-click a part to select it on its own, and drag a layer into or out of the group in **Layers**. **Ungroup**, or ++ctrl+shift+g++, takes it apart and leaves everything where it is.
+
+PDF and Word exports keep the order, and Word gets a real Word group. Groups in Word, OpenDocument and Pages files you convert stay groups.
+
+### Change how one looks
+
+**Format**, the tab beside **Layers**, has the fill, outline, size, place, rotation, shadow and alt text of what's selected. With several selected, the fill, outline and shadow change on all of them, and the buttons at the top line them up with each other.
 
 ## Add a drawing
 
@@ -255,11 +320,58 @@ A document has no page to start with: its text runs the width of the window. Set
 1. Open the **Layout** tab.
 2. Pick the **Paper size**, **Orientation** and **Margins**.
 
-PDF and Word copies of a document come out the same way. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
+You see each page as its own sheet, and a new one starts when the text reaches the bottom. A heading stays with the text under it, and a table carries on from one page to the next between its rows, with its header row again at the top of each.
+
+A PDF of the document comes out as you see it here, with its text the same size and its pages ending in the same places. A Word copy has the same paper, orientation and margins, but Word lays out the text itself, so its pages can end elsewhere. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
 
 - **Breaks** › **Page break** starts a new page, and **Column break** moves to the next column.
 - **Hyphenation** › **Automatic** splits long words at the end of a line.
 - The boxes beside them set how far a paragraph is indented on each side, and the space before and after it.
+
+## Put a header, a footer or page numbers on every page { #headers }
+
+What you write in a header or a footer shows on every page, so a printed page left on the copier still says whose it is.
+
+1. Choose **Insert** › **Header** or **Footer**.
+2. Pick one of the small pages. Each shows what you'll get: your community's name and icon, the file's name, or the page number.
+3. Change anything you like, then press ++esc++ to go back to the text.
+
+![A document's Insert tab with Header open on small pages, each showing a ready-made header](../../images/releases/document-headers.webp#only-light)
+![A document's Insert tab with Header open on small pages, each showing a ready-made header](../../images/releases/document-headers.dark.webp#only-dark)
+
+To write your own, choose **Edit header** or **Edit footer** in the same menu, or double-click the top or bottom of any page. It holds what the page does: words, pictures, tables, links. A tall one pushes the text down, up to a third of the page, and anything past that is cut off. **Remove header** and **Remove footer** take it off every page again.
+
+**Insert** › **Page number** adds a number to the header or the footer and leaves what's already there. With the cursor in your text, **Page number at the cursor** puts one right there.
+
+While you're writing in one, the **Header and footer** tab has the rest:
+
+| Setting | What it does |
+|---|---|
+| **Different first page** | The first page gets a header and a footer of its own, or none, as a cover usually wants |
+| **Different odd and even pages** | Left and right pages differ, as in a book |
+| **Start at** | The number of the first page |
+
+The file's name and the page numbers keep themselves right when you rename the file or add pages. Headers and footers print in a PDF and go along in a Word copy, and a Word file you turn into a document brings its own. In a PDF of a whole wiki, every page gets the ones from the first page that has any.
+
+## Add a footnote { #footnotes }
+
+For the source, the exception, or the aside that's too good to cut and too long to keep in the sentence.
+
+1. Click where the number goes.
+2. Choose **Insert** › **Footnote**.
+3. Write the note. **Esc** takes you back to the text.
+
+In **Page layout** the note is at the foot of the page its number is on, and in the other layouts it's after the text. Footnotes number themselves in the order they come, so you can move a paragraph and its notes go with it. Click a number to go to its note, and delete the number to delete the note.
+
+PDF, Word and Markdown copies carry them, and so does a Word or OpenDocument file you turn into a document, whose endnotes become footnotes. A header, a footer or another footnote can't have one.
+
+## Put today's date in a page
+
+1. Choose **Insert** › **Blocks** › **Date & Time**.
+2. Tick **Update automatically** if the date should always be today's. Leave it off and it stays the day you wrote it, which is what a letter wants.
+3. Pick how it's written. Each choice shows the date as it will read.
+
+A date that updates does so each time somebody opens the page or exports it.
 
 ## Change how a page looks to you
 
@@ -267,8 +379,9 @@ Everything in **View** is for your eyes only. Nobody else's copy changes.
 
 | Choose | To see |
 |---|---|
-| **Layout** | The page as paper, text across the whole window (**Web layout**), a narrow column for reading (**Read mode**), or its [Markdown source](#see-a-page-as-markdown) |
+| **Layout** | The document on its pages, text across the whole window (**Web layout**), a narrow column for reading (**Read mode**), or its [Markdown source](#see-a-page-as-markdown) |
 | **Ruler** | A ruler above the page |
+| **Page grid** | Evenly spaced lines over each page, in **Page layout**. [Pictures and shapes line up with them](#line-things-up-on-a-grid). |
 | **Table gridlines** | Where the cells are in a table without borders |
 | **Zoom** and **Page width** | Everything bigger or smaller |
 | **Light or dark** | This document light or dark, whatever the rest of the app is |
@@ -294,7 +407,7 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 2. Select **Editing** in the top row, then **Suggesting**.
 3. Edit.
 
-What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
+What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. **Insert** keeps **Symbol**. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
 
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.webp#only-light)
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.dark.webp#only-dark)

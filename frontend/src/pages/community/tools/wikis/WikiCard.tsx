@@ -2,6 +2,7 @@ import { BookText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Tool, type WikiSummary } from "@/api/generated/initiativeAPI.schemas";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { toolDetailRoute } from "@/lib/tools";
 import { Badge } from "@/ui/badge";
@@ -26,6 +27,13 @@ export const WikiCard = ({ wiki }: { wiki: WikiSummary }) => {
       name={wiki.name}
       description={wiki.description}
       tags={wiki.tags}
+      folder={
+        <RowFolderPath
+          tool={Tool.wiki}
+          initiativeId={wiki.initiative_id}
+          folderId={wiki.folder_id}
+        />
+      }
       mark={
         <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted text-muted-foreground transition group-hover:text-foreground">
           <BookText className="size-5" aria-hidden />

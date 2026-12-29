@@ -3,7 +3,7 @@
 Every target in ``PROPERTY_TARGETS``, and every kind of the community's tool
 plug-ins, is written here and nowhere else; each target's read carries its
 values as ``properties``. Which tool governs a built-in target and how a row
-reaches it come from the properties seam (``metadata_service.PROPERTY_LINKS``),
+reaches it come from the properties seam (``properties_service.PROPERTY_LINKS``),
 so a new tool is writable here the moment it exists; a tool plug-in's row is
 loaded as its own routes load it (``resource_access.load_kind``).
 """
@@ -22,8 +22,17 @@ from app.api.deps import (
     ActorUserDep,
     plugin_scope_by,
 )
+from app.api.refusals import refuses
 from app.core.errors import CodedError
-from app.core.plugin_scopes import tool_resource
+from app.core.messages import (
+    CommonMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    ToolLayoutMessages,
+)
+from app.core.plugin_scopes import PluginScopeAccess, tool_resource
 from app.core.tools import KINDS, PROPERTY_TARGETS
 from app.db.session import routed_tools
 from app.models.platform.user import User
@@ -34,13 +43,14 @@ from app.schemas.tenant.property import (
     PropertyValuesBulkSetRequest,
     PropertyValuesSetRequest,
 )
-from app.services.tenant import metadata as metadata_service
-from app.services.tenant import required_fields
+from app.services.tenant import calendar_event_changes, required_fields
+from app.services.tenant import properties as properties_service
 
 router = APIRouter(route_class=ActorRoute)
 
 #: An installed plug-in writes a target's values with the write scope of the tool
-#: that governs it — a task's with ``projects:write``.
+#: that governs it — a task's with ``projects:write``, and a tool plug-in's
+#: row's with that tool's.
 PropertiesWrite = Annotated[
     ActorContext,
     Depends(
@@ -48,8 +58,9 @@ PropertiesWrite = Annotated[
             "target",
             {
                 target: f"{tool_resource(spec.tool).value}:write"
-                for target, spec in metadata_service.PROPERTY_LINKS.items()
+                for target, spec in properties_service.PROPERTY_LINKS.items()
             },
+            tools=PluginScopeAccess.write,
         )
     ),
 ]
@@ -64,7 +75,7 @@ async def _load(
 ) -> tuple[Any, int | None]:
     """The row whose values are written, once the request may write them, and
     the initiative its values' definitions belong to."""
-    spec = metadata_service.PROPERTY_LINKS.get(target)
+    spec = properties_service.PROPERTY_LINKS.get(target)
     row: Any
     if spec is None:
         row = await resource_access.load_kind(
@@ -116,7 +127,7 @@ async def _write(
                 session, target, entity_id, current_user, guild_context
             )
             required = await required_fields.required_of(session, guild_context, row)
-            await metadata_service.set_values(
+            await properties_service.set_values(
                 session,
                 row,
                 payload.values,
@@ -125,6 +136,8 @@ async def _write(
                 options=payload.options,
                 steps=payload.steps,
             )
+            if target == "calendar_event":
+                await calendar_event_changes.written(session, [entity_id], "properties")
             await required_fields.refuse_emptied(session, required)
     except HTTPException, CodedError:
         await session.rollback()
@@ -134,7 +147,32 @@ async def _write(
 
 # Before the single form, whose last segment would otherwise take ``bulk`` as
 # an id.
-@router.put("/{target}/bulk", response_model=BulkResponse)
+@router.put(
+    "/{target}/bulk",
+    response_model=BulkResponse,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [CommonMessages.PERSON_CANNOT_READ, PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def set_properties_in_bulk(
     target: str,
     payload: PropertyValuesBulkSetRequest,
@@ -151,7 +189,32 @@ async def set_properties_in_bulk(
     return BulkResponse(updated_count=len(set(payload.entity_ids)))
 
 
-@router.put("/{target}/{entity_id}", response_model=ItemList[PropertySummary])
+@router.put(
+    "/{target}/{entity_id}",
+    response_model=ItemList[PropertySummary],
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [CommonMessages.PERSON_CANNOT_READ, PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def set_properties(
     target: str,
     entity_id: int,
@@ -172,5 +235,5 @@ async def set_properties(
     property holds by its reference for them. An empty list clears them all.
     """
     await _write(session, target, [entity_id], payload, current_user, guild_context)
-    summaries = await metadata_service.summaries_by_id(session, target, [entity_id])
+    summaries = await properties_service.summaries_by_id(session, target, [entity_id])
     return ItemList(items=summaries.get(entity_id, []))

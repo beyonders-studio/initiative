@@ -33,11 +33,9 @@ class ImportContext:
 
     links: LinkCollector = field(default_factory=LinkCollector)
     people: PeopleMap = field(default_factory=PeopleMap)
-    #: Property names somebody unticked on the review. Their definitions are
-    #: not created, and every value naming one falls away with it — the
-    #: review lists the properties an import would add to an initiative
-    #: somebody else runs, and this is the answer to that list. A project's
-    #: metadata is the project's, made with it, and no name here touches it.
+    #: Property names somebody unticked on the review, which lists what an
+    #: import would add. Neither the initiative's tag nor a project's property
+    #: of that name is created, and every value naming one falls away with it.
     excluded_properties: frozenset[str] = frozenset()
     #: The site the bundle was read from — an Atlassian site, for a fetch. A
     #: link in a task to a page there becomes a mention of the page, once the
@@ -47,6 +45,10 @@ class ImportContext:
     #: ``(file ref, wiki ref, page slug)``: the wiki's own importer knows
     #: its pages by slug, and the file is applied before the wiki is.
     placements: list[tuple[str, str, str]] = field(default_factory=list)
+    #: The folder made here for each thing that was in one, by its tool and the
+    #: id it had where it was exported; and the folder of the one being applied.
+    folders: dict[tuple[str, int], int | None] = field(default_factory=dict)
+    folder_id: int | None = None
     #: The initiatives the job wrote into, by the id each had where it was
     #: exported: what a plug-in's placements and rules name.
     initiatives: dict[int, int] = field(default_factory=dict)

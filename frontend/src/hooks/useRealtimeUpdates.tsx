@@ -61,6 +61,7 @@ const COUNTED_COLUMNS = new Set([
   "archived_at",
   "is_template",
   "sharing",
+  "folder",
   "submitted_at",
   "task_status_id",
   "project_id",
@@ -163,6 +164,8 @@ const FACET_SPECS: Record<string, Spec> = {
   layouts: compose(q.layouts(), q.columnLimits()),
   statuses: q.allReferences("task"),
   types: compose(q.taskLists(), q.allReferences("task")),
+  // A folder moved is counted and listed under another.
+  folders: q.folderContents(),
 };
 
 /**

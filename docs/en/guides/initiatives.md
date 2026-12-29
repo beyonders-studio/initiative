@@ -166,53 +166,11 @@ The initiative's managers and community admins can do this.
 2. Change the **Name**, **Color** or **Description**.
 3. Select **Save changes**.
 
-## Add your own fields with metadata { #metadata }
+## Set up the initiative's own tags { #tags }
 
-**Metadata** is the fields your initiative needs that Initiative didn't think of: "Budget code", "Team", "Signed off by". It belongs to the initiative, and once it exists, every project, task, file, event and the rest in the initiative can carry it. The initiative's managers and community admins make it.
+An initiative can have [tags](tags.md) of its own, offered only on what's in it. Because a tag can [hold a value](tags.md#tags-that-hold-a-value), they're also where the initiative's own fields live: "Budget code", "Team", "Signed off by". Anyone in the initiative can make one while tagging something.
 
-1. Open **Initiative settings** and select **Metadata**.
-2. Select **New metadata**.
-3. Type a **Name**.
-4. Choose a **Type**. A **Select** or **Multi-select** asks for its **Options**, **Money** for its currency, and a **Counter** for its step and limits.
-5. Select **Save**.
-
-You can also make metadata from **Add metadata** on anything that already has some. Something only one project or one collection cares about is better as that project's or collection's own **property**, made in its settings or its layout editor (see [Projects & tasks](projects-and-tasks.md) and [Files](files.md)).
-
-| Type | Holds |
-|---|---|
-| **Text** | Anything typed. |
-| **Number** | A number, for sorting and filtering by size. |
-| **Checkbox** | Yes or no. |
-| **Date** | A day. |
-| **Date & time** | A day and a time. |
-| **URL** | A link. |
-| **Select** | One option from a list you set, each with a color. |
-| **Multi-select** | Several options from that list. |
-| **Person** | Somebody who can open the thing it's on. |
-| **Money** | An amount, in the one currency it names. |
-| **Scale** | 0 to 100. A layout draws it as a percentage, stars or a bar. |
-| **Counter** | A number you tap up and down by its step, never past the limits you give it. **Reset** sends it back to where it started. A layout draws it as a number, a bar or a clock. |
-| **File** | One file from the initiative's Files: pick one, or make one with **New file**. A document, whiteboard, spreadsheet or smart link shows in place on the item's page; any other file is a link to it. For several files, add them as links instead. |
-| **Signature** | Who signed and when. **Sign** asks for your name under a statement of what signing means, and you only ever sign as yourself. A copy of the thing comes unsigned, and the thing's page says if it changed after it was signed. |
-
-Typing a new option into a select adds it to the list. Two people tapping the same counter at once both count. Anyone who can edit something can sign its signature field or clear it, and clearing has no undo: putting a signature back takes its signer signing again. Deleting metadata deletes every value set for it in the initiative, so it asks first.
-
-### See every project's and collection's properties in one place { #everything-in-one-place }
-
-Under the initiative's metadata, **Project and collection properties** lists the properties of each project and collection you can change, under its name. A community admin sees them all.
-
-- **Edit** one with its pencil: its name, its options and their colors, its currency, a counter's step and limits.
-- **Delete** several at once by ticking them. Each takes all its values with it, so it asks first.
-- **Promote to metadata** turns properties into one piece of the initiative's metadata.
-
-That last one is for the day four projects each grow a "Budget" box and somebody notices.
-
-1. Tick the properties to merge. They must all be the same type, but they can come from any number of projects and collections.
-2. Select **Promote to metadata**.
-3. Type a **Name** for the result.
-4. Select **Promote to metadata**.
-
-The properties become one piece of metadata, or join the existing metadata of that name if it's the same type. Options are pooled, values move across, every layout that showed one of them shows the metadata instead, and the old properties are deleted. Where one thing held values for two of them, the most recently changed value wins. You need to be able to edit everything holding those values; if you can't, nothing changes and it says so.
+The initiative's managers and community admins look after them in **Initiative settings** › **Tags**, where the **⋯** beside each tag edits it, moves it, merges it or deletes it. The same tab lists every tool's properties under **Tool properties**, for tidying several at once (see [Tools](tools.md#everything-in-one-place)).
 
 ## Change how an initiative's tools look
 

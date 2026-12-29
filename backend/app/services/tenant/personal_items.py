@@ -468,8 +468,9 @@ Ref = tuple[str, int]
 def naming(tools: ToolSet) -> dict[str, list[tuple[Table, str, str, Tie]]]:
     """Per content kind of a community with ``tools``, the tables whose rows
     tie a person to one: ``(table, column naming the item, column naming the
-    person, tie)``. The item's own ``created_by``, and the kept
-    :data:`NAMED_PEOPLE` rows (an assignee, an attendee) whose foreign key is
+    person, tie)``. The item's own ``created_by``, and the
+    :data:`NAMED_PEOPLE` rows that subscribe (an assignee, an approver, an
+    attendee) whose foreign key is
     the kind's. From the schema, so a new kind, a tool plug-in's among them,
     is asked the moment its table has either."""
     kinds = tools.kind_tables
@@ -482,7 +483,7 @@ def naming(tools: ToolSet) -> dict[str, list[tuple[Table, str, str, Tie]]]:
                 (tables[name], "id", "created_by", Tie.made)
             )
     for named in NAMED_PEOPLE:
-        if named.clear:
+        if not named.subscribes:
             continue
         for fk in tables[named.table].foreign_keys:
             kind = kind_of.get(fk.column.table.name)

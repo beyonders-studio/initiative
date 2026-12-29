@@ -63,7 +63,16 @@
     "uploaded": "Archivo subido.",
     "createError": "No se pudo crear el archivo.",
     "uploadError": "No se pudo subir el archivo.",
-    "somePermissionsFailed": "Archivo creado, pero algunos permisos no se pudieron aplicar."
+    "somePermissionsFailed": "Archivo creado, pero algunos permisos no se pudieron aplicar.",
+    "dropManyPrompt": "Suelta archivos o carpetas aquí, o",
+    "many": {
+      "count_one": "{{count}} archivo",
+      "count_other": "{{count}} archivos",
+      "folders_one": "De la carpeta {{names}}",
+      "folders_other": "De las carpetas {{names}}"
+    },
+    "uploadMany_one": "Subir {{count}} archivo",
+    "uploadMany_other": "Subir {{count}} archivos"
   },
   "createWizard": {
     "title": "Agregar archivo",
@@ -194,6 +203,7 @@
     "maxRowsReached": "Insertar aquí empujaría celdas más allá de la última fila posible.",
     "maxColumnsReached": "Insertar aquí empujaría celdas más allá de la última columna posible.",
     "sortMergedBlocked": "Separa las celdas combinadas que abarcan más de una fila antes de ordenar.",
+    "savedValue": "Esta fórmula usa una función que aquí no existe. Puede mostrar el valor guardado en el archivo de origen, que no se actualiza.",
     "cutUnderWidget": "Mueve el widget fuera de estas celdas antes de moverlas.",
     "widget": {
       "insert": "Widget"
@@ -305,13 +315,15 @@
     "toSheet": {
       "xlsx": "Se convierte en una hoja de cálculo que puedes editar aquí. Se conservan sus hojas, valores, fórmulas, rellenos, bordes y formatos de número; los gráficos, imágenes y macros no.",
       "ods": "Se convierte en una hoja de cálculo que puedes editar aquí. Se conservan sus hojas, valores y fórmulas; el formato no.",
+      "numbers": "Se convierte en una hoja de cálculo que puedes editar aquí. Cada tabla pasa a ser una hoja, con sus valores, fórmulas, rellenos y formatos de número. Los gráficos, las imágenes y los cuadros de texto no se conservan, y de un archivo de una versión antigua de Numbers solo llegan los valores.",
       "values": "Se convierte en una hoja de cálculo que puedes editar aquí. Se conservan sus hojas y valores. Las fórmulas pasan como los valores que muestran y el formato no se conserva.",
       "table": "Se convierte en una hoja de cálculo que puedes editar aquí, con sus filas y columnas en una sola hoja."
     },
     "toDocument": {
       "markdown": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, listas, tablas, enlaces y el formato del texto.",
       "text": "Se convierte en un documento que puedes editar aquí, con su texto en párrafos.",
-      "word": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, el formato del texto, las listas, las tablas, los enlaces y las imágenes. El diseño de página, los encabezados y pies de página, las notas al pie, los comentarios y los cuadros de texto no, y los cambios con seguimiento llegan aceptados."
+      "word": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, colores, fuentes, espaciado, listas, tablas, enlaces, imágenes, cuadros de texto y notas al pie, además del papel, los márgenes y los encabezados y pies de página de un archivo de Word. Los comentarios no, y los cambios registrados llegan aceptados.",
+      "pages": "Se convierte en un documento que puedes editar aquí. Se conservan el formato del texto, las fuentes, los colores, las listas, las tablas, los enlaces, las imágenes, los cuadros de texto, las notas al pie y los encabezados y pies de página, y también los títulos que usan los nombres de estilo en inglés de Pages. El diseño de página, los comentarios y los gráficos no."
     },
     "replaces": "El archivo subido y sus versiones anteriores se reemplazan. La exportación te devuelve un archivo cuando lo necesites.",
     "confirm": "Convertir",
@@ -347,7 +359,7 @@
     "syncing": "Sincronizando pizarra…"
   },
   "createFirst": "Comenzar a escribir",
-  "dropToUpload": "Suelta para subir un archivo",
+  "dropToUpload": "Suelta para subir archivos o carpetas",
   "error": "Algo salió mal",
   "newFile": "Nuevo archivo",
   "noFiles": "Aún no hay archivos",
@@ -423,9 +435,6 @@
     "ownOrder": "Orden de la colección",
     "newestFirst": "Más recientes primero",
     "oldestFirst": "Más antiguos primero",
-    "views": {
-      "label": "Vista"
-    },
     "groups": {
       "untagged": "Sin etiqueta",
       "count_one": "{{count}} archivo",
@@ -437,7 +446,8 @@
       "finished_other": "{{count}} archivos añadidos",
       "finishedWithFailures": "{{done}} añadidos, {{failed}} no se pudieron",
       "dismiss": "Descartar",
-      "tooLarge": "más grande de lo que acepta este servidor"
+      "tooLarge": "más grande de lo que acepta este servidor",
+      "title": "Subir a {{name}}"
     },
     "backToFiles": "Volver a Archivos",
     "notFound": "Colección no encontrada",
@@ -447,12 +457,7 @@
     "error": "No se pudo cambiar la colección",
     "properties": {
       "description": "Lo que cada archivo de esta colección puede tener aquí: sus valores pertenecen a la colección, no al archivo.",
-      "create": "Nueva propiedad",
-      "edit": "Editar propiedad",
-      "delete": "Eliminar propiedad",
-      "deleteTitle": "¿Eliminar esta propiedad?",
       "deleteBody": "Se eliminarán la propiedad y el valor que cada archivo tenga en esta colección.",
-      "none": "Aún no hay propiedades",
       "heading": "En esta colección",
       "saveError": "No se pudo guardar el valor",
       "of": "Propiedades de {{name}}"
@@ -480,6 +485,7 @@
       "title": "Lo que pide {{name}}",
       "description": "Cada archivo que entra en esta colección empieza con estos valores.",
       "confirm": "Continuar"
-    }
+    },
+    "uploadFolder": "Subir carpeta"
   }
 }

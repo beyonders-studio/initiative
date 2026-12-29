@@ -22,6 +22,7 @@ from app.models.platform.guild import CommunityRole
 from app.models.tenant.initiative import InitiativeRoleModel
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
+from app.schemas.tenant.tag import TagValueInput
 from app.services.tenant import tags as tags_service
 from app.testing import (
     checklist_items,
@@ -924,7 +925,7 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
             tags_service.TAG_LINKS["task"],
             guild_id=admin.guild.id,
             entity_id=task.id,
-            tag_ids=[tag.id],
+            tags=[TagValueInput(tag_id=tag.id)],
         )
     await session.commit()
     outside = await create_task(session, elsewhere, title="Outside")
@@ -957,11 +958,7 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
     tasks = await _tasks_by_title(client, admin, response.json()["id"])
     new_first, new_second = tasks["Design"], tasks["Build"]
     relations = await _relations_of(client, admin, new_first["id"])
-    assert sorted(
-        (r["relationship_type"], r["other"]["id"])
-        for r in relations
-        if r["relationship_type"] != RelationshipType.tagged_with
-    ) == [
+    assert sorted((r["relationship_type"], r["other"]["id"]) for r in relations) == [
         ("depends_on", new_second["id"]),
         ("related_to", outside.id),
     ]
@@ -1016,3 +1013,73 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
         if layout["kind"] == "task" and layout["updated_at"]
     ]
     assert changed == [(copied["Show"], page["main"])]
+
+
+async def test_a_project_from_a_template_asks_its_approvers_again(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Each copy of a template's task asks who the template's asks, unanswered
+    and asked by whoever makes the project, and tells them. One who can't open
+    the new project is emptied there and holds the copy, as their leaving
+    would, and isn't told."""
+    from sqlalchemy import func
+
+    from app.models.platform.notification import Notification, NotificationType
+    from app.testing import drain_notices
+
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    reader, outsider = [
+        await acting_user(
+            guild_role=CommunityRole.member,
+            guild=admin.guild,
+            initiative=admin.initiative,
+            initiative_role="member",
+        )
+        for _ in range(2)
+    ]
+    template = await create_project(
+        session, admin.initiative, admin.user, name="Tpl", is_template=True
+    )
+    for person in (reader, outsider):
+        await create_resource_grant(session, template, user=person.user)
+    task = await create_task(session, template, title="Sign off")
+    asked = await client.patch(
+        admin.g(f"/tasks/{task.id}"),
+        headers=admin.headers,
+        json={"add_approver_ids": [reader.user.id, outsider.user.id]},
+    )
+    assert asked.status_code == 200, asked.text
+
+    async def told() -> dict[int, int]:
+        await drain_notices()
+        rows = await session.exec(
+            select(Notification.user_id, func.count())
+            .where(Notification.type == NotificationType.task_approval_requested)
+            .group_by(Notification.user_id)
+        )
+        return dict(rows.all())
+
+    assert await told() == {reader.user.id: 1, outsider.user.id: 1}
+    response = await client.post(
+        admin.g("/projects"),
+        headers=admin.headers,
+        json={
+            "name": "From template",
+            "initiative_id": admin.initiative.id,
+            "template_id": template.id,
+            "grants": [{"user_id": reader.user.id, "level": "read"}],
+        },
+    )
+    assert response.status_code == 201, response.text
+    copy = (await _tasks_by_title(client, admin, response.json()["id"]))["Sign off"]
+    read = await client.get(admin.g(f"/tasks/{copy['id']}"), headers=admin.headers)
+    assert read.status_code == 200, read.text
+    approvals = {
+        (a["approver"] and a["approver"]["id"], a["answer"], a["created_by"])
+        for a in read.json()["approvals"]
+    }
+    assert approvals == {
+        (None, None, admin.user.id),
+        (reader.user.id, None, admin.user.id),
+    }
+    assert await told() == {reader.user.id: 2, outsider.user.id: 1}

@@ -22,13 +22,13 @@ from typing import Any, cast
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_
-from sqlmodel import col, select
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
-from app.core.messages import FileMessages
+from app.core.messages import CommonMessages, FileMessages
 from app.core.tool_set import ToolRecord
-from app.core.tools import Tool
+from app.core.tools import FOLDER_TOOLS, Tool
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.query import ids_in
 from app.db.session import require_actor_context, routed_tools
@@ -42,14 +42,14 @@ from app.models.tenant._mixins import (
 )
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
+from app.models.tenant.file import File
 from app.models.tenant.form import Form, FormResponse, FormVersion
-from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.post import Post
 from app.models.tenant.post_poll import PostPoll, PostPollOption
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task
 from app.models.tenant.wiki import Wiki, WikiPage
-from app.schemas.base import RESERVED_SIGIL_CODE, RESERVED_SIGILS
+from app.schemas.base import RESERVED_SIGILS
 from app.schemas.tenant.resource_grant import ResourceGrantSchema
 from app.services import notifications as notifications_service
 from app.services.permissions import grants_of
@@ -64,10 +64,11 @@ from app.services.tenant import (
     task_creation,
 )
 from app.services.tenant import files as files_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant import task_types as task_types_service
@@ -93,8 +94,8 @@ class ToolCopier:
     contents: Contents | None = None
     #: Columns a copy starts afresh rather than carries.
     reset: Mapping[str, Any] = field(default_factory=dict)
-    #: The refusal when the target initiative already has one of this name;
-    #: ``None`` where names may repeat.
+    #: The refusal when a file already has the name where the copy goes;
+    #: ``None`` for a tool whose names may repeat.
     name_taken: str | None = None
     #: Whether a name may carry the reserved sigils, as a file's may: it
     #: starts life as a filename.
@@ -208,15 +209,15 @@ async def _copy_extras(
     copies = {source.id: copy.id for source, copy in pairs}
     spec = tags_service.tag_links(tools).get(kind or "")
     if spec is not None:
-        await tags_service.copy_entity_tags(session, spec, copies)
+        await tags_service.copy_entity_tags(session, spec, copies, beside=beside)
         await relationships.copy_links(session, spec.kind, copies)
     await _record_references(session, [copy for _, copy in pairs])
     # Definitions belong to an initiative, so values only go where they apply.
     if beside and (
         isinstance(source, ToolRow)
-        or type(source) in metadata_service.PROPERTY_LINKS_BY_MODEL
+        or type(source) in properties_service.PROPERTY_LINKS_BY_MODEL
     ):
-        await metadata_service.copy_values(session, source, copies)
+        await properties_service.copy_values(session, source, copies)
 
 
 async def _copy_children(
@@ -269,7 +270,7 @@ def _named(source: Any, name: str | None, *, beside: bool, sigils: bool) -> str:
     if not sigils and RESERVED_SIGILS.intersection(name):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=RESERVED_SIGIL_CODE,
+            detail=CommonMessages.RESERVED_SIGIL_IN_NAME,
         )
     return name
 
@@ -286,6 +287,7 @@ async def duplicate(
     payload: Any,
     values: Mapping[str, Any] | None = None,
     grants: list[ResourceGrantSchema] | None = None,
+    in_its_folder: bool = True,
 ) -> Any:
     """Copy ``source`` into ``initiative_id`` (its own when ``None``), held to
     what a create there is held to. A row of the whole community copied
@@ -297,7 +299,8 @@ async def duplicate(
     ``source`` is a tool's model instance, or a tool plug-in's tool's row.
 
     ``values`` overrides carried columns (a project made from a template takes
-    its own dates), and ``grants`` replaces the source's sharing. Raises
+    its own dates), ``grants`` replaces the source's sharing, and a copy beside
+    its source goes in its folder unless ``in_its_folder`` is false. Raises
     ``StorageQuotaExceededError`` when its files do not fit. The caller
     commits.
     """
@@ -322,13 +325,18 @@ async def duplicate(
     else:
         await resource_access.prepare_create(session, tool, initiative_id, user, actor)
     name = _named(source, name, beside=beside, sigils=copier.name_takes_sigils)
+    # A copy goes in the folder its source is in, and nowhere else's.
+    folder_id = (
+        await folders_service.folder_of(session, tool, source.id)
+        if in_its_folder and beside and tool in FOLDER_TOOLS
+        else None
+    )
     if copier.name_taken is not None:
-        model = type(source)
         await ensure_name_free(
             session,
-            model.name,
+            File.name,
             name,
-            model.initiative_id == initiative_id,
+            *folders_service.beside(initiative_id, folder_id),
             detail=copier.name_taken,
         )
 
@@ -382,6 +390,13 @@ async def duplicate(
         else []
     )
     await _copy_extras(session, [(source, copy)], beside=beside)
+    await properties_service.copy_own(
+        session, tool.value, source.id, copy, beside=beside
+    )
+    if isinstance(tool, Tool):
+        await folders_service.place_new(
+            session, tool, copy.id, initiative_id, folder_id
+        )
     # Files kept for another initiative are copied for the copy's.
     await attachments_service.claim_uploads(session, copy, *rows)
     return copy
@@ -440,9 +455,11 @@ async def _copy_items(
 async def _installed_contents(
     session: AsyncSession, source: ToolRow, copy: ToolRow, actor: ActorContext
 ) -> list[Any]:
-    """The items under a tool plug-in's tool's row."""
+    """The items under a tool plug-in's tool's row, and its properties."""
     tools = routed_tools(session)
     located = plugin_tool_rows.located_kind(tools, tools.table_kinds[source.table.name])
+    if located.kind in tools.item_property_owners:
+        await properties_service.copy_owned(session, located.kind, source.id, copy)
     await _copy_items(
         session, located, source.id, copy.id, beside=_beside(source, copy)
     )
@@ -487,17 +504,8 @@ async def _project_contents(
     types = await task_types_service.ensure_default_types(
         session, copy.id, locale=locale
     )
-    metadata = await metadata_service.copy_definitions(
-        session,
-        (
-            await session.exec(
-                select(MetadataDefinition)
-                .where(MetadataDefinition.project_id == source.id)
-                .order_by(col(MetadataDefinition.position), col(MetadataDefinition.id))
-            )
-        ).all(),
-        initiative_id=copy.initiative_id,
-        project_id=copy.id,
+    owned = await properties_service.copy_owned(
+        session, Tool.project.value, source.id, copy
     )
     # A plug-in's copy has the shipped layouts: they are the initiative's own
     # drawing of its tools, which plug-ins do not read.
@@ -508,7 +516,7 @@ async def _project_contents(
             tool_layouts_service.Target(Tool.project, copy.id, copy.initiative_id),
             status_mapping=status_mapping,
             type_mapping=type_mapping,
-            fields=metadata,
+            fields=owned,
         )
     return await task_creation.copy_project_tasks(
         session,
@@ -605,6 +613,7 @@ async def _copy_events(
 async def _calendar_contents(
     session: AsyncSession, source: Calendar, copy: Calendar, actor: ActorContext
 ) -> list[CalendarEvent]:
+    await properties_service.copy_owned(session, Tool.calendar.value, source.id, copy)
     events = (
         await session.exec(
             select(CalendarEvent).where(
@@ -628,6 +637,7 @@ async def _wiki_contents(
     """Its published pages, each under its nearest published ancestor, with
     the borrowed files filed the same way, and the home and template pages
     pointed at their copies. Drafts stay behind."""
+    await properties_service.copy_owned(session, Tool.wiki.value, source.id, copy)
     pages = (
         await session.exec(select(WikiPage).where(WikiPage.wiki_id == source.id))
     ).all()

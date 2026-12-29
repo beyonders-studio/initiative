@@ -20,6 +20,7 @@ import {
 } from "@/lib/home/views";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import {
   DropdownMenu,
@@ -61,20 +62,70 @@ export function HomeViewTabs({
 
   if (views.views.length < 2 && !editing) return null;
 
-  const index = views.views.findIndex((view) => view.id === activeId);
-  const active = views.views[index];
+  const active = views.views.find((view) => view.id === activeId);
   const roomForMore = canAddView(views);
+
+  /** What the ⋯ offers for the view shown, and a right click on a tab for
+   *  its own. */
+  const viewMenu = (view: HomeViewEntry) => {
+    const index = views.views.indexOf(view);
+    return (
+      <>
+        <DropdownMenuItem onSelect={() => setRenaming(view)}>
+          <Pencil />
+          {t("views.rename")}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!roomForMore} onSelect={() => onDuplicate(view.id)}>
+          <Copy />
+          {t("views.duplicate")}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={index <= 0} onSelect={() => onMove(view.id, -1)}>
+          <ArrowLeft />
+          {t("views.moveLeft")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={index >= views.views.length - 1}
+          onSelect={() => onMove(view.id, 1)}
+        >
+          <ArrowRight />
+          {t("views.moveRight")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={views.views.length < 2}
+          onSelect={() => setDeleting(view)}
+          className="text-destructive focus:text-destructive"
+        >
+          <Trash2 />
+          {t("views.delete")}
+        </DropdownMenuItem>
+      </>
+    );
+  };
 
   return (
     <div className="flex min-w-0 items-center gap-2">
       <Tabs value={activeId} onValueChange={onSelect} className="min-w-0 flex-1">
-        <TabsBar aria-label={t("views.label")}>
-          {views.views.map((view) => (
-            <TabsTrigger key={view.id} value={view.id} className="max-w-48">
-              <span className="truncate">{view.name}</span>
-            </TabsTrigger>
-          ))}
-        </TabsBar>
+        <ContextMenuArea
+          menu={(id) => {
+            const view = views.views.find((each) => each.id === id);
+            return view ? <ContextMenuContent>{viewMenu(view)}</ContextMenuContent> : null;
+          }}
+        >
+          <TabsBar aria-label={t("views.label")}>
+            {views.views.map((view) => (
+              <TabsTrigger
+                key={view.id}
+                value={view.id}
+                // Only while customizing, when the ⋯ is there too.
+                data-menu-item={editing ? view.id : undefined}
+                className="max-w-48"
+              >
+                <span className="truncate">{view.name}</span>
+              </TabsTrigger>
+            ))}
+          </TabsBar>
+        </ContextMenuArea>
       </Tabs>
 
       {editing ? (
@@ -104,31 +155,7 @@ export function HomeViewTabs({
                   <MoreHorizontal className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setRenaming(active)}>
-                  <Pencil className="size-4" /> {t("views.rename")}
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={!roomForMore} onSelect={() => onDuplicate(active.id)}>
-                  <Copy className="size-4" /> {t("views.duplicate")}
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={index <= 0} onSelect={() => onMove(active.id, -1)}>
-                  <ArrowLeft className="size-4" /> {t("views.moveLeft")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={index >= views.views.length - 1}
-                  onSelect={() => onMove(active.id, 1)}
-                >
-                  <ArrowRight className="size-4" /> {t("views.moveRight")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  disabled={views.views.length < 2}
-                  onSelect={() => setDeleting(active)}
-                  className="text-destructive focus:text-destructive"
-                >
-                  <Trash2 className="size-4" /> {t("views.delete")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
+              <DropdownMenuContent align="end">{viewMenu(active)}</DropdownMenuContent>
             </DropdownMenu>
           ) : null}
         </div>

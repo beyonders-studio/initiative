@@ -68,7 +68,8 @@ from app.services.marketplace.service_plugins import (
     PLATFORM_CODES,
     surface_permission,
 )
-from app.services.tenant import guild_plugins, metadata, plugin_config
+from app.services.tenant import guild_plugins, plugin_config
+from app.services.tenant import properties as properties_service
 from app.services.tenant.guild_plugins import SurfaceAccess
 from app.services.tenant.plugin_channels import PluginChannelError
 
@@ -156,7 +157,7 @@ def _on_elements(
     """Whether a list field on this kind of item offers the action on each of
     its elements, and ``element`` is one's ``ref``."""
     fields = (definition or {}).get("fields")
-    return metadata.is_ref(element) and any(
+    return properties_service.is_ref(element) and any(
         isinstance(field, dict)
         and field.get("list") is True
         and action_id in (field.get("actions") or ())
@@ -211,7 +212,7 @@ async def _act(
     and ``element``; then the change its ``write`` answers, when it has one
     (:func:`action_change`), reading the plug-in's values on the item as
     they stand once the call is answered, made to them as the install
-    (:func:`~app.services.tenant.metadata.change_item`).
+    (:func:`~app.services.tenant.properties.change_item`).
 
     The endpoint refusing or answering unavailable, a ``write`` answering
     what is not a change, and a change that is refused, the install no longer
@@ -275,7 +276,7 @@ async def _act(
         )
 
     try:
-        await metadata.change_item(
+        await properties_service.change_item(
             plugin, registration, item["kind"], item["id"], made, guild_id=guild_id
         )
     except PluginChannelError as exc:
@@ -429,4 +430,4 @@ async def run_action(
     # The action may have changed what the install's reads answer.
     plugin_data.clear_plugin_data_cache(guild_id=context.guild_id, plugin_id=install_id)
 
-    return await metadata.shown_values(session, install_id, kind, entity_id)
+    return await properties_service.shown_values(session, install_id, kind, entity_id)

@@ -492,10 +492,10 @@ describe("an image", () => {
     await waitFor(() => expect(lock).toHaveAttribute("aria-pressed", "false"));
     const width = screen.getByRole("spinbutton", { name: "Width" });
     await user.clear(width);
-    await user.type(width, "300{Enter}");
+    await user.type(width, "3{Enter}");
 
     await waitFor(() =>
-      expect(savedImage()).toMatchObject({ width: 300, height: 50, $: { lockAspect: false } })
+      expect(savedImage()).toMatchObject({ width: 314, height: 50, $: { lockAspect: false } })
     );
     expect(picture.style.height).toBe("50px");
   });

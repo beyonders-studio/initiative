@@ -38,6 +38,7 @@ from app.services.import_engine.importers._base import (
 from app.services.import_engine.mentions import place_mentions
 from app.services.import_engine.people import PeopleMap
 from app.services.import_engine.references import note_or_settle
+from app.services.tenant import folders as folders_service
 from app.services.tenant.files import (
     FileContentError,
     normalize_file_content,
@@ -92,9 +93,14 @@ class FileImporter(NamesPeopleInPassing):
                 member_handles=member_handles,
             )
 
+        folder_id = context.folder_id if context is not None else None
         file = File(
             name=await unique_name_in_initiative(
-                session, File, target_initiative.id, env.name
+                session,
+                File,
+                target_initiative.id,
+                env.name,
+                *folders_service.beside(target_initiative.id, folder_id),
             ),
             file_type=FileType(env.file_type),
             content=content,

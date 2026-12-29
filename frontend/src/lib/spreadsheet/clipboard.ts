@@ -33,8 +33,10 @@ import {
   type CellValue,
   keyOf,
   parseKey,
+  rangeContains,
   rangeSize,
 } from "@/lib/spreadsheet/coords";
+import type { CellResult } from "@/lib/spreadsheet/formula";
 import {
   isFormula,
   qualifyLocalReferences,
@@ -269,6 +271,26 @@ export const readHtmlTable = (
     }
   });
   return { cells, rows, cols };
+};
+
+/**
+ * What a formula's results fill a cell of ``range`` with, as a value to
+ * paste. Nothing when that formula is in ``range`` too: it fills the cells
+ * again where it lands, and a value there would be in its way.
+ */
+export const filledCells = (results: ReadonlyMap<string, CellResult>, range: CellRange) => {
+  const refilled: CellRange[] = [];
+  for (const [key, { fills }] of results) {
+    const at = fills && parseKey(key);
+    if (!at || !rangeContains(range, at[0], at[1])) continue;
+    refilled.push({ r1: at[0], c1: at[1], r2: at[0] + fills[0] - 1, c2: at[1] + fills[1] - 1 });
+  }
+  return (row: number, col: number): CellValue => {
+    const result = results.get(keyOf(row, col));
+    if (!result || refilled.some((box) => rangeContains(box, row, col))) return null;
+    const value = result.error ?? result.value;
+    return typeof value === "string" && /^[=']/.test(value) ? `'${value}` : value;
+  };
 };
 
 export const clipFromSelection = (

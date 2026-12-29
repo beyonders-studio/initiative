@@ -12,7 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.user_display import handle_of
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.form import Form, FormAnswersPer, FormVersion
-from app.models.tenant.metadata import MetadataType, MetadataValue
+from app.models.tenant.property import PropertyType, PropertyValue
 from app.models.tenant.task import Task
 from app.services.export import limits as export_limits
 from app.testing import (
@@ -64,14 +64,14 @@ async def form_with_two_versions(session: AsyncSession, a, b) -> tuple[Form, Tas
             {
                 "key": "name",
                 "name": "Your name",
-                "type": MetadataType.text,
+                "type": PropertyType.text,
                 "required": True,
                 "help": "As it should appear",
             },
             {
                 "key": "team",
                 "name": "Team",
-                "type": MetadataType.select,
+                "type": PropertyType.select,
                 "options": _TEAMS,
             },
         ],
@@ -84,22 +84,22 @@ async def form_with_two_versions(session: AsyncSession, a, b) -> tuple[Form, Tas
             {
                 "key": "name",
                 "name": "Full name",
-                "type": MetadataType.text,
+                "type": PropertyType.text,
                 "required": True,
             },
             {
                 "key": "team",
                 "name": "Team",
-                "type": MetadataType.select,
+                "type": PropertyType.select,
                 "options": _TEAMS,
             },
             {
                 "key": "referrer",
                 "name": "Who referred you?",
-                "type": MetadataType.user_reference,
+                "type": PropertyType.user_reference,
             },
-            {"key": "sign", "name": "Sign here", "type": MetadataType.signature},
-            {"key": "start", "name": "Start date", "type": MetadataType.date},
+            {"key": "sign", "name": "Sign here", "type": PropertyType.signature},
+            {"key": "start", "name": "Start date", "type": PropertyType.date},
         ],
         show_when={"question": "team", "options": ["eng"]},
     )
@@ -128,7 +128,7 @@ async def form_with_two_versions(session: AsyncSession, a, b) -> tuple[Form, Tas
         subject_id=task.id,
     )
     session.add(
-        MetadataValue(
+        PropertyValue(
             entity_type="form_response",
             entity_id=response.id,
             property_id=asked_second["sign"],

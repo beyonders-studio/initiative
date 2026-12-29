@@ -6,16 +6,18 @@
  * that the name reaches the DOM whole and the badge carries the CSS that lets
  * the browser cut it, which is exactly what a character cap took away.
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { buildTagSummary } from "@/__tests__/factories";
+import { buildCommunity, buildTagSummary } from "@/__tests__/factories";
+import { renderPage, renderWithProviders } from "@/__tests__/helpers/render";
+import { CommunityRole } from "@/api/generated/initiativeAPI.schemas";
 import { TagBadge, TagBadgeList } from "@/components/tags/TagBadge";
 
-const tag = (name: string) => ({ id: 1, name, color: "#3b82f6" });
+const tag = (name: string) => buildTagSummary({ id: 1, name, color: "#3b82f6" });
 
 const badgeFor = (name: string) => {
-  const { container } = render(<TagBadge tag={tag(name)} />);
+  const { container } = renderWithProviders(<TagBadge tag={tag(name)} />);
   return container.firstElementChild as HTMLElement;
 };
 
@@ -48,7 +50,7 @@ describe("TagBadge", () => {
   });
 
   it("keeps the remove control at full size while the label gives way", () => {
-    const { container } = render(
+    const { container } = renderWithProviders(
       <TagBadge tag={tag("a-name-long-enough-to-squeeze")} onRemove={() => {}} />
     );
 
@@ -57,13 +59,37 @@ describe("TagBadge", () => {
   });
 
   it("draws a preset by its theme's color, and no color as a muted badge", () => {
-    const { container, rerender } = render(<TagBadge tag={{ id: 1, name: "a", color: "blue" }} />);
+    const { container, rerender } = renderWithProviders(
+      <TagBadge tag={buildTagSummary({ id: 1, name: "a", color: "blue" })} />
+    );
     const badge = container.firstElementChild as HTMLElement;
     expect(badge.style.backgroundColor).toBe("var(--preset-blue)");
 
-    rerender(<TagBadge tag={{ id: 1, name: "a", color: "" }} />);
+    rerender(<TagBadge tag={buildTagSummary({ id: 1, name: "a", color: "" })} />);
     expect(badge.style.backgroundColor).toBe("");
     expect(badge.className).toContain("bg-muted");
+  });
+});
+
+describe("a chip's menu", () => {
+  // The app is in community 1; Edit and Delete act there, for whoever may
+  // change the community's tags.
+  it.each([
+    { to: "/c/1/tags/1", role: CommunityRole.admin, reshapes: true },
+    { to: "/c/1/tags/1", role: CommunityRole.member, reshapes: false },
+    { to: "/c/2/tags/1", role: CommunityRole.admin, reshapes: false },
+  ])("at $to offers a $role Edit and Delete: $reshapes", async ({ to, role, reshapes }) => {
+    const community = buildCommunity({ id: 1, role });
+    renderPage(() => <TagBadge tag={tag("bug")} to={to} />, {
+      communities: { communities: [community], activeCommunity: community },
+    });
+
+    fireEvent.contextMenu(await screen.findByText("bug"));
+
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Copy link" })).toBeInTheDocument();
+    expect(Boolean(screen.queryByRole("menuitem", { name: "Edit" }))).toBe(reshapes);
+    expect(Boolean(screen.queryByRole("menuitem", { name: "Delete" }))).toBe(reshapes);
   });
 });
 
@@ -76,7 +102,7 @@ describe("TagBadgeList", () => {
   ])("shows $shown of $count tags at limit $limit", ({ count, limit, shown, more }) => {
     const tags = Array.from({ length: count }, () => buildTagSummary());
 
-    render(<TagBadgeList tags={tags} limit={limit} />);
+    renderWithProviders(<TagBadgeList tags={tags} limit={limit} />);
 
     expect(screen.queryAllByText(/^Tag \d+$/)).toHaveLength(shown);
     const overflow = screen.queryByText(/^\+\d+$/);

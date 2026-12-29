@@ -5,8 +5,9 @@ A tool's envelope is the model its importer reads
 reading that same model field by field, off the tool's row:
 
 * ``type`` and ``schema_version`` are the tool's;
-* ``tags`` are the row's tag names, sorted, and ``properties`` its fields'
-  values (``property_values.exported_properties``);
+* ``tags`` are the names of the row's tags that hold no value, sorted, and
+  ``properties`` the other values it holds
+  (``property_values.exported_properties``);
 * ``external_ref`` is the row's ``<kind>:<id>``, what a reference to it is
   pointed at across one import;
 * a column of the row's table is its value, as JSON holds it;
@@ -39,9 +40,8 @@ from app.schemas.tenant.import_envelopes import (
     _EnvelopeBase,
     tool_envelope,
 )
-from app.schemas.tenant.tag import annotated_tags
 from app.services.export import values
-from app.services.export.property_values import exported_properties
+from app.services.export.property_values import exported_properties, plain_tags
 
 
 def envelope(tool: Tool, row: Any, /, **fields: Any) -> dict[str, Any]:
@@ -71,7 +71,7 @@ def record(model: type[BaseModel], row: Any, /, **fields: Any) -> dict[str, Any]
         if name in fields:
             written[name] = fields[name]
         elif name == "tags":
-            written[name] = sorted(tag.name for tag in annotated_tags(row))
+            written[name] = sorted(tag.name for tag in plain_tags(row))
         elif name == "properties":
             written[name] = exported_properties(row)
         elif name == "external_ref":

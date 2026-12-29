@@ -83,6 +83,7 @@
   "tabsBar": {
     "closeItem": "Fermer {{name}}",
     "closeOthers": "Fermer les autres",
+    "closeToRight": "Fermer ceux de droite",
     "closeAll": "Fermer tout",
     "closeError": "Impossible de fermer l'onglet.",
     "closeSomeError": "Certains onglets n'ont pas pu être fermés."
@@ -228,8 +229,7 @@
   },
   "settings": {
     "tabTaskStatuses": "Statuts de tâche",
-    "tabTaskTypes": "Types de tâche",
-    "tabProperties": "Propriétés"
+    "tabTaskTypes": "Types de tâche"
   },
   "files": {
     "newFile": "Nouveau fichier"
@@ -326,6 +326,7 @@
       "priority": "Priorité",
       "comments": "Commentaires",
       "blockers": "Bloqueurs",
+      "approvals": "Approbation",
       "tags": "Étiquettes",
       "type": "Type"
     },
@@ -358,13 +359,16 @@
     "assignError": "Impossible de modifier les personnes assignées à cette tâche.",
     "moveTo": "Déplacer vers"
   },
-  "properties": {
-    "description": "Ce que les tâches de ce projet peuvent porter en plus des métadonnées de l'initiative. Une tâche déplacée vers un autre projet ne garde une valeur que si ce projet a une propriété du même nom et du même type.",
-    "create": "Nouvelle propriété",
-    "edit": "Modifier la propriété",
-    "delete": "Supprimer la propriété",
-    "deleteTitle": "Supprimer cette propriété ?",
-    "deleteBody": "La propriété et la valeur de chaque tâche dans ce projet seront supprimées.",
-    "none": "Aucune propriété pour l'instant"
+  "approvals": {
+    "progress": "{{approved}}/{{total}} approuvé(s)",
+    "approved": "Approuvé",
+    "changes_requested": "Modifications demandées",
+    "waiting": "En attente",
+    "approve": "Approuver",
+    "requestChanges": "Demander des modifications",
+    "comment": "Ajouter un commentaire (facultatif)",
+    "ask": "Demander une approbation",
+    "takeOff": "Retirer {{name}}",
+    "whoTakesOff": "Seule la personne qui a demandé, ou qui peut modifier le partage de ce projet, peut retirer ceci."
   }
 }

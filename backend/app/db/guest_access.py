@@ -74,8 +74,11 @@ _NAMED: dict[str, GuestAccess] = {
     # How widely what they reach was engaged with, read beside it; the hourly
     # pass writes it.
     "engagement_levels": GuestAccess.read,
-    "metadata_values": GuestAccess.write,
-    "metadata_definitions": GuestAccess.read,
+    "property_values": GuestAccess.write,
+    "tag_values": GuestAccess.write,
+    # Written by the trigger on tag_values, as a guest tags what it edits.
+    "tag_uses": GuestAccess.write,
+    "properties": GuestAccess.read,
     # Read beside a task, and refused to a guest row by row (guest_rows).
     "intake_cases": GuestAccess.read,
     # The files content shows, stored and claimed as a step of saving it.
@@ -90,6 +93,12 @@ _NAMED: dict[str, GuestAccess] = {
     # The collections the files given to them are in, seen through those files.
     "collections": GuestAccess.read,
     "collection_files": GuestAccess.read,
+    # The folders of the initiatives they are in.
+    "folders": GuestAccess.write,
+    "folder_items": GuestAccess.write,
+    # How the pages they open are laid out, and the fields each requires of
+    # what they add there.
+    "tool_layouts": GuestAccess.read,
     # What they are in, and the vocabulary items are labelled with.
     "initiatives": GuestAccess.read,
     "initiative_members": GuestAccess.read,
@@ -207,6 +216,20 @@ def guest_rows(tools: ToolSet) -> dict[str, str]:
             f" OR resource_grants.role_id = ANY ({_P.field('member_role_ids')})"
             " OR (resource_grants.all_initiative_members"
             f" AND resource_grants.initiative_id = ANY ({_MEMBER_OF})))"
+        ),
+        # Folders are a member's way around a tool. A guest given one thing sees
+        # that thing, and not where it is kept.
+        "folders": f"folders.initiative_id = ANY ({_MEMBER_OF})",
+        "folder_items": f"folder_items.initiative_id = ANY ({_MEMBER_OF})",
+        # The layouts of the initiatives they are in, and those of an item shared
+        # with them: its own, and its tool's shared page in that initiative.
+        "tool_layouts": (
+            f"(tool_layouts.initiative_id = ANY ({_MEMBER_OF})"
+            f" OR EXISTS (SELECT 1 FROM resource_grants g WHERE g.user_id = {_UID}"
+            " AND g.initiative_id = tool_layouts.initiative_id"
+            " AND g.resource_type = tool_layouts.tool"
+            " AND (tool_layouts.tool_id IS NULL"
+            " OR tool_layouts.tool_id = g.resource_id)))"
         ),
         # Operations intake is the community's staff's: a task's case reads as
         # none.

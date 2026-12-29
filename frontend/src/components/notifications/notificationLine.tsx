@@ -92,6 +92,7 @@ export const notificationLink = (notification: NotificationRead): string | null 
     // These hold ids and nothing else, so they address the `/go` resolver,
     // which reads the entity and works out where it lives.
     case "task_assignment":
+    case "task_approval_requested":
     case "task_reminder":
     case "case_opened":
     case "case_replied": {
@@ -283,6 +284,11 @@ export const notificationText = (
         assignedBy: data.assigned_by_name
           ? t("notifications.taskAssignmentBy", { name: data.assigned_by_name })
           : "",
+      });
+    case "task_approval_requested":
+      return t("notifications.taskApprovalRequested", {
+        name: data.requested_by_name ?? t("notifications.someone"),
+        taskTitle: data.task_title ?? t("notifications.plain.task"),
       });
     case "initiative_added":
       return t("notifications.initiativeAdded", {

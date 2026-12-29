@@ -10,9 +10,10 @@ import { Trans, useTranslation } from "react-i18next";
 
 import {
   ActorKind,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
   type RevisionRead,
+  type TagSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useActorName } from "@/hooks/useActorName";
@@ -33,12 +34,12 @@ import type { TranslateFn } from "@/types/i18n";
 import { formatDate, formatDateTime } from "@/ui/lib/formatDate";
 import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
-import type { MetadataOwner } from "@/ui/properties/propertyHelpers";
+import { type PropertyOwner, tagAsProperty } from "@/ui/properties/propertyHelpers";
 import { fromStored, summarizeRecurrence } from "@/ui/recurrence/recurrence";
 
 import { textOf } from "./bodies";
 import type { ColumnLabel } from "./columnLabel";
-import { changesIn, type Filed, itemTableIn, type Upload, type Version } from "./versions";
+import { changesIn, type Filed, isTag, itemTableIn, type Upload, type Version } from "./versions";
 
 /** The pieces of a list, joined as the reader's language joins them ("A, B
  *  and C"), where a piece may be drawn rather than written. */
@@ -329,7 +330,8 @@ const UploadLine = ({ upload, item }: { upload: Upload; item: HistoryItem }) => 
 /** The sentence a thing filed on the item reads as, by what it is. */
 const filedKey = (end: Filed, kind: string): string => {
   const way = end.is ? "added" : "removed";
-  if (end.source === "relationships") return `filed.${end.kind === "tag" ? "tag" : "link"}.${way}`;
+  if (end.source === "tag_values") return `filed.tag.${way}`;
+  if (end.source === "relationships") return `filed.link.${way}`;
   if (end.source === "collection_files") {
     return `filed.${kind === "collection" ? "collectionFile" : "inCollection"}.${way}`;
   }
@@ -347,8 +349,8 @@ const FiledName = ({ end }: { end: Filed }) => {
 const PropertyValue = ({ summary, value }: { summary?: PropertySummary; value: unknown }) => {
   const { t } = useTranslation("history");
   if (isEmpty(value)) return <span className="text-muted-foreground">{t("value.none")}</span>;
-  if (summary?.type === MetadataType.user_reference) return <PersonName id={Number(value)} />;
-  if (summary?.type === MetadataType.file) return <ThingName kind="file" id={Number(value)} />;
+  if (summary?.type === PropertyType.user_reference) return <PersonName id={Number(value)} />;
+  if (summary?.type === PropertyType.file) return <ThingName kind="file" id={Number(value)} />;
   if (!summary) return <>{String(value)}</>;
   return <PropertyValueCell summary={{ ...summary, value }} variant="chip" />;
 };
@@ -384,17 +386,20 @@ const OwnFields = ({
   });
 };
 
-/** The property values that changed, each under its property's name. */
+/** The property values or the tags' values that changed, each under its
+ *  property's or tag's name. */
 const PropertyRows = ({
+  of,
   properties,
   item,
   initiativeId,
   owner,
 }: {
+  of: "properties" | "tags";
   properties: [number, { from: unknown; to: unknown }][];
   item: HistoryItem;
   initiativeId?: number | null;
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
 }) => {
   const { t } = useTranslation("history");
   const definitions = useOwnedDefinitions({
@@ -405,12 +410,15 @@ const PropertyRows = ({
   const summaries = useMemo(() => {
     const known = new Map<number, PropertySummary>();
     for (const definition of definitions.data ?? []) {
+      // A tag's id is not a property's.
+      if (Boolean(definition.tag) !== (of === "tags")) continue;
       known.set(definition.id, {
         property_id: definition.id,
         name: definition.name,
         type: definition.type,
-        project_id: definition.project_id,
-        collection_id: definition.collection_id,
+        owner: definition.owner ?? null,
+        owner_id: definition.owner_id ?? null,
+        own: definition.own ?? false,
         install_id: null,
         key: null,
         options: definition.options,
@@ -419,12 +427,13 @@ const PropertyRows = ({
         value: null,
       });
     }
-    const current = itemField(item, "properties");
-    for (const summary of Array.isArray(current) ? (current as PropertySummary[]) : []) {
+    const current = itemField(item, of);
+    for (const held of Array.isArray(current) ? current : []) {
+      const summary = of === "tags" ? tagAsProperty(held as TagSummary) : (held as PropertySummary);
       known.set(summary.property_id, summary);
     }
     return known;
-  }, [definitions.data, item]);
+  }, [definitions.data, item, of]);
   return properties.map(([property, { from, to }]) => {
     const summary = summaries.get(property);
     return (
@@ -454,7 +463,7 @@ export const VersionChanges = ({
   item: HistoryItem;
   label: ColumnLabel;
   initiativeId?: number | null;
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
 }) => {
   const { t } = useTranslation("history");
   const changes = useMemo(
@@ -468,6 +477,10 @@ export const VersionChanges = ({
   });
   const filed = [...changes.filed.values()];
   const properties = [...changes.properties];
+  // A tag that came or went has its line; one on it throughout, its value,
+  // emptied included.
+  const cameOrWent = new Set(filed.filter(isTag).map((end) => end.id));
+  const tagValues = [...changes.tags].filter(([id]) => !cameOrWent.has(id));
   const lines = [
     ...(changes.created ? [t("change.created")] : []),
     ...changes.lifecycle.map((action) => t(`change.${action}`)),
@@ -483,20 +496,29 @@ export const VersionChanges = ({
     ...changes.uploads.map((upload) => <UploadLine key={upload.id} upload={upload} item={item} />),
     ...(changes.other ? [t("change.other")] : []),
   ];
-  if (!fields.length && !properties.length && !lines.length) {
+  if (!fields.length && !properties.length && !tagValues.length && !lines.length) {
     return <p className="text-muted-foreground text-sm">{t("change.none")}</p>;
   }
   return (
     <div className="flex flex-col gap-3">
-      {fields.length || properties.length ? (
+      {fields.length || properties.length || tagValues.length ? (
         <dl className="flex flex-col gap-3">
           {table && fields.length ? <OwnFields table={table} fields={fields} item={item} /> : null}
           {properties.length ? (
             <PropertyRows
+              of="properties"
               properties={properties}
               item={item}
               initiativeId={initiativeId}
               owner={owner}
+            />
+          ) : null}
+          {tagValues.length ? (
+            <PropertyRows
+              of="tags"
+              properties={tagValues}
+              item={item}
+              initiativeId={initiativeId}
             />
           ) : null}
         </dl>

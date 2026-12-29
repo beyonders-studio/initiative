@@ -68,7 +68,12 @@ export const CollectionTimelineView = ({
               {group.items.map((file) => {
                 const width = Math.round(ROW_HEIGHT * fileRatio(file));
                 return (
-                  <div key={file.id} className="max-w-full" style={{ width }}>
+                  <div
+                    key={file.id}
+                    data-menu-item={file.id}
+                    className="max-w-full"
+                    style={{ width }}
+                  >
                     <CollectionFileTile
                       file={file}
                       fit="shape"

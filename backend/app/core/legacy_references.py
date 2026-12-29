@@ -29,6 +29,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from app.core.editor_nodes import with_nodes
 from app.core.references import (
     REF_SEPARATOR,
     REFERENCE_NODES,
@@ -146,10 +147,7 @@ def rewrite_body(content: Any, moved: Moved) -> Any:
             node = _wikilink(node)
         if node.get("type") in REFERENCE_NODES:
             return _reference(node, moved)
-        children = node.get("children")
-        if isinstance(children, list):
-            return {**node, "children": [walk(child) for child in children]}
-        return node
+        return with_nodes(node, walk)
 
     return {**content, "root": walk(content["root"])}
 

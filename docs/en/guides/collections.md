@@ -8,6 +8,8 @@ A **collection** is a handful of files that belong together: the fall festival p
 
 Putting a file in a collection doesn't move it. It stays in [Files](files.md) the whole time, so nothing goes missing because somebody filed it somewhere clever, and a file can sit in as many collections as it suits.
 
+A [folder](tools.md#folders) is the other way round: a file is in one at most, and it's where the file is kept. Use folders to tidy up, and a collection to show a set of files together with its own views and properties.
+
 An initiative's collections show as a row of cards above its files on the **Files** tab. Changing collections takes a role that can create files in the initiative; if you don't see **Add to collection**, ask an initiative manager.
 
 ## Put files in a collection
@@ -46,7 +48,7 @@ To start one with several files at once, select them on the **Files** tab, choos
 
 Open the collection from the row of cards on the **Files** tab, then:
 
-- Drop files from your computer anywhere on the page to upload them straight in. **More actions** › **Upload files** does the same with a file picker.
+- Drop files or whole folders from your computer anywhere on the page. **More actions** › **Upload files** or **Upload folder** does the same with a picker. A dialog asks who can open them, what they're attached to and any values the collection requires, then they all go in, files from inside folders too. Each folder you drop also becomes a folder in Files, at the top.
 - Select **Add files** and pick one that's already in Files.
 
 A big batch shows its progress as it goes, and names any file that couldn't go up.
@@ -118,9 +120,9 @@ Where a new property appears is the bit that surprises people. The file panel sh
 
 To fill a property in, open a file in the collection and type the value in its panel.
 
-In the layout editor, select the layout's name at the top of the outline and the collection's properties are listed beside it, each with the layouts that show it. That's where they're renamed, reordered or deleted. Deleting one takes every file's value of it in this collection, so it asks first. **Initiative settings** › **Metadata** lists every collection's properties too, for tidying several at once (see [Working with initiatives](initiatives.md)).
+In the layout editor, select the layout's name at the top of the outline and the collection's properties are listed beside it, each with the layouts that show it. That's where they're renamed, reordered or deleted. Deleting one takes every file's value of it in this collection, so it asks first. **Initiative settings** › **Tags** lists every collection's properties too, under **Tool properties**, for tidying several at once (see [Tools](tools.md#everything-in-one-place)).
 
-An initiative's own [metadata](initiatives.md) travels with a file wherever it goes and can show here too. Properties are for what only makes sense in this collection.
+A [tag that holds a value](tags.md#tags-that-hold-a-value) travels with a file wherever it goes and can show here too. Properties are for what only makes sense in this collection.
 
 ### Make a property required
 
@@ -129,7 +131,7 @@ The file panel's layout can make a property [required](layouts.md#required-field
 ## Rename, tag, archive or delete a collection
 
 - Click the collection's name to rename it.
-- Add tags and metadata in the box at the top.
+- Add tags in the box at the top.
 - **Status** › **Archived** archives it, which makes it read-only until you set it back to **Active**.
 - **More actions** › **Move to trash** deletes it, after asking. Its files stay where they are, and the collection can be restored from the trash until your community's retention period ends.
 

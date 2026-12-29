@@ -8,6 +8,7 @@ import {
   type SheetMeta,
   visibleSheets,
 } from "@/lib/spreadsheet/sheets";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,11 +37,11 @@ interface SpreadsheetSheetTabsProps {
 /**
  * The strip of sheet tabs along the bottom of the grid.
  *
- * Every action reachable by right-click is also on a per-tab dropdown, so
- * the whole feature works on a touch screen where there is no right-click:
- * tap to switch, tap the chevron on the active tab for the menu, and
- * double-tap (or "Rename" from that menu) to edit the name in place.
- * Reordering is a menu action rather than a drag for the same reason.
+ * A tab's right click opens the same menu as its chevron, so the whole
+ * feature works on a touch screen where there is no right-click: tap to
+ * switch, tap the chevron (or hold the tab) for the menu, and double-tap (or
+ * "Rename" from that menu) to edit the name in place. Reordering is a menu
+ * action rather than a drag for the same reason.
  */
 export const SpreadsheetSheetTabs = ({
   sheets,
@@ -103,139 +104,152 @@ export const SpreadsheetSheetTabs = ({
     }
   };
 
-  return (
-    <div
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-border border-t bg-muted/20 px-2 py-1"
-      role="tablist"
-      aria-label={t("files:spreadsheet.sheets.tablist")}
-    >
-      {!readOnly && (
-        <button
-          type="button"
-          onClick={onAdd}
-          disabled={!canAdd}
-          title={
-            canAdd ? t("files:spreadsheet.sheets.add") : t("files:spreadsheet.sheets.maxReached")
-          }
-          aria-label={t("files:spreadsheet.sheets.add")}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+  /** A tab's chevron menu, and its right click. */
+  const sheetMenu = (sheet: SheetMeta) => {
+    const index = shown.indexOf(sheet);
+    return (
+      <>
+        <DropdownMenuItem onSelect={() => startRename(sheet)}>
+          {t("files:spreadsheet.sheets.rename")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onDuplicate(sheet.id)}>
+          {t("files:spreadsheet.sheets.duplicate")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(sheet.id, -1)}>
+          {t("files:spreadsheet.sheets.moveLeft")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={index === shown.length - 1}
+          onSelect={() => onMove(sheet.id, 1)}
         >
-          <Plus className="h-4 w-4" />
-        </button>
-      )}
+          {t("files:spreadsheet.sheets.moveRight")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={shown.length <= 1} onSelect={() => onSetHidden(sheet.id, true)}>
+          {t("files:spreadsheet.sheets.hide")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={sheets.length <= 1}
+          onSelect={() => onDelete(sheet.id)}
+          className="text-destructive focus:text-destructive"
+        >
+          {t("files:spreadsheet.sheets.delete")}
+        </DropdownMenuItem>
+      </>
+    );
+  };
 
-      {shown.map((sheet, index) => {
-        const isActive = sheet.id === activeSheetId;
-        const isRenaming = renamingId === sheet.id;
-        return (
-          <div
-            key={sheet.id}
-            ref={isActive ? activeTabRef : null}
-            className={cn(
-              "flex shrink-0 items-center rounded-t border-border border-x border-t",
-              isActive ? "bg-background font-medium text-foreground" : "bg-muted/40"
-            )}
+  return (
+    <ContextMenuArea
+      menu={(id) => {
+        const sheet = shown.find((each) => each.id === id);
+        return sheet ? <ContextMenuContent>{sheetMenu(sheet)}</ContextMenuContent> : null;
+      }}
+    >
+      <div
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-border border-t bg-muted/20 px-2 py-1"
+        role="tablist"
+        aria-label={t("files:spreadsheet.sheets.tablist")}
+      >
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={onAdd}
+            disabled={!canAdd}
+            title={
+              canAdd ? t("files:spreadsheet.sheets.add") : t("files:spreadsheet.sheets.maxReached")
+            }
+            aria-label={t("files:spreadsheet.sheets.add")}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
           >
-            {isRenaming ? (
-              <input
-                ref={renameInputRef}
-                value={renameDraft}
-                maxLength={MAX_SHEET_NAME_LENGTH}
-                // biome-ignore lint/a11y/noAutofocus: the input replaces the tab the user just chose to rename
-                autoFocus
-                aria-label={t("files:spreadsheet.sheets.renameLabel")}
-                onChange={(e) => setRenameDraft(e.target.value)}
-                onKeyDown={handleRenameKeyDown}
-                onBlur={commitRename}
-                className="w-28 bg-transparent px-2 py-1 text-sm outline-none ring-1 ring-primary ring-inset"
-              />
-            ) : (
+            <Plus className="h-4 w-4" />
+          </button>
+        )}
+
+        {shown.map((sheet) => {
+          const isActive = sheet.id === activeSheetId;
+          const isRenaming = renamingId === sheet.id;
+          return (
+            <div
+              key={sheet.id}
+              ref={isActive ? activeTabRef : null}
+              data-menu-item={readOnly || isRenaming ? undefined : sheet.id}
+              className={cn(
+                "flex shrink-0 items-center rounded-t border-border border-x border-t",
+                isActive ? "bg-background font-medium text-foreground" : "bg-muted/40"
+              )}
+            >
+              {isRenaming ? (
+                <input
+                  ref={renameInputRef}
+                  value={renameDraft}
+                  maxLength={MAX_SHEET_NAME_LENGTH}
+                  // biome-ignore lint/a11y/noAutofocus: the input replaces the tab the user just chose to rename
+                  autoFocus
+                  aria-label={t("files:spreadsheet.sheets.renameLabel")}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  onKeyDown={handleRenameKeyDown}
+                  onBlur={commitRename}
+                  className="w-28 bg-transparent px-2 py-1 text-sm outline-none ring-1 ring-primary ring-inset"
+                />
+              ) : (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => onSelect(sheet.id)}
+                  onDoubleClick={() => {
+                    if (!readOnly) startRename(sheet);
+                  }}
+                  className="max-w-48 truncate px-3 py-1 text-sm"
+                >
+                  {sheet.name}
+                </button>
+              )}
+
+              {!readOnly && !isRenaming && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("files:spreadsheet.sheets.menu", { name: sheet.name })}
+                      className="flex h-7 w-5 items-center justify-center text-muted-foreground hover:text-foreground"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">{sheetMenu(sheet)}</DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          );
+        })}
+
+        {!readOnly && hidden.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => onSelect(sheet.id)}
-                onDoubleClick={() => {
-                  if (!readOnly) startRename(sheet);
-                }}
-                className="max-w-48 truncate px-3 py-1 text-sm"
+                title={t("files:spreadsheet.sheets.hiddenCount", { count: hidden.length })}
+                aria-label={t("files:spreadsheet.sheets.hiddenCount", { count: hidden.length })}
+                className="flex h-7 shrink-0 items-center gap-1 rounded px-2 text-muted-foreground text-xs hover:bg-muted hover:text-foreground"
               >
-                {sheet.name}
+                <EyeOff className="h-3.5 w-3.5" />
+                {hidden.length}
               </button>
-            )}
-
-            {!readOnly && !isRenaming && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t("files:spreadsheet.sheets.menu", { name: sheet.name })}
-                    className="flex h-7 w-5 items-center justify-center text-muted-foreground hover:text-foreground"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onSelect={() => startRename(sheet)}>
-                    {t("files:spreadsheet.sheets.rename")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => onDuplicate(sheet.id)}>
-                    {t("files:spreadsheet.sheets.duplicate")}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(sheet.id, -1)}>
-                    {t("files:spreadsheet.sheets.moveLeft")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={index === shown.length - 1}
-                    onSelect={() => onMove(sheet.id, 1)}
-                  >
-                    {t("files:spreadsheet.sheets.moveRight")}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={shown.length <= 1}
-                    onSelect={() => onSetHidden(sheet.id, true)}
-                  >
-                    {t("files:spreadsheet.sheets.hide")}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={sheets.length <= 1}
-                    onSelect={() => onDelete(sheet.id)}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    {t("files:spreadsheet.sheets.delete")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-        );
-      })}
-
-      {!readOnly && hidden.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              title={t("files:spreadsheet.sheets.hiddenCount", { count: hidden.length })}
-              aria-label={t("files:spreadsheet.sheets.hiddenCount", { count: hidden.length })}
-              className="flex h-7 shrink-0 items-center gap-1 rounded px-2 text-muted-foreground text-xs hover:bg-muted hover:text-foreground"
-            >
-              <EyeOff className="h-3.5 w-3.5" />
-              {hidden.length}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {hidden.map((sheet) => (
-              <DropdownMenuItem key={sheet.id} onSelect={() => onSetHidden(sheet.id, false)}>
-                {t("files:spreadsheet.sheets.unhideNamed", { name: sheet.name })}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </div>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {hidden.map((sheet) => (
+                <DropdownMenuItem key={sheet.id} onSelect={() => onSetHidden(sheet.id, false)}>
+                  {t("files:spreadsheet.sheets.unhideNamed", { name: sheet.name })}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    </ContextMenuArea>
   );
 };

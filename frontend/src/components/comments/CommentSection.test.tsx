@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { useState } from "react";
@@ -407,6 +407,39 @@ describe("CommentSection", () => {
     expect(screen.getByRole("menuitem", { name: "Hold for the platform…" })).toBeInTheDocument();
     // A comment has no thread of its own to lock.
     expect(screen.queryByRole("menuitem", { name: "Lock comments" })).not.toBeInTheDocument();
+  });
+
+  it("opens on a right click what the comment's buttons offer this reader", async () => {
+    const user = userEvent.setup();
+    const me = buildUser();
+    const mine = buildComment({ content: "Mine to change", created_by: me.id, can_remove: true });
+    const theirs = buildComment({
+      content: "Somebody else's",
+      created_by: me.id + 1,
+      can_remove: false,
+    });
+    renderPage(
+      () => (
+        <CommentSection
+          entityType="task"
+          entityId={3}
+          comments={[mine, theirs]}
+          initiativeId={7}
+          canModerate
+        />
+      ),
+      { auth: { user: me } }
+    );
+    const entries = async () =>
+      (await screen.findAllByRole("menuitem")).map((entry) => entry.textContent);
+
+    fireEvent.contextMenu(await screen.findByText("Mine to change"));
+    expect(await entries()).toEqual(["Reply", "Edit", "Copy text", "Moderate", "Delete"]);
+    await user.click(screen.getByRole("menuitem", { name: "Copy text" }));
+    expect(await navigator.clipboard.readText()).toBe("Mine to change");
+
+    fireEvent.contextMenu(screen.getByText("Somebody else's"));
+    expect(await entries()).toEqual(["Reply", "Copy text", "Report", "Moderate"]);
   });
 
   it.each([

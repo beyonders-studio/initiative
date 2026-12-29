@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import {
   $createNodeSelection,
   $getRoot,
@@ -69,14 +69,21 @@ async function selectedStar(document: SerializedEditorState) {
       .find((node) => node.getType() === "shape");
     return shape?.getKey() ?? "";
   });
-  editor.update(() => {
-    const selection = $createNodeSelection();
-    selection.add(key);
-    $setSelection(selection);
+  const drawn = editor.getElementByKey(key) as HTMLElement;
+  vi.spyOn(drawn, "getBoundingClientRect").mockReturnValue(rect(0, 0, 96, 96));
+  act(() =>
+    editor.update(() => {
+      const selection = $createNodeSelection();
+      selection.add(key);
+      $setSelection(selection);
+    })
+  );
+  // Its frame is up over the page, and takes the pointer.
+  const frame = await waitFor(() => {
+    const surface = container.querySelector<HTMLElement>("[data-over-page] .cursor-grab");
+    expect(surface).not.toBeNull();
+    return surface as HTMLElement;
   });
-  // Its frame is up, so it can be moved.
-  await waitFor(() => expect(root.querySelector(".ring-primary")).not.toBeNull());
-  const shape = screen.getByRole("img", { name: "A star" });
   /** The blocks of the document as it was last saved, each as its children's types. */
   const blocks = () => {
     const last = saved.at(-1) as unknown as {
@@ -91,11 +98,11 @@ async function selectedStar(document: SerializedEditorState) {
       const node = editor.getEditorState()._nodeMap.get(key);
       return node ? (node.exportJSON() as { $?: Record<string, unknown> }).$ : undefined;
     });
-  return { root, editor, shape, blocks, formatOf };
+  return { root, editor, frame, drawn, blocks, formatOf };
 }
 
-const drag = (shape: HTMLElement, to: { clientX: number; clientY: number }) => {
-  fireEvent.pointerDown(shape, { button: 0, clientX: 0, clientY: 0 });
+const drag = (frame: HTMLElement, to: { clientX: number; clientY: number }) => {
+  fireEvent.pointerDown(frame, { button: 0, clientX: 0, clientY: 0 });
   fireEvent.pointerMove(document, to);
   fireEvent.pointerUp(document, to);
 };
@@ -110,7 +117,7 @@ afterEach(() => {
 
 describe("moving a picture or a shape", () => {
   it("in line, puts it where the caret is under the pointer, keeping it whole", async () => {
-    const { root, editor, shape, blocks, formatOf } = await selectedStar(
+    const { root, editor, frame, drawn, blocks, formatOf } = await selectedStar(
       documentOf(paragraph(text("Hello world"), star({})))
     );
     const words = root.querySelector("[data-lexical-text]")?.firstChild as Text;
@@ -124,11 +131,11 @@ describe("moving a picture or a shape", () => {
     });
 
     // A gesture the browser takes over ends where it was, moving nothing.
-    fireEvent.pointerDown(shape, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerDown(frame, { button: 0, clientX: 0, clientY: 0 });
     fireEvent.pointerMove(document, { clientX: 40, clientY: 2 });
     fireEvent.pointerCancel(document);
     fireEvent.pointerUp(document, { clientX: 40, clientY: 2 });
-    expect(shape.closest('[style*="translate"]')).toBeNull();
+    expect(drawn.style.translate).toBe("");
     expect(
       editor.read(() => {
         const first = $getRoot().getFirstChild();
@@ -136,14 +143,14 @@ describe("moving a picture or a shape", () => {
       })
     ).toEqual(["text", "shape"]);
 
-    drag(shape, { clientX: 40, clientY: 2 });
+    drag(frame, { clientX: 40, clientY: 2 });
 
     await waitFor(() => expect(blocks()).toEqual([["Hello", "shape", " world"]]));
     expect(formatOf()).toEqual({ altText: "A star" });
   });
 
   it("at an edge, goes to the start of the paragraph under the pointer, on its side", async () => {
-    const { root, shape, blocks, formatOf } = await selectedStar(
+    const { root, frame, blocks, formatOf } = await selectedStar(
       documentOf(paragraph(star({ wrap: { mode: "left" } }), text("One")), paragraph(text("Two")))
     );
     const [first, second] = root.querySelectorAll("p");
@@ -151,10 +158,32 @@ describe("moving a picture or a shape", () => {
     vi.spyOn(first, "getBoundingClientRect").mockReturnValue(rect(0, 0, 600, 96));
     vi.spyOn(second, "getBoundingClientRect").mockReturnValue(rect(0, 120, 600, 24));
 
-    drag(shape, { clientX: 500, clientY: 130 });
+    drag(frame, { clientX: 500, clientY: 130 });
 
     await waitFor(() => expect(blocks()).toEqual([["One"], ["shape", "Two"]]));
     expect(formatOf()).toEqual({ altText: "A star", wrap: { mode: "right" } });
+  });
+
+  it("behind the text, snaps to the page's grid, but not with Alt held", async () => {
+    const { root, frame, formatOf } = await selectedStar(
+      documentOf(paragraph(star({ wrap: { mode: "behind", x: 0, y: 0 } }), text("Over it")))
+    );
+    const page = document.createElement("div");
+    page.dataset.pageSheet = "";
+    page.innerHTML = '<svg data-snap-step="20"></svg>';
+    root.parentElement?.setAttribute("data-pages", "");
+    root.before(page);
+    const to = { clientX: 33, clientY: 48 };
+
+    fireEvent.pointerDown(frame, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, to);
+    fireEvent.pointerUp(document, to);
+    await waitFor(() => expect(formatOf()).toMatchObject({ wrap: { x: 40, y: 40 } }));
+
+    fireEvent.pointerDown(frame, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, { ...to, altKey: true });
+    fireEvent.pointerUp(document, { ...to, altKey: true });
+    await waitFor(() => expect(formatOf()).toMatchObject({ wrap: { x: 33, y: 48 } }));
   });
 
   it("behind the text, moves by the keyboard, further with Shift", async () => {

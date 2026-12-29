@@ -48,8 +48,13 @@ from app.schemas.recurrence import validate_task_recurrence
 from app.schemas.tenant.task import ChecklistItemInput, TaskCreate
 from app.services import notifications as notifications_service
 from app.services.tenant import descriptions as descriptions_service
-from app.services.tenant import metadata as metadata_service
-from app.services.tenant import named_people, relationships, task_completion
+from app.services.tenant import (
+    named_people,
+    relationships,
+    task_approvals,
+    task_completion,
+)
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_statuses as task_statuses_service
@@ -166,13 +171,14 @@ def start_from_type(
             validate_task_recurrence(
                 rule=starting.recurrence,
                 strategy=strategy or RecurrenceStrategy.fixed,
-                limit=fields.get("recurrence_limit"),
+                limit=starting.recurrence_limit,
                 due=fields.get("due_date"),
             )
         except ValueError:
             pass
         else:
             fields["recurrence"] = starting.recurrence
+            fields["recurrence_limit"] = starting.recurrence_limit
             if strategy is not None:
                 fields["recurrence_strategy"] = strategy
     return list(starting.checklist)
@@ -216,7 +222,9 @@ async def create_task_row(
             session, project_id=project.id, task_type_id=task_type_id
         ),
     )
-    sync_completed_at(task, selected_status.category, now=now or datetime.now(UTC))
+    await sync_completed_at(
+        session, task, selected_status.category, now=now or datetime.now(UTC)
+    )
     session.add(task)
     await session.flush()
     return task
@@ -249,9 +257,10 @@ async def insert_task(
     task_data = task_in.model_dump(
         exclude={
             "assignee_ids",
+            "approver_ids",
             "task_status_id",
             "task_type_id",
-            "tag_ids",
+            "tags",
             "properties",
             "checklist",
             "tz",
@@ -289,10 +298,13 @@ async def insert_task(
     )
     await column_limits.refuse_full_columns(session, guild_context, project.id, [task])
     await set_task_assignees(session, task, task_in.assignee_ids, project=project)
+    assigned_by = await notifications_service.author_of(
+        session, guild_context, current_user
+    )
+    await task_approvals.ask(
+        session, task, task_in.approver_ids, project=project, asked_by=assigned_by
+    )
     if task.assignees:
-        assigned_by = await notifications_service.author_of(
-            session, guild_context, current_user
-        )
         await notifications_service.notify_assigned(
             session,
             task,
@@ -305,13 +317,13 @@ async def insert_task(
     # mutate the session without committing; a raised HTTPException (invalid
     # tag/property) rolls back so no orphan task is persisted.
     try:
-        if task_in.tag_ids:
+        if task_in.tags:
             await tags_service.set_entity_tags(
                 session,
                 tags_service.TAG_LINKS["task"],
                 guild_id=guild_context.guild_id,
                 entity_id=task.id,
-                tag_ids=task_in.tag_ids,
+                tags=task_in.tags,
             )
     except HTTPException, CodedError:
         await session.rollback()
@@ -332,7 +344,7 @@ async def insert_task(
         )
 
     project.updated_at = datetime.now(UTC)
-    await metadata_service.write_on_create(session, task, task_in.properties)
+    await properties_service.write_on_create(session, task, task_in.properties)
     await ideas_service.fill_category(session, task)
     return task
 
@@ -537,7 +549,10 @@ async def copy_tasks(
     ``assignees`` when it is given; otherwise all, for the caller to sweep with
     ``named_people.sweep`` once ``target``'s sharing is readable), with the
     tags, the links (a link between two of the sources joins
-    their copies) and, inside one initiative, the property values.
+    their copies), inside one initiative the property values, and who each
+    asks to approve it: asked again, unanswered, by whoever copies it, unless
+    the copy is done, which waits on nobody. The sweep empties an approver
+    ``target`` does not reach, which holds the copy as their leaving would.
 
     ``status_of`` gives each copy its status in another project, and
     ``type_of`` its type; without them the copies keep their sources'. Without
@@ -598,7 +613,9 @@ async def copy_tasks(
         )
         # A copy in a done column is complete from the moment it exists:
         # stamped now, since the copy is not what finished when its source did.
-        task_completion.sync_completed_at(copy, categories.get(status_id), now=now)
+        await task_completion.sync_completed_at(
+            session, copy, categories.get(status_id), now=now
+        )
         session.add(copy)
         copies.append(copy)
     await session.flush()
@@ -615,11 +632,18 @@ async def copy_tasks(
                 session, copy, author_id=author_id
             )
     copied_ids = {s.id: c.id for s, c in zip(sources, copies)}
-    await tags_service.copy_entity_tags(
-        session, tags_service.TAG_LINKS["task"], copied_ids
-    )
     origin = await session.get(Project, sources[0].project_id) if sources else None
-    if origin is not None and origin.initiative_id == target.initiative_id:
-        await metadata_service.copy_values(session, Task, copied_ids)
+    same_initiative = (
+        origin is not None and origin.initiative_id == target.initiative_id
+    )
+    await tags_service.copy_entity_tags(
+        session, tags_service.TAG_LINKS["task"], copied_ids, beside=same_initiative
+    )
+    if same_initiative:
+        await properties_service.copy_values(session, Task, copied_ids)
     await relationships.copy_links(session, SearchEntityType.task, copied_ids)
+    await task_approvals.copy(
+        session,
+        {s.id: c.id for s, c in zip(sources, copies) if c.completed_at is None},
+    )
     return copies

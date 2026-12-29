@@ -19,17 +19,12 @@ import { InitiativeMark } from "@/components/icons/InitiativeMark";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { useBillingPortal } from "@/hooks/useBillingPortal";
 import { useCommunities } from "@/hooks/useCommunities";
+import { useServerUrl } from "@/hooks/useCopyLink";
 import { useHeldSurfaces } from "@/hooks/useCustomRoles";
 import { holdsBillingSeat } from "@/lib/billingSummary";
 import { toast } from "@/lib/mascotToast";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/ui/context-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 
 import { LeaveCommunityDialog } from "./LeaveCommunityDialog";
 
@@ -53,6 +48,7 @@ export const CommunityContextMenu = ({
   const { t } = useTranslation(["communities", "nav"]);
   const { switchCommunity, activeCommunityId } = useCommunities();
   const { canSell, openPortal } = useBillingPortal();
+  const toUrl = useServerUrl();
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
 
   // A suspended community offers nothing to open, and its membership cannot
@@ -78,7 +74,7 @@ export const CommunityContextMenu = ({
       mutationFn: async () => {
         const data = await createCommunityInvite(community.id, {});
         void invalidate(q.communityInvites(community.id));
-        await navigator.clipboard.writeText(`${window.location.origin}/invite/${data.code}`);
+        await navigator.clipboard.writeText(toUrl(`/invite/${encodeURIComponent(data.code)}`));
       },
       errorKey: "communities:failedToCreateInvite",
     },
@@ -147,25 +143,25 @@ export const CommunityContextMenu = ({
       <ContextMenu onOpenChange={setMenuOpen}>
         <ContextMenuTrigger>{children}</ContextMenuTrigger>
         <ContextMenuContent className="w-48">
-          <ContextMenuLabel className="truncate">{community.name}</ContextMenuLabel>
+          <DropdownMenuLabel className="truncate">{community.name}</DropdownMenuLabel>
           {closed ? null : (
             <>
-              <ContextMenuSeparator />
-              <ContextMenuItem onClick={handleViewInitiatives}>
-                <InitiativeMark className="mr-2 h-4 w-4" />
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleViewInitiatives}>
+                <InitiativeMark />
                 {t("viewInitiatives")}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={handleViewMembers}>
-                <Users className="mr-2 h-4 w-4" />
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleViewMembers}>
+                <Users />
                 {t("viewMembers")}
-              </ContextMenuItem>
+              </DropdownMenuItem>
             </>
           )}
           {runsAnyPart && !closed && (
             <>
-              <ContextMenuSeparator />
+              <DropdownMenuSeparator />
               {held.writes && held.holds("invites") && (
-                <ContextMenuItem
+                <DropdownMenuItem
                   onClick={
                     upgradeForSeats
                       ? () => void openPortal(community.id, "upgrade")
@@ -173,52 +169,52 @@ export const CommunityContextMenu = ({
                   }
                   disabled={copyInvite.isPending || (atUserLimit && !upgradeForSeats)}
                 >
-                  <UserPlus className="mr-2 h-4 w-4" />
+                  <UserPlus />
                   {copyInvite.isPending ? t("creatingInvite") : inviteLabel}
-                </ContextMenuItem>
+                </DropdownMenuItem>
               )}
               {held.holds(AdminSurface.initiatives) && (
-                <ContextMenuItem onClick={handleCreateInitiative}>
-                  <Plus className="mr-2 h-4 w-4" />
+                <DropdownMenuItem onClick={handleCreateInitiative}>
+                  <Plus />
                   {t("createInitiative")}
-                </ContextMenuItem>
+                </DropdownMenuItem>
               )}
-              <ContextMenuItem onClick={handleCommunitySettings}>
-                <Settings className="mr-2 h-4 w-4" />
+              <DropdownMenuItem onClick={handleCommunitySettings}>
+                <Settings />
                 {t("nav:communitySettings")}
-              </ContextMenuItem>
+              </DropdownMenuItem>
               {/* The portal is where every change to the plan is made — this
                   only opens it. The seat's own holder's, which is who the
                   portal answers; never a grantee lent the seat. */}
               {canSell && holdsBillingSeat(community) && (
-                <ContextMenuItem onClick={() => void openPortal(community.id, "manage")}>
-                  <CreditCard className="mr-2 h-4 w-4" />
+                <DropdownMenuItem onClick={() => void openPortal(community.id, "manage")}>
+                  <CreditCard />
                   {t("usagePanel.manageBilling")}
-                </ContextMenuItem>
+                </DropdownMenuItem>
               )}
             </>
           )}
-          <ContextMenuSeparator />
+          <DropdownMenuSeparator />
           {onReorder ? (
-            <ContextMenuItem onClick={onReorder}>
-              <GripVertical className="mr-2 h-4 w-4" />
+            <DropdownMenuItem onClick={onReorder}>
+              <GripVertical />
               {t("reorderCommunities")}
-            </ContextMenuItem>
+            </DropdownMenuItem>
           ) : null}
-          <ContextMenuItem onClick={handleCopyCommunityId}>
-            <Copy className="mr-2 h-4 w-4" />
+          <DropdownMenuItem onClick={handleCopyCommunityId}>
+            <Copy />
             {t("copyCommunityId")}
-          </ContextMenuItem>
+          </DropdownMenuItem>
           {closed ? null : (
             <>
-              <ContextMenuSeparator />
-              <ContextMenuItem
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
                 onClick={() => setLeaveDialogOpen(true)}
                 className="text-destructive focus:text-destructive"
               >
-                <LogOut className="mr-2 h-4 w-4" />
+                <LogOut />
                 {t("leaveCommunity")}
-              </ContextMenuItem>
+              </DropdownMenuItem>
             </>
           )}
         </ContextMenuContent>

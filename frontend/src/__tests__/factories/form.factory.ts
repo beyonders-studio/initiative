@@ -6,7 +6,7 @@ import {
   type FormResponseRead,
   type FormSectionRead,
   type FormVersionRead,
-  MetadataType,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 
 import { ownerCan } from "./can";
@@ -35,6 +35,7 @@ export function buildForm(overrides: Partial<FormRead> = {}): FormRead {
     can: ownerCan(),
     comments_enabled: true,
     tags: [],
+    folder_id: null,
     properties: [],
     grants: [],
     one_per_person: true,
@@ -66,7 +67,7 @@ export function buildFormQuestion(
     definition: {
       id: counter,
       name: `Question ${counter}`,
-      type: MetadataType.text,
+      type: PropertyType.text,
       options: null,
       currency: null,
       counter: null,

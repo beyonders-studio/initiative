@@ -7,7 +7,7 @@ import { cn } from "@/ui/lib/utils";
 /**
  * A file's place on a wall. Where the wall may be put in order, the file is
  * dragged by any part of it, and the handle on its corner moves it from the
- * keyboard.
+ * keyboard. A right click or a long press on it opens its menu.
  */
 export const WallFile = ({
   id,
@@ -29,7 +29,9 @@ export const WallFile = ({
         movable && "select-none [-webkit-touch-callout:none]"
       )}
     >
-      {children}
+      <div data-menu-item={id} className="contents">
+        {children}
+      </div>
       <ToolIndexDragHandle
         label={t("reorder.label")}
         iconSize="sm"

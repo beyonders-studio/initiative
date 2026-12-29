@@ -4,17 +4,18 @@ import { FileDown, Loader2, Plus, Rss, Upload } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type {
-  CalendarRead,
-  CalendarSummary,
-  ExportEventsParams,
-  FilterCondition,
-  FilterGroup,
-  ListCalendarEntriesParams,
-  TaskPriority,
-  TaskStatusCategory,
+import {
+  type CalendarRead,
+  type CalendarSummary,
+  ContentKind,
+  type ExportEventsParams,
+  type FilterCondition,
+  type FilterGroup,
+  type ListCalendarEntriesParams,
+  type TaskPriority,
+  type TaskStatusCategory,
+  Tool,
 } from "@/api/generated/initiativeAPI.schemas";
-import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import {
   allDayRange,
   buildEventCalendarEntry,
@@ -54,10 +55,13 @@ import {
 } from "@/components/tools/calendars/CreateEventDialog";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
+import { ToolChest } from "@/components/tools/ToolChest";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { ToolPresetSelect } from "@/components/tools/ToolPresetSelect";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCalendarEntries } from "@/hooks/useCalendarEntries";
 import { useUpdateCalendarEvent } from "@/hooks/useCalendarEvents";
@@ -125,6 +129,7 @@ import { CalendarPageSkeleton, CardGridSkeleton, SkeletonRegion } from "@/ui/pag
 import { PropertyFilter, type PropertyFilterCondition } from "@/ui/properties/PropertyFilter";
 import { Switch } from "@/ui/switch";
 
+import { EventContextMenu } from "./EventMenu";
 import { ICalImportDialog } from "./ICalImportDialog";
 
 /**
@@ -209,9 +214,8 @@ type CalendarsViewProps = {
    * plug-in holds many calendars, so this one keeps the calendar list panel and
    * the create seam. */
   communityScope?: boolean;
-  /** What can be done with the focused calendar, after the view's own in
-   *  its overflow menu. */
-  menuItems?: ReactNode;
+  /** The focused calendar's menu, beside its name. */
+  titleExtras?: ReactNode;
 };
 
 export const CalendarsView = ({
@@ -220,7 +224,7 @@ export const CalendarsView = ({
   focusCalendarId,
   soloCalendar,
   communityScope = false,
-  menuItems,
+  titleExtras,
 }: CalendarsViewProps) => {
   const { t } = useTranslation(["calendars", "tasks", "common", "access", "exports", "projects"]);
   const router = useRouter();
@@ -656,6 +660,24 @@ export const CalendarsView = ({
     }
   };
 
+  // A right click or a long press on an event: its menu, at the date it is.
+  const eventMenu = (entry: CalendarEntry) => {
+    const meta = entry.meta as TaskEntryMeta | EventEntryMeta | undefined;
+    if (meta?.type !== "event") return null;
+    const event = entriesData?.events.find(
+      (each) =>
+        each.id === meta.eventId &&
+        (!meta.occurrence || (each.original_start ?? each.start_at) === meta.occurrence)
+    );
+    return event ? (
+      <EventContextMenu
+        event={event}
+        occurrence={meta.occurrence}
+        to={eventRoute(initiativeId, meta.calendarId, meta.eventId)}
+      />
+    ) : null;
+  };
+
   // Drag-to-reschedule for events (the backend enforces calendar write).
   const updateTask = useUpdateTask();
   const rescheduleEvent = useUpdateCalendarEvent();
@@ -750,6 +772,23 @@ export const CalendarsView = ({
           }
           // The solo deep link is one calendar's surface: nothing to pick.
           title={solo ? soloCalendar.name : calendarPicker}
+          properties={
+            onlyCalendar ? (
+              <ToolProperties tool={ContentKind.calendar} entity={onlyCalendar} />
+            ) : undefined
+          }
+          chest={
+            onlyCalendar ? <ToolChest tool={Tool.calendar} entity={onlyCalendar} /> : undefined
+          }
+          // The focused calendar's menu, while it is the one in view, as
+          // its star and settings are, and on an archived one, which the
+          // loaded list of calendars leaves out, so it can come back.
+          titleExtras={
+            onlyCalendar?.id === focusCalendarId ||
+            (calendarsQuery.data && !calendars.some((calendar) => calendar.id === focusCalendarId))
+              ? titleExtras
+              : null
+          }
         />
       )}
 
@@ -775,7 +814,6 @@ export const CalendarsView = ({
             label: t(`common:${labelKey}`),
             icon,
           })),
-          label: t("common:calendar.viewMode"),
         }}
         actions={
           communityScope && canCreateCalendars ? (
@@ -825,7 +863,6 @@ export const CalendarsView = ({
             {!communityOnly && canCreateCalendars ? (
               <BrowseMarketplaceMenuItem tool={Tool.calendar} />
             ) : null}
-            {menuItems}
           </>
         }
       />
@@ -955,6 +992,7 @@ export const CalendarsView = ({
           onEntryClick={handleEntryClick}
           onSlotClick={canCreateEvents ? handleSlotClick : undefined}
           onEntryReschedule={(change) => void handleEntryReschedule(change)}
+          entryMenu={eventMenu}
           weekStartsOn={weekStartsOn}
         />
       )}
@@ -1004,8 +1042,8 @@ export function CommunityCalendarsPage() {
   return <CalendarsView communityScope />;
 }
 
-/** One calendar's own surface, with its version history in the view's
- *  overflow menu, saved back as its settings save it. */
+/** One calendar's own surface, with its menu beside its name, whose version
+ *  history saves back as its settings save it. */
 const CalendarFocus = ({ calendar }: { calendar: CalendarRead }) => {
   const update = useUpdateCalendar(calendar.id);
   const history = useVersionHistoryMenu({
@@ -1021,7 +1059,9 @@ const CalendarFocus = ({ calendar }: { calendar: CalendarRead }) => {
       <CalendarsView
         focusCalendarId={calendar.id}
         soloCalendar={isCommunityCalendar ? calendar : undefined}
-        menuItems={history.item}
+        titleExtras={
+          <ToolItemPageMenu tool={Tool.calendar} item={calendar} history={history.item} />
+        }
       />
       {history.sheet}
       {/* A community calendar belongs to no initiative, and a link is only ever

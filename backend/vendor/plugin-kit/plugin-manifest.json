@@ -36,7 +36,7 @@
         },
         "scopes": {
           "type": "array",
-          "maxItems": 54,
+          "maxItems": 52,
           "uniqueItems": true,
           "items": {
             "anyOf": [
@@ -64,8 +64,6 @@
                   "relationships:write",
                   "tags:read",
                   "tags:write",
-                  "properties:read",
-                  "properties:write",
                   "sharing:read",
                   "sharing:write",
                   "members:read",
@@ -162,7 +160,7 @@
     },
     "scopes": {
       "type": "array",
-      "maxItems": 54,
+      "maxItems": 52,
       "uniqueItems": true,
       "items": {
         "anyOf": [
@@ -190,8 +188,6 @@
               "relationships:write",
               "tags:read",
               "tags:write",
-              "properties:read",
-              "properties:write",
               "sharing:read",
               "sharing:write",
               "members:read",
@@ -1553,7 +1549,7 @@
         }
       }
     },
-    "metadataKey": {
+    "propertyKey": {
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
@@ -1562,7 +1558,7 @@
     },
     "field": {
       "type": "object",
-      "description": "How one of the plug-in's metadata keys is shown on Initiative's items. The value is kept in Initiative: a container plug-in writes it with its installation token, and for a declarative plug-in Initiative writes it from the plug-in's expressions. Initiative draws it with its own component for `kind` and computes its plain text itself, so a field filters, sorts and exports with no call to the plug-in. Which views show it is chosen by the community's managers, never by the plug-in. Initiative holds what is kept, and these caps are enforced there rather than here: a value of at most 8192 bytes as JSON, with a string of at most 255 characters to be found by, and each element of a list a value of its own, found by its 'ref'; at most 32 keys and 65536 bytes on one item, and 256 keys and 1048576 bytes on the install.",
+      "description": "How one of the plug-in's property keys is shown on Initiative's items. The value is kept in Initiative: a container plug-in writes it with its installation token, and for a declarative plug-in Initiative writes it from the plug-in's expressions. Initiative draws it with its own component for `kind` and computes its plain text itself, so a field filters, sorts and exports with no call to the plug-in. Which views show it is chosen by the community's managers, never by the plug-in. Initiative holds what is kept, and these caps are enforced there rather than here: a value of at most 8192 bytes as JSON, with a string of at most 255 characters to be found by, and each element of a list a value of its own, found by its 'ref'; at most 32 keys and 65536 bytes on one item, and 256 keys and 1048576 bytes on the install.",
       "required": [
         "key",
         "name",
@@ -1571,8 +1567,8 @@
       ],
       "properties": {
         "key": {
-          "$ref": "#/$defs/metadataKey",
-          "description": "The metadata key whose value this shows. Unique among this manifest's fields."
+          "$ref": "#/$defs/propertyKey",
+          "description": "The property key whose value this shows. Unique among this manifest's fields."
         },
         "name": {
           "$ref": "#/$defs/localizedText",
@@ -1934,7 +1930,7 @@
           ],
           "properties": {
             "field": {
-              "$ref": "#/$defs/metadataKey",
+              "$ref": "#/$defs/propertyKey",
               "description": "One of this manifest's fields, by its key, offered on every item kind the part is."
             }
           },
@@ -1961,7 +1957,7 @@
           ],
           "properties": {
             "field": {
-              "$ref": "#/$defs/metadataKey",
+              "$ref": "#/$defs/propertyKey",
               "description": "One of this manifest's fields, by its key, offered on every item kind the part is."
             }
           },
@@ -2092,7 +2088,7 @@
     },
     "action": {
       "type": "object",
-      "description": "Something a reader runs on one item, from a part's button, the item's own menu, or an element of a list field that offers it. Initiative first asks the reader for the 'params' the action names, when it names any. For a container plug-in, Initiative only connects: it calls the write endpoint as the installation, with those parameters, the reader as 'viewer' and the item as 'subject' in the call's token, and the endpoint does the work, usually writing the plug-in's metadata. For a declarative plug-in, Initiative does the work: it makes the endpoint's call, when the action names one, with those parameters, on the credential its 'actors' say, its expressions reading the item as 'item' and the element it was run from, if any, as 'element'; then it makes the change 'write' answers, when the action has one, to the plug-in's values on the item, as the install. Either way Initiative then answers the reader with the item's metadata as it stands.",
+      "description": "Something a reader runs on one item, from a part's button, the item's own menu, or an element of a list field that offers it. Initiative first asks the reader for the 'params' the action names, when it names any. For a container plug-in, Initiative only connects: it calls the write endpoint as the installation, with those parameters, the reader as 'viewer' and the item as 'subject' in the call's token, and the endpoint does the work, usually writing the plug-in's properties. For a declarative plug-in, Initiative does the work: it makes the endpoint's call, when the action names one, with those parameters, on the credential its 'actors' say, its expressions reading the item as 'item' and the element it was run from, if any, as 'element'; then it makes the change 'write' answers, when the action has one, to the plug-in's values on the item, as the install. Either way Initiative then answers the reader with the item's properties as they stand.",
       "required": [
         "id",
         "name",
@@ -3359,19 +3355,19 @@
     },
     "change": {
       "type": "object",
-      "description": "A change to the plug-in's values on one item or on its install, as a declarative plug-in's 'write' answers it. 'set' writes values by key, as a container's client.metadata.set does; 'upsert' and 'remove' change a list field's elements by their 'ref'. A change gives at least one of the three, and changes each key with only one. Initiative makes it as the install, and holds what is kept to the caps a field's description gives.",
+      "description": "A change to the plug-in's values on one item or on its install, as a declarative plug-in's 'write' answers it. 'set' writes values by key, as a container's client.properties.set does; 'upsert' and 'remove' change a list field's elements by their 'ref'. A change gives at least one of the three, and changes each key with only one. Initiative makes it as the install, and holds what is kept to the caps a field's description gives.",
       "properties": {
         "set": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/metadataKey"
+            "$ref": "#/$defs/propertyKey"
           },
-          "description": "Values by metadata key, each any JSON value of at most 8192 bytes; a null removes its key. A list field's value is its whole list of elements, each held to that cap."
+          "description": "Values by property key, each any JSON value of at most 8192 bytes; a null removes its key. A list field's value is its whole list of elements, each held to that cap."
         },
         "upsert": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/metadataKey"
+            "$ref": "#/$defs/propertyKey"
           },
           "additionalProperties": {
             "type": "array",
@@ -3379,12 +3375,12 @@
               "$ref": "#/$defs/listElement"
             }
           },
-          "description": "Elements by metadata key ('listElement'): each is added to that key's list, or merged into the element there with its 'ref': the properties it gives replace that element's, the ones it leaves out stay, and its 'state' merges the same way by facet. So a write that knows one fact about an element changes that fact alone."
+          "description": "Elements by property key ('listElement'): each is added to that key's list, or merged into the element there with its 'ref': the properties it gives replace that element's, the ones it leaves out stay, and its 'state' merges the same way by facet. So a write that knows one fact about an element changes that fact alone."
         },
         "remove": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/metadataKey"
+            "$ref": "#/$defs/propertyKey"
           },
           "additionalProperties": {
             "type": "array",
@@ -3392,7 +3388,7 @@
               "$ref": "#/$defs/elementRef"
             }
           },
-          "description": "Refs by metadata key: the element with each is taken from that key's list. A ref the list does not hold changes nothing."
+          "description": "Refs by property key: the element with each is taken from that key's list. A ref the list does not hold changes nothing."
         }
       },
       "anyOf": [
@@ -3427,14 +3423,14 @@
         "set": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/metadataKey"
+            "$ref": "#/$defs/propertyKey"
           },
-          "description": "As a change's: values by metadata key, a null removing its key."
+          "description": "As a change's: values by property key, a null removing its key."
         },
         "upsert": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/metadataKey"
+            "$ref": "#/$defs/propertyKey"
           },
           "additionalProperties": {
             "type": "array",
@@ -3442,12 +3438,12 @@
               "$ref": "#/$defs/listElement"
             }
           },
-          "description": "As a change's: elements by metadata key, each added to its list or merged into the one with its 'ref', property by property and its 'state' facet by facet."
+          "description": "As a change's: elements by property key, each added to its list or merged into the one with its 'ref', property by property and its 'state' facet by facet."
         },
         "remove": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/metadataKey"
+            "$ref": "#/$defs/propertyKey"
           },
           "additionalProperties": {
             "type": "array",
@@ -3455,7 +3451,7 @@
               "$ref": "#/$defs/elementRef"
             }
           },
-          "description": "As a change's: refs by metadata key, each element with one taken from its list."
+          "description": "As a change's: refs by property key, each element with one taken from its list."
         }
       },
       "anyOf": [
@@ -3478,7 +3474,7 @@
       "additionalProperties": false
     },
     "changeTarget": {
-      "description": "Where a change is made: {kind, id}, one item; {install: true}, the install itself; or {holding: {key, value}}, every item on which this install holds 'value' under 'key', as a container's client.metadata.find finds them. Initiative keeps each element of a list as a value of its own, so 'holding' reaches an element by its 'ref'. A target the install cannot read is skipped.",
+      "description": "Where a change is made: {kind, id}, one item; {install: true}, the install itself; or {holding: {key, value}}, every item on which this install holds 'value' under 'key', as a container's client.properties.find finds them. Initiative keeps each element of a list as a value of its own, so 'holding' reaches an element by its 'ref'. A target the install cannot read is skipped.",
       "oneOf": [
         {
           "type": "object",
@@ -3527,7 +3523,7 @@
               ],
               "properties": {
                 "key": {
-                  "$ref": "#/$defs/metadataKey"
+                  "$ref": "#/$defs/propertyKey"
                 },
                 "value": {
                   "type": "string",
@@ -3628,6 +3624,10 @@
         "description": {
           "$ref": "#/$defs/localizedText",
           "description": "A line under the label."
+        },
+        "suffix": {
+          "$ref": "#/$defs/localizedText",
+          "description": "Text after the box, such as '.myshopify.com' after a store's name."
         },
         "unique": {
           "type": "boolean",

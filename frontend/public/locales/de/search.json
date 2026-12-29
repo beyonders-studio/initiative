@@ -35,7 +35,8 @@
     "tag": "Tag",
     "comment": "Kommentar",
     "post": "Beitrag",
-    "collection": "Sammlung"
+    "collection": "Sammlung",
+    "folder": "Ordner"
   },
   "switchHint": "Tab zum Wechseln",
   "closeMatches": "Nichts passt genau zu „{{query}}“. Das hier kommt am nächsten.",

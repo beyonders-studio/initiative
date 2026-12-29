@@ -14,6 +14,8 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import refuses
+from app.core.messages import KindMessages, ReactionMessages
 from app.core.reactions import ReactionTarget
 from app.models.platform.user import User
 from app.schemas.query import ItemList
@@ -46,6 +48,14 @@ async def suggested_reactions(
 @router.put(
     "/{target_type}/{target_id}",
     response_model=ReactionSummary,
+    responses=refuses(
+        {
+            400: [ReactionMessages.TOO_MANY],
+            403: [KindMessages.NO_ACCESS, ReactionMessages.PERMISSION_DENIED],
+            404: [ReactionMessages.TARGET_NOT_FOUND],
+            409: [ReactionMessages.DISABLED],
+        }
+    ),
 )
 async def toggle_reaction(
     target_type: ReactionTarget,

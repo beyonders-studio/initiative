@@ -24,7 +24,9 @@ from fastapi import (
 )
 
 from app.api.deps import CurrentUser, UserSessionDep
+from app.api.refusals import refuses
 from app.core import audit_context, auth_context
+from app.core.messages import DirectMessageTransportMessages
 from app.core.messages import DirectMessageTransportMessages as Messages
 from app.core.rate_limit import limiter
 from app.core.user_display import handle_of
@@ -65,7 +67,16 @@ def _session_id() -> uuid.UUID | None:
 
 
 @me_router.post(
-    "/dm/devices", response_model=DmDevicesResponse, status_code=status.HTTP_201_CREATED
+    "/dm/devices",
+    response_model=DmDevicesResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [DirectMessageTransportMessages.INVALID_SIGNATURE],
+            409: [DirectMessageTransportMessages.DUPLICATE_KEY_ID],
+            422: [DirectMessageTransportMessages.MALFORMED_KEY],
+        }
+    ),
 )
 async def register_device(
     body: DmDeviceRegistration,
@@ -106,7 +117,11 @@ async def list_devices(
     )
 
 
-@me_router.delete("/dm/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+@me_router.delete(
+    "/dm/devices/{device_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [DirectMessageTransportMessages.DEVICE_NOT_FOUND]}),
+)
 async def remove_device(
     device_id: uuid.UUID,
     session: UserSessionDep,
@@ -122,7 +137,21 @@ async def remove_device(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@me_router.post("/dm/one-time-keys", response_model=DmDevicesResponse)
+@me_router.post(
+    "/dm/one-time-keys",
+    response_model=DmDevicesResponse,
+    responses=refuses(
+        {
+            400: [DirectMessageTransportMessages.INVALID_SIGNATURE],
+            404: [DirectMessageTransportMessages.DEVICE_NOT_FOUND],
+            409: [
+                DirectMessageTransportMessages.DUPLICATE_KEY_ID,
+                DirectMessageTransportMessages.TOO_MANY_KEYS,
+            ],
+            422: [DirectMessageTransportMessages.MALFORMED_KEY],
+        }
+    ),
+)
 async def top_up_keys(
     body: DmOneTimeKeyBatch,
     session: UserSessionDep,
@@ -166,7 +195,18 @@ async def claim_own_session_keys(
     return DmSessionKeysResponse(user_id=current_user.id, devices=devices)
 
 
-@user_router.post("/{user_id}/dm/session-keys", response_model=DmSessionKeysResponse)
+@user_router.post(
+    "/{user_id}/dm/session-keys",
+    response_model=DmSessionKeysResponse,
+    responses=refuses(
+        {
+            409: [
+                DirectMessageTransportMessages.CANNOT_MESSAGE_SELF,
+                DirectMessageTransportMessages.NOT_REACHABLE,
+            ]
+        }
+    ),
+)
 @limiter.limit("60/minute")
 async def claim_session_keys(
     request: Request,
@@ -192,7 +232,11 @@ async def claim_session_keys(
     return DmSessionKeysResponse(user_id=user_id, devices=devices)
 
 
-@user_router.get("/{user_id}/dm/devices", response_model=DmSessionKeysResponse)
+@user_router.get(
+    "/{user_id}/dm/devices",
+    response_model=DmSessionKeysResponse,
+    responses=refuses({409: [DirectMessageTransportMessages.NOT_REACHABLE]}),
+)
 @limiter.limit("120/minute")
 async def read_directory(
     request: Request,
@@ -214,6 +258,15 @@ async def read_directory(
     "/dm/conversations",
     response_model=DmConversationRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            404: [DirectMessageTransportMessages.CONVERSATION_NOT_FOUND],
+            409: [
+                DirectMessageTransportMessages.CANNOT_MESSAGE_SELF,
+                DirectMessageTransportMessages.NOT_REACHABLE,
+            ],
+        }
+    ),
 )
 async def create_conversation(
     body: DmConversationCreate,
@@ -265,6 +318,17 @@ async def check_roster(
     "/dm/conversations/group",
     response_model=DmConversationRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            404: [DirectMessageTransportMessages.CONVERSATION_NOT_FOUND],
+            409: [
+                DirectMessageTransportMessages.CANNOT_MESSAGE_SELF,
+                DirectMessageTransportMessages.ROSTER_NOT_REACHABLE,
+                DirectMessageTransportMessages.ROSTER_TOO_LARGE,
+                DirectMessageTransportMessages.ROSTER_TOO_SMALL,
+            ],
+        }
+    ),
 )
 async def create_group_conversation(
     body: DmGroupCreate,
@@ -298,6 +362,7 @@ async def create_group_conversation(
 @me_router.post(
     "/dm/conversations/{conversation_id}/accept",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [DirectMessageTransportMessages.NO_INVITATION]}),
 )
 async def accept_invitation(
     conversation_id: uuid.UUID,
@@ -331,7 +396,9 @@ async def list_conversations(
 
 
 @me_router.delete(
-    "/dm/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT
+    "/dm/conversations/{conversation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [DirectMessageTransportMessages.CONVERSATION_NOT_FOUND]}),
 )
 async def leave_conversation(
     conversation_id: uuid.UUID,
@@ -375,7 +442,17 @@ async def mark_conversation_read(
 
 
 @me_router.post(
-    "/dm/conversations/{conversation_id}/messages", response_model=DmSendResponse
+    "/dm/conversations/{conversation_id}/messages",
+    response_model=DmSendResponse,
+    responses=refuses(
+        {
+            404: [DirectMessageTransportMessages.CONVERSATION_NOT_FOUND],
+            409: [DirectMessageTransportMessages.NOT_REACHABLE],
+            413: [DirectMessageTransportMessages.MESSAGE_TOO_LARGE],
+            422: [DirectMessageTransportMessages.MALFORMED_KEY],
+            507: [DirectMessageTransportMessages.RECIPIENT_QUEUE_FULL],
+        }
+    ),
 )
 async def send_messages(
     conversation_id: uuid.UUID,
@@ -420,7 +497,11 @@ async def send_messages(
     )
 
 
-@me_router.get("/dm/queue", response_model=DmQueueResponse)
+@me_router.get(
+    "/dm/queue",
+    response_model=DmQueueResponse,
+    responses=refuses({404: [DirectMessageTransportMessages.DEVICE_NOT_FOUND]}),
+)
 async def collect_queue(
     device_id: uuid.UUID,
     session: UserSessionDep,
@@ -439,7 +520,11 @@ async def collect_queue(
     return page
 
 
-@me_router.post("/dm/queue/ack", status_code=status.HTTP_204_NO_CONTENT)
+@me_router.post(
+    "/dm/queue/ack",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [DirectMessageTransportMessages.DEVICE_NOT_FOUND]}),
+)
 async def acknowledge_queue(
     body: DmQueueAck,
     session: UserSessionDep,
@@ -456,7 +541,17 @@ async def acknowledge_queue(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@me_router.post("/dm/verification", status_code=status.HTTP_204_NO_CONTENT)
+@me_router.post(
+    "/dm/verification",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            404: [DirectMessageTransportMessages.DEVICE_NOT_FOUND],
+            409: [DirectMessageTransportMessages.VERIFY_SAME_DEVICE],
+            429: [DirectMessageTransportMessages.TOO_MANY_VERIFICATIONS],
+        }
+    ),
+)
 async def send_verification(
     body: DmVerificationSend,
     session: UserSessionDep,
@@ -476,7 +571,11 @@ async def send_verification(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@me_router.get("/dm/verification", response_model=DmVerificationInbox)
+@me_router.get(
+    "/dm/verification",
+    response_model=DmVerificationInbox,
+    responses=refuses({404: [DirectMessageTransportMessages.DEVICE_NOT_FOUND]}),
+)
 async def collect_verification(
     device_id: uuid.UUID,
     session: UserSessionDep,

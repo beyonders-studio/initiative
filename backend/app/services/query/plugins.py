@@ -81,7 +81,9 @@ async def prepare(
         )
         if install is None or endpoint is None:
             prepared[call] = QueryError(
-                PluginDataMessages.ENDPOINT_NOT_FOUND, call.endpoint_id
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                call.endpoint_id,
+                status_code=404,
             )
             continue
         columns = plugin_data.row_columns(endpoint)
@@ -104,7 +106,9 @@ async def prepare(
                 ),
             )
         except plugin_data.PluginDataError as refused:
-            prepared[call] = QueryError(refused.code, call.endpoint_id)
+            prepared[call] = QueryError(
+                refused.code, call.endpoint_id, status_code=refused.status_code
+            )
     return prepared
 
 
@@ -132,7 +136,9 @@ async def answered(
         if isinstance(entry, QueryError):
             read_rows[call] = entry
         elif isinstance(answer, plugin_data.PluginDataError):
-            read_rows[call] = QueryError(answer.code, call.endpoint_id)
+            read_rows[call] = QueryError(
+                answer.code, call.endpoint_id, status_code=answer.status_code
+            )
         elif isinstance(answer, BaseException):
             raise answer
         else:

@@ -1,4 +1,4 @@
-"""The revisions after the metadata store that reshape tables older revisions
+"""The revisions after ``20261027_0550`` that reshape tables older revisions
 touch, for a test that runs an older revision on today's schema.
 
 Such a test takes these off one guild schema first, newest first, and puts
@@ -43,8 +43,10 @@ LATER: tuple[str, ...] = (
 #: first: who made a row and the triggers that stamp it, a plug-in's rows in
 #: ``initiative_rules``, each tool's switch leaving ``initiatives`` for
 #: ``initiative_rules``, a comment naming its subject as a pair, Counters
-#: becoming a plug-in, Forms, the forms asked on joining, and an invite's
-#: grants table taking the name ``invite_grants``. A test running an older
+#: becoming a plug-in, Forms, the forms asked on joining, an invite's grants
+#: table taking the name ``invite_grants``, and the initiative's fields
+#: becoming tags, with properties owned by a tool, whose tables then take
+#: their name. A test running an older
 #: revision takes the ones after it off around it (:func:`step_newest`).
 NEWEST: tuple[str, ...] = (
     "20261109_0591_who_made_it.py",
@@ -58,6 +60,8 @@ NEWEST: tuple[str, ...] = (
     "20261130_0630_forms_asked_on_joining.py",
     "20261130_0631_forms_hold_their_shape.py",
     "20261207_0654_an_invite_names_where_it_leads.py",
+    "20261226_0678_tags_take_the_initiatives_fields.py",
+    "20261226_0679_properties_are_named_properties.py",
 )
 
 

@@ -1,7 +1,7 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
 import { $createHeadingNode, type HeadingTagType } from "@lexical/rich-text";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { $createTextNode, $getRoot, type LexicalEditor } from "lexical";
 import { useMemo } from "react";
@@ -113,14 +113,16 @@ afterEach(() => {
 });
 
 const writeHeadings = (headings: [HeadingTagType, string][]) => {
-  editor.update(
-    () => {
-      const root = $getRoot().clear();
-      for (const [tag, text] of headings) {
-        root.append($createHeadingNode(tag).append($createTextNode(text)));
-      }
-    },
-    { discrete: true }
+  act(() =>
+    editor.update(
+      () => {
+        const root = $getRoot().clear();
+        for (const [tag, text] of headings) {
+          root.append($createHeadingNode(tag).append($createTextNode(text)));
+        }
+      },
+      { discrete: true }
+    )
   );
 };
 
@@ -146,16 +148,18 @@ describe("the document's contents", () => {
     renderPage(Harness);
     await waitFor(() => expect(editor).toBeTruthy());
 
-    editor.update(
-      () => {
-        $getRoot()
-          .clear()
-          .append(
-            $createTitleNode().append($createTextNode("Report")),
-            $createHeadingNode("h1").append($createTextNode("Overview"))
-          );
-      },
-      { discrete: true }
+    act(() =>
+      editor.update(
+        () => {
+          $getRoot()
+            .clear()
+            .append(
+              $createTitleNode().append($createTextNode("Report")),
+              $createHeadingNode("h1").append($createTextNode("Overview"))
+            );
+        },
+        { discrete: true }
+      )
     );
 
     const report = await screen.findByRole("button", { name: "Report" });

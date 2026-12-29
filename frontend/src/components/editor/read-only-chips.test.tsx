@@ -1,4 +1,4 @@
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { $createParagraphNode, $getRoot, type LexicalEditor } from "lexical";
 import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -51,13 +51,15 @@ describe("a read-only document's smart chips", () => {
     renderPage(ReadOnlyHarness);
     const editor = await drawnEditor();
 
-    editor.update(
-      () => {
-        const paragraph = $createParagraphNode();
-        paragraph.append($createSmartChipNode("task:status", 12, "In Progress"));
-        $getRoot().clear().append(paragraph);
-      },
-      { discrete: true }
+    act(() =>
+      editor.update(
+        () => {
+          const paragraph = $createParagraphNode();
+          paragraph.append($createSmartChipNode("task:status", 12, "In Progress"));
+          $getRoot().clear().append(paragraph);
+        },
+        { discrete: true }
+      )
     );
 
     await waitFor(() => expect(asked).toContain("task:12:status"), { timeout: 4000 });

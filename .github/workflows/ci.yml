@@ -2,7 +2,8 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, dev]
+    # release/v*: a backport into an open release.
+    branches: [main, dev, "release/v*"]
   push:
     branches: [main, dev]
     # Skip app CI on docs-only pushes (the Documentation workflow handles those).

@@ -1,4 +1,4 @@
-"""Read a CSV, XLSX, XLS or ODS file into the shape a spreadsheet file holds.
+"""Read a CSV, XLSX, XLS, ODS or Numbers file into the shape a spreadsheet file holds.
 
 A text table is read here. A workbook is read in a worker process of its own
 (:mod:`app.services.sheet_worker`), held to a memory bound and a time limit
@@ -66,7 +66,7 @@ MAX_IMPORT_XLSX_BYTES: int = 100 * 1024 * 1024
 TEXT_TABLE_SUFFIXES = (".csv", ".tsv")
 
 #: Workbooks, read by the worker.
-WORKBOOK_SUFFIXES = (".xlsx", ".xlsm", ".xls", ".ods")
+WORKBOOK_SUFFIXES = (".xlsx", ".xlsm", ".xls", ".ods", ".numbers")
 
 
 def parse_spreadsheet_file(
@@ -119,15 +119,15 @@ _FORMULA_PARTS = re.compile(
     r"|(?<![A-Za-z0-9_.\u007f-\U0010ffff])"
     r"[A-Za-z_\u007f-\U0010ffff][A-Za-z0-9_.\u007f-\U0010ffff]*+!?"
 )
-#: Excel's mark on a function newer than its file format, which the grid
-#: does not spell.
-_FUNCTION_PREFIXES = re.compile(r"^(?:_xl(?:fn|ws)\.)+")
+#: Excel's mark on a function newer than its file format, and on a name a LET
+#: or LAMBDA makes up, which the grid does not spell.
+_FUNCTION_PREFIXES = re.compile(r"^(?:_xl(?:fn|ws|pm|op|eta)\.)+")
 
 
 class _Renamed:
     """The names a workbook's sheets were given on import, by the names they
     had: ``rewrite`` points a formula's references at them and drops
-    Excel's prefixes from its function names."""
+    Excel's prefixes from its names."""
 
     def __init__(self, names: list[str], sheets: list[dict[str, Any]]) -> None:
         self.exact: dict[str, str] = {}
@@ -323,7 +323,16 @@ def _parse_workbook(data: bytes, *, suffix: str) -> list[dict[str, Any]]:
     if len(read["sheets"]) > MAX_SHEETS:
         raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE)
     return [
-        {**sheet, "dimensions": _dimensions(*sheet["extent"])}
+        {
+            **sheet,
+            "dimensions": _dimensions(*sheet["extent"]),
+            # Cells read as the text they showed are read as a text table's are.
+            **(
+                {"cells": {key: _scalar(raw) for key, raw in sheet["cells"].items()}}
+                if sheet.get("text")
+                else {}
+            ),
+        }
         for sheet in read["sheets"]
     ]
 

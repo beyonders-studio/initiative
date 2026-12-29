@@ -3,6 +3,8 @@ Integration tests for file-version endpoints:
 upload new version, list versions, download a specific version, delete a version.
 """
 
+import json
+
 import pytest
 from httpx2 import AsyncClient
 from sqlmodel import select
@@ -17,7 +19,7 @@ from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.upload import Upload
 from app.services.storage import get_guild_storage
 from app.services.tenant import attachments as attachments_service
-from app.testing import create_resource_grant
+from app.testing import create_folder, create_resource_grant
 from app.testing.plugin_clients import install_headers, install_plugin
 
 PDF_BYTES = b"%PDF-1.4 first version body"
@@ -201,6 +203,47 @@ async def test_an_upload_starts_at_version_one_for_any_author(
         )
     ).all()
     assert {v.version_number for v in versions} == {1, 2}
+
+
+async def test_an_upload_is_shared_as_asked_and_numbered_beside_a_namesake(
+    client: AsyncClient, session: AsyncSession, acting_user
+) -> None:
+    """An upload is made with the sharing it sends, so it is never readable by
+    more people, not even for a moment; left out, the initiative's members
+    read it. A name a file in its folder has comes back numbered, as a move
+    numbers it, and the same name in another folder is free."""
+    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    trip = await create_folder(session, owner.initiative, owner.user, name="Trip")
+
+    def upload(name: str, *, folder_id: int | None = None, grants=None):
+        data = {"name": name, "initiative_id": str(owner.initiative.id)}
+        if folder_id is not None:
+            data["folder_id"] = str(folder_id)
+        if grants is not None:
+            data["grants"] = json.dumps(grants)
+        return client.post(
+            owner.g("/files/upload"),
+            headers=owner.headers,
+            data=data,
+            files={"file": ("plan.pdf", _TINY_PDF, "application/pdf")},
+        )
+
+    def sharing(response) -> set[tuple]:
+        assert response.status_code == 201, response.text
+        return {
+            (g["user_id"], g["all_initiative_members"], g["level"])
+            for g in response.json()["grants"]
+        }
+
+    private = await upload("Plan", grants=[])
+    assert sharing(private) == {(owner.user.id, False, "owner")}
+    assert private.json()["name"] == "Plan"
+    shared = await upload("Plan")
+    assert sharing(shared) == {(owner.user.id, False, "owner"), (None, True, "read")}
+    assert shared.json()["name"] == "Plan (1)"
+    filed = await upload("Plan", folder_id=trip.id)
+    assert filed.status_code == 201, filed.text
+    assert filed.json()["name"] == "Plan"
 
 
 async def test_a_plugin_copies_a_uploaded_file_under_its_uploader(

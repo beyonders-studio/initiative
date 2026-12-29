@@ -85,12 +85,25 @@ The things you open (projects, files, counter groups and the like) line up as ta
 
 - Select a tab to go back to it.
 - Select a tab's **X** to close it.
-- Right-click a tab for **Close others** or **Close all**.
+- Right-click a tab for **Close others**, **Close to the right**, **Close all** or **Copy link**.
 
 To change how many tabs it keeps:
 
 1. Open **My Settings → Preferences**.
 2. Set **Recent items in tab bar** to any number from 1 to 100.
+
+## Right-click anything
+
+Everything you can do something to has a menu on it, so archiving last month's finished deliveries doesn't mean opening each one to hunt for its **⋯**. Right-click a task, a file, a card on a board, a row in a table, a tag, a comment, a message or somebody's name, and you get what its **⋯** button and its own page offer. On a Mac, Control-click does the same. On a phone or tablet, press and hold it instead. From the keyboard on Windows or Linux, move to it and press the menu key or ++shift+f10++.
+
+The menu only holds what you're allowed to do, so somebody who can only read a project never sees **Delete** on it. **Archive** and **Delete** sit at the bottom in red, and **Delete** asks before it does anything. Deleted things wait in the trash for a while, so even that can be taken back.
+
+- Pick several things in a list, then right-click one of them, and the menu acts on all of them, with the same actions as the bar that appears when you pick them. Right-click something you didn't pick and you get its own menu, with your picks left as they were.
+- Right-click an empty part of a list for the list's own menu, with **New** at the top.
+- **Copy link** copies a link that opens in any browser, for anyone who can already see the thing.
+- In a browser, **Open in new tab** opens it in a browser tab. The desktop app and the phone apps have no browser tabs, so their menus leave it out.
+
+In the desktop app, right-clicking a text box, a link or a picture gives you the menu a browser would: **Cut**, **Copy** and **Paste**, the spelling suggestions for a word underlined in red, **Copy link** on a link, and **Copy image** on a picture.
 
 ## Keys worth knowing
 
@@ -100,6 +113,7 @@ To change how many tabs it keeps:
 | ++tab++ | In search, move between Tools, Members, Comments and Tags |
 | ++"Esc"++ | Close search or a dialog |
 | ++shift++ + click a column heading | Sort a table by one more column |
+| The menu key / ++shift+f10++ | On Windows or Linux, open the right-click menu of what you've moved to |
 
 The rest are on [Keyboard shortcuts](../reference/keyboard-shortcuts.md).
 

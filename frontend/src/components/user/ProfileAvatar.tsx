@@ -1,4 +1,5 @@
 import type { Presence, ProfileDecorationsOutput } from "@/api/generated/initiativeAPI.schemas";
+import { PersonContextMenu } from "@/components/connections/ConnectionActionsMenu";
 import { PresenceDot } from "@/components/user/PresenceDot";
 import { TintedFrame } from "@/components/user/TintedFrame";
 import { FRAME_INSET, FRAME_SIZE, resolveDecoration } from "@/lib/profileDecorations";
@@ -42,7 +43,8 @@ interface ProfileAvatarProps {
  * the wearer picks, which are drawn rather than fetched but cut to the same
  * hole. It carries no information, so it is
  * hidden from assistive technology; the presence dot is not, and says which
- * state it means in words rather than in colour alone.
+ * state it means in words rather than in colour alone. A right click or a
+ * long press on it opens what can be done about them.
  */
 export const ProfileAvatar = ({
   user,
@@ -55,42 +57,44 @@ export const ProfileAvatar = ({
   const frame = resolveDecoration(decorations?.frame, "frame");
 
   return (
-    <div
-      className={cn(
-        "relative shrink-0 rounded-full",
-        ring && !frame && "ring-4 ring-card",
-        className
-      )}
-    >
-      <Avatar className="h-full w-full">
-        <AvatarImage src={getAvatarSrc(user)} alt={getUserDisplayName(user, "")} />
-        <AvatarFallback userId={user?.id ?? undefined}>{getInitialsForUser(user)}</AvatarFallback>
-      </Avatar>
-      {frame ? (
-        frame.tint ? (
-          <TintedFrame
-            decoration={frame}
-            tint={decorations?.frame_tint}
-            className="pointer-events-none absolute max-w-none"
-            style={{ width: FRAME_SIZE, height: FRAME_SIZE, left: FRAME_INSET, top: FRAME_INSET }}
+    <PersonContextMenu user={user}>
+      <div
+        className={cn(
+          "relative shrink-0 rounded-full",
+          ring && !frame && "ring-4 ring-card",
+          className
+        )}
+      >
+        <Avatar className="h-full w-full">
+          <AvatarImage src={getAvatarSrc(user)} alt={getUserDisplayName(user, "")} />
+          <AvatarFallback userId={user?.id ?? undefined}>{getInitialsForUser(user)}</AvatarFallback>
+        </Avatar>
+        {frame ? (
+          frame.tint ? (
+            <TintedFrame
+              decoration={frame}
+              tint={decorations?.frame_tint}
+              className="pointer-events-none absolute max-w-none"
+              style={{ width: FRAME_SIZE, height: FRAME_SIZE, left: FRAME_INSET, top: FRAME_INSET }}
+            />
+          ) : (
+            <img
+              src={frame.src}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute max-w-none"
+              style={{ width: FRAME_SIZE, height: FRAME_SIZE, left: FRAME_INSET, top: FRAME_INSET }}
+            />
+          )
+        ) : null}
+        {presence && presence !== "offline" && !hidePresence ? (
+          <PresenceDot
+            presence={presence}
+            labelled
+            className="absolute right-0 bottom-0 size-1/4 ring-2 ring-background"
           />
-        ) : (
-          <img
-            src={frame.src}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute max-w-none"
-            style={{ width: FRAME_SIZE, height: FRAME_SIZE, left: FRAME_INSET, top: FRAME_INSET }}
-          />
-        )
-      ) : null}
-      {presence && presence !== "offline" && !hidePresence ? (
-        <PresenceDot
-          presence={presence}
-          labelled
-          className="absolute right-0 bottom-0 size-1/4 ring-2 ring-background"
-        />
-      ) : null}
-    </div>
+        ) : null}
+      </div>
+    </PersonContextMenu>
   );
 };

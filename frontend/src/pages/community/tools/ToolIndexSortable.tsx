@@ -26,8 +26,10 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import {
   createContext,
+  type DragEvent,
   type HTMLAttributes,
   type MouseEvent,
+  type MouseEventHandler,
   type ReactNode,
   type Ref,
   useCallback,
@@ -101,7 +103,7 @@ const useSortablePlace = (id: number, disabled = false) => {
 /**
  * One thing in a {@link SortableList}, dragged by the handle inside it. With
  * `anywhere`, a mouse or a finger drags it by any part of itself, and the
- * handle is for the keyboard too.
+ * handle is for the keyboard too; `"mouse"` leaves the finger to the handle.
  */
 export const SortableItem = ({
   id,
@@ -112,7 +114,7 @@ export const SortableItem = ({
 }: {
   id: number;
   disabled?: boolean;
-  anywhere?: boolean;
+  anywhere?: boolean | "mouse";
   className?: string;
   children: ReactNode;
 }) => {
@@ -124,7 +126,15 @@ export const SortableItem = ({
       className={cn(isDragging && "relative z-20 opacity-70", className)}
       data-move-key={id}
       // A key pressed on anything in it but the handle is not a drag's.
-      {...(anywhere ? listeners : {})}
+      {...(anywhere === "mouse"
+        ? {
+            onMouseDown: listeners?.onMouseDown as MouseEventHandler | undefined,
+            // A link or a picture would start the browser's own drag.
+            onDragStart: (event: DragEvent) => event.preventDefault(),
+          }
+        : anywhere
+          ? listeners
+          : {})}
     >
       <DragHandleContext.Provider value={handle}>{children}</DragHandleContext.Provider>
     </div>
@@ -230,20 +240,30 @@ type SortableCardsProps = {
   items: { id: number; card: ReactNode }[];
   /** Called with every id, in the order the drop left them. */
   onReorder: (orderedIds: number[]) => void;
+  /** The cards are drawn in a drag of the page's own, which moves them
+   *  elsewhere too and calls for the order itself. */
+  shared?: boolean;
   className: string;
 };
 
-export const SortableCards = ({ items, onReorder, className }: SortableCardsProps) => {
+export const SortableCards = ({ items, onReorder, shared, className }: SortableCardsProps) => {
   const ids = items.map((item) => item.id);
-  return (
+  const cards = (
+    <div className={className}>
+      {items.map((item) => (
+        <SortableItem key={item.id} id={item.id} anywhere={shared && "mouse"}>
+          {item.card}
+        </SortableItem>
+      ))}
+    </div>
+  );
+  return shared ? (
+    <SortableContext items={ids.map(String)} strategy={rectSortingStrategy}>
+      {cards}
+    </SortableContext>
+  ) : (
     <SortableList ids={ids} onMove={(from, to) => onReorder(arrayMove(ids, from, to))}>
-      <div className={className}>
-        {items.map((item) => (
-          <SortableItem key={item.id} id={item.id}>
-            {item.card}
-          </SortableItem>
-        ))}
-      </div>
+      {cards}
     </SortableList>
   );
 };

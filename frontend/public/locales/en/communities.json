@@ -301,6 +301,7 @@
     "ariaLabel": "Notifications",
     "taskAssignment": "{{taskTitle}} was assigned to you in {{projectName}}{{assignedBy}}.",
     "taskAssignmentBy": " by {{name}}",
+    "taskApprovalRequested": "{{name}} asks you to approve {{taskTitle}}.",
     "initiativeAdded": "You were added to the {{initiativeName}}.",
     "initiativeJoinRequested": "{{requester}} asked to join {{initiativeName}}.",
     "initiativeJoinApproved": "Your request to join {{initiativeName}} was approved.",

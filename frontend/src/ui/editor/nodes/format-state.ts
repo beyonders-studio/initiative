@@ -13,10 +13,10 @@ import {
 
 /**
  * How a shape or a picture is formatted beyond its own fields: its outline,
- * how it is turned, how see-through it is, its shadow, its alt text and how
- * text wraps around it. Kept as node state, so a setting left at its default
- * is not written at all and a document that never formats anything reads and
- * saves as it did.
+ * how it is turned, how see-through it is, its shadow, its alt text, how text
+ * wraps around it and its place among the layers. Kept as node state, so a
+ * setting left at its default is not written at all and a document that never
+ * formats anything reads and saves as it did.
  */
 
 export const DASHES = ["solid", "dash", "dot", "dash-dot"] as const;
@@ -99,6 +99,23 @@ const readWrap = (value: unknown): Wrap | null => {
     : null;
 };
 
+/** The farthest a layer's place goes either way from 0. */
+export const ORDER_LIMIT = 1_000_000_000;
+
+/** The group it is in: the same for each of its parts. */
+export interface Group {
+  id: string;
+  name: string;
+}
+
+const readName = (value: unknown) => (typeof value === "string" ? value.slice(0, 100) : "");
+
+const readGroup = (value: unknown): Group | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, name } = value as Record<string, unknown>;
+  return typeof id === "string" && id && id.length <= 64 ? { id, name: readName(name) } : null;
+};
+
 const FORMAT = {
   /** A kept color, as the color picker keeps it; empty for none. */
   outline: (value: unknown) => (typeof value === "string" ? value : ""),
@@ -123,6 +140,18 @@ const FORMAT = {
   lockAspect: (value: unknown) => (typeof value === "boolean" ? value : null),
   /** How text wraps around it, where it can ({@link $canWrap}). */
   wrap: readWrap,
+  /** Its place among what is behind or in front of the text with it: a higher
+   *  one is over a lower one, and of two the same, the later in the document
+   *  is over the other. Places are left between them (`layers.ts`), so moving
+   *  one changes that one alone. */
+  order: (value: unknown) => (whole(value, -ORDER_LIMIT, ORDER_LIMIT) ? value : 0),
+  /** What the list of layers calls it, where it was named there. */
+  name: readName,
+  /** Left out of the page and the exports, and kept in the list of layers. */
+  hidden: (value: unknown) => value === true,
+  /** Not moved, resized or changed on the page: a click goes through it. */
+  locked: (value: unknown) => value === true,
+  group: readGroup,
 };
 
 export type Format = { [Key in keyof typeof FORMAT]: ReturnType<(typeof FORMAT)[Key]> };
@@ -196,15 +225,24 @@ export function $setWrap(editor: LexicalEditor, node: LexicalNode, mode: WrapMod
   $setFormat(node, { wrap });
 }
 
-/** Mark a picture's or a shape's own element with how text wraps around it,
- *  for the page's CSS (`editor-theme.css`): one behind or in front of the
- *  text where it was put, kept inside the column by its `width`. */
-export function drawWrap(dom: HTMLElement, wrap: Wrap | null, width: number): void {
+/** Mark a picture's or a shape's own element with how text wraps around it
+ *  and its place among the layers, for the page's CSS (`editor-theme.css`):
+ *  one behind or in front of the text where it was put, kept inside the
+ *  column by its `width`. */
+export function drawPlace(
+  dom: HTMLElement,
+  { wrap, order, hidden, locked }: Format,
+  width: number
+): void {
   if (wrap) dom.dataset.wrap = wrap.mode;
   else delete dom.dataset.wrap;
+  dom.toggleAttribute("data-left-out", hidden);
+  dom.toggleAttribute("data-locked", locked);
   const at = wrap && "x" in wrap ? wrap : null;
   const set = (name: string, px: number | undefined) =>
     px === undefined ? dom.style.removeProperty(name) : dom.style.setProperty(name, `${px}px`);
+  if (at && order) dom.style.setProperty("--order", String(order));
+  else dom.style.removeProperty("--order");
   set("--wrap-x", at?.x);
   set("--wrap-y", at?.y);
   set("--wrap-width", at ? width : undefined);

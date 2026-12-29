@@ -63,7 +63,16 @@
     "uploaded": "Fichier téléchargé.",
     "createError": "Impossible de créer le fichier.",
     "uploadError": "Impossible de télécharger le fichier.",
-    "somePermissionsFailed": "Fichier créé, mais certaines permissions n'ont pas pu être appliquées."
+    "somePermissionsFailed": "Fichier créé, mais certaines permissions n'ont pas pu être appliquées.",
+    "dropManyPrompt": "Dépose des fichiers ou des dossiers ici, ou",
+    "many": {
+      "count_one": "{{count}} fichier",
+      "count_other": "{{count}} fichiers",
+      "folders_one": "Du dossier {{names}}",
+      "folders_other": "Des dossiers {{names}}"
+    },
+    "uploadMany_one": "Envoyer {{count}} fichier",
+    "uploadMany_other": "Envoyer {{count}} fichiers"
   },
   "createWizard": {
     "title": "Ajouter un fichier",
@@ -194,6 +203,7 @@
     "maxRowsReached": "Insérer ici pousserait des cellules au-delà de la dernière ligne possible.",
     "maxColumnsReached": "Insérer ici pousserait des cellules au-delà de la dernière colonne possible.",
     "sortMergedBlocked": "Annulez la fusion des cellules qui couvrent plusieurs lignes avant de trier.",
+    "savedValue": "Cette formule utilise une fonction qui n’existe pas ici. Elle peut afficher la valeur enregistrée dans le fichier d’origine, qui ne se met pas à jour.",
     "cutUnderWidget": "Déplacez le widget hors de ces cellules avant de les déplacer.",
     "widget": {
       "insert": "Widget"
@@ -305,13 +315,15 @@
     "toSheet": {
       "xlsx": "Il devient une feuille de calcul que vous pouvez modifier ici. Ses feuilles, valeurs, formules, remplissages, bordures et formats de nombre sont conservés ; les graphiques, images et macros ne le sont pas.",
       "ods": "Il devient une feuille de calcul que vous pouvez modifier ici. Ses feuilles, valeurs et formules sont conservées ; la mise en forme ne l'est pas.",
+      "numbers": "Il devient une feuille de calcul que vous pouvez modifier ici. Chaque tableau devient une feuille, avec ses valeurs, formules, remplissages et formats de nombre. Les graphiques, les images et les zones de texte ne sont pas conservés, et un fichier d'une ancienne version de Numbers n'apporte que ses valeurs.",
       "values": "Il devient une feuille de calcul que vous pouvez modifier ici. Ses feuilles et ses valeurs sont conservées. Les formules deviennent les valeurs qu'elles affichent, et la mise en forme n'est pas conservée.",
       "table": "Il devient une feuille de calcul que vous pouvez modifier ici, ses lignes et colonnes formant une seule feuille."
     },
     "toDocument": {
       "markdown": "Il devient un document que vous pouvez modifier ici. Les titres, listes, tableaux, liens et la mise en forme du texte sont conservés.",
       "text": "Il devient un document que vous pouvez modifier ici, son texte en paragraphes.",
-      "word": "Il devient un document que vous pouvez modifier ici. Les titres, la mise en forme du texte, les listes, les tableaux, les liens et les images sont conservés. La mise en page, les en-têtes et pieds de page, les notes de bas de page, les commentaires et les zones de texte ne le sont pas, et les modifications suivies arrivent acceptées."
+      "word": "Il devient un document que vous pouvez modifier ici. Les titres, couleurs, polices, espacements, listes, tableaux, liens, images, zones de texte et notes de bas de page sont conservés, ainsi que le papier, les marges et les en-têtes et pieds de page d'un fichier Word. Les commentaires ne le sont pas, et les modifications suivies arrivent acceptées.",
+      "pages": "Il devient un document que vous pouvez modifier ici. La mise en forme du texte, les polices, les couleurs, les listes, les tableaux, les liens, les images, les zones de texte, les notes de bas de page, les en-têtes et les pieds de page sont conservés, ainsi que les titres qui utilisent les noms de style anglais de Pages. La mise en page, les commentaires et les graphiques ne le sont pas."
     },
     "replaces": "Le fichier téléversé et ses versions précédentes sont remplacés. L'export vous redonne un fichier quand vous en avez besoin.",
     "confirm": "Convertir",
@@ -347,7 +359,7 @@
     "syncing": "Synchronisation du tableau blanc…"
   },
   "createFirst": "Commencer à écrire",
-  "dropToUpload": "Dépose pour envoyer un fichier",
+  "dropToUpload": "Dépose pour envoyer des fichiers ou des dossiers",
   "error": "Un problème est survenu",
   "newFile": "Nouveau fichier",
   "noFiles": "Aucun fichier pour l'instant",
@@ -423,9 +435,6 @@
     "ownOrder": "Ordre de la collection",
     "newestFirst": "Plus récents d’abord",
     "oldestFirst": "Plus anciens d’abord",
-    "views": {
-      "label": "Vue"
-    },
     "groups": {
       "untagged": "Sans étiquette",
       "count_one": "{{count}} fichier",
@@ -437,7 +446,8 @@
       "finished_other": "{{count}} fichiers ajoutés",
       "finishedWithFailures": "{{done}} ajoutés, {{failed}} en échec",
       "dismiss": "Fermer",
-      "tooLarge": "plus volumineux que ce que ce serveur accepte"
+      "tooLarge": "plus volumineux que ce que ce serveur accepte",
+      "title": "Envoyer dans {{name}}"
     },
     "backToFiles": "Retour aux fichiers",
     "notFound": "Collection introuvable",
@@ -447,12 +457,7 @@
     "error": "Impossible de modifier la collection",
     "properties": {
       "description": "Ce que chaque fichier de cette collection peut porter ici : ses valeurs appartiennent à la collection, pas au fichier.",
-      "create": "Nouvelle propriété",
-      "edit": "Modifier la propriété",
-      "delete": "Supprimer la propriété",
-      "deleteTitle": "Supprimer cette propriété ?",
       "deleteBody": "La propriété et la valeur de chaque fichier dans cette collection seront supprimées.",
-      "none": "Aucune propriété pour l'instant",
       "heading": "Dans cette collection",
       "saveError": "Impossible d'enregistrer la valeur",
       "of": "Propriétés de {{name}}"
@@ -480,6 +485,7 @@
       "title": "Ce que demande {{name}}",
       "description": "Chaque fichier ajouté à cette collection commence avec ces valeurs.",
       "confirm": "Continuer"
-    }
+    },
+    "uploadFolder": "Envoyer un dossier"
   }
 }

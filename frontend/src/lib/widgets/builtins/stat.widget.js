@@ -369,7 +369,10 @@ function render(data, config, context) {
   const name = (row) =>
     labelAt !== undefined && row[labelAt] !== null ? String(row[labelAt]) : undefined;
   const values = rows.map(number);
-  const total = values.reduce((sum, value) => sum + value, 0);
+  // A running number already counts everything before each row, so the latest
+  // row is the whole of it.
+  const runs = data.columns?.[valueAt]?.running === true;
+  const total = runs ? values[values.length - 1] : values.reduce((sum, value) => sum + value, 0);
   const heading = data.columns?.[valueAt] ? data.columns[valueAt].name : undefined;
 
   // A label that orders — a date — makes this a time series: report the total,
@@ -381,9 +384,9 @@ function render(data, config, context) {
       : false;
 
   /** The row the options name, the largest or the first, or none for a total.
-   *  A time series always reports its total. */
+   *  A time series and a running number always report their total. */
   const leadOf = (set) => {
-    if (overTime || !set.length) return undefined;
+    if (overTime || runs || !set.length) return undefined;
     if (pick === "first") return set[0];
     if (pick !== "largest") return undefined;
     let best = set[0];
@@ -412,7 +415,7 @@ function render(data, config, context) {
     let running = 0;
     const climbed = [];
     for (const row of ordered) {
-      running += number(row);
+      running = runs ? number(row) : running + number(row);
       if (typeof row[labelAt] === "number") climbed.push({ t: row[labelAt], y: running });
     }
     const node = aimed(

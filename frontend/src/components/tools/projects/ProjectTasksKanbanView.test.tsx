@@ -186,7 +186,9 @@ describe("a board grouped by type", () => {
     await answer(user);
 
     await waitFor(() =>
-      expect(patched).toEqual([{ task_type_id: 9, task_status_id: DOING.id, tag_ids: [7] }])
+      expect(patched).toEqual([
+        { task_type_id: 9, task_status_id: DOING.id, tags: [{ tag_id: 7 }] },
+      ])
     );
     await waitFor(() => expect(onDragEnd).toHaveBeenCalledTimes(1));
   });
@@ -198,7 +200,9 @@ describe("a board grouped by type", () => {
     await answer(user);
 
     await waitFor(() =>
-      expect(patched).toEqual([{ task_type_id: 9, task_status_id: DOING.id, tag_ids: [7] }])
+      expect(patched).toEqual([
+        { task_type_id: 9, task_status_id: DOING.id, tags: [{ tag_id: 7 }] },
+      ])
     );
     expect(onDragCancel).toHaveBeenCalled();
     await waitFor(() => expect(onDragEnd).toHaveBeenCalledTimes(1));

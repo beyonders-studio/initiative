@@ -528,13 +528,15 @@ def build_tool(
         if item_kind not in codes:
             raise PluginToolError(f"{item_kind} has no kind code")
         # Every item holds a conversation and is put away when finished
-        # with, as a tool does.
+        # with, as a tool does. One right under the tool holds its
+        # properties.
         children.append(
             PluginKind(
                 item_kind,
                 codes[item_kind],
                 commentable=True,
                 archivable=True,
+                properties=parent_key == key,
                 table_name=tables[item_key].name,
             )
         )

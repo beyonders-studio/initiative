@@ -15,6 +15,7 @@
  */
 
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderPage } from "@/__tests__/helpers/render";
@@ -94,7 +95,7 @@ beforeEach(() => {
   ];
 });
 
-const tick = async (name: string) => (await screen.findByLabelText(name)).click();
+const tick = async (name: string) => userEvent.click(await screen.findByLabelText(name));
 
 describe("PluginPlacementPanel", () => {
   it("sends the selection the admin built, one tick at a time", async () => {
@@ -171,7 +172,7 @@ describe("PluginPlacementPanel", () => {
     expect(screen.getByRole("link", { name: "Roles in Marketing" })).toBeTruthy();
 
     // Choosing to pick keeps the current placements and stops placing new ones.
-    (await screen.findByLabelText("Only the initiatives I choose")).click();
+    await userEvent.click(await screen.findByLabelText("Only the initiatives I choose"));
     expect(await screen.findByLabelText("Platform")).toBeChecked();
     expect(screen.getByLabelText("Marketing")).toBeChecked();
     await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: [1, 2] }]));
@@ -181,9 +182,9 @@ describe("PluginPlacementPanel", () => {
     loading = true;
     renderPage(() => <PluginPlacementPanel plugin={plugin([])} />);
 
-    (await screen.findByLabelText("Every initiative")).click();
+    await userEvent.click(await screen.findByLabelText("Every initiative"));
     await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: "all" }]));
-    (await screen.findByLabelText("Only the initiatives I choose")).click();
+    await userEvent.click(await screen.findByLabelText("Only the initiatives I choose"));
     await waitFor(() =>
       expect(sent).toEqual([{ placed_initiative_ids: "all" }, { placed_initiative_ids: [1, 2] }])
     );
@@ -193,7 +194,7 @@ describe("PluginPlacementPanel", () => {
     renderPage(() => <PluginPlacementPanel plugin={plugin([1, 2])} />);
 
     expect(await screen.findByLabelText("Only the initiatives I choose")).toBeChecked();
-    (await screen.findByLabelText("Every initiative")).click();
+    await userEvent.click(await screen.findByLabelText("Every initiative"));
     await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: "all" }]));
   });
 

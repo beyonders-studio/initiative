@@ -14,8 +14,8 @@ says it faster.
 
 Run the steps in order. Only `## [Unreleased]` is ever edited: a released
 section is what shipped, so leave its words alone, typos included.
-`scripts/promote.sh` stamps `[Unreleased]` with the version at release, and
-refuses to release while it is empty.
+The release (Actions → Release) stamps `[Unreleased]` with the version, and
+refuses to cut one while it is empty.
 
 ## 1. Gather
 

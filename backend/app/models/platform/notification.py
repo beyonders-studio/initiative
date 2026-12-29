@@ -8,6 +8,8 @@ from sqlmodel import Field, Index, SQLModel
 
 class NotificationType(str, Enum):
     task_assignment = "task_assignment"
+    #: Somebody asked the recipient to approve a task.
+    task_approval_requested = "task_approval_requested"
     #: The overdue digest: every task still overdue, on the account's schedule.
     overdue_tasks = "overdue_tasks"
     #: The coming-up digest: tasks due and events starting before the next one.

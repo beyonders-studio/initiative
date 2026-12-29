@@ -5,8 +5,10 @@ import { useTranslation } from "react-i18next";
 
 import { type TaskListRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { HomeWidgetCard, HomeWidgetNotice } from "@/components/home/HomeWidgetCard";
+import { InCommunity } from "@/components/home/InCommunity";
 import { globalTaskColumns } from "@/components/tasks/globalTaskColumns";
 import { TaskFilters } from "@/components/tasks/TaskFilters";
+import { TaskContextMenu } from "@/components/tools/projects/TaskMenu";
 import { ToolFilterButton, ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useFocusPreferences } from "@/hooks/useFocusSummary";
@@ -282,6 +284,13 @@ export const TasksWidget = ({ options, onOptionsChange, onConfigure }: HomeWidge
             enableResetSorting
             enableColumnVisibilityDropdown
             fill
+            // A row says nothing of who may change its task, so its menu
+            // offers what reading it allows.
+            rowMenu={(task) => (
+              <InCommunity communityId={task.community_id}>
+                <TaskContextMenu task={task} canEdit={false} />
+              </InCommunity>
+            )}
           />
         )}
       </div>

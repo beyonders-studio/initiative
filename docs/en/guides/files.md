@@ -16,7 +16,7 @@ Files live inside an [initiative](initiatives.md), the shared space a group work
 | **Spreadsheet** | Rows, columns and formulas, for numbers and lists. |
 | **Whiteboard** | A blank canvas for boxes, arrows and doodles. |
 | **Smart link** | A page that shows something kept somewhere else, like a video or a shared design. |
-| Upload | Anything from your computer that isn't a program: PDFs, Word and Excel files, photos, fonts, 3D models, zips. |
+| Upload | Anything from your computer that isn't a program: PDFs, Word and Excel files, Pages and Numbers files, photos, fonts, 3D models, zips. |
 
 Making files takes a role in the initiative that can create them. If you don't see **New file**, your role can't, and an initiative manager can change that (see [Initiative roles](../sharing/initiative-roles.md)).
 
@@ -42,11 +42,22 @@ Any file goes except a program. Big ones are fine: a large file goes up in piece
 1. Open the initiative's **Files** tab.
 2. Select **New file**.
 3. Select the **Upload file** tab.
-4. Drop the file on the box, or select **Choose a file** and pick it.
+4. Drop the file on the box, or select **Choose files** and pick it.
 5. Change the **Title** if you like. It starts as the file's name.
-6. Select **Upload file**.
+6. Optional: under **Attached**, find anything in the initiative to attach the file to, a project or a task, say.
+7. Select **Upload file**.
 
-It's faster to drag the file from your desktop onto the **Files** page, anywhere at all: **New file** opens on the **Upload file** tab with the file already in it.
+It's faster to drag the file from your desktop onto the **Files** page, anywhere at all: **New file** opens on the **Upload file** tab with the file already in it. A name another file in the folder already has gets a number, **Minutes (1)**, so nothing is overwritten.
+
+## Upload many files or a whole folder
+
+Drag the whole stack of photos, or the **Trip** folder itself, onto the **Files** page. **New file** opens saying how many files are coming and from which folders. Pick who can open them and what they're attached to, then select **Upload**. Every file is named after itself.
+
+- Each folder you drop becomes a folder in Files, with its folders inside it, in the folder the list has open. Where one of that name is already there, the files go into it.
+- They go up three at a time, with a bar above the list. Any file that didn't make it is named there, with why.
+- Hidden files your computer leaves in folders, like **.DS_Store**, **Thumbs.db** and **desktop.ini**, stay behind.
+
+Nothing to drag, on a phone say? On the **Upload file** tab, select **Choose files** and pick several, or **Choose a folder** where your browser offers it.
 
 Each upload wears its category's icon and its format on a badge (**PSD**, **ZIP**, **TTF**), so the layered poster doesn't look like the minutes.
 
@@ -136,11 +147,15 @@ The budget arrived as an Excel file and the minutes as a Word file, and three pe
 |---|---|---|
 | Excel (`.xlsx`) | Spreadsheet | Sheets, values, formulas, fills, borders and number formats. Charts, pictures and macros stay behind. |
 | OpenDocument (`.ods`) | Spreadsheet | Sheets, values and formulas. Formatting stays behind. |
+| Numbers (`.numbers`) | Spreadsheet | Each table as a sheet, with its values, formulas, fills and number formats. Charts, pictures and text boxes stay behind. A file from an old version of Numbers brings its values only. |
 | Older Excel (`.xls`) | Spreadsheet | Sheets and values. A formula arrives as the number it showed. |
 | CSV, TSV | Spreadsheet | The rows and columns, as one sheet. |
-| Word (`.docx`), OpenDocument (`.odt`) | Text document | Headings, formatting, lists, tables, links and pictures. Page layout, headers and footers, footnotes, comments and text boxes stay behind. Tracked changes arrive accepted. |
+| Word (`.docx`), OpenDocument (`.odt`) | Text document | Headings, colors, fonts, spacing, lists and their bullets, tables and their column widths, links, pictures and how the text wraps around them, text boxes, footnotes, and the paper and margins. A Word file brings its headers and footers too. A color becomes the nearest of the ready-made ones, so it reads well on a light or dark page. A text box becomes a shape with its text inside. One with a list, a table, a picture, a link or a footnote in it goes into the text instead, after the paragraph it was beside. Comments stay behind. Tracked changes arrive accepted. |
+| Pages (`.pages`) | Text document | Text formatting, fonts, sizes, colors, lists, tables, links, pictures, text boxes, footnotes, headers and footers, and headings that use Pages' English style names. Text in a table keeps its words only. Page layout, comments and charts stay behind. |
 | Markdown (`.md`) | Text document | Headings, lists, tables, links and formatting. |
 | Plain text (`.txt`) | Text document | The text, as paragraphs. |
+
+A Pages or Numbers file locked with a password converts once you remove the password in its own app and upload it again.
 
 Converting replaces the upload and all its earlier versions, and the dialog says so before anything happens. **Edit** shows only to people who can edit the file, and only on the newest version. When you need a Word or Excel file again, [export it](#download-a-copy-in-another-format).
 
@@ -181,7 +196,11 @@ Spreadsheets cover the everyday essentials. One holds up to 64 sheets, each up t
 2. Type `=` and the formula, like `=SUM(B2:B20)`.
 3. Press ++enter++.
 
-Click other cells while you type to point at them, and a formula can read another sheet: `=SUM(Data!A1:A20)`. **Insert** › **Insert function** adds the common ones (**SUM**, **AVERAGE**, **MIN**, **MAX**, **COUNT**, **IF**, **ROUND** and a few more). Select a range first and an aggregate like **SUM** fills it in for you. The usual spreadsheet functions all work when typed.
+Click other cells while you type to point at them, and a formula can read another sheet: `=SUM(Data!A1:A20)`. **Insert** › **Insert function** adds the common ones (**SUM**, **AVERAGE**, **MIN**, **MAX**, **COUNT**, **IF**, **ROUND** and a few more). Select a range first and an aggregate like **SUM** fills it in for you. Type any other function by name: more than 400 work, `SUMIFS`, `XLOOKUP`, `FILTER` and `PMT` among them.
+
+`FILTER`, `SORT` and `UNIQUE` can give several results, which fill the empty cells below and beside the formula. If one of those cells holds something, the formula shows `#SPILL!` until you clear it.
+
+A cell with an orange corner uses a function Initiative doesn't have. It shows the value its file was saved with, and that value doesn't update.
 
 ### Add, rename, move or hide a sheet
 
@@ -252,10 +271,14 @@ To make a new file a template from the start, turn on **Save as template** in **
 
 ## Find a file
 
-Search, filters and the **Grid**, **List** and **Tags** views work as they do for every tool (see [Tools](tools.md)). Two filters are Files' own, under **Filters**:
+Search, filters, tags and the **Grid** and **List** views work as they do for every tool (see [Tools](tools.md)). Two filters are Files' own, under **Filters**:
 
 - **Filter by type** shows one category: documents, spreadsheets, pictures, PDFs, video, design files, 3D models, fonts, camera raw, code, e-books, CAD drawings, compressed files and more.
 - **Collection** shows the files in one [collection](collections.md).
+
+## Keep files in folders
+
+Files go in [folders](tools.md#folders), the way every tool's list does. One thing is Files' own: two files in the same folder can't share a name, so a **Budget** moved in beside another **Budget** becomes **Budget (1)**, the way your desktop does it.
 
 ## Put files in a collection
 
@@ -263,7 +286,7 @@ A collection gathers files that belong together, like the fall festival photos, 
 
 ## Attach a file to a project
 
-Attaching a file to a project puts it right beside the work it's for. Open the project's **Connections**, select **Add link**, find the file and pick **is attached to**. You can also drop a file from your computer onto the project's **Connections**, and the same dialog uploads and attaches it. See [Mentions & links](mentions-and-links.md#relations).
+Attaching a file to a project puts it right beside the work it's for. Open the project's **Connections**, select **Add link**, find the file and pick **is attached to**. You can also drop a file from your computer onto the project's **Connections**, and the same dialog uploads and attaches it. **New file** there makes one already attached. See [Mentions & links](mentions-and-links.md#relations).
 
 ## Download a copy in another format
 
@@ -291,7 +314,7 @@ To export several at once, select **More actions** › **Select items** on the *
 
 To rename a file, type over its title at the top and select **Save**. **Settings** has the rest, in tabs:
 
-- **Details**: name, description, tags, metadata, and the **Comments** switch.
+- **Details**: name, description, tags, and the **Comments** switch.
 - **Access**: who can view, edit or own it. See [Sharing projects & files](../sharing/sharing-projects-and-files.md).
 - **Advanced**: **Duplicate** (here or into another initiative), **Export**, **Archive**, and **Delete**, which sends it to the trash.
 

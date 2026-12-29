@@ -10,7 +10,8 @@ const navigate = vi.fn(async (_to: unknown) => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   leave();
 });
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useRouter: () => ({ navigate }),
 }));
 

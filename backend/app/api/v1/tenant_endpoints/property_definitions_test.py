@@ -1,13 +1,14 @@
 """
 Integration tests for property definition endpoints.
 
-Covers /api/v1/property-definitions CRUD including:
-- RLS initiative isolation
-- Union-across-initiatives list behavior
-- Duplicate-name protection (per initiative)
+Covers /api/v1/property-definitions CRUD for a project's and a collection's
+properties, including:
+- One initiative's list at a time
+- Duplicate-name protection (per project or collection)
 - Option validation on create/update
 - Orphaned-value counting on PATCH
 - Cascade delete to attached values
+- Promoting properties to one of the initiative's tags
 - Deleting a property takes its conditions out of every saved filter
 """
 
@@ -24,18 +25,21 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.file import File
-from app.models.tenant.metadata import (
-    MetadataDefinition,
-    MetadataType,
-    MetadataValue,
-)
 from app.models.tenant.post import Post
+from app.models.tenant.property import (
+    PropertyDefinition,
+    PropertyType,
+    PropertyValue,
+)
 from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.models.tenant.tag import TagValue
 from app.models.tenant.tool_layout import ToolLayout
 from app.models.tenant.view_preference import ViewPreference
 from app.models.tenant.wiki import WikiPage
 from app.services import editor_engine
+from app.services.tenant.soft_delete import hard_purge_entity
 from app.testing import (
+    create_calendar,
     create_collection,
     create_file,
     create_initiative,
@@ -44,6 +48,7 @@ from app.testing import (
     create_property_definition,
     create_property_value,
     create_resource_grant,
+    create_tag,
     create_task,
     create_wiki,
     create_wiki_page,
@@ -55,30 +60,31 @@ from app.testing.factories import grant_role_permission
 async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Without ``initiative_id`` the list is the caller's accessible union —
-    definitions across every initiative they're in; with it, that
-    initiative's alone, even for a guild admin who sees them all. A select
-    needs distinct options; a name is unique within its initiative, so two
-    initiatives can each have their own; money names its currency and keeps
-    its amount; a counter keeps its settings and no other type does. A change
-    renames, recolours and moves one, ignores a type, and reports the values
-    a removed option orphans, which stay. Deleting one takes its values with
-    it."""
+    """The list is one initiative's, even for a guild admin who sees them
+    all. A select needs distinct options; a name is unique within its
+    project, so two projects can each have their own; money names its
+    currency and keeps its amount; a counter keeps its settings and no other
+    type does. A change renames, recolours and moves one, ignores a type, and
+    reports the values a removed option orphans, which stay. Deleting one
+    takes its values with it."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     url = a.g("/property-definitions")
     init_b = await create_initiative(session, a.guild, a.user, name="B")
-    defn_a = await create_property_definition(session, a.initiative, name="In A")
-    defn_b = await create_property_definition(session, init_b, name="In B")
+    project = await create_project(session, a.initiative, a.user)
+    elsewhere = await create_project(session, init_b, a.user)
+    defn_a = await create_property_definition(
+        session, a.initiative, name="In A", project=project
+    )
+    defn_b = await create_property_definition(
+        session, init_b, name="In B", project=elsewhere
+    )
 
     for initiative_id, expected in (
-        (None, {defn_a.id, defn_b.id}),
         (a.initiative.id, {defn_a.id}),
         (init_b.id, {defn_b.id}),
     ):
         response = await client.get(
-            url,
-            headers=a.headers,
-            params={"initiative_id": initiative_id} if initiative_id else {},
+            url, headers=a.headers, params={"initiative_id": initiative_id}
         )
         assert response.status_code == 200
         ids = {item["id"] for item in response.json()["items"]}
@@ -97,7 +103,8 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         payload: dict[str, Any] = {
             "name": "State",
             "type": "select",
-            "initiative_id": a.initiative.id,
+            "owner": "project",
+            "owner_id": project.id,
         }
         if options:
             payload["options"] = options
@@ -105,19 +112,22 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         assert response.status_code == 422, code
         assert response.json()["code"] == code
 
-    await create_property_definition(session, a.initiative, name="Priority")
-    priority = {"name": "priority", "type": "text"}
-    taken = await client.post(
-        url, headers=a.headers, json={**priority, "initiative_id": a.initiative.id}
+    await create_property_definition(
+        session, a.initiative, name="Priority", project=project
     )
+    priority = {"name": "priority", "type": "text"}
+    owned = {"owner": "project", "owner_id": project.id}
+    taken = await client.post(url, headers=a.headers, json={**priority, **owned})
     assert taken.status_code == 409
     assert taken.json()["code"] == "PROPERTY_NAME_ALREADY_EXISTS"
-    elsewhere = await client.post(
-        url, headers=a.headers, json={**priority, "initiative_id": init_b.id}
+    other = await client.post(
+        url,
+        headers=a.headers,
+        json={**priority, "owner": "project", "owner_id": elsewhere.id},
     )
-    assert elsewhere.status_code == 201
+    assert other.status_code == 201
 
-    money = {"name": "Deal", "type": "currency", "initiative_id": a.initiative.id}
+    money = {"name": "Deal", "type": "currency", **owned}
     unnamed = await client.post(url, headers=a.headers, json=money)
     assert unnamed.status_code == 422
     assert unnamed.json()["code"] == "PROPERTY_CURRENCY_REQUIRED"
@@ -126,7 +136,6 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     )
     assert created.status_code == 201, created.text
     deal_id = created.json()["id"]
-    project = await create_project(session, a.initiative, a.user)
     task = await create_task(session, project)
     written = await client.put(
         a.g(f"/properties/task/{task.id}"),
@@ -138,11 +147,11 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         (1234.56, "EUR")
     ]
     stored = await session.exec(
-        select(MetadataValue.value_number).where(MetadataValue.property_id == deal_id)
+        select(PropertyValue.value_number).where(PropertyValue.property_id == deal_id)
     )
     assert stored.one() == Decimal("1234.56")
 
-    counter = {"name": "Seats", "type": "counter", "initiative_id": a.initiative.id}
+    counter = {"name": "Seats", "type": "counter", **owned}
     defaults = {"step": 1, "min": None, "max": None, "initial": 0, "look": "number"}
     created = await client.post(url, headers=a.headers, json=counter)
     assert created.status_code == 201, created.text
@@ -188,7 +197,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     assert missing.json()["code"] == "PROPERTY_DEFINITION_NOT_FOUND"
 
     defn = await create_property_definition(
-        session, a.initiative, name="Old Name", position=0.0
+        session, a.initiative, name="Old Name", position=0.0, project=project
     )
     response = await client.patch(
         a.g(f"/property-definitions/{defn.id}"),
@@ -204,7 +213,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
 
     # The Update schema has no `type` field, so sending one is ignored.
     defn = await create_property_definition(
-        session, a.initiative, name="Immutable", type=MetadataType.text
+        session, a.initiative, name="Immutable", type=PropertyType.text, project=project
     )
     response = await client.patch(
         a.g(f"/property-definitions/{defn.id}"),
@@ -219,14 +228,15 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         session,
         a.initiative,
         name="Stage",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[
             {"value": "draft", "label": "Draft"},
             {"value": "live", "label": "Live"},
         ],
+        project=project,
     )
-    doc = await create_file(session, a.initiative, a.user)
-    await create_property_value(session, doc, stage, value_text="live")
+    staged = await create_task(session, project)
+    await create_property_value(session, staged, stage, value_text="live")
     response = await client.patch(
         a.g(f"/property-definitions/{stage.id}"),
         headers=a.headers,
@@ -235,27 +245,29 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     assert response.status_code == 200
     assert response.json()["orphaned_value_count"] >= 1
     orphan = await session.exec(
-        select(MetadataValue).where(
-            MetadataValue.property_id == stage.id,
-            MetadataValue.entity_type == "file",
-            MetadataValue.entity_id == doc.id,
+        select(PropertyValue).where(
+            PropertyValue.property_id == stage.id,
+            PropertyValue.entity_type == "task",
+            PropertyValue.entity_id == staged.id,
         )
     )
     assert orphan.one_or_none() is not None
 
-    meta = await create_property_definition(session, a.initiative, name="Meta")
-    await create_property_value(session, doc, meta, value_text="a doc value")
-    await create_property_value(session, task, meta, value_text="a task value")
+    meta = await create_property_definition(
+        session, a.initiative, name="Meta", project=project
+    )
+    await create_property_value(session, staged, meta, value_text="a value")
+    await create_property_value(session, task, meta, value_text="another value")
     response = await client.delete(
         a.g(f"/property-definitions/{meta.id}"), headers=a.headers
     )
     assert response.status_code == 204
     values = await session.exec(
-        select(MetadataValue).where(MetadataValue.property_id == meta.id)
+        select(PropertyValue).where(PropertyValue.property_id == meta.id)
     )
     assert values.all() == []
     defn_row = await session.exec(
-        select(MetadataDefinition).where(MetadataDefinition.id == meta.id)
+        select(PropertyDefinition).where(PropertyDefinition.id == meta.id)
     )
     assert defn_row.one_or_none() is None
 
@@ -263,17 +275,14 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
 async def test_who_may_make_and_reshape_a_definition(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A member of the initiative may make one — the membership check runs on
-    the routed request session against the active guild's schema, so a
-    legitimate member is not false-403'd by a lookup in the wrong schema. A
-    guild member outside it may not, and a guild admin may without an
-    initiative-member row. Offering a new option is part of filling a field
-    in; renaming it, changing or dropping its options or removing it is
-    setting the initiative up. A project's metadata is defined by whoever may
-    write its tasks: listed only with its project, unique by name there and
-    not among the initiative's properties, and gone with the project; nobody
-    types in a plug-in's types. A collection's field is made by whoever may
-    change the collection."""
+    """A project's properties are defined by whoever may write its tasks,
+    a guild admin with no initiative-member row among them, and not by a
+    member who only reads them or a guild member outside the initiative:
+    listed with the initiative's and with the project's alone, unique by name
+    there and not among the initiative's tags, and gone with the project;
+    nobody types in a plug-in's types. A collection's property is made,
+    renamed and removed by whoever may change the collection, managing the
+    initiative or not."""
     creator = await acting_user(guild_role=CommunityRole.member, initiative=True)
     member = await acting_user(
         guild_role=CommunityRole.member,
@@ -292,100 +301,63 @@ async def test_who_may_make_and_reshape_a_definition(
 
     async def listed(actor, **params) -> list[int]:
         found = await client.get(
-            actor.g("/property-definitions"), headers=actor.headers, params=params
+            actor.g("/property-definitions"),
+            headers=actor.headers,
+            params={"initiative_id": initiative.id, **params},
         )
         return [item["id"] for item in found.json()["items"]]
 
-    def text(name: str) -> dict[str, Any]:
-        return {
-            "name": name,
-            "type": "text",
-            "position": 1.0,
-            "initiative_id": initiative.id,
-        }
-
-    made = await create(member, text("Owner Tag"))
-    assert made.status_code == 201
-    data = made.json()
-    assert (data["name"], data["type"], data["initiative_id"]) == (
-        "Owner Tag",
-        "text",
-        initiative.id,
-    )
-    refused = await create(outsider, text("Foo"))
-    assert refused.status_code == 403
-    assert refused.json()["code"] == "PROPERTY_NOT_INITIATIVE_MEMBER"
-    admin_made = await create(guild_admin, text("Admin Field"))
-    assert admin_made.status_code == 201
-    assert admin_made.json()["initiative_id"] == initiative.id
-
-    stage = {"value": "todo", "label": "To do"}
-    defn = await create_property_definition(
-        session, initiative, type=MetadataType.select, options=[stage]
-    )
-    route = member.g(f"/property-definitions/{defn.id}")
-    added = [stage, {"value": "done", "label": "Done"}]
-    response = await client.patch(
-        route, headers=member.headers, json={"options": added}
-    )
-    assert response.status_code == 200, response.text
-    # Sent from a list that was already out of date, the other addition stays.
-    later = {"value": "later", "label": "Later"}
-    response = await client.patch(
-        route, headers=member.headers, json={"options": [later, stage]}
-    )
-    assert response.status_code == 200, response.text
-    options = response.json()["definition"]["options"]
-    assert [opt["value"] for opt in options] == ["todo", "done", "later"]
-    # An option already there is left as it is.
-    relabelled = {**stage, "label": "Backlog"}
-    response = await client.patch(
-        route, headers=member.headers, json={"options": [relabelled]}
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["definition"]["options"][0]["label"] == "To do"
-    response = await client.patch(route, headers=member.headers, json={"name": "New"})
-    assert response.status_code == 403
-    assert response.json()["code"] == "INITIATIVE_MANAGER_REQUIRED"
-    response = await client.delete(route, headers=member.headers)
-    assert response.status_code == 403
-    response = await client.patch(
-        route, headers=guild_admin.headers, json={"options": [added[1]]}
-    )
-    assert response.status_code == 200, response.text
-
     project = await create_project(session, initiative, creator.user)
     await create_resource_grant(session, project, all_initiative_members=True)
-    await create_property_definition(session, initiative, name="Points")
+    await create_tag(
+        session,
+        creator.guild,
+        initiative=initiative,
+        name="Points",
+        type=PropertyType.number,
+    )
     payload = {
         "name": "Points",
         "type": "number",
-        "initiative_id": initiative.id,
-        "project_id": project.id,
+        "owner": "project",
+        "owner_id": project.id,
     }
     refused = await create(member, payload)
     assert refused.status_code == 403, refused.text
+    refused = await create(outsider, payload)
+    assert refused.status_code == 404, refused.text
     created = await create(creator, payload)
     assert created.status_code == 201, created.text
-    assert created.json()["project_id"] == project.id
+    assert (created.json()["owner"], created.json()["owner_id"]) == (
+        "project",
+        project.id,
+    )
+    assert created.json()["initiative_id"] == initiative.id
     again = await create(creator, payload)
     assert again.status_code == 409, again.text
+    admin_made = await create(guild_admin, {**payload, "name": "Admin Field"})
+    assert admin_made.status_code == 201, admin_made.text
     for kind in ("link", "badge", "json"):
         plugins = await create(creator, {**payload, "name": kind, "type": kind})
         assert plugins.status_code == 422, plugins.text
     metadata_id = created.json()["id"]
-    assert metadata_id not in await listed(creator, initiative_id=initiative.id)
-    assert await listed(member, project_id=project.id) == [metadata_id]
+    assert metadata_id in await listed(creator)
+    # By name: Admin Field, then Points.
+    assert await listed(member, owner="project", owner_id=project.id) == [
+        admin_made.json()["id"],
+        metadata_id,
+    ]
     renamed = await client.patch(
         member.g(f"/property-definitions/{metadata_id}"),
         headers=member.headers,
         json={"name": "Effort"},
     )
     assert renamed.status_code == 403, renamed.text
-    await session.delete(project)
+    # Purging the project takes its properties, which no key ties to it.
+    await hard_purge_entity(session, project)
     await session.commit()
     gone = await session.exec(
-        select(MetadataDefinition).where(MetadataDefinition.id == metadata_id)
+        select(PropertyDefinition).where(PropertyDefinition.id == metadata_id)
     )
     assert gone.one_or_none() is None
 
@@ -397,8 +369,8 @@ async def test_who_may_make_and_reshape_a_definition(
     payload = {
         "name": "Rating",
         "type": "scale",
-        "initiative_id": initiative.id,
-        "collection_id": collection.id,
+        "owner": "collection",
+        "owner_id": collection.id,
     }
     refused = await create(member, payload)
     assert refused.status_code == 403
@@ -406,9 +378,11 @@ async def test_who_may_make_and_reshape_a_definition(
     created = await create(member, payload)
     assert created.status_code == 201, created.text
     field_id = created.json()["id"]
-    assert created.json()["collection_id"] == collection.id
-    assert field_id not in await listed(member, initiative_id=initiative.id)
-    assert await listed(member, collection_id=collection.id) == [field_id]
+    assert created.json()["owner"] == "collection"
+    assert field_id in await listed(member)
+    assert await listed(member, owner="collection", owner_id=collection.id) == [
+        field_id
+    ]
     # Not an initiative manager, and changing the collection is enough.
     renamed = await client.patch(
         member.g(f"/property-definitions/{field_id}"),
@@ -422,6 +396,148 @@ async def test_who_may_make_and_reshape_a_definition(
     assert removed.status_code == 204
 
 
+async def test_only_a_tool_in_an_initiative_has_properties(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """An initiative's calendar takes a property for its events; the
+    community's own calendar holds none, refused by the route and by the
+    table."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    ours = await create_calendar(session, a.initiative, a.user)
+    theirs = await create_calendar(session, a.initiative, a.user, initiative_id=None)
+
+    async def create(calendar):
+        return await client.post(
+            a.g("/property-definitions"),
+            headers=a.headers,
+            json={"name": "Room", "type": "text", "owner": "calendar"}
+            | {"owner_id": calendar.id},
+        )
+
+    made = await create(ours)
+    assert made.status_code == 201, made.text
+    assert made.json()["initiative_id"] == a.initiative.id
+    refused = await create(theirs)
+    assert refused.status_code == 400
+    assert refused.json()["code"] == "PROPERTY_COMMUNITY_TOOL"
+    with pytest.raises(DBAPIError):
+        await create_property_definition(
+            session, a.initiative, tool=("calendar", theirs.id), initiative_id=None
+        )
+    await session.rollback()
+
+
+async def test_a_tool_holds_properties_of_its_own(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A tool's own property has its one value on the tool itself: a project
+    holds a Status beside a Status column of its tasks, and a file, which has
+    no items, holds its own alone. Neither kind's value goes on the other's
+    row, a copy of the project keeps its own with its value, and a tool of the
+    community's own holds none."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    task = await create_task(session, a.project)
+    file = await create_file(session, a.initiative, a.user)
+    community_calendar = await create_calendar(
+        session, a.initiative, a.user, initiative_id=None
+    )
+    options = [{"value": "on_track", "label": "On track"}]
+
+    async def define(owner: str, owner_id: int, *, own: bool) -> Any:
+        return await client.post(
+            a.g("/property-definitions"),
+            headers=a.headers,
+            json={"name": "Status", "type": "select", "options": options}
+            | {"owner": owner, "owner_id": owner_id, "own": own},
+        )
+
+    async def write(target: str, entity_id: int, property_id: int) -> Any:
+        return await client.put(
+            a.g(f"/properties/{target}/{entity_id}"),
+            headers=a.headers,
+            json={"values": [{"property_id": property_id, "value": "on_track"}]},
+        )
+
+    own = await define("project", a.project.id, own=True)
+    assert own.status_code == 201, own.text
+    assert own.json()["own"] is True
+    column = await define("project", a.project.id, own=False)
+    assert column.status_code == 201, column.text
+    own_id, column_id = own.json()["id"], column.json()["id"]
+
+    assert (await write("project", a.project.id, own_id)).status_code == 200
+    assert (await write("task", task.id, column_id)).status_code == 200
+    for target, entity_id, property_id in (
+        ("task", task.id, own_id),
+        ("project", a.project.id, column_id),
+    ):
+        refused = await write(target, entity_id, property_id)
+        assert refused.status_code == 404
+        assert refused.json()["code"] == "PROPERTY_DEFINITION_NOT_FOUND"
+
+    read = await client.get(a.g(f"/projects/{a.project.id}"), headers=a.headers)
+    assert [(p["property_id"], p["value"]) for p in read.json()["properties"]] == [
+        (own_id, "on_track")
+    ]
+    listed = await client.get(
+        a.g("/property-definitions"),
+        headers=a.headers,
+        params={"owner": "project", "owner_id": a.project.id, "own": True},
+    )
+    assert [d["id"] for d in listed.json()["items"]] == [own_id]
+    grouped = await client.get(
+        a.g("/property-definitions/by-owner"),
+        headers=a.headers,
+        params={"initiative_id": a.initiative.id},
+    )
+    assert [
+        (group["own"], [d["id"] for d in group["definitions"]])
+        for group in grouped.json()["groups"]
+        if group["owner_id"] == a.project.id
+    ] == [(False, [column_id]), (True, [own_id])]
+
+    copied = await client.post(
+        a.g(f"/projects/{a.project.id}/duplicate"),
+        json={"name": "Copy"},
+        headers=a.headers,
+    )
+    assert copied.status_code == 201, copied.text
+    assert [(p["name"], p["value"]) for p in copied.json()["properties"]] == [
+        ("Status", "on_track")
+    ]
+    # A task's copy carries its column's value, not the project's of the name.
+    twin = await client.post(
+        a.g(f"/tasks/{task.id}/duplicate"), headers=a.headers, json={}
+    )
+    assert twin.status_code == 201, twin.text
+    assert [(p["property_id"], p["value"]) for p in twin.json()["properties"]] == [
+        (column_id, "on_track")
+    ]
+
+    assert (await define("file", file.id, own=False)).status_code == 404
+    made = await define("file", file.id, own=True)
+    assert made.status_code == 201, made.text
+    assert (await write("file", file.id, made.json()["id"])).status_code == 200
+    grouped = await client.get(
+        a.g("/property-definitions/by-owner"),
+        headers=a.headers,
+        params={"initiative_id": a.initiative.id},
+    )
+    assert [
+        (group["name"], group["own"], [d["id"] for d in group["definitions"]])
+        for group in grouped.json()["groups"]
+        if group["owner"] == "file"
+    ] == [(file.name, True, [made.json()["id"]])]
+    refused = await define("calendar", community_calendar.id, own=True)
+    assert refused.status_code == 400
+    assert refused.json()["code"] == "PROPERTY_COMMUNITY_TOOL"
+    with pytest.raises(DBAPIError):
+        await create_property_definition(
+            session, a.initiative, tool=("collection", file.id), own=True
+        )
+    await session.rollback()
+
+
 async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     client: AsyncClient, session: AsyncSession, acting_user, reading_as
 ):
@@ -431,7 +547,7 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     database holds the same line on the request's own login, with no route
     in front: the member reads B's property and can't make, change or delete
     one; on A the same statements land. What they may edit, they promote and
-    delete; the initiative's metadata is reshaped by its managers."""
+    delete."""
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
     member = await acting_user(
         guild_role=CommunityRole.member,
@@ -447,12 +563,11 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
         session, editable, user=member.user, level=ResourceAccessLevel.write
     )
     await create_resource_grant(session, readable, all_initiative_members=True)
-    metadata = await create_property_definition(session, initiative, name="Stage")
     alpha = await create_property_definition(
-        session, initiative, name="Points", type=MetadataType.number, project=editable
+        session, initiative, name="Points", type=PropertyType.number, project=editable
     )
     beta = await create_property_definition(
-        session, initiative, name="Effort", type=MetadataType.number, project=readable
+        session, initiative, name="Effort", type=PropertyType.number, project=readable
     )
 
     async def groups(actor) -> list[tuple]:
@@ -466,20 +581,15 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
             (
                 group["owner"],
                 group["name"],
-                group["can_edit"],
                 [definition["id"] for definition in group["definitions"]],
             )
             for group in listed.json()["groups"]
         ]
 
-    assert await groups(member) == [
-        ("initiative", None, False, [metadata.id]),
-        ("project", "Alpha", True, [alpha.id]),
-    ]
+    assert await groups(member) == [("project", "Alpha", [alpha.id])]
     assert await groups(admin) == [
-        ("initiative", None, True, [metadata.id]),
-        ("project", "Alpha", True, [alpha.id]),
-        ("project", "Beta", True, [beta.id]),
+        ("project", "Alpha", [alpha.id]),
+        ("project", "Beta", [beta.id]),
     ]
 
     url = member.g("/property-definitions")
@@ -501,39 +611,40 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     )
     assert promoted.status_code == 403, promoted.text
     kept = await session.exec(
-        select(MetadataDefinition.id).where(
-            col(MetadataDefinition.id).in_([alpha.id, beta.id])
+        select(PropertyDefinition.id).where(
+            col(PropertyDefinition.id).in_([alpha.id, beta.id])
         )
     )
     assert sorted(kept.all()) == sorted([alpha.id, beta.id])
 
     writer = await reading_as(member.user.id, owner.guild.id)
     seen = await writer.exec(
-        select(MetadataDefinition.id).where(
-            col(MetadataDefinition.id).in_([alpha.id, beta.id])
+        select(PropertyDefinition.id).where(
+            col(PropertyDefinition.id).in_([alpha.id, beta.id])
         )
     )
     assert sorted(seen.all()) == sorted([alpha.id, beta.id])
 
-    def renamed(definition: MetadataDefinition):
+    def renamed(definition: PropertyDefinition):
         return (
-            update(MetadataDefinition)
-            .where(col(MetadataDefinition.id) == definition.id)
+            update(PropertyDefinition)
+            .where(col(PropertyDefinition.id) == definition.id)
             .values(name="Renamed")
         )
 
     assert (await writer.exec(renamed(beta))).rowcount == 0
-    removed = delete(MetadataDefinition).where(col(MetadataDefinition.id) == beta.id)
+    removed = delete(PropertyDefinition).where(col(PropertyDefinition.id) == beta.id)
     assert (await writer.exec(removed)).rowcount == 0
     assert (await writer.exec(renamed(alpha))).rowcount == 1
     await writer.commit()
     for project, refused_insert in ((editable, False), (readable, True)):
         writer.add(
-            MetadataDefinition(
+            PropertyDefinition(
                 initiative_id=initiative.id,
-                project_id=project.id,
+                owner="project",
+                owner_id=project.id,
                 name=f"Made in {project.name}",
-                type=MetadataType.text,
+                type=PropertyType.text,
             )
         )
         if refused_insert:
@@ -552,9 +663,7 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     )
     assert promoted.status_code == 200, promoted.text
     moved = await session.exec(
-        select(MetadataValue.value_number).where(
-            MetadataValue.property_id == promoted.json()["id"]
-        )
+        select(TagValue.value_number).where(TagValue.tag_id == promoted.json()["id"])
     )
     assert moved.all() == [Decimal(3)]
     other = await create_property_definition(session, initiative, project=editable)
@@ -564,20 +673,15 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
         json={"initiative_id": initiative.id, "ids": [other.id]},
     )
     assert deleted.status_code == 204, deleted.text
-    refused = await client.post(
-        f"{url}/bulk-delete",
-        headers=member.headers,
-        json={"initiative_id": initiative.id, "ids": [metadata.id]},
-    )
-    assert refused.status_code == 403, refused.text
 
 
-async def test_promote_merges_properties_into_one_metadata_field(
+async def test_promote_merges_properties_into_one_tag(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Options join by value, values move with the newest kept where an item
-    holds several, layouts show the merged field once in their place, and the
-    sources go."""
+    """Properties of the initiative's projects and collections become its tag
+    of that name and type: options join by value, values move with the
+    newest kept where an item holds several, layouts show the tag once in
+    their place, and the sources go."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     initiative = a.initiative
     first = await create_project(session, initiative, a.user, name="One")
@@ -596,7 +700,7 @@ async def test_promote_merges_properties_into_one_metadata_field(
             session,
             initiative,
             name="Size",
-            type=MetadataType.select,
+            type=PropertyType.select,
             options=options(*values),
             **owner,
         )
@@ -621,11 +725,12 @@ async def test_promote_merges_properties_into_one_metadata_field(
         value_text="huge",
         updated_at=now - timedelta(days=1),
     )
-    existing = await create_property_definition(
+    existing = await create_tag(
         session,
-        initiative,
+        a.guild,
+        initiative=initiative,
         name="size",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=options("medium"),
     )
     laid_out = await client.put(
@@ -638,7 +743,7 @@ async def test_promote_merges_properties_into_one_metadata_field(
                 "columns": [
                     "title",
                     f"property:{sizes[0].id}",
-                    f"property:{existing.id}",
+                    f"tag:{existing.id}",
                 ]
             },
         },
@@ -648,17 +753,15 @@ async def test_promote_merges_properties_into_one_metadata_field(
     every = [size.id for size in sizes]
 
     number = await create_property_definition(
-        session, initiative, type=MetadataType.number, project=second
+        session, initiative, type=PropertyType.number, project=second
     )
-    await create_property_definition(
-        session, initiative, name="Count", type=MetadataType.number
+    await create_tag(
+        session, a.guild, initiative=initiative, name="Count", type=PropertyType.number
     )
     for ids, name, status_code, detail in (
         ([sizes[0].id, number.id], "Size", 400, "PROPERTY_PROMOTE_TYPES_DIFFER"),
-        # The initiative's own metadata is not a property to promote.
-        ([existing.id], "Size", 404, "PROPERTY_DEFINITION_NOT_FOUND"),
         # Of that name, but not of that type.
-        (every, "count", 409, "PROPERTY_NAME_ALREADY_EXISTS"),
+        (every, "count", 409, "TAG_NAME_ALREADY_EXISTS"),
     ):
         refused = await client.post(
             f"{url}/promote",
@@ -676,7 +779,7 @@ async def test_promote_merges_properties_into_one_metadata_field(
     assert promoted.status_code == 200, promoted.text
     merged = promoted.json()
     assert merged["id"] == existing.id
-    assert (merged["project_id"], merged["collection_id"]) == (None, None)
+    assert merged["initiative_id"] == initiative.id
     assert [option["value"] for option in merged["options"]] == [
         "medium",
         "small",
@@ -686,8 +789,8 @@ async def test_promote_merges_properties_into_one_metadata_field(
     ]
 
     values = await session.exec(
-        select(MetadataValue.entity_type, MetadataValue.value_text).where(
-            MetadataValue.property_id == existing.id
+        select(TagValue.entity_type, TagValue.value_text).where(
+            TagValue.tag_id == existing.id
         )
     )
     assert sorted(values.all()) == [
@@ -696,7 +799,7 @@ async def test_promote_merges_properties_into_one_metadata_field(
         ("task", "small"),
     ]
     gone = await session.exec(
-        select(MetadataDefinition.id).where(col(MetadataDefinition.id).in_(every))
+        select(PropertyDefinition.id).where(col(PropertyDefinition.id).in_(every))
     )
     assert gone.all() == []
     layout = await session.exec(
@@ -704,16 +807,16 @@ async def test_promote_merges_properties_into_one_metadata_field(
             ToolLayout.tool == "project", ToolLayout.tool_id == first.id
         )
     )
-    assert layout.one()["columns"] == ["title", f"property:{existing.id}"]
+    assert layout.one()["columns"] == ["title", f"tag:{existing.id}"]
 
 
 async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A collection's values are written by whoever may change it, and the
-    initiative's metadata only by whoever may edit the file: a value on a
-    file the reader only reads refuses the merge, and so does one on a file
-    they can't see; nothing changes."""
+    """A collection's values are written by whoever may change it, and a tag's
+    only by whoever may edit the file: a value on a file the reader only
+    reads refuses the merge, and so does one on a file they can't see;
+    nothing changes."""
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
     member = await acting_user(
         guild_role=CommunityRole.member,
@@ -736,10 +839,10 @@ async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
         session, owner.initiative, owner.user, files=[shared, hidden]
     )
     read_rating = await create_property_definition(
-        session, owner.initiative, type=MetadataType.scale, collection=read_wall
+        session, owner.initiative, type=PropertyType.scale, collection=read_wall
     )
     rating = await create_property_definition(
-        session, owner.initiative, type=MetadataType.scale, collection=wall
+        session, owner.initiative, type=PropertyType.scale, collection=wall
     )
     await create_property_value(
         session, readonly, read_rating, value_number=Decimal(50)
@@ -761,10 +864,10 @@ async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
         assert refused.json()["code"] == "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
     kept = await session.exec(
         select(
-            MetadataValue.property_id,
-            MetadataValue.entity_id,
-            MetadataValue.value_number,
-        ).where(col(MetadataValue.property_id).in_([read_rating.id, rating.id]))
+            PropertyValue.property_id,
+            PropertyValue.entity_id,
+            PropertyValue.value_number,
+        ).where(col(PropertyValue.property_id).in_([read_rating.id, rating.id]))
     )
     assert sorted(kept.all()) == sorted(
         [
@@ -774,8 +877,8 @@ async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
         ]
     )
     definitions = await session.exec(
-        select(MetadataDefinition.id).where(
-            MetadataDefinition.initiative_id == owner.initiative.id
+        select(PropertyDefinition.id).where(
+            PropertyDefinition.initiative_id == owner.initiative.id
         )
     )
     assert sorted(definitions.all()) == sorted([read_rating.id, rating.id])
@@ -840,18 +943,25 @@ def _view(**filters: Any) -> dict[str, Any]:
     return {"layout": "table", "mode": None, "parts": {"table": {"filters": filters}}}
 
 
-async def _lasers(session: AsyncSession, initiative) -> tuple[Any, Any, dict, dict]:
-    """The initiative's "Device type" and "Next service", and a condition on
+async def _lasers(
+    session: AsyncSession, initiative, project
+) -> tuple[Any, Any, dict, dict]:
+    """The project's "Device type" and "Next service", and a condition on
     each: a laser, due for service."""
     device = await create_property_definition(
         session,
         initiative,
         name="Device type",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[{"value": "laser", "label": "Laser"}],
+        project=project,
     )
     service = await create_property_definition(
-        session, initiative, name="Next service", type=MetadataType.date
+        session,
+        initiative,
+        name="Next service",
+        type=PropertyType.date,
+        project=project,
     )
     laser = {"property_id": device.id, "op": "eq", "value": "laser"}
     due = {"property_id": service.id, "op": "lt", "value": "2026-11-29"}
@@ -895,9 +1005,9 @@ async def test_deleting_a_property_takes_its_conditions_out_of_every_saved_filte
         initiative=initiative,
         initiative_role="member",
     )
-    _, service, laser, due = await _lasers(session, initiative)
     live = await create_project(session, initiative, m.user, name="Lasers")
     shelved = await create_project(session, initiative, m.user, name="Old lasers")
+    _, service, laser, due = await _lasers(session, initiative, live)
     for project in (live, shelved):
         await _lay_out(
             client,
@@ -1015,8 +1125,8 @@ async def test_deleting_several_properties_is_previewed_then_takes_each_out(
         initiative=initiative,
         initiative_role="member",
     )
-    device, service, laser, due = await _lasers(session, initiative)
     project = await create_project(session, initiative, m.user)
+    device, service, laser, due = await _lasers(session, initiative, project)
     await _lay_out(
         client,
         m,
@@ -1067,15 +1177,16 @@ async def test_deleting_several_properties_is_previewed_then_takes_each_out(
     # Each view counts once, however many of the fields it filters on.
     both = await preview(m, service.id, device.id)
     assert both.json() == {"saved_views": 2 + 2 + 3}
-    # Only whoever may delete them is told.
+    # Only whoever may delete them is told: to a member who can't see the
+    # project, its properties are not there.
     refused = await preview(other, service.id)
-    assert refused.status_code == 403, refused.text
+    assert refused.status_code == 404, refused.text
 
+    big = await create_project(session, initiative, m.user)
     size = await create_property_definition(
-        session, initiative, name="Size", type=MetadataType.number
+        session, initiative, name="Size", type=PropertyType.number, project=big
     )
     large = {"property_id": size.id, "op": "gt", "value": 10}
-    big = await create_project(session, initiative, m.user)
     await _lay_out(
         client,
         m,

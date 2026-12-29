@@ -11,6 +11,7 @@ import {
   type ClipReader,
   clipFromSelection,
   clipMatchesClipboard,
+  filledCells,
   type HtmlReader,
   placeClip,
   rangeToHtml,
@@ -155,7 +156,7 @@ export const useSpreadsheetClipboard = ({
       display: (row, col) => {
         const v = cells.get(keyOf(row, col)) ?? null;
         const format = resolveCellFormat(row, col, formatting);
-        if (!isFormula(v)) return v == null ? null : formatStoredValue(v, format);
+        if (v !== null && !isFormula(v)) return formatStoredValue(v, format);
         const { value, error } = evaluator.evaluate(row, col);
         if (error) return error;
         return value == null ? null : formatCellValue(value, format);
@@ -183,6 +184,7 @@ export const useSpreadsheetClipboard = ({
   const takeClip = useCallback(
     (mode: ClipMode): Clip | null => {
       if (!activeSheet) return null;
+      const filled = filledCells(evaluator.results(activeSheet.id), takenRange);
       const taken = clipFromSelection(
         mode,
         {
@@ -191,14 +193,14 @@ export const useSpreadsheetClipboard = ({
           range: takenRange,
           merges: grid.blocks,
         },
-        clipReader
+        { ...clipReader, raw: (row, col) => clipReader.raw(row, col) ?? filled(row, col) }
       );
       // Held by id until the paste, so its formulas go on meaning the cells
       // they did while lines are added, moved or deleted meanwhile.
       const formulas = workbookFormulas(doc)(activeSheet.id);
       return { ...taken, cells: rewriteFormulas(taken.cells, (f) => storeFormula(f, formulas)) };
     },
-    [activeSheet, takenRange, grid, clipReader, doc]
+    [activeSheet, takenRange, grid, clipReader, evaluator, doc]
   );
 
   // Cut is driven from the keyboard because a non-editable grid gets no

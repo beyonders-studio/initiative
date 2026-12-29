@@ -193,7 +193,7 @@ async def seed() -> None:
     )
     print(
         f"  {len(ids['property_definitions'])} property definitions, "
-        f"{len(ids['property_values'])} property values"
+        f"{len(ids['tag_values'])} tag values"
     )
     print(f"  {len(ids['comments'])} comments")
     print(

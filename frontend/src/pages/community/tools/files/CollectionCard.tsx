@@ -1,11 +1,24 @@
+import { Trash2 } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { CollectionRead } from "@/api/generated/initiativeAPI.schemas";
+import { type CollectionRead, ContentKind } from "@/api/generated/initiativeAPI.schemas";
+import {
+  CopyLinkEntry,
+  HistoryEntry,
+  menuGroups,
+  OpenEntries,
+} from "@/components/tools/ItemMenuEntries";
 import { ToolCard } from "@/components/tools/ToolCard";
+import { useDeleteCollection } from "@/hooks/useCollections";
 import { COLLECTION_ICON } from "@/lib/collections";
+import { toast } from "@/lib/mascotToast";
 import { collectionRoute } from "@/lib/tools";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
 import { Badge } from "@/ui/badge";
+import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenuContent } from "@/ui/context-menu";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { LazyImage } from "@/ui/lazy-image";
 import { fileIcon } from "@/ui/lib/fileIcon";
 import { cn } from "@/ui/lib/utils";
@@ -62,5 +75,53 @@ export const CollectionCard = ({ collection }: { collection: CollectionRead }) =
         {t("collections.fileCount", { count: collection.file_count })}
       </p>
     </ToolCard>
+  );
+};
+
+/** A collection's right-click menu in the strip: what its page's ⋯ offers
+ *  that needs no page under it. */
+export const CollectionContextMenu = ({ collection }: { collection: CollectionRead }) => {
+  const { t } = useTranslation("files");
+  const [trashing, setTrashing] = useState(false);
+  const trash = useDeleteCollection({
+    onSuccess: () => {
+      setTrashing(false);
+      toast.success(t("collections.trashed"));
+    },
+  });
+  const to = collectionRoute(collection.initiative_id, collection.id);
+  const canEdit = collection.can.edit;
+  return (
+    <>
+      <ContextMenuContent>
+        {menuGroups([
+          [<OpenEntries key="open" to={to} />],
+          [canEdit ? <HistoryEntry key="history" to={to} /> : null],
+          [<CopyLinkEntry key="link" kind={ContentKind.collection} id={collection.id} />],
+          [
+            canEdit ? (
+              <DropdownMenuItem
+                key="trash"
+                className="text-destructive"
+                onSelect={() => setTrashing(true)}
+              >
+                <Trash2 />
+                {t("collections.trash")}
+              </DropdownMenuItem>
+            ) : null,
+          ],
+        ])}
+      </ContextMenuContent>
+      <ConfirmDialog
+        open={trashing}
+        onOpenChange={setTrashing}
+        title={t("collections.trashTitle")}
+        description={t("collections.trashDescription")}
+        confirmLabel={t("collections.trash")}
+        isLoading={trash.isPending}
+        destructive
+        onConfirm={() => trash.mutate(collection.id)}
+      />
+    </>
   );
 };

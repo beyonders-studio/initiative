@@ -13,6 +13,10 @@
     "reminder": {
       "title": "Erinnerung",
       "body": "{{task}}"
+    },
+    "approvalRequested": {
+      "title": "Bitte um Freigabe",
+      "body": "{{asker}} bittet dich, {{title}} freizugeben"
     }
   },
   "comingUp": {

@@ -36,7 +36,7 @@ from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.form import Form, FormResponse, FormVersion
-from app.models.tenant.metadata import MetadataDefinition
+from app.models.tenant.property import PropertyDefinition
 from app.schemas.tenant.form import FormQuestionDraft, FormSectionDraft
 from app.schemas.tenant.import_envelopes import (
     FormEnvelopeResponse,
@@ -55,7 +55,7 @@ from app.services.export.envelope import envelope, record
 from app.services.export.i18n import et, export_locale
 from app.services.export.property_values import property_export_dict
 from app.services.permissions import EXPORT_ACCESS
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.forms import sections_of
 
@@ -70,7 +70,7 @@ class LoadedForm:
 
     form: Form
     versions: list[FormVersion]
-    definitions: dict[int, MetadataDefinition]
+    definitions: dict[int, PropertyDefinition]
     responses: list[FormResponse]
     answers: dict[int, list[PropertySummary]]
     #: Each respondent's handle and the name they set here, by user id. A
@@ -187,9 +187,9 @@ async def _load(session: AsyncSession, form: Form) -> LoadedForm:
         {
             definition.id: definition
             for definition in await session.exec(
-                select(MetadataDefinition).where(
+                select(PropertyDefinition).where(
                     ids_in(
-                        col(MetadataDefinition.form_version_id),
+                        col(PropertyDefinition.form_version_id),
                         [version.id for version in versions],
                     )
                 )
@@ -212,8 +212,8 @@ async def _load(session: AsyncSession, form: Form) -> LoadedForm:
         ).all()
     )
     await tags_service.annotate_tags(session, responses)
-    await metadata_service.annotate_properties(session, responses)
-    answers = await metadata_service.summaries_by_id(
+    await properties_service.annotate_properties(session, responses)
+    answers = await properties_service.summaries_by_id(
         session, "form_response", [r.id for r in responses], answers=True
     )
     respondents = (
@@ -232,7 +232,7 @@ async def _load(session: AsyncSession, form: Form) -> LoadedForm:
 
 
 def _sections(
-    version: FormVersion, definitions: dict[int, MetadataDefinition]
+    version: FormVersion, definitions: dict[int, PropertyDefinition]
 ) -> list[dict[str, Any]]:
     """A version's sections as the builder saves a draft: each question with
     what it asks written in full."""

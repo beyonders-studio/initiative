@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from app.core.references import (
     MAX_ENTITY_ID,
+    NOT_REFERENCEABLE,
     format_ref,
     kind_for_trigger,
     parse_ref,
@@ -21,7 +22,7 @@ def test_a_reference_reads_back_as_what_was_written():
     case; whether the community has it is asked where it is resolved. Anything
     else names nothing."""
     for entity_type in SearchEntityType:
-        if entity_type is SearchEntityType.comment:
+        if entity_type in NOT_REFERENCEABLE:
             continue
         assert parse_ref(format_ref(entity_type, 12)) == (entity_type, 12)
     assert parse_ref(f"task:{MAX_ENTITY_ID}") == (SearchEntityType.task, MAX_ENTITY_ID)

@@ -7,6 +7,7 @@
  * things are named, and that is an argument.
  */
 
+import type { BulkResponse } from "@/api/generated/initiativeAPI.schemas";
 import {
   type EndpointRef,
   type RelationshipCreate,
@@ -15,6 +16,7 @@ import {
 } from "@/api/generated/initiativeAPI.schemas";
 import {
   createRelationship as createRelationshipRequest,
+  createRelationships,
   removeRelationship as removeRelationshipRequest,
   replaceRelationshipSlice,
 } from "@/api/generated/relationships/relationships";
@@ -44,6 +46,22 @@ export const relate = async (
     source,
     relationship_type: relationshipType,
     target,
+  });
+
+/** Link each of many things of one kind to each of `targets`: every link or
+ *  none, and one already there left as it is. */
+export const relateMany = (
+  communityId: number,
+  sourceType: EndpointKind,
+  sourceIds: number[],
+  targets: EndpointRef[],
+  relationshipType: RelationshipType = RelationshipType.attached
+): Promise<BulkResponse> =>
+  createRelationships(communityId, {
+    source_type: sourceType,
+    source_ids: sourceIds,
+    relationship_type: relationshipType,
+    targets: targets.map(({ type, id }) => ({ type, id })),
   });
 
 /**

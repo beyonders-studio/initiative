@@ -171,15 +171,17 @@ async def _idea(session: AsyncSession, task_id: int) -> CaseView | None:
 
 async def _subject(session: AsyncSession, task_id: int) -> dict[str, object]:
     """The case's subject, from the references it was opened with: the task's
-    values for the case fields that name it."""
+    tags' values for the case fields that name it."""
     from app.core.intake import CaseField
-    from app.services.tenant.metadata import summaries_by_id
+    from app.services.tenant import tags as tags_service
 
     values = {
         summary.name: summary.value
-        for summary in (await summaries_by_id(session, "task", [task_id])).get(
-            task_id, []
-        )
+        for summary in (
+            await tags_service.tags_for(
+                session, tags_service.TAG_LINKS["task"], [task_id]
+            )
+        ).get(task_id, [])
     }
 
     def whole(name: str) -> int | None:

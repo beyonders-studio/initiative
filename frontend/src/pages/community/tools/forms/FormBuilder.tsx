@@ -49,6 +49,7 @@ import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import { Checkbox } from "@/ui/checkbox";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import {
   Dialog,
   DialogContent,
@@ -294,101 +295,115 @@ const SectionEditor = ({
       ...section,
       questions: section.questions.map((question, i) => (i === at ? next : question)),
     });
+  const duplicateAt = (at: number) =>
+    onChange({
+      ...section,
+      questions: [
+        ...section.questions.slice(0, at + 1),
+        duplicateQuestion(section.questions[at]),
+        ...section.questions.slice(at + 1),
+      ],
+    });
+  const removeAt = (at: number) =>
+    onChange({ ...section, questions: section.questions.filter((_, i) => i !== at) });
+  const sectionMenu = onRemove ? (
+    <DropdownMenuItem onSelect={onRemove} className="text-destructive">
+      <Trash2 />
+      {t("builder.deleteSection")}
+    </DropdownMenuItem>
+  ) : null;
 
   return (
-    <Card
-      ref={sortable.setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(sortable.transform),
-        transition: sortable.transition,
+    // A right click on the section or on one of its questions opens its ⋯.
+    <ContextMenuArea
+      menu={(key) => {
+        if (key === section.key) return <ContextMenuContent>{sectionMenu}</ContextMenuContent>;
+        const at = section.questions.findIndex((question) => question.key === key);
+        return at === -1 ? null : (
+          <ContextMenuContent>
+            <QuestionMenu onDuplicate={() => duplicateAt(at)} onRemove={() => removeAt(at)} />
+          </ContextMenuContent>
+        );
       }}
-      className={cn(sortable.isDragging && "opacity-80 shadow-md")}
     >
-      <CardHeader className="space-y-3">
-        <div className="flex items-start gap-2">
-          <DragHandle label={t("builder.moveSection", { name })} sortable={sortable} />
-          <div className="min-w-0 flex-1 space-y-2">
-            <Input
-              value={section.title}
-              onChange={(event) => onChange({ ...section, title: event.target.value })}
-              placeholder={t("builder.sectionTitlePlaceholder")}
-              aria-label={t("builder.sectionTitle")}
-              maxLength={255}
-              className="font-medium"
-            />
-            <Textarea
-              value={section.description}
-              onChange={(event) => onChange({ ...section, description: event.target.value })}
-              placeholder={t("builder.sectionDescriptionPlaceholder")}
-              aria-label={t("builder.sectionDescription")}
-              rows={2}
-              maxLength={10_000}
-            />
-          </div>
-          <RowActionsMenu subject={name}>
-            {onRemove ? (
-              <DropdownMenuItem onSelect={onRemove} className="text-destructive">
-                <Trash2 className="h-4 w-4" />
-                {t("builder.deleteSection")}
-              </DropdownMenuItem>
-            ) : null}
-          </RowActionsMenu>
-        </div>
-        {index > 0 ? (
-          <ShowWhenEditor
-            section={section}
-            choices={choicesBefore(sections, index)}
-            onChange={(show_when) => onChange({ ...section, show_when })}
-          />
-        ) : null}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={(event) => {
-            const next = moved(section.questions, (question) => question.key, event);
-            if (next) onChange({ ...section, questions: next });
-          }}
-        >
-          <SortableContext
-            items={section.questions.map((question) => question.key)}
-            strategy={verticalListSortingStrategy}
-          >
-            {section.questions.map((question, at) => (
-              <QuestionEditor
-                key={question.key}
-                question={question}
-                initiativeId={form.initiative_id}
-                onChange={(next) => setQuestion(at, next)}
-                onDuplicate={() =>
-                  onChange({
-                    ...section,
-                    questions: [
-                      ...section.questions.slice(0, at + 1),
-                      duplicateQuestion(question),
-                      ...section.questions.slice(at + 1),
-                    ],
-                  })
-                }
-                onRemove={() =>
-                  onChange({ ...section, questions: section.questions.filter((_, i) => i !== at) })
-                }
+      <Card
+        ref={sortable.setNodeRef}
+        style={{
+          transform: CSS.Transform.toString(sortable.transform),
+          transition: sortable.transition,
+        }}
+        className={cn(sortable.isDragging && "opacity-80 shadow-md")}
+      >
+        <CardHeader className="space-y-3" data-menu-item={sectionMenu ? section.key : undefined}>
+          <div className="flex items-start gap-2">
+            <DragHandle label={t("builder.moveSection", { name })} sortable={sortable} />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Input
+                value={section.title}
+                onChange={(event) => onChange({ ...section, title: event.target.value })}
+                placeholder={t("builder.sectionTitlePlaceholder")}
+                aria-label={t("builder.sectionTitle")}
+                maxLength={255}
+                className="font-medium"
               />
-            ))}
-          </SortableContext>
-        </DndContext>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onChange({ ...section, questions: [...section.questions, newQuestion()] })}
-        >
-          <Plus className="h-4 w-4" />
-          {t("builder.addQuestion")}
-        </Button>
-      </CardContent>
-    </Card>
+              <Textarea
+                value={section.description}
+                onChange={(event) => onChange({ ...section, description: event.target.value })}
+                placeholder={t("builder.sectionDescriptionPlaceholder")}
+                aria-label={t("builder.sectionDescription")}
+                rows={2}
+                maxLength={10_000}
+              />
+            </div>
+            <RowActionsMenu subject={name}>{sectionMenu}</RowActionsMenu>
+          </div>
+          {index > 0 ? (
+            <ShowWhenEditor
+              section={section}
+              choices={choicesBefore(sections, index)}
+              onChange={(show_when) => onChange({ ...section, show_when })}
+            />
+          ) : null}
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={(event) => {
+              const next = moved(section.questions, (question) => question.key, event);
+              if (next) onChange({ ...section, questions: next });
+            }}
+          >
+            <SortableContext
+              items={section.questions.map((question) => question.key)}
+              strategy={verticalListSortingStrategy}
+            >
+              {section.questions.map((question, at) => (
+                <QuestionEditor
+                  key={question.key}
+                  question={question}
+                  initiativeId={form.initiative_id}
+                  onChange={(next) => setQuestion(at, next)}
+                  onDuplicate={() => duplicateAt(at)}
+                  onRemove={() => removeAt(at)}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              onChange({ ...section, questions: [...section.questions, newQuestion()] })
+            }
+          >
+            <Plus className="h-4 w-4" />
+            {t("builder.addQuestion")}
+          </Button>
+        </CardContent>
+      </Card>
+    </ContextMenuArea>
   );
 };
 
@@ -468,6 +483,29 @@ const ShowWhenEditor = ({
   );
 };
 
+/** A question's ⋯, and its right click. */
+const QuestionMenu = ({
+  onDuplicate,
+  onRemove,
+}: {
+  onDuplicate: () => void;
+  onRemove: () => void;
+}) => {
+  const { t } = useTranslation("forms");
+  return (
+    <>
+      <DropdownMenuItem onSelect={onDuplicate}>
+        <Copy />
+        {t("builder.duplicate")}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={onRemove} className="text-destructive">
+        <Trash2 />
+        {t("builder.delete")}
+      </DropdownMenuItem>
+    </>
+  );
+};
+
 /** One question: what it asks, the kind of answer, its options or settings,
  *  its help, and whether it must be answered. */
 const QuestionEditor = ({
@@ -492,6 +530,7 @@ const QuestionEditor = ({
   return (
     <div
       ref={sortable.setNodeRef}
+      data-menu-item={question.key}
       style={{
         transform: CSS.Transform.toString(sortable.transform),
         transition: sortable.transition,
@@ -527,14 +566,7 @@ const QuestionEditor = ({
           />
         </div>
         <RowActionsMenu subject={name}>
-          <DropdownMenuItem onSelect={onDuplicate}>
-            <Copy className="h-4 w-4" />
-            {t("builder.duplicate")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onRemove} className="text-destructive">
-            <Trash2 className="h-4 w-4" />
-            {t("builder.delete")}
-          </DropdownMenuItem>
+          <QuestionMenu onDuplicate={onDuplicate} onRemove={onRemove} />
         </RowActionsMenu>
       </div>
 

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { useState } from "react";
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildInitiative,
+  buildPropertySummary,
   buildWiki,
   buildWikiPage,
   initiativeCan,
@@ -162,12 +163,12 @@ describe("naming a wiki page", () => {
 
     await screen.findByDisplayValue("Step 1");
     // Well past the rename debounce, so what is held is settled.
-    await vi.advanceTimersByTimeAsync(3000);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
 
-    await router.navigate({ href: addressOf({ ...PARAMS, pageId: "12" }) });
+    await act(() => router.navigate({ href: addressOf({ ...PARAMS, pageId: "12" }) }));
 
     await waitFor(() => expect(screen.getByLabelText("Title").getAttribute("value")).toBe(""));
-    await vi.advanceTimersByTimeAsync(3000);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
 
     expect(patches).toEqual([]);
     expect(pages["12"].title).toBe("");
@@ -181,7 +182,7 @@ describe("naming a wiki page", () => {
     const input = await screen.findByDisplayValue("Step 1");
     await user.clear(input);
     await user.type(input, "Step one");
-    await vi.advanceTimersByTimeAsync(3000);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
 
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).toEqual({ pageId: "11", body: { title: "Step one" } });
@@ -195,8 +196,8 @@ describe("naming a wiki page", () => {
     await screen.findByDisplayValue("Step 1");
     await user.click(await screen.findByRole("button", { name: "edit the body" }));
     // Away before the body's own pause is out.
-    await router.navigate({ href: addressOf({ ...PARAMS, pageId: "12" }) });
-    await vi.advanceTimersByTimeAsync(5000);
+    await act(() => router.navigate({ href: addressOf({ ...PARAMS, pageId: "12" }) }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
 
     expect(patches.filter((patch) => patch.pageId === "12")).toEqual([]);
   });
@@ -234,7 +235,7 @@ describe("putting the eye back on", () => {
       content: { root: { children: [{ type: "text", text: "written elsewhere" }] } },
       updated_at: "2026-02-01T00:00:00.000Z",
     };
-    await queryClient.invalidateQueries();
+    await act(() => queryClient.invalidateQueries());
 
     await waitFor(() => expect(shownBody()).toContain("written elsewhere"));
   });
@@ -293,7 +294,8 @@ describe("a wiki's look and its pages' exports", () => {
     renderPageView();
 
     await user.click(await screen.findByRole("button", { name: "More actions" }));
-    (await screen.findByRole("menuitem", { name: "Export as" })).focus();
+    const exportAs = await screen.findByRole("menuitem", { name: "Export as" });
+    act(() => exportAs.focus());
     await user.keyboard("{ArrowRight}");
     await user.click(await screen.findByRole("menuitem", { name: "PDF document" }));
 
@@ -344,5 +346,22 @@ describe("moderating a page", () => {
     expect(await screen.findByRole("menuitem", { name: "Warn…" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Clear reactions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Lock comments" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a wiki page's properties", () => {
+  it("are read under its title, not in the drawer its tags open in", async () => {
+    reading();
+    pages["11"] = {
+      ...pages["11"],
+      properties: [
+        buildPropertySummary({ name: "Reviewed by", value: "Ada", owner: "wiki", owner_id: 3 }),
+      ],
+    };
+    renderPageView();
+
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Properties" })).toHaveTextContent("Reviewed by");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

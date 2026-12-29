@@ -40,7 +40,7 @@ import { listLayoutLooks } from "@/ui/layouts/looks";
 import { listFormat } from "@/ui/lib/intl";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
-import { asksForMetadata, RequiredMetadataDialog } from "./RequiredMetadataDialog";
+import { asksForProperties, RequiredPropertiesDialog } from "./RequiredPropertiesDialog";
 
 interface AddToCollectionDialogProps {
   initiativeId: number;
@@ -65,7 +65,7 @@ type Start =
  * Put files in a collection: one of the initiative's the reader may change,
  * or a new one made of them. A collection is never made empty, so making one
  * is always making it of these files. A new one is named, then started blank,
- * as a ready-made shape (its lists and metadata), or with the shape of another
+ * as a ready-made shape (its lists and properties), or with the shape of another
  * collection in the initiative.
  */
 export const AddToCollectionDialog = ({
@@ -121,7 +121,7 @@ export const AddToCollectionDialog = ({
     create.mutate(body);
   };
 
-  /** A glimpse of what a shape brings: the lists it shows, then its metadata. */
+  /** A glimpse of what a shape brings: the lists it shows, then its properties. */
   const brings = (entry: CollectionShapeEntry) => {
     const lists = entry.lists.map((kind) => t(listLayoutLooks[kind].labelKey as never));
     const names = listFormat(i18n.language, { type: "conjunction" });
@@ -136,10 +136,10 @@ export const AddToCollectionDialog = ({
         <span className="sr-only">
           {t("collections.shapes.lists", { lists: names.format(lists) })}
         </span>
-        {entry.metadata.length > 0 ? (
+        {entry.properties.length > 0 ? (
           <span className="block">
             {t("collections.shapes.properties", {
-              properties: names.format(entry.metadata.map((each) => each.name)),
+              properties: names.format(entry.properties.map((each) => each.name)),
             })}
           </span>
         ) : null}
@@ -289,7 +289,7 @@ const AddToOne = ({
     try {
       const layouts = await readLayouts(instanceTarget("collection", collection.id));
       const keys = requiredKeys(detailLayoutOf(layouts, "file") as StoredRegions | null);
-      if (asksForMetadata(collection, keys)) setAsking(keys);
+      if (asksForProperties(collection, keys)) setAsking(keys);
       else add.mutate({ fileIds });
     } catch (error) {
       toast.error(getErrorMessage(error, "files:collections.error"));
@@ -308,7 +308,7 @@ const AddToOne = ({
         <COLLECTION_ICON className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{collection.name}</span>
       </Button>
-      <RequiredMetadataDialog
+      <RequiredPropertiesDialog
         collection={collection}
         keys={asking ?? []}
         open={asking !== null}
@@ -316,7 +316,7 @@ const AddToOne = ({
           if (!open) setAsking(null);
         }}
         pending={add.isPending}
-        onConfirm={(metadata) => add.mutate({ fileIds, metadata })}
+        onConfirm={(values) => add.mutate({ fileIds, properties: values })}
       />
     </>
   );

@@ -27,7 +27,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field, StringConstraints
 
-from app.core.tools import METADATA_TARGETS
+from app.core.tools import PLUGIN_VALUE_TARGETS
 from app.models.tenant.credits import KEY_MAX_LENGTH, MAX_METERS, METER_PATTERN
 from app.schemas.base import DecimalNumber, RawTextStr, SanitizedBaseModel
 
@@ -35,19 +35,19 @@ __all__ = [
     "CreditSpendRead",
     "CreditSpendRequest",
     "InstallationCreditsRead",
-    "MetadataTarget",
     "PluginConnectionRead",
     "PluginConnectionToken",
     "PluginConnectionsResponse",
     "PluginInstallConfigRead",
     "PluginInstallationEvent",
     "PluginMemberConfigRead",
-    "PluginMetadataItem",
-    "PluginMetadataItems",
-    "PluginMetadataValues",
-    "PluginMetadataWrite",
+    "PluginPropertyItem",
+    "PluginPropertyItems",
+    "PluginPropertyValues",
+    "PluginPropertyWrite",
     "PluginStatusRead",
     "PluginStatusReport",
+    "PluginValueTarget",
 ]
 
 
@@ -161,15 +161,15 @@ class PluginInstallationEvent(SanitizedBaseModel):
     initiative_id: int | None = None
 
 
-MetadataTarget = Enum(
-    "MetadataTarget", {name: name for name in METADATA_TARGETS}, type=str
+PluginValueTarget = Enum(
+    "PluginValueTarget", {name: name for name in PLUGIN_VALUE_TARGETS}, type=str
 )
-MetadataTarget.__doc__ = (
+PluginValueTarget.__doc__ = (
     "What a plug-in keeps values on: an item, or ``plugin``, its own install."
 )
 
 
-class PluginMetadataItem(SanitizedBaseModel):
+class PluginPropertyItem(SanitizedBaseModel):
     """The values one install keeps on one item, by key."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
@@ -179,13 +179,13 @@ class PluginMetadataItem(SanitizedBaseModel):
     values: dict[str, Any] = {}
 
 
-class PluginMetadataItems(SanitizedBaseModel):
+class PluginPropertyItems(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    items: list[PluginMetadataItem] = []
+    items: list[PluginPropertyItem] = []
 
 
-class PluginMetadataWrite(SanitizedBaseModel):
+class PluginPropertyWrite(SanitizedBaseModel):
     """A change to one item's values, or to the install's own: ``values`` sets
     them by key, a ``null`` removing its key; ``upsert`` adds a list field's
     elements by key, or merges each into the element with its ``ref``; and
@@ -193,14 +193,14 @@ class PluginMetadataWrite(SanitizedBaseModel):
     one of the three, each key in one. ``entity_id`` names the item; the
     install's own values need none."""
 
-    entity_type: MetadataTarget
+    entity_type: PluginValueTarget
     entity_id: int | None = None
     values: dict[str, Any] | None = None
     upsert: dict[str, Any] | None = None
     remove: dict[str, Any] | None = None
 
 
-class PluginMetadataValues(SanitizedBaseModel):
+class PluginPropertyValues(SanitizedBaseModel):
     """Every value the install keeps on the item, after a write."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)

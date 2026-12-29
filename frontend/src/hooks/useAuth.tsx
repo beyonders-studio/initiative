@@ -62,6 +62,7 @@ import { stepUpWithPasskey as presentPasskeyForStepUp } from "@/lib/passkeys";
 import { forgetPhoneWidgets } from "@/lib/phoneWidgets";
 import { forgetPushOnThisDevice } from "@/lib/pushRegistration";
 import { queryClient } from "@/lib/queryClient";
+import { forgetUploads } from "@/lib/uploadQueue";
 import { clearUploadToken } from "@/lib/uploadToken";
 import { prefetchViewPreferences } from "@/lib/viewPreferences";
 
@@ -169,10 +170,12 @@ const beginSession = () => {
 };
 
 /** Drop every answer held for the account that was here: the requests still in
- *  the air, the query cache, and the copy of it kept on the device. */
+ *  the air, the query cache, the uploads it queued, and the copy of the cache
+ *  kept on the device. */
 const forgetAccountData = () => {
   void queryClient.cancelQueries();
   queryClient.clear();
+  forgetUploads();
   void purgeOfflineCache();
 };
 

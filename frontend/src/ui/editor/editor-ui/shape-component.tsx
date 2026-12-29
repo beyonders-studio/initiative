@@ -7,7 +7,6 @@ import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
-import { mergeRegister } from "@lexical/utils";
 import { drawingFrameRotation, transformDrawingPoint } from "@quirekit/drawing-geometry";
 import {
   $getNodeByKey,
@@ -15,10 +14,7 @@ import {
   $getSelection,
   $isNodeSelection,
   $setSelection,
-  CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
-  KEY_BACKSPACE_COMMAND,
-  KEY_DELETE_COMMAND,
   KEY_ENTER_COMMAND,
   type LexicalEditor,
   type NodeKey,
@@ -26,34 +22,26 @@ import {
   RootNode,
   TextNode,
 } from "lexical";
-import { PaintBucketIcon, PanelRightOpen } from "lucide-react";
-import { type PointerEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { PaintBucketIcon } from "lucide-react";
+import { type PointerEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { ColorTrigger } from "@/ui/cell-format-controls";
+import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import { useNestedEditorState } from "@/ui/editor/editor-hooks/use-nested-editor-state";
+import { ArrangeButtons, PopUpBar } from "@/ui/editor/editor-ui/arrange-buttons";
 import {
   type FormatChange,
-  FormatPanel,
-  GroupHeading,
+  LineEnds,
   OutlinePopover,
-  useEditAltText,
   WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
-import { pressedOn, Resizer } from "@/ui/editor/editor-ui/resizer";
-import {
-  $canWrap,
-  $setFormat,
-  $setWrap,
-  dashArray,
-  type Format,
-  LINE_END_TYPES,
-  type LineEnd,
-  shadowCss,
-  turnCss,
-  type WrapMode,
-} from "@/ui/editor/nodes/format-state";
+import { Resizer } from "@/ui/editor/editor-ui/resizer";
+import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
+import { drawSpacing } from "@/ui/editor/extensions/paragraph-spacing-extension";
+import { $changeFormat, $selectedObjects } from "@/ui/editor/layers";
+import { dashArray, type Format, shadowCss, turnCss } from "@/ui/editor/nodes/format-state";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { colorCss, colorInk } from "@/ui/lib/colors";
@@ -71,7 +59,6 @@ import {
 } from "@/ui/preset-shapes";
 import { ShapeGallery, ShapeIcon } from "@/ui/shape-gallery";
 import { useFileTheme } from "@/ui/theme";
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 
 /** What a path is filled with: the shape's fill, or nothing, or the fill
  *  lightened or darkened where the standard asks (a cube's sides). The
@@ -81,65 +68,6 @@ const pathFill = (fill: string | undefined, mode: DrawnPath["fill"]) => {
   if (mode === "norm") return fill;
   const toward = mode.startsWith("lighten") ? "white" : "black";
   return `color-mix(in srgb, ${fill} ${mode.endsWith("Less") ? 80 : 60}%, ${toward})`;
-};
-
-/** A line's arrowheads, at its start and at its end side by side, each drawn
- *  on a short line as it would end. */
-const LineEnds = ({ format, onChange }: { format: Format; onChange: FormatChange }) => {
-  const { t } = useTranslation("editor");
-  const id = useId();
-  const ends = (["headEnd", "tailEnd"] as const).map((end) => (
-    <div key={end} className="grid content-start gap-1">
-      <GroupHeading id={`${id}-${end}`}>
-        {t(end === "headEnd" ? "arrowStart" : "arrowEnd")}
-      </GroupHeading>
-      <ToggleGroup
-        type="single"
-        aria-labelledby={`${id}-${end}`}
-        className="grid grid-cols-2"
-        value={format[end]?.type ?? "none"}
-        onValueChange={(type) =>
-          type &&
-          onChange({
-            [end]:
-              type === "none"
-                ? null
-                : { width: "med", length: "med", ...format[end], type: type as LineEnd["type"] },
-          })
-        }
-      >
-        {(["none", ...LINE_END_TYPES] as const).map((type) => {
-          const sample = drawPreset("line", 40, 0, {
-            [end]: type === "none" ? null : { type, width: "med", length: "med" },
-          });
-          const { x, width } = sample.bounds;
-          return (
-            <ToggleGroupItem
-              key={type}
-              value={type}
-              size="sm"
-              aria-label={t(`lineEnds.${type}`)}
-              className="[&_svg]:size-auto"
-            >
-              <svg aria-hidden width={40} height={12} viewBox={`${x} -6 ${width} 12`}>
-                <path d={sample.paths[0].d} stroke="currentColor" strokeWidth={1.5} />
-                {sample.markers.map((marker, index) => (
-                  <path
-                    key={index}
-                    d={marker.d}
-                    fill={marker.paint === "fill" ? "currentColor" : "none"}
-                    stroke={marker.paint === "stroke" ? "currentColor" : "none"}
-                    strokeWidth={1.5}
-                  />
-                ))}
-              </svg>
-            </ToggleGroupItem>
-          );
-        })}
-      </ToggleGroup>
-    </div>
-  ));
-  return <div className="grid grid-cols-2 gap-3">{ends}</div>;
 };
 
 /** A shape on the page, with its text inside it. Selected, it is resized and
@@ -172,14 +100,14 @@ export default function ShapeComponent({
   const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
   const editing = isEditable && mode === "editing";
   const fileTheme = useFileTheme();
-  const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
+  const [isSelected, setSelected] = useLexicalNodeSelection(nodeKey);
   const [writing, setWriting] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [formatting, setFormatting] = useState<boolean | "altText">(false);
-  useEditAltText(nodeKey, () => setFormatting("altText"));
-  // What a drag or a slider shows before it is let go and kept.
-  const [preview, setPreview] = useState<Partial<Format> | null>(null);
+  // What a drag, or the panel, shows before it is let go and kept.
+  const [dragged, setPreview] = useState<Partial<Format> | null>(null);
+  const previewed = useExtensionSignalValue(LayersExtension, "preview");
+  const preview = dragged ?? (isSelected ? previewed : null);
   const format = preview ? { ...stored, ...preview } : stored;
   const shapeRef = useRef<HTMLSpanElement | null>(null);
   const boxRef = useRef<HTMLSpanElement | null>(null);
@@ -216,24 +144,18 @@ export default function ShapeComponent({
     if ($isShapeNode(node) && node.getTextBodyState() !== next) node.setTextBodyState(next);
   });
 
+  // A text box from a Word file keeps its paragraphs' spacing.
+  useEffect(() => drawSpacing(textBody, [ParagraphNode]), [textBody]);
+
   const change = (apply: (node: ShapeNode) => void) =>
     editor.update(() => {
       const node = $getNodeByKey(nodeKey);
       if ($isShapeNode(node)) apply(node);
     });
 
-  const onFormat: FormatChange = ({ width: across, height: down, ...patch }, commit = true) => {
-    if (!commit) {
-      setPreview(patch);
-      return;
-    }
-    setPreview(null);
-    change((node) => {
-      if (across !== undefined || down !== undefined) {
-        node.setSize(Math.round(across ?? width), Math.round(down ?? height));
-      }
-      $setFormat(node, patch);
-    });
+  const onFormat: FormatChange = (patch, commit = true) => {
+    setPreview(commit ? null : patch);
+    if (commit) change((node) => $changeFormat(editor, node, patch));
   };
 
   // A point on the page in the shape's own pixels, as it is turned.
@@ -253,60 +175,35 @@ export default function ShapeComponent({
 
   const write = () => {
     if (open) return;
+    // Its words have the caret from here, so the page keeps nothing selected.
+    editor.update(() => $setSelection(null));
     setWriting(true);
-    textBody.focus();
+    // Chromium leaves the focus on the page where Lexical only puts the caret.
+    textBody.focus(() => textBody.getRootElement()?.focus());
   };
 
+  const onEnter = useEffectEvent(write);
   useEffect(() => {
     if (!isEditable) return;
-    const $onDelete = (event: KeyboardEvent) => {
-      const selection = $getSelection();
-      if (!isSelected || !$isNodeSelection(selection)) return false;
-      event.preventDefault();
-      // Everything selected with it goes too: a picture Shift-selected beside it.
-      selection.deleteNodes();
-      return true;
-    };
-    return mergeRegister(
-      editor.registerCommand<MouseEvent>(
-        CLICK_COMMAND,
-        (event) => {
-          if (
-            !pressedOn(event, shapeRef.current) ||
-            textRef.current?.contains(event.target as Node)
-          ) {
-            return false;
-          }
-          if (!event.shiftKey) clearSelection();
-          setSelected(true);
-          return true;
-        },
-        COMMAND_PRIORITY_LOW
-      ),
-      editor.registerCommand(KEY_DELETE_COMMAND, $onDelete, COMMAND_PRIORITY_LOW),
-      editor.registerCommand(KEY_BACKSPACE_COMMAND, $onDelete, COMMAND_PRIORITY_LOW),
-      editor.registerCommand(
-        KEY_ENTER_COMMAND,
-        (event) => {
-          const selection = $getSelection();
-          if (
-            open ||
-            !isSelected ||
-            !$isNodeSelection(selection) ||
-            selection.getNodes().length !== 1
-          ) {
-            return false;
-          }
-          event?.preventDefault();
-          $setSelection(null);
-          setWriting(true);
-          textBody.focus();
-          return true;
-        },
-        COMMAND_PRIORITY_LOW
-      )
+    return editor.registerCommand(
+      KEY_ENTER_COMMAND,
+      (event) => {
+        const selection = $getSelection();
+        if (
+          open ||
+          !isSelected ||
+          !$isNodeSelection(selection) ||
+          selection.getNodes().length !== 1
+        ) {
+          return false;
+        }
+        event?.preventDefault();
+        onEnter();
+        return true;
+      },
+      COMMAND_PRIORITY_LOW
     );
-  }, [editor, isEditable, isSelected, setSelected, clearSelection, textBody, open]);
+  }, [editor, isEditable, isSelected, open]);
 
   const fillCss = open ? undefined : colorCss(fill);
   const strokeCss = colorCss(format.outline || (open ? fill : ""));
@@ -315,16 +212,10 @@ export default function ShapeComponent({
   const ink = fillCss
     ? colorInk(isThemeColor(fill) && fileTheme ? themeHex(fill, fileTheme.theme) : fill)
     : undefined;
-  const selected = editing && isSelected && !writing;
+  // Alone, and not locked: several have one frame around them all.
+  const alone = useEditorValue(editor, () => $selectedObjects().length === 1);
+  const selected = editing && isSelected && alone && !writing && !format.locked;
   const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
-  const canWrap = editor.getEditorState().read(() => {
-    const node = $getNodeByKey(nodeKey);
-    return node !== null && $canWrap(node);
-  });
-  const onWrap = (mode: WrapMode) => change((node) => $setWrap(editor, node, mode));
-  // Its panel is for it while it is the one selected, and edited.
-  if (formatting && !(editing && isSelected)) setFormatting(false);
-
   return (
     <span
       ref={boxRef}
@@ -335,7 +226,7 @@ export default function ShapeComponent({
       <span className="relative block" style={{ transform: turnCss(format.rotation) }}>
         <span
           ref={shapeRef}
-          className={cn("relative block", selected && "ring-2 ring-primary ring-offset-2")}
+          className="relative block"
           style={{ width, height }}
           onDoubleClick={editing ? write : undefined}
           {...(words
@@ -428,133 +319,115 @@ export default function ShapeComponent({
             </span>
           )}
         </span>
-        {selected
-          ? handles.map((handle, index) => (
-              <button
-                key={index}
-                type="button"
-                aria-label={t("adjustShape")}
-                className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 cursor-pointer border border-black bg-yellow-300 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                style={{ left: handle.x, top: handle.y }}
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-                onPointerMove={(event: PointerEvent<HTMLButtonElement>) => {
-                  if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                    moveHandle(index, pointIn(event), false);
-                  }
-                }}
-                onPointerUp={(event) => {
-                  if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                    moveHandle(index, pointIn(event), true);
-                  }
-                }}
-                onKeyDown={(event) => {
-                  const step = event.shiftKey ? 10 : 1;
-                  const by = (
-                    {
-                      ArrowLeft: [-step, 0],
-                      ArrowRight: [step, 0],
-                      ArrowUp: [0, -step],
-                      ArrowDown: [0, step],
-                    } as Record<string, [number, number]>
-                  )[event.key];
-                  if (!by) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  // Along the page's arrows, however it is turned.
-                  const { x, y } = transformDrawingPoint(
-                    drawingFrameRotation(
-                      { rect: { x: 0, y: 0, width: 0, height: 0 }, rotation: format.rotation },
-                      true
-                    ),
-                    { x: by[0], y: by[1] }
-                  );
-                  moveHandle(index, { x: handle.x + x, y: handle.y + y }, true);
-                }}
-              />
-            ))
-          : null}
-        {selected ? (
-          <Resizer
-            editor={editor}
-            nodeKey={nodeKey}
-            elementRef={shapeRef}
-            minSize={16}
-            lockAspect={format.lockAspect === true}
-            rotation={format.rotation}
-            onRotate={(rotation, done) => onFormat({ rotation }, done)}
-            onResizeStart={() => setIsResizing(true)}
-            onResizeEnd={(nextWidth, nextHeight) => {
-              // Hidden a moment longer, so the click that ends the drag does
-              // not land on the shape.
-              setTimeout(() => setIsResizing(false), 200);
-              change((node) => node.setSize(Math.round(nextWidth), Math.round(nextHeight)));
-            }}
-          />
-        ) : null}
       </span>
-      {selected && !isResizing && !preview ? (
-        <span className="absolute top-full left-0 z-10 mt-3 flex gap-0.5 rounded-md border bg-popover p-0.5 shadow-sm">
-          <ColorTrigger
-            icon={<PaintBucketIcon className="size-4" />}
-            label={t("shapeFill")}
-            value={fill}
-            active={Boolean(fill)}
-            onPick={(picked) => change((node) => node.setFill(picked))}
-          />
-          <OutlinePopover label={t("shapeOutline")} format={format} onChange={onFormat}>
-            {isLinePresetShape(preset) ? <LineEnds format={format} onChange={onFormat} /> : null}
-          </OutlinePopover>
-          <Popover open={picking} onOpenChange={setPicking}>
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("changeShape")}
-                title={t("changeShape")}
-              >
-                <ShapeIcon shape={preset} width={16} height={12} />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-80">
-              <ShapeGallery
-                value={preset}
-                withOpen
-                onPick={(picked) => {
-                  setPicking(false);
-                  change((node) => node.setShape(picked));
-                }}
+      {selected ? (
+        <Resizer
+          editor={editor}
+          nodeKey={nodeKey}
+          elementRef={shapeRef}
+          minSize={16}
+          lockAspect={format.lockAspect === true}
+          rotation={format.rotation}
+          onRotate={(rotation, done) => onFormat({ rotation }, done)}
+          onResizeStart={() => setIsResizing(true)}
+          onResizeEnd={(nextWidth, nextHeight) => {
+            // Hidden a moment longer, so the click that ends the drag does
+            // not land on the shape.
+            setTimeout(() => setIsResizing(false), 200);
+            onFormat({ width: nextWidth, height: nextHeight });
+          }}
+          onDoubleClick={write}
+          turned={handles.map((handle, index) => (
+            <button
+              key={index}
+              type="button"
+              aria-label={t("adjustShape")}
+              className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 cursor-pointer border border-black bg-yellow-300 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              style={{ left: handle.x, top: handle.y }}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event: PointerEvent<HTMLButtonElement>) => {
+                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                  moveHandle(index, pointIn(event), false);
+                }
+              }}
+              onPointerUp={(event) => {
+                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                  moveHandle(index, pointIn(event), true);
+                }
+              }}
+              onKeyDown={(event) => {
+                const step = event.shiftKey ? 10 : 1;
+                const by = (
+                  {
+                    ArrowLeft: [-step, 0],
+                    ArrowRight: [step, 0],
+                    ArrowUp: [0, -step],
+                    ArrowDown: [0, step],
+                  } as Record<string, [number, number]>
+                )[event.key];
+                if (!by) return;
+                event.preventDefault();
+                event.stopPropagation();
+                // Along the page's arrows, however it is turned.
+                const { x, y } = transformDrawingPoint(
+                  drawingFrameRotation(
+                    { rect: { x: 0, y: 0, width: 0, height: 0 }, rotation: format.rotation },
+                    true
+                  ),
+                  { x: by[0], y: by[1] }
+                );
+                moveHandle(index, { x: handle.x + x, y: handle.y + y }, true);
+              }}
+            />
+          ))}
+        >
+          {isResizing || preview ? null : (
+            <PopUpBar>
+              <ColorTrigger
+                icon={<PaintBucketIcon className="size-4" />}
+                label={t("shapeFill")}
+                value={fill}
+                active={Boolean(fill)}
+                onPick={(picked) => change((node) => node.setFill(picked))}
               />
-            </PopoverContent>
-          </Popover>
-          <WrapPopover value={format.wrap?.mode ?? "inline"} canWrap={canWrap} onChange={onWrap} />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("format")}
-            title={t("format")}
-            onClick={() => setFormatting(true)}
-          >
-            <PanelRightOpen />
-          </Button>
-        </span>
+              <OutlinePopover label={t("shapeOutline")} format={format} onChange={onFormat}>
+                {isLinePresetShape(preset) ? (
+                  <LineEnds format={format} onChange={onFormat} />
+                ) : null}
+              </OutlinePopover>
+              <Popover open={picking} onOpenChange={setPicking}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("changeShape")}
+                    title={t("changeShape")}
+                  >
+                    <ShapeIcon shape={preset} width={16} height={12} />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-80">
+                  <ShapeGallery
+                    value={preset}
+                    withOpen
+                    onPick={(picked) => {
+                      setPicking(false);
+                      change((node) => node.setShape(picked));
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+              <WrapPopover />
+              <ArrangeButtons />
+            </PopUpBar>
+          )}
+        </Resizer>
       ) : null}
-      <FormatPanel
-        open={formatting}
-        onOpenChange={setFormatting}
-        format={format}
-        width={width}
-        height={height}
-        transparencyLabel={t("formatPanel.fillTransparency")}
-        canWrap={canWrap}
-        onWrap={onWrap}
-        onChange={onFormat}
-      />
     </span>
   );
 }

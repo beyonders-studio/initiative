@@ -33,7 +33,7 @@ from app.services.fields.spec import (
     SortContext,
     computed,
 )
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 
 #: Columns that are the recurrence feature's own state — the rule, its end, the
 #: strategy that applies it, the counter that tracks it and the series a task
@@ -113,11 +113,11 @@ def _plugin_values(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
     facet it does not declare, matches no task, as an unknown property
     does."""
     if not isinstance(value, dict):
-        return metadata_service.unknown_property_clause()
+        return properties_service.unknown_property_clause()
     field = ctx.plugin_fields.get(str(value.get("field")))
     if field is None:
-        return metadata_service.unknown_property_clause()
-    return metadata_service.filter_clause(
+        return properties_service.unknown_property_clause()
+    return properties_service.filter_clause(
         field, op, value.get("value"), value.get("facet")
     )
 

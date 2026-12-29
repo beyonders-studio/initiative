@@ -263,6 +263,8 @@ class CommunityPluginSettingRead(SanitizedBaseModel):
     key: str
     label: dict[str, str] = {}
     description: dict[str, str] = {}
+    suffix: dict[str, str] = {}
+    """Text shown after the box, such as a store address's domain."""
     unique: bool = False
     """No two communities on this server hold the same value, and the values it held
     before stay this community's."""
@@ -945,6 +947,7 @@ def serialize_guild_plugin_detail(
                 key=setting["key"],
                 label=setting.get("label") or {},
                 description=setting.get("description") or {},
+                suffix=setting.get("suffix") or {},
                 unique=setting.get("unique") is True,
                 value=held.get(setting["key"]),
                 aliases=list(aliases.get(setting["key"]) or []),

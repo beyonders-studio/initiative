@@ -18,6 +18,7 @@ from pydantic import (
 )
 
 from app.core.identity_boundary import LEXICAL_MENTIONS, MARKDOWN_MENTIONS
+from app.core.messages import CommonMessages
 
 # Hard ceiling on any plain-text field. Generous for names/titles/labels/tokens
 # while bounding both the stored size and the entity-decode loop in
@@ -75,12 +76,6 @@ DecimalNumber = Annotated[
 # get to contain them.
 RESERVED_SIGILS: Final = frozenset("#@")
 
-#: Flat code raised for a name carrying one, mapped in ``errors.json``.
-RESERVED_SIGIL_CODE: Final = "RESERVED_SIGIL_IN_NAME"
-
-#: Flat code raised for a null on a field ``reject_null`` names.
-NULL_FIELD_CODE: Final = "FIELD_CANNOT_BE_NULL"
-
 
 # A name or title is a label: it is read in a sidebar, a breadcrumb, a card and
 # a notification line, where the room it gets is a line rather than a page. Well
@@ -103,7 +98,7 @@ before the rules has to stay readable."""
 
 def _reject_none(value: Any) -> Any:
     if value is None:
-        raise ValueError(NULL_FIELD_CODE)
+        raise ValueError(CommonMessages.FIELD_CANNOT_BE_NULL)
     return value
 
 
@@ -259,6 +254,6 @@ class SanitizedBaseModel(DocumentedModel):
                             f"{MAX_TITLE_LENGTH} characters"
                         )
                     if RESERVED_SIGILS.intersection(cleaned):
-                        raise ValueError(RESERVED_SIGIL_CODE)
+                        raise ValueError(CommonMessages.RESERVED_SIGIL_IN_NAME)
                 data[field_name] = cleaned
         return data
