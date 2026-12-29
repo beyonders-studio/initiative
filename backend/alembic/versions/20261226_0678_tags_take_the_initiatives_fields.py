@@ -578,10 +578,11 @@ def _repoint(bind: sa.engine.Connection, moved: dict[int, int], way: Any = _UP) 
                 if rewritten == body:
                     continue
                 cleared = f", {state} = NULL" if state else ""
+                # Bound as text: asyncpg sends a tid parameter only as a tuple.
                 bind.execute(
                     sa.text(
                         f"UPDATE {table} SET {column} = CAST(:body AS jsonb){cleared}"
-                        " WHERE ctid = CAST(:id AS tid)"
+                        " WHERE ctid = CAST(CAST(:id AS text) AS tid)"
                     ),
                     {"body": json.dumps(rewritten), "id": row_id},
                 )
