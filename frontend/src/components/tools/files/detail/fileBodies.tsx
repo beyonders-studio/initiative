@@ -174,7 +174,11 @@ const NativeBody = ({
       onSerializedChange={onChange}
       readOnly={!canEdit}
       showToolbar={canEdit}
-      className={cn("max-h-[80vh] bg-card", className)}
+      // Capped, the document scrolls in its own box, and the page must not
+      // anchor its scroll on a line inside it: a theme tried from the Design
+      // tab reflows every line, and the page jumped to follow the one it had
+      // picked.
+      className={cn("max-h-[80vh] bg-card [overflow-anchor:none]", className)}
       collaborative={live}
       providerFactory={collaboration.providerFactory}
       // Always track changes so the page's copy stays updated for periodic saves
