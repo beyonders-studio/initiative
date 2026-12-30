@@ -79,6 +79,7 @@ import {
   SuggestionsPlugin,
 } from "@/ui/editor/suggestions/suggestions-plugin";
 import type { EditorVariant } from "@/ui/editor/variant";
+import { atLeast, useRegionWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
 import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
 import type { PageMenus } from "@/ui/ribbon";
@@ -257,6 +258,10 @@ export function Plugins({
   }, [editing]);
   const withRibbon = rich && (showToolbar || menus !== undefined);
   const view = usePageView(editor, rich ? floatingAnchorElem : null, menus?.measure);
+  // Whether the object panel docks is read off the row, which keeps its width
+  // whatever docks in it. Read off the text column, which the docked panel
+  // narrows, it undocked, which widened the column, which docked it again.
+  const panelFits = atLeast(useRegionWidthClass(rich ? row : null), "md");
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
   const onPage = rich && view.layout === "page";
   const laid = usePages(editor, pageRoom(view), onPage);
@@ -439,7 +444,7 @@ export function Plugins({
               )}
             </div>
             {aside?.(row)}
-            {editing && <ObjectPanel docked={rich && !view.narrow} paged={onPage} />}
+            {editing && <ObjectPanel docked={panelFits} paged={onPage} />}
           </div>
           {collaborative && <div ref={cursorsContainerRef} className="collaboration-cursors" />}
         </div>

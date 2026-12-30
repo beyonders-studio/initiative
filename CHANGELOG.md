@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Layers and Format stay put on a mid-sized screen.** Opening either beside a document no longer makes the panel jump back and forth between the side and the bottom of the screen.
+
 ## [0.86.1] - 2026-12-29
 
 ### Fixed
