@@ -19,6 +19,7 @@ from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.brand import Theme, ThemeWrite
 from app.schemas.tenant.created_by import CreatedByRead
 from app.schemas.tenant.folder import FolderOnCreate, FolderSummaryBase
+from app.schemas.tenant.import_job import BackupPlanPerson
 from app.schemas.tenant.initiative import InitiativeSummary
 from app.schemas.tenant.ownership import OwnerPluginSummary, owner_profile
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
@@ -181,6 +182,22 @@ class FileRead(FileSummary):
         """The editor's own type this uploaded file becomes when somebody
         converts it to edit it (``POST /files/{id}/convert``), or ``None``."""
         return spec_of(self.file_type).converts_to
+
+
+class FileConversionRead(SanitizedBaseModel):
+    """What converting an uploaded file asks first."""
+
+    people: list[BackupPlanPerson]
+    """Who said the comments it would bring, by the name the file gives each,
+    with the member of the initiative it suggests that is."""
+
+
+class FileConvert(SanitizedBaseModel):
+    """How to convert an uploaded file."""
+
+    people: dict[str, int] = Field(default_factory=dict)
+    """The member of the file's initiative each name on its comments is. A name
+    left out stays as the file has it."""
 
 
 class FileVersionRead(CreatedByRead):

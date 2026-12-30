@@ -16,6 +16,7 @@
   "edited": "(bearbeitet)",
   "updateError": "Deine Änderungen am Kommentar konnten nicht gespeichert werden.",
   "importedAuthor": "importiert",
+  "importedFrom": "aus {{file}}",
   "platformAuthor": "Plattform",
   "empty": "Noch keine Kommentare. Sei der Erste, der etwas beiträgt.",
   "formattingSyntax": "Formatierung",

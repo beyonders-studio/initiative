@@ -2359,6 +2359,24 @@ export interface BackupEstimate {
 }
 
 /**
+ * One name the archive quotes, and our best guess at who that is here.
+ *
+ * ``suggested_user_id`` is filled only by an **exact** handle match against
+ * the guild's own roster. Anything looser is left empty on purpose: a
+ * display name that looks similar is how one person's words end up under
+ * another person's face, and the wizard is asking precisely so that nobody
+ * has to guess.
+ */
+export interface BackupPlanPerson {
+  handle: string;
+  /** Its name. */
+  name?: string | null;
+  /** How many comments it has. */
+  comment_count?: number;
+  suggested_user_id?: number | null;
+}
+
+/**
  * How far a banner dissolves into the page beneath it.
  *
  * ``none`` ends the banner at an edge — a band with the page starting under
@@ -4705,6 +4723,11 @@ export interface CommentRead {
    * for one written here.
    */
   imported_author_name: string | null;
+  /**
+   * The file it came from, by its name, for one a converted document brought;
+   * ``null`` for any other.
+   */
+  imported_from: string | null;
   /** The reactions to it, grouped by emoji. */
   reactions: ReactionGroup[];
   /** Whether the reader may delete this comment, which only its author can. */
@@ -9856,6 +9879,34 @@ export interface FieldCatalogResponse {
    * group (``property:<id>``).
    */
   groupings?: GroupingDescription[];
+}
+
+/**
+ * What converting an uploaded file asks first.
+ */
+export interface FileConversionRead {
+  /**
+   * Who said the comments it would bring, by the name the file gives each,
+   * with the member of the initiative it suggests that is.
+   */
+  people: BackupPlanPerson[];
+}
+
+/**
+ * The member of the file's initiative each name on its comments is. A name
+ * left out stays as the file has it.
+ */
+export type FileConvertPeople = { [key: string]: number };
+
+/**
+ * How to convert an uploaded file.
+ */
+export interface FileConvert {
+  /**
+   * The member of the file's initiative each name on its comments is. A name
+   * left out stays as the file has it.
+   */
+  people?: FileConvertPeople;
 }
 
 /**

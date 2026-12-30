@@ -182,6 +182,9 @@ class CommentRead(CommentBase, CreatedByRead):
     imported_author_name: str | None = None
     """Who wrote it where it was imported from, when nobody here matched them; ``null``
     for one written here."""
+    imported_from: str | None = None
+    """The file it came from, by its name, for one a converted document brought;
+    ``null`` for any other."""
     # Reactions ride along with the comment rather than costing a request per
     # row: a thread renders its chips from one list call. Empty until the
     # loader stamps them (see ``comments_service.attach_reactions``).

@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.user_display import handle_of
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.comment import Comment, CommentAudience
 from app.models.tenant.file import File, FileVersion
@@ -248,6 +249,62 @@ async def test_a_word_files_comments_are_said_to_its_editors_on_their_words(
         if "comments" in node.get("$", {})
     ]
     assert (words["text"], words["$"]["comments"]) == ("four", [said.suggestion_id])
+
+
+async def test_a_files_comments_are_by_the_members_its_names_are(
+    client: AsyncClient, acting_user, session
+):
+    """Whoever converts it says who each name is, among the members of its
+    initiative, and the comment says which file it came from."""
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    ann = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=owner.guild,
+        initiative=owner.initiative,
+        initiative_role="member",
+    )
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
+    handle = handle_of(ann.user)
+    document = Document()
+    line = document.add_paragraph("")
+    for said, name in (
+        ("One", handle),
+        ("Two", handle),
+        ("Three", "Bo"),
+        ("Four", "Cy"),
+    ):
+        document.add_comment(line.add_run(said), text=said, author=name)
+    out = io.BytesIO()
+    document.save(out)
+    uploaded = await _upload(client, owner, "minutes.docx", out.getvalue())
+    path = owner.g(f"/files/{uploaded['id']}/convert")
+
+    assert (await client.get(path, headers=ann.headers)).status_code in (403, 404)
+    asked = await client.get(path, headers=owner.headers)
+    assert asked.status_code == 200, asked.text
+    assert [
+        (each["handle"], each["comment_count"], each["suggested_user_id"])
+        for each in asked.json()["people"]
+    ] == [(handle, 2, ann.user.id), ("Bo", 1, None), ("Cy", 1, None)]
+
+    converted = await client.post(
+        path,
+        headers=owner.headers,
+        json={"people": {handle: ann.user.id, "Bo": outsider.user.id}},
+    )
+
+    assert converted.status_code == 200, converted.text
+    await route_session_to_guild(session, owner.guild.id)
+    said = (await session.exec(select(Comment))).all()
+    assert {
+        (each.content, each.created_by, each.imported_author_name) for each in said
+    } == {
+        ("One", ann.user.id, None),
+        ("Two", ann.user.id, None),
+        ("Three", owner.user.id, "Bo"),
+        ("Four", owner.user.id, "Cy"),
+    }
+    assert {each.imported_from for each in said} == {"minutes.docx"}
 
 
 async def test_a_mac_file_keeps_its_type_and_a_locked_one_is_refused(
