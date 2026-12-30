@@ -10,8 +10,7 @@ import { showMarks } from "@/ui/editor/page-grid";
 import type { PageView } from "@/ui/editor/page-view";
 
 /** Pull a guide out of a ruler, or, with `moved`, one already on a page:
- *  let go on a page it stays there, and let go off them it is gone. One on a
- *  page the document no longer has goes too. */
+ *  let go on a page it stays there, and let go off them it is gone. */
 export function pullGuide(
   down: PointerEvent<HTMLElement>,
   orient: PageGuide["orient"],
@@ -30,7 +29,7 @@ export function pullGuide(
     const page = all.findIndex(
       (at) => x >= at.left && x <= at.right && y >= at.top && y <= at.bottom
     );
-    return { page, at: all[page], count: all.length };
+    return { page, at: all[page] };
   };
   const onMove = (move: globalThis.PointerEvent) => {
     if (moved) held.style.opacity = "0";
@@ -54,14 +53,14 @@ export function pullGuide(
     end();
     const pressed = Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY);
     if (pressed < 4) return;
-    const { page, at, count } = found(up);
+    const { page, at } = found(up);
     if (!at && !moved) return;
     const px = at && (orient === "horz" ? up.clientY - at.top : up.clientX - at.left);
     onPages(() => {
       // Read now: somebody else may have changed them since the press.
       const kept = $getPageSetup().guides.filter(
         ({ orient: way, pos, page: on }) =>
-          on < count && !(way === moved?.orient && pos === moved.pos && on === moved.page)
+          way !== moved?.orient || pos !== moved.pos || on !== moved.page
       );
       $setGuides(
         at ? [...kept, { orient, pos: Math.round((px * size.w) / at.width), page }] : kept

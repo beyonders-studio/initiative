@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Snaps, snapBox, snapToGrid } from "@/ui/editor/page-grid";
+import { type Snaps, showMarks, snapBox, snapCorner, snapToGrid } from "@/ui/editor/page-grid";
 
 describe("a page grid", () => {
   it("has a point snap to where the nearest lines cross, counted from its own page", () => {
@@ -24,7 +24,15 @@ describe("what a dragged box snaps to", () => {
     right: left + width,
     bottom: top + height,
   });
-  const snaps = (some: Partial<Snaps>): Snaps => ({ grids: [], x: [], y: [], others: [], ...some });
+  const snaps = ({
+    grids = [],
+    column = { left: -1000, right: 1000 },
+    ...page
+  }: Partial<Snaps & Snaps["pages"][number]>): Snaps => ({
+    grids,
+    column,
+    pages: [{ top: 0, bottom: 1000, x: [], y: [], others: [], ...page }],
+  });
 
   it("puts its nearest edge or middle on a line within reach, over the grid", () => {
     const lines = snaps({
@@ -58,5 +66,32 @@ describe("what a dragged box snaps to", () => {
     expect(snapBox(row, box(147, 5)).left).toBe(150);
     // One on another row is not beside them.
     expect(snapBox(row, box(303, 500)).left).toBe(303);
+  });
+
+  it("snaps to the page it is over, and never past the text's sides", () => {
+    const [first] = snaps({ x: [{ at: 100, from: 0, to: 1000 }] }).pages;
+    const two: Snaps = {
+      grids: [],
+      column: { left: 100, right: 700 },
+      pages: [first, { ...first, top: 1020, bottom: 2020, x: [{ at: 300, from: 1020, to: 2020 }] }],
+    };
+    expect(snapBox(two, box(97, 500)).left).toBe(100);
+    expect(snapBox(two, box(97, 1500)).left).toBe(97);
+    expect(snapBox(two, box(303, 1500)).left).toBe(300);
+    // Its right edge on the line would put the rest of it in the margin.
+    expect(snapBox(two, box(63, 500)).left).toBe(63);
+  });
+
+  it("resizes a corner to a line only its other side meets", () => {
+    const line = snaps({ y: [{ at: 200, from: 0, to: 500 }] });
+    expect(snapCorner(line, { left: 150, top: 197 }, true)).toMatchObject({
+      top: 200,
+      wide: false,
+    });
+    expect(snapCorner(line, { left: 150, top: 150 }, true)).toMatchObject({
+      left: 150,
+      wide: true,
+    });
+    showMarks([]);
   });
 });

@@ -73,10 +73,8 @@ export interface Grid {
  *  itself with no grid. The spacing carries on past the lines drawn, so what is
  *  in a margin lines up too. */
 export function snapToGrid(grids: readonly Grid[], x: number, y: number): { x: number; y: number } {
-  const away = ({ top, bottom }: Grid) => Math.max(top - y, y - bottom, 0);
-  const [first, ...rest] = grids;
-  if (!first) return { x, y };
-  const grid = rest.reduce((near, each) => (away(each) < away(near) ? each : near), first);
+  const grid = pageNear(grids, y);
+  if (!grid) return { x, y };
   const nearest = (at: number, from: number) =>
     from + Math.round((at - from) / grid.step) * grid.step;
   return { x: nearest(x, grid.left), y: nearest(y, grid.top) };
@@ -92,76 +90,94 @@ interface Line {
   to: number;
 }
 
-/** What a picture or shape snaps to as it is moved or resized, in the
- *  screen's px: the grids, the lines down (`x`) and across (`y`) its page, and
- *  the other pictures and shapes it can be spaced evenly with. */
-export interface Snaps {
-  grids: readonly Grid[];
-  x: readonly Line[];
-  y: readonly Line[];
-  others: readonly Box[];
+/** What there is on a page to line up with: the lines down (`x`) and across
+ *  (`y`) it, and the pictures and shapes to be spaced evenly with. */
+interface Targets {
+  top: number;
+  bottom: number;
+  x: Line[];
+  y: Line[];
+  others: Box[];
 }
 
-/** What there is to snap to for what is in `box` in the text in `root`, among
- *  `others`: its page's grid and guides, and where the reader has not turned
- *  that off, the page's edges, middle and margins and the edges and middles of
- *  the others on that page. Read once, as a drag starts. */
-export function snapsUnder(root: HTMLElement, box: Box, others: readonly Box[]): Snaps {
+/** What a picture or shape snaps to as it is moved or resized, in the
+ *  screen's px. */
+export interface Snaps {
+  grids: readonly Grid[];
+  /** Each page's; one for all of it off pages. */
+  pages: readonly Targets[];
+  /** The text's column, which nothing goes past the sides of. */
+  column: Pick<Box, "left" | "right">;
+}
+
+/** Of `pages`, the one nearest a height; null with none. */
+const pageNear = <T extends { top: number; bottom: number }>(
+  pages: readonly T[],
+  y: number
+): T | null => {
+  const away = ({ top, bottom }: T) => Math.max(top - y, y - bottom, 0);
+  return pages.reduce<T | null>(
+    (near, each) => (near && away(near) <= away(each) ? near : each),
+    null
+  );
+};
+
+/** What there is to snap to in the text in `root`, whose column is `column`,
+ *  among `others`: the pages' grids and guides, and where the reader has not
+ *  turned that off, each page's edges, middle and margins and the edges and
+ *  middles of the others on it. Read once, as a drag starts. */
+export function snapsUnder(
+  root: HTMLElement,
+  column: Snaps["column"],
+  others: readonly Box[]
+): Snaps {
   const zoom = calculateZoomLevel(root, true);
-  const sheets = [
-    ...(root.closest("[data-pages]")?.querySelectorAll<HTMLElement>("[data-page-sheet]") ?? []),
-  ].map((sheet) => ({ sheet, at: sheet.getBoundingClientRect() }));
-  const middle = (box.top + box.bottom) / 2;
-  const away = ({ at }: (typeof sheets)[number]) => Math.max(at.top - middle, middle - at.bottom);
-  const page = sheets.length
-    ? sheets.reduce((near, each) => (away(each) < away(near) ? each : near))
-    : null;
+  const paged = root.closest("[data-pages]");
+  const sheets = [...(paged?.querySelectorAll<HTMLElement>("[data-page-sheet]") ?? [])];
   const objects = root.closest("[data-snap-objects]") !== null;
-  const x: Line[] = [];
-  const y: Line[] = [];
-  const down = (at: number, of: Box) => x.push({ at, from: of.top, to: of.bottom });
-  const across = (at: number, of: Box) => y.push({ at, from: of.left, to: of.right });
-  let near = objects ? others : [];
-  if (page) {
-    const { sheet, at } = page;
-    const guides = sheet.parentElement?.querySelectorAll<HTMLElement>(
-      `:scope > [data-guide][data-page="${sheets.indexOf(page)}"]`
-    );
-    for (const guide of guides ?? []) {
-      const line = guide.getBoundingClientRect();
-      if (guide.dataset.guide === "vert") down(line.left, at);
-      else across(line.top, at);
-    }
-    if (objects) {
-      const [top, right, bottom, left] = (sheet.dataset.margins ?? "")
-        .split(" ")
-        .map((margin) => Number(margin) * zoom);
-      for (const each of [0, left, at.width / 2, at.width - right, at.width]) {
-        down(at.left + each, at);
-      }
-      for (const each of [0, top, at.height / 2, at.height - bottom, at.height]) {
-        across(at.top + each, at);
-      }
-    }
-    near = near.filter((other) => other.bottom > at.top && other.top < at.bottom);
-  }
-  for (const other of near) {
-    for (const each of [other.left, (other.left + other.right) / 2, other.right]) down(each, other);
-    for (const each of [other.top, (other.top + other.bottom) / 2, other.bottom]) {
-      across(each, other);
-    }
-  }
-  return {
-    grids: sheets.flatMap(({ sheet }) => {
-      const grid = sheet.querySelector<SVGElement>(":scope > [data-snap-step]");
-      if (!grid) return [];
+  const lineDown = (at: number, { top, bottom }: Box): Line => ({ at, from: top, to: bottom });
+  const lineAcross = (at: number, { left, right }: Box): Line => ({ at, from: left, to: right });
+  const grids: Grid[] = [];
+  const pages = sheets.map((sheet): Targets => {
+    const at = sheet.getBoundingClientRect();
+    const grid = sheet.querySelector<SVGElement>(":scope > [data-snap-step]");
+    if (grid) {
       const { left, top, bottom } = grid.getBoundingClientRect();
-      return { left, top, bottom, step: Number(grid.dataset.snapStep) * zoom };
-    }),
-    x,
-    y,
-    others: near,
-  };
+      grids.push({ left, top, bottom, step: Number(grid.dataset.snapStep) * zoom });
+    }
+    const page: Targets = { top: at.top, bottom: at.bottom, x: [], y: [], others: [] };
+    if (!objects) return page;
+    const [top, right, bottom, left] = (sheet.dataset.margins ?? "")
+      .split(" ")
+      .map((margin) => Number(margin) * zoom);
+    page.x = [left, at.width / 2, at.width - right].map((each) => lineDown(at.left + each, at));
+    page.y = [0, top, at.height / 2, at.height - bottom, at.height].map((each) =>
+      lineAcross(at.top + each, at)
+    );
+    return page;
+  });
+  for (const guide of paged?.querySelectorAll<HTMLElement>(":scope > [data-guide]") ?? []) {
+    const index = Number(guide.dataset.page);
+    const line = guide.getBoundingClientRect();
+    if (!pages[index]) continue;
+    if (guide.dataset.guide === "vert") pages[index].x.push(lineDown(line.left, line));
+    else pages[index].y.push(lineAcross(line.top, line));
+  }
+  if (!pages.length) {
+    pages.push({ top: -Infinity, bottom: Infinity, x: [], y: [], others: [] });
+  }
+  for (const other of objects ? others : []) {
+    const page = pageNear(pages, (other.top + other.bottom) / 2);
+    if (!page) continue;
+    page.others.push(other);
+    for (const each of [other.left, (other.left + other.right) / 2, other.right]) {
+      page.x.push(lineDown(each, other));
+    }
+    for (const each of [other.top, (other.top + other.bottom) / 2, other.bottom]) {
+      page.y.push(lineAcross(each, other));
+    }
+  }
+  return { grids, pages, column };
 }
 
 /** How near a line something is, in the screen's px, before it snaps to it. */
@@ -187,8 +203,16 @@ const nearest = (offers: readonly Met[]): Met | null =>
 
 /** Where something `size` long from `start` would lie: with its start, middle
  *  or end on one of `lines`, or as far from two of `row`, the others beside
- *  it, as they are from each other, after them, before them or between them. */
-function along(start: number, size: number, lines: readonly Line[], row: Span[]): Met | null {
+ *  it, as they are from each other, after them, before them or between them;
+ *  and all of it from `least` to `most`. */
+function along(
+  start: number,
+  size: number,
+  lines: readonly Line[],
+  row: Span[],
+  least = -Infinity,
+  most = Infinity
+): Met | null {
   const offers: Met[] = lines.flatMap((line) =>
     [start, start + size / 2, start + size].map((point) => ({ by: line.at - point, line }))
   );
@@ -224,7 +248,10 @@ function along(start: number, size: number, lines: readonly Line[], row: Span[])
       });
     }
   });
-  return nearest(offers);
+  // A hair over is how a browser rounds.
+  return nearest(
+    offers.filter(({ by }) => start + by >= least - 1 && start + by + size <= most + 1)
+  );
 }
 
 /** A line to draw over the screen for what a drag met. */
@@ -237,21 +264,24 @@ export function snapBox(
   snaps: Snaps | null,
   box: Mark
 ): { left: number; top: number; marks: Mark[] } {
-  if (!snaps) return { left: box.left, top: box.top, marks: [] };
+  const page = snaps && pageNear(snaps.pages, box.top + box.height / 2);
+  if (!page) return { left: box.left, top: box.top, marks: [] };
   const grid = snapToGrid(snaps.grids, box.left, box.top);
   const [right, bottom] = [box.left + box.width, box.top + box.height];
-  const beside = snaps.others.filter((other) => other.bottom > box.top && other.top < bottom);
-  const above = snaps.others.filter((other) => other.right > box.left && other.left < right);
+  const beside = page.others.filter((other) => other.bottom > box.top && other.top < bottom);
+  const above = page.others.filter((other) => other.right > box.left && other.left < right);
   const x = along(
     box.left,
     box.width,
-    snaps.x,
-    beside.map((other) => [other.left, other.right])
+    page.x,
+    beside.map((other) => [other.left, other.right]),
+    snaps.column.left,
+    snaps.column.right
   );
   const y = along(
     box.top,
     box.height,
-    snaps.y,
+    page.y,
     above.map((other) => [other.top, other.bottom])
   );
   const left = x ? box.left + x.by : grid.x;
@@ -276,6 +306,23 @@ export function snapBox(
     marks.push({ left: left + box.width / 2, top: from, width: 0, height: to - from });
   }
   return { left, top, marks };
+}
+
+/** Whether one of `marks` runs down the page, or with `across`, across it. */
+export const hasMark = (marks: readonly Mark[], across = false) =>
+  marks.some(({ width }) => (width !== 0) === across);
+
+/** Where a corner resized in proportion goes: along the side it is dragged by
+ *  most (`wide`, its width), unless only the other side meets something. */
+export function snapCorner(
+  snaps: Snaps | null,
+  corner: { left: number; top: number },
+  wide: boolean
+): { left: number; top: number; wide: boolean } {
+  const { left, top, marks } = snapBox(snaps, { ...corner, width: 0, height: 0 });
+  const byWidth = hasMark(marks) === hasMark(marks, true) ? wide : hasMark(marks);
+  showMarks(marks.filter(({ width }) => (width === 0) === byWidth));
+  return { left, top, wide: byWidth };
 }
 
 /** Draw the lines a drag met over the screen, in place of those it drew

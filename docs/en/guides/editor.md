@@ -164,7 +164,7 @@ Resizing works the same way for any picture or shape that isn't in line with the
 
 A picture or shape that is behind or in front of the text also lines up with what's around it as you drag it. A line shows what it met:
 
-- **The page**: its edges, its middle and its margins, in **Page layout**.
+- **The page**: its middle, its margins, and its top and bottom edges, in **Page layout**.
 - **Other pictures and shapes**: their edges and middles.
 - **Even gaps**: beside two others, it stops where the gaps match.
 

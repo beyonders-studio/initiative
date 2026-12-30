@@ -358,13 +358,14 @@ export function boundsOf(editor: LexicalEditor, nodes: readonly ObjectNode[]): D
   );
 }
 
-/** What those with `keys`, in `box`, snap to as they are dragged: their page,
- *  and the other pictures and shapes on it. */
-export function $snapsFor(editor: LexicalEditor, keys: readonly NodeKey[], box: DOMRect): Snaps {
+/** What those with `keys` snap to as they are dragged: the pages, and the
+ *  other pictures and shapes on them. */
+export function $snapsFor(editor: LexicalEditor, keys: readonly NodeKey[]): Snaps {
+  const root = editor.getRootElement() as HTMLElement;
   const others = $collect($getRoot(), []).filter((node) => !keys.includes(node.getKey()));
   return snapsUnder(
-    editor.getRootElement() as HTMLElement,
-    box,
+    root,
+    columnOf(root, calculateZoomLevel(root, true)),
     others.flatMap((node) => boxOf(editor, node.getKey()) ?? [])
   );
 }

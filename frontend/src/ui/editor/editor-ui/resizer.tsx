@@ -6,7 +6,7 @@ import { type JSX, type ReactNode, useRef } from "react";
 import { MoveSurface, OverPage } from "@/ui/editor/editor-ui/object-frame";
 import { $snapsFor } from "@/ui/editor/layers";
 import { $getFormat, turnCss } from "@/ui/editor/nodes/format-state";
-import { type Snaps, showMarks, snapBox } from "@/ui/editor/page-grid";
+import { type Snaps, showMarks, snapBox, snapCorner } from "@/ui/editor/page-grid";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -162,10 +162,9 @@ export function Resizer({
         return node && $getFormat(node).wrap;
       });
       // A turned one's sides are not along the lines.
-      const box = element.getBoundingClientRect();
-      positioning.box = box;
+      positioning.box = element.getBoundingClientRect();
       positioning.snaps =
-        wrap && !rotation ? editor.read(() => $snapsFor(editor, [nodeKey], box)) : null;
+        wrap && !rotation ? editor.read(() => $snapsFor(editor, [nodeKey])) : null;
       positioning.fromRight = wrap?.mode === "right";
 
       setStartCursor(direction);
@@ -198,21 +197,27 @@ export function Resizer({
       let height = positioning.startHeight;
       const { box, fromRight } = positioning;
       const snaps = event.altKey ? null : positioning.snaps;
-      const snapped = (size: number, side: "width" | "height") => {
-        if (!box || !snaps) {
-          showMarks([]);
-          return size;
+      /** The size it is to be, a side of it on what it meets: `side`'s, or,
+       *  by a corner, whichever of them meets something. */
+      const snapped = (wide: number, high: number, side: "width" | "height", corner = false) => {
+        if (!box) return { width: wide, height: high };
+        const at = {
+          left: fromRight ? box.right - wide * zoom : box.left + wide * zoom,
+          top: box.top + high * zoom,
+        };
+        let to = { ...at, wide: side === "width" };
+        if (corner) to = snapCorner(snaps, at, true);
+        else {
+          const { left, top, marks } = snapBox(snaps, { ...at, width: 0, height: 0 });
+          to = { left, top, wide: side === "width" };
+          showMarks(marks.filter(({ width }) => (width === 0) === to.wide));
         }
-        const wide = side === "width";
-        const { left, top, marks } = snapBox(snaps, {
-          left: !wide ? box.left : fromRight ? box.right - size * zoom : box.left + size * zoom,
-          top: wide ? box.top : box.top + size * zoom,
-          width: 0,
-          height: 0,
-        });
-        showMarks(marks.filter(({ width }) => (width === 0) === wide));
-        if (!wide) return (top - box.top) / zoom;
-        return (fromRight ? box.right - left : left - box.left) / zoom;
+        return to.wide
+          ? { width: (fromRight ? box.right - to.left : to.left - box.left) / zoom, height: high }
+          : {
+              width: corner ? ((to.top - box.top) / zoom) * positioning.ratio : wide,
+              height: (to.top - box.top) / zoom,
+            };
       };
       if (isVertical && !isHorizontal) {
         const diff = positioning.direction & Direction.south ? down : -down;
@@ -220,11 +225,15 @@ export function Resizer({
         const most = lockAspect
           ? Math.min(maxHeightContainer, maxWidthContainer / positioning.ratio)
           : maxHeightContainer;
-        height = clamp(snapped(positioning.startHeight + diff, "height"), minSize, most);
+        height = clamp(snapped(width, height + diff, "height").height, minSize, most);
         if (lockAspect) width = height * positioning.ratio;
       } else {
         const diff = positioning.direction & Direction.east ? across : -across;
-        width = clamp(snapped(positioning.startWidth + diff, "width"), minSize, maxWidthContainer);
+        const asked = width + diff;
+        const to = isVertical
+          ? snapped(asked, asked / positioning.ratio, "width", true)
+          : snapped(asked, height, "width");
+        width = clamp(to.width, minSize, maxWidthContainer);
         // A corner keeps its proportions.
         if (isVertical || lockAspect) height = width / positioning.ratio;
       }

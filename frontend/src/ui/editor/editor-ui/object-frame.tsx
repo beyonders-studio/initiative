@@ -46,7 +46,7 @@ import {
   boxOf,
 } from "@/ui/editor/layers";
 import { $getFormat, $setFormat } from "@/ui/editor/nodes/format-state";
-import { showMarks, snapBox } from "@/ui/editor/page-grid";
+import { showMarks, snapBox, snapCorner } from "@/ui/editor/page-grid";
 import { cn } from "@/ui/lib/utils";
 
 /** How far a press goes before it is a move, in px. */
@@ -246,7 +246,7 @@ export function MoveSurface({
     if (!from) return;
     // The pointer moves in px of the screen, and they in px of the page.
     const zoom = calculateZoomLevel(root, true);
-    const snaps = edge === null ? editor.read(() => $snapsFor(editor, moving, from)) : null;
+    const snaps = edge === null ? editor.read(() => $snapsFor(editor, moving)) : null;
     let moved = false;
     /** How far they go with the pointer, or to what they snap to. */
     const by = (move: globalThis.PointerEvent): [number, number] => {
@@ -448,7 +448,7 @@ export function ObjectsFrame({ editing }: { editing: boolean }) {
       ...boxes.map(({ box }) => (LEAST * zoom) / Math.min(box.width, box.height))
     );
     const most = root.getBoundingClientRect().width / bounds.width;
-    const snaps = editor.read(() => $snapsFor(editor, keys, bounds));
+    const snaps = editor.read(() => $snapsFor(editor, keys));
     let scale = 1;
     const at = (box: DOMRect) => ({
       left: fixed.x + (box.left - fixed.x) * scale,
@@ -464,18 +464,22 @@ export function ObjectsFrame({ editing }: { editing: boolean }) {
       setScaling(true);
       const dx = move.clientX - down.clientX;
       const dy = move.clientY - down.clientY;
-      const corner = snapBox(move.altKey ? null : snaps, {
-        left: (across > 0 ? bounds.right : bounds.left) + dx,
-        top: (vertical > 0 ? bounds.bottom : bounds.top) + dy,
-        width: 0,
-        height: 0,
-      });
       // In proportion, by the side the pointer has moved more of.
-      const wide = Math.abs(dx) / bounds.width >= Math.abs(dy) / bounds.height;
+      const byWidth = Math.abs(dx) / bounds.width >= Math.abs(dy) / bounds.height;
+      const asked = byWidth
+        ? 1 + (dx * across) / bounds.width
+        : 1 + (dy * vertical) / bounds.height;
+      const { left, top, wide } = snapCorner(
+        move.altKey ? null : snaps,
+        {
+          left: fixed.x + across * bounds.width * asked,
+          top: fixed.y + vertical * bounds.height * asked,
+        },
+        byWidth
+      );
       const to = wide
-        ? ((corner.left - fixed.x) * across) / bounds.width
-        : ((corner.top - fixed.y) * vertical) / bounds.height;
-      showMarks(corner.marks.filter(({ width }) => (width === 0) === wide));
+        ? ((left - fixed.x) * across) / bounds.width
+        : ((top - fixed.y) * vertical) / bounds.height;
       scale = Math.min(Math.max(to, least), most);
       for (const { key, box } of boxes) show(editor.getElementByKey(key), box);
       show(frame.current, bounds);
