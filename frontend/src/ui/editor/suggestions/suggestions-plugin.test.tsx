@@ -123,7 +123,9 @@ describe("the suggestion modes", () => {
     await press("Accept");
     await waitFor(() => expect(content.querySelector(".suggestion")).toBeNull());
     expect(content).toHaveTextContent(/^Hi there old$/);
-    expect(screen.getByRole("button", { name: "Next suggestion" })).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Next suggestion" })).toBeDisabled()
+    );
   });
 
   it("keeps the symbols on Insert while suggesting, being words", async () => {

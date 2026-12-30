@@ -419,6 +419,19 @@
     "joinParagraphs": "Absätze verbinden",
     "margin": "Vorschläge"
   },
+  "review": {
+    "previous": "Zurück",
+    "next": "Weiter",
+    "previousOf": {
+      "comment": "Vorheriger Kommentar",
+      "suggestion": "Vorheriger Vorschlag"
+    },
+    "nextOf": {
+      "comment": "Nächster Kommentar",
+      "suggestion": "Nächster Vorschlag"
+    },
+    "pickFirst": "Klicke zuerst in einen Vorschlag"
+  },
   "wordComments": {
     "insert": "Kommentar",
     "selectWords": "Markiere die Wörter, die du kommentieren möchtest",
@@ -514,6 +527,7 @@
     "insert": "Einfügen",
     "design": "Entwurf",
     "layout": "Layout",
+    "review": "Überprüfen",
     "tools": "Extras",
     "tableDesign": "Tabellenentwurf",
     "tableLayout": "Tabellenlayout",
@@ -526,6 +540,7 @@
     "live": "Initiative-Verbindungen",
     "text": "Text",
     "comments": "Kommentare",
+    "changes": "Änderungen",
     "pageSetup": "Seite einrichten",
     "arrange": "Anordnen",
     "voice": "Sprache",
