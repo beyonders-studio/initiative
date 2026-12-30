@@ -245,7 +245,7 @@ describe("UploadedFileViewer convert to edit", () => {
     expect(screen.queryByText("Who wrote its comments?")).not.toBeInTheDocument();
   });
 
-  it("asks who a document's comments are by, and sends who was suggested", async () => {
+  it("asks who a document's comments are by, afresh each time, and sends who was suggested", async () => {
     mockPeople = [
       { handle: "Ann", comment_count: 2, suggested_user_id: 9 },
       { handle: "Bo", comment_count: 1, suggested_user_id: null },
@@ -261,6 +261,10 @@ describe("UploadedFileViewer convert to edit", () => {
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(await screen.findByText("Who wrote its comments?")).toBeInTheDocument();
     expect(screen.getByText("Bo")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("combobox", { name: "Who Ann is here" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Clear" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
     await userEvent.click(screen.getByRole("button", { name: "Convert" }));
 
     expect(convertMutate).toHaveBeenCalledWith({ fileId: 5, people: { Ann: 9 } });

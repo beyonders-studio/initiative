@@ -2359,10 +2359,13 @@ export interface BackupEstimate {
 }
 
 /**
- * One name the archive quotes, and our best guess at who that is here.
+ * One name an archive or a file quotes, and our best guess at who that is
+ * here.
  *
- * ``suggested_user_id`` is filled only by an **exact** handle match against
- * the guild's own roster. Anything looser is left empty on purpose: a
+ * ``suggested_user_id`` is filled only by an **exact** match: an archive's
+ * handle against the community's members, or the name on a file's comments
+ * against the display names and handles of its initiative's members, where
+ * it is one member's alone. Anything looser is left empty on purpose: a
  * display name that looks similar is how one person's words end up under
  * another person's face, and the wizard is asking precisely so that nobody
  * has to guess.

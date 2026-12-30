@@ -126,8 +126,8 @@ export const UploadedFileViewer = ({
   // can't be read says so once it is converted.
   const asks = convertOpen && convertsTo === FileType.lexical;
   const conversion = useFileConversion(fileId, { enabled: asks });
-  const people = conversion.data?.people ?? [];
-  // What was picked, over what was suggested.
+  const people = conversion.isFetching ? [] : (conversion.data?.people ?? []);
+  // What was picked since the dialog opened, over what was suggested.
   const [picked, setPicked] = useState<Record<string, number | null>>({});
   const matches = {
     ...Object.fromEntries(people.map((p) => [p.handle, p.suggested_user_id ?? null])),
@@ -331,7 +331,13 @@ export const UploadedFileViewer = ({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canEdit && convertsTo && isViewingCurrent && (
-            <Button size="sm" onClick={() => setConvertOpen(true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setPicked({});
+                setConvertOpen(true);
+              }}
+            >
               <Pencil className="h-4 w-4" />
               {t("convert.edit")}
             </Button>
