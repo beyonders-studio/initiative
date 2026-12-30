@@ -527,7 +527,8 @@ async def test_register_checks_the_password_and_timezone_it_is_given(
     hash it and send only the prefix; a deployment that turns the check off
     accepts it, and a 12-character password passes the policy. A bogus IANA
     timezone is refused with the code the self-update path uses, and the
-    browser's own zone is kept on the account."""
+    browser's own zone is kept on the account, which starts in metric units when
+    the zone is somewhere that uses them."""
     from app.services import hibp as hibp_module
 
     looked_up: list[str] = []
@@ -576,6 +577,12 @@ async def test_register_checks_the_password_and_timezone_it_is_given(
     assert response.status_code == 201
     user = await session.get(User, response.json()["id"])
     assert user.timezone == "America/Los_Angeles"
+    assert user.metric_units is False
+
+    response = await _register("metric-user", "password1234", timezone="Europe/Berlin")
+    assert response.status_code == 201
+    user = await session.get(User, response.json()["id"])
+    assert user.metric_units is True
 
 
 async def test_login_success(client: AsyncClient, session: AsyncSession, capfd):
