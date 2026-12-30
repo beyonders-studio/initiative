@@ -33,13 +33,12 @@ test("suggestions", async ({ page }) => {
   const mode = (name: string) => page.getByRole("button", { name: `Mode: ${name}` });
   const switcher = page.getByRole("button", { name: /^Mode: / });
   await switcher.click();
-  const rejectAll = page.getByRole("menuitem", { name: "Reject all" });
-  if (await rejectAll.isVisible()) {
-    await rejectAll.click();
-    await switcher.click();
-  }
   await page.getByRole("menuitemradio", { name: /^Suggesting/ }).click();
   await expect(mode("Suggesting")).toBeVisible();
+  await page.getByRole("tab", { name: "Review" }).click();
+  const rejectAll = page.getByRole("button", { name: "Reject all" });
+  if (await rejectAll.isEnabled()) await rejectAll.click();
+  await expect(rejectAll).toBeDisabled();
 
   // A sentence added at the end of the first paragraph, and its first word
   // taken away.
@@ -66,8 +65,7 @@ test("suggestions", async ({ page }) => {
   );
 
   // Back to Editing, for the next run and the other shots.
-  await switcher.click();
-  await page.getByRole("menuitem", { name: "Reject all" }).click();
+  await rejectAll.click();
   await switcher.click();
   await page.getByRole("menuitemradio", { name: /^Editing/ }).click();
   await expect(mode("Editing")).toBeVisible();
