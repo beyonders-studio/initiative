@@ -98,6 +98,8 @@ export interface WordComment {
   /** The words as they were when it started, shown once they are gone. */
   quote: string;
   resolved: boolean;
+  /** Whether it can be resolved or reopened now. */
+  settles: boolean;
 }
 
 /** Comment on the selected words: marks them, and opens a card to write in. */

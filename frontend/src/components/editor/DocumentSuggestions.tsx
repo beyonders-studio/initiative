@@ -223,7 +223,12 @@ export function DocumentSuggestions({
       new Map<string, WordComment>(
         [...heads].map(([id, head]) => [
           id,
-          { quote: head.quote ?? "", resolved: head.resolved_at !== null },
+          {
+            quote: head.quote ?? "",
+            resolved: head.resolved_at !== null,
+            // A deleted first comment is out of its editors' reach.
+            settles: head.removed === null,
+          },
         ])
       ),
     [heads]

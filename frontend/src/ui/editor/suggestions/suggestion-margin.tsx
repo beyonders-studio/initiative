@@ -61,6 +61,8 @@ type Entry = { id: string; key: NodeKey | null } & (
       /** The words it is on, or was on (`key` is null) before they went. */
       words: string;
       resolved: boolean;
+      /** Whether it can be resolved or reopened. */
+      settles: boolean;
       /** Nothing has been said in it yet. */
       draft: boolean;
     }
@@ -82,18 +84,20 @@ function entriesOf({
   return [
     ...[...wordComments]
       .filter(([id, comment]) => !marked.has(id) && shown(comment))
-      .map(([id, { quote, resolved }]) => ({
+      .map(([id, { quote, resolved, settles }]) => ({
         id,
         key: null,
         words: quote,
         resolved,
+        settles,
         draft: false,
       })),
     ...list.map((suggestion) => ({ id: suggestion.id, key: suggestion.key, suggestion })),
     ...commented.flatMap(({ id, key, words }) => {
       const comment = wordComments.get(id);
       if (comment ? !shown(comment) : id !== drafting) return [];
-      return [{ id, key, words, resolved: comment?.resolved ?? false, draft: !comment }];
+      const { resolved = false, settles = false } = comment ?? {};
+      return [{ id, key, words, resolved, settles, draft: !comment }];
     }),
   ];
 }
@@ -219,7 +223,7 @@ function MarginCard({
             icon={<XIcon />}
             onClick={() => discard(id)}
           />
-        ) : onResolve ? (
+        ) : onResolve && entry.settles ? (
           <SettleButton
             label={t(entry.resolved ? "wordComments.reopen" : "wordComments.resolve")}
             icon={entry.resolved ? <RotateCcwIcon /> : <CheckIcon />}
