@@ -1212,11 +1212,7 @@ def _note_privileged_request(current_user: User, guild_context: GuildContext) ->
         settings_level=(
             settings_grant.access_level if settings_grant is not None else None
         ),
-        break_glass=(
-            issued.requested_by_id == issued.approved_by_id
-            if issued is not None
-            else None
-        ),
+        break_glass=issued.break_glass if issued is not None else None,
     )
 
 

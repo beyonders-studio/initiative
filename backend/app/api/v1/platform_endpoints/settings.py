@@ -2069,8 +2069,7 @@ async def create_platform_community_billing_service_handoff(
             target_type="access_grant",
             target_id=grant.id,
             detail={
-                "purpose": grant.purpose,
-                "level": grant.access_level,
+                **access_grants_service.audit_facts(grant),
                 "self_approved": True,
             },
         )

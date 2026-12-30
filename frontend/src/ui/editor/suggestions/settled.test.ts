@@ -1,5 +1,6 @@
 import { buildEditorFromExtensions } from "@lexical/extension";
 import { RichTextExtension } from "@lexical/rich-text";
+import { $patchStyleText } from "@lexical/selection";
 import {
   $createParagraphNode,
   $createTextNode,
@@ -17,6 +18,7 @@ import {
   $suggestBreak,
   $suggestDeletion,
   $suggestFormat,
+  $suggestFormatting,
   $suggestText,
 } from "./suggestion";
 import { $commentOnSelection, $listCommentedWords, $removeComment } from "./word-comments";
@@ -76,6 +78,10 @@ describe("settled", () => {
     update(editor, () => {
       $text(0).select(0, 3);
       $suggestFormat(2, "bold");
+    });
+    update(editor, () => {
+      const selection = $text(2).select(0, 3);
+      $suggestFormatting(2, () => $patchStyleText(selection, { color: "blue" }));
     });
     const suggested = root(editor);
     update(editor, () => $settle(false));

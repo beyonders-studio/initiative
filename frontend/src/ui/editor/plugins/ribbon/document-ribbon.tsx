@@ -44,6 +44,7 @@ import { useHomeGroups } from "@/ui/editor/plugins/ribbon/home-groups";
 import { type HostInsertActions, useInsertGroups } from "@/ui/editor/plugins/ribbon/insert-groups";
 import { useLayoutGroups } from "@/ui/editor/plugins/ribbon/layout-groups";
 import { useObjectTab } from "@/ui/editor/plugins/ribbon/object-groups";
+import { useReviewGroups } from "@/ui/editor/plugins/ribbon/review-groups";
 import { useTableGroups } from "@/ui/editor/plugins/ribbon/table-groups";
 import { useTrackBlockType } from "@/ui/editor/plugins/toolbar/block-format-toolbar-plugin";
 import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolbar-plugin";
@@ -287,11 +288,13 @@ const ViewEntries = ({
       </DropdownMenuCheckboxItem>
       {page?.show}
       {showsSuggestions ? (
-        <IfSuggestions>
-          <ShowSuggestionsItem />
-        </IfSuggestions>
+        <>
+          <IfSuggestions>
+            <ShowSuggestionsItem />
+          </IfSuggestions>
+          <ShowResolvedItem />
+        </>
       ) : null}
-      <ShowResolvedItem />
       <DropdownMenuSeparator />
       <ZoomRow view={view} />
       <DropdownMenuItem onSelect={() => view.show({ zoom: "width" })}>
@@ -443,6 +446,7 @@ export function DocumentRibbon({
     suggestions !== null
   );
   const layout = useLayoutGroups(view);
+  const review = useReviewGroups();
   const table = useTableGroups();
   const object = useObjectTab();
   const headerFooter = useHeaderFooterGroups(headers);
@@ -495,7 +499,7 @@ export function DocumentRibbon({
               headers={headers}
               page={page}
               toggleSource={editing ? () => toggleMarkdownSource(editor, transformers) : undefined}
-              showsSuggestions={suggestions !== null && !writing}
+              showsSuggestions={suggestions !== null && readOnly}
             />
           ),
         }}
@@ -512,6 +516,11 @@ export function DocumentRibbon({
             groups: editing ? (page?.design ?? []) : [],
           },
           { id: "layout", label: t("ribbon.layout"), groups: laidOut ? layout : [] },
+          {
+            id: "review",
+            label: t("ribbon.review"),
+            groups: suggestions && !readOnly && !view.source ? review : [],
+          },
           {
             id: "tools",
             label: t("ribbon.tools"),
