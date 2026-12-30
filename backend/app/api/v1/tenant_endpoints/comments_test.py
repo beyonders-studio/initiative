@@ -685,6 +685,76 @@ class TestSuggestionConversations:
         )
         assert refused.status_code == 403
 
+    async def test_editors_resolve_and_reopen_a_conversation_on_words(
+        self, client, session, acting_user
+    ):
+        a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+        file = await _tool_entity(session, Tool.file, a.initiative, a.user)
+        editor, reader = [
+            await acting_user(
+                guild_role=CommunityRole.member,
+                guild=a.guild,
+                initiative=a.initiative,
+                initiative_role="member",
+            )
+            for _ in range(2)
+        ]
+        await create_resource_grant(
+            session, file, user=editor.user, level=ResourceAccessLevel.write
+        )
+        await create_resource_grant(
+            session, file, user=reader.user, level=ResourceAccessLevel.read
+        )
+
+        async def say(**extra):
+            return await client.post(
+                a.g("/comments"), headers=a.headers, json=self._said(file, **extra)
+            )
+
+        async def change(actor, comment_id: int, **body):
+            return await client.patch(
+                a.g(f"/comments/{comment_id}"), headers=actor.headers, json=body
+            )
+
+        posted = await say(quote="if a <b> then")
+        assert posted.status_code == 201, posted.text
+        first = posted.json()
+        assert (first["quote"], first["resolved_at"]) == ("if a <b> then", None)
+
+        for misplaced in (
+            await say(quote="these words", parent_comment_id=first["id"]),
+            await say(quote="these words", audience="members", suggestion_id=None),
+        ):
+            assert misplaced.status_code == 400, misplaced.text
+            assert misplaced.json()["code"] == CommentMessages.QUOTE_NOT_ALLOWED
+
+        resolved = await change(editor, first["id"], resolved=True)
+        assert resolved.status_code == 200, resolved.text
+        assert resolved.json()["resolved_at"] is not None
+        assert resolved.json()["updated_at"] is None
+        # Its words are still its author's alone.
+        rewritten = await change(editor, first["id"], content="Mine", resolved=False)
+        assert rewritten.status_code == 403
+        assert rewritten.json()["code"] == CommentMessages.AUTHOR_ONLY_EDIT
+        # The reader is not shown it, so there is nothing for them to reopen.
+        refused = await change(reader, first["id"], resolved=False)
+        assert refused.status_code == 404, refused.text
+        said = await client.get(a.g(self._conversations(file)), headers=a.headers)
+        assert said.json()["comments"][0]["resolved_at"] is not None
+        reopened = await change(editor, first["id"], resolved=False)
+        assert reopened.status_code == 200, reopened.text
+        assert reopened.json()["resolved_at"] is None
+
+        # A reply, and a suggestion's conversation, have nothing to resolve.
+        for other in (
+            await say(parent_comment_id=first["id"]),
+            await say(suggestion_id="decade"),
+        ):
+            assert other.status_code == 201, other.text
+            unresolvable = await change(editor, other.json()["id"], resolved=True)
+            assert unresolvable.status_code == 400, unresolvable.text
+            assert unresolvable.json()["code"] == CommentMessages.NOT_RESOLVABLE
+
     @pytest.mark.parametrize(
         "change",
         [

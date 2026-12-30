@@ -103,11 +103,11 @@ def _read(state: bytes) -> Doc:
 
 
 def holds_suggestions(value: Any) -> bool:
-    """Whether a document's JSON marks any suggestion, which its saved content
-    never holds (``frontend/src/ui/editor/suggestions/settled.ts``)."""
+    """Whether a document's JSON marks any suggestion or words commented on,
+    which its saved content never holds (``frontend/src/ui/editor/suggestions/settled.ts``)."""
     if isinstance(value, dict):
         state = value.get("$")
-        if isinstance(state, dict) and "suggestion" in state:
+        if isinstance(state, dict) and ("suggestion" in state or "comments" in state):
             return True
         return any(holds_suggestions(child) for child in nodes_in(value))
     return False

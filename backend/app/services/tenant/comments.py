@@ -798,6 +798,7 @@ async def create_comment(
     parent_comment_id: int | None = None,
     audience: CommentAudience = CommentAudience.members,
     suggestion_id: str | None = None,
+    quote: str | None = None,
 ) -> Comment:
     """Post one comment on one subject, and tell whoever it concerns.
 
@@ -809,8 +810,9 @@ async def create_comment(
     ``audience`` is ``filer`` for a reply to whoever filed an operations case:
     only a person posts one, only on a case task that has a filer, and only
     where the case's stream holds a conversation. It is ``editors`` for a word
-    on ``suggestion_id``, a suggestion in a document's text, which takes edit
-    access to the document as suggesting does.
+    on ``suggestion_id``, a suggestion in a document's text or words selected
+    in it, which takes edit access to the document as suggesting does. The
+    first comment on selected words holds them as ``quote``.
     """
     person = author if isinstance(author, User) else None
     parent_comment = None
@@ -823,6 +825,8 @@ async def create_comment(
     said_to_editors = audience is CommentAudience.editors
     if said_to_editors != (suggestion_id is not None):
         raise CommentValidationError(CommentMessages.NOT_ON_A_SUGGESTION)
+    if quote is not None and (not said_to_editors or parent_comment_id is not None):
+        raise CommentValidationError(CommentMessages.QUOTE_NOT_ALLOWED)
     ctx = await _resolved_parent(
         session,
         kind=kind,
@@ -861,6 +865,7 @@ async def create_comment(
         parent_comment_id=parent_comment_id,
         audience=audience,
         suggestion_id=suggestion_id,
+        quote=quote,
         subject_type=kind,
         subject_id=ctx.entity_id,
     )
@@ -1176,7 +1181,12 @@ async def list_comments(
     )
     comments = list((await session.exec(stmt)).all())
     comments = await _with_deleted_parents(
-        session, comments, guild_id=guild_id, kind=kind, entity_id=ctx.entity_id
+        session,
+        comments,
+        guild_id=guild_id,
+        kind=kind,
+        entity_id=ctx.entity_id,
+        audience=audience,
     )
     await attach_reactions(session, *comments)
     return ThreadPage(comments, next_cursor, locked, can_moderate)
@@ -1201,10 +1211,12 @@ async def _with_deleted_parents(
     guild_id: int,
     kind: str,
     entity_id: int,
+    audience: CommentAudience,
 ) -> list[Comment]:
     """``comments`` and, in order, the comments their replies answer that are
     in their authors' trash — served as tombstones (``serialize_comment``), so
-    the replies read where they were said.
+    the replies read where they were said. One that began a conversation on
+    words keeps what places it: the words, and whether it is resolved.
 
     A trashed row reads only to its deleter and the community's admin, so the
     tombstones are read as the platform, and only what a tombstone shows:
@@ -1233,7 +1245,7 @@ async def _with_deleted_parents(
                     .where(said_on(kind, entity_id))
                     .where(Comment.deleted_at.is_not(None))  # type: ignore[union-attr]
                     .where(Comment.held_at.is_(None))  # type: ignore[union-attr]
-                    .where(in_thread())
+                    .where(Comment.audience == audience)
                 )
             ).all()
         )
@@ -1310,9 +1322,12 @@ async def update_comment(
     comment_id: int,
     user: User,
     guild_id: int,
-    content: str,
+    content: str | None = None,
+    resolved: bool | None = None,
 ) -> tuple[Comment, set[str]]:
-    """Update a comment's content. Only the original author can edit.
+    """Change what a comment says, which only its author can, or resolve or
+    reopen the conversation on words it began, which anyone who can edit the
+    document can.
 
     Also returns the addresses of the pictures the edit took out, for the
     caller to release once it has committed (``release_unshown``).
@@ -1321,11 +1336,14 @@ async def update_comment(
     if not comment:
         raise CommentNotFoundError(CommentMessages.NOT_FOUND)
 
-    # Only the author can edit their own comment
-    if comment.created_by_kind != ActorKind.member or comment.created_by != user.id:
-        raise CommentPermissionError(CommentMessages.AUTHOR_ONLY_EDIT)
-    if comment.removed_at is not None:
-        raise CommentValidationError(CommentMessages.REMOVED)
+    if content is not None:
+        # Only the author can edit their own comment
+        if comment.created_by_kind != ActorKind.member or comment.created_by != user.id:
+            raise CommentPermissionError(CommentMessages.AUTHOR_ONLY_EDIT)
+        if comment.removed_at is not None:
+            raise CommentValidationError(CommentMessages.REMOVED)
+    if resolved is not None and comment.quote is None:
+        raise CommentValidationError(CommentMessages.NOT_RESOLVABLE)
 
     # Verify access to the linked entity (same checks as delete_comment)
     kind, entity_id = subject_of(comment)
@@ -1333,23 +1351,31 @@ async def update_comment(
     if ctx is None:
         raise CommentNotFoundError(CommentMessages.NOT_FOUND)
     await _ensure_parent_access(session, ctx, user=user, access="read")
+    if resolved is not None:
+        await _ensure_editor(session, kind=kind, entity_id=entity_id, guild_id=guild_id)
     # A locked thread stands as it was when it was locked, moderators' words
     # included. Taking one's own comment back is still a delete.
     if await _locked_now(session, ctx):
         raise CommentPermissionError(CommentMessages.LOCKED)
 
-    previous_content = comment.content
-    comment.content = content
-    comment.updated_at = datetime.now(UTC)
-    session.add(comment)
-    await session.flush()
-    let_go = attachments_service.upload_urls_in_markdown(
-        previous_content
-    ) - attachments_service.upload_urls_in_markdown(content)
-    await content_references.sync_for_comment(
-        session, comment, author_id=cast(int, user.id)
-    )
-    await attachments_service.claim_uploads(session, comment)
+    let_go: set[str] = set()
+    if resolved is not None:
+        # Not an edit of what it says, so ``updated_at`` stays.
+        comment.resolved_at = (
+            comment.resolved_at or datetime.now(UTC) if resolved else None
+        )
+        await session.flush()
+    if content is not None:
+        let_go = attachments_service.upload_urls_in_markdown(
+            comment.content
+        ) - attachments_service.upload_urls_in_markdown(content)
+        comment.content = content
+        comment.updated_at = datetime.now(UTC)
+        await session.flush()
+        await content_references.sync_for_comment(
+            session, comment, author_id=cast(int, user.id)
+        )
+        await attachments_service.claim_uploads(session, comment)
     await session.refresh(comment, attribute_names=["author"])
     # The edit reply is what the client writes back into its cache, so it must
     # carry the reactions the comment still has — serializing without them

@@ -38,9 +38,11 @@ class CommentAudience(str, Enum):
     part of the case they are ever shown. A comment on a suggestion in a
     document is said to the document's editors, who alone suggest and settle
     suggestions: its row policy asks edit access of the subject, and it names
-    the suggestion it is about (``suggestion_id``). Each is kept apart from
-    the thread: the case and the suggestion show theirs on their own, and the
-    thread, its counts and its feeds never carry them.
+    the suggestion it is about (``suggestion_id``). A comment on words the
+    editors selected is said to them the same way, by the id its words are
+    marked with, and its first comment holds the words (``quote``). Each is
+    kept apart from the thread: the case and the document show theirs on their
+    own, and the thread, its counts and its feeds never carry them.
     """
 
     members = "members"
@@ -58,6 +60,9 @@ SYSTEM_KIND_LENGTH = 32
 #: makes them, with room to spare.
 SUGGESTION_ID_LENGTH = 64
 
+#: Most of the selected words a comment on them holds.
+QUOTE_LENGTH = 2000
+
 
 class Comment(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
     __tablename__ = "comments"
@@ -72,11 +77,21 @@ class Comment(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
         # and the ids of that kind, so the id leads.
         Index("ix_comments_subject", "subject_id", "subject_type"),
         CheckConstraint(f"audience IN ({_AUDIENCE_SQL})", name="ck_comments_audience"),
-        # A comment said to the editors is about one suggestion, and no other
-        # comment is about one.
+        # A comment said to the editors is about one suggestion, or the words
+        # it marks, and no other comment is about one.
         CheckConstraint(
             f"(audience = '{CommentAudience.editors.value}') = (suggestion_id IS NOT NULL)",
             name="ck_comments_suggestion",
+        ),
+        # The first comment on words holds them, and the conversation it
+        # starts is the one that can be resolved.
+        CheckConstraint(
+            "quote IS NULL OR"
+            " (suggestion_id IS NOT NULL AND parent_comment_id IS NULL)",
+            name="ck_comments_quote",
+        ),
+        CheckConstraint(
+            "resolved_at IS NULL OR quote IS NOT NULL", name="ck_comments_resolved"
         ),
     )
     # An import may attribute a comment to the account its author was matched
@@ -131,11 +146,20 @@ class Comment(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
             server_default=CommentAudience.members.value,
         ),
     )
-    #: The suggestion a comment said to the editors is about: the id the
-    #: document's text marks it with. Null on every other comment.
+    #: The suggestion or the words a comment said to the editors is about: the
+    #: id the document's text marks them with. Null on every other comment.
     suggestion_id: str | None = Field(
         default=None,
         sa_column=Column(String(length=SUGGESTION_ID_LENGTH), nullable=True),
+    )
+    #: The words a conversation is on, as they were when it began: on its
+    #: first comment alone. Null on a suggestion's conversation.
+    quote: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    #: When an editor resolved the conversation this comment began. Null while
+    #: it is open, and on every comment without a quote.
+    resolved_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
     )
     #: What the platform posted this as, when the platform posted it — a
     #: repeat noted on an operations case, say. Null on everything a person or

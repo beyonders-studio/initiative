@@ -208,7 +208,10 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "`content` is markdown; `parent_comment_id` makes it a reply."
     ),
     "read_comment": "Read one comment by id.",
-    "update_comment": "Change the text of a comment the caller wrote.",
+    "update_comment": (
+        "Change the text of a comment the caller wrote, or resolve or reopen a "
+        "conversation on selected words with `resolved`."
+    ),
     # --- Files --------------------------------------------------------------
     "read_file": (
         "Read one file by id, with its body. A body can be large: pass "

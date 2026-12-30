@@ -804,13 +804,15 @@ _AUTHORED_SECTION = """\
 --   or a reaction is its author. An import keeps the author it maps, and the
 --   system engine writes what it is given. Only the system engine changes an
 --   author afterwards.
--- tr_comments_author_guard: only its author changes a comment. Someone else
---   moves it in or out of the trash only with what it is on: trashing it, the
---   thing it is on goes to the trash at the same moment, which
---   tr_comments_trash_follows checks at commit, after the cascade has stamped
---   it; restoring it, they are the one who trashed it, or the community's
---   admin. The system engine moderates, and the admin's purge leaves
---   tombstones.
+-- tr_comments_author_guard: only its author changes a comment, but whoever
+--   its row policy lets write to it may resolve or reopen the conversation it
+--   began: only one said to a document's editors is resolved, so they are its
+--   editors. Someone else moves it in or out of the trash only with what it
+--   is on: trashing it, the thing it is on goes to the trash at the same
+--   moment, which tr_comments_trash_follows checks at commit, after the
+--   cascade has stamped it; restoring it, they are the one who trashed it, or
+--   the community's admin. The system engine moderates, and the admin's purge
+--   leaves tombstones.
 -- calendar_event_answers: an answer is filed by the person it names, an
 --   import, or the system engine. tr_calendar_event_answers_owner_guard keeps
 --   who answered and what they answered theirs; the event's editors may still
@@ -863,7 +865,9 @@ DECLARE
     lifecycle text[] := ARRAY[{", ".join(f"'{c}'" for c in LIFECYCLE_COLUMNS)}];
 BEGIN
     IF {IN_POLICY.system} OR ({_HOLDS_TRASH} AND {gucs.PURGING})
-       OR {_OLD_AUTHOR_IS_ME} THEN
+       OR {_OLD_AUTHOR_IS_ME}
+       OR (to_jsonb(NEW) - 'resolved_at')
+          IS NOT DISTINCT FROM (to_jsonb(OLD) - 'resolved_at') THEN
         RETURN NEW;
     END IF;
     IF (to_jsonb(NEW) - lifecycle) IS NOT DISTINCT FROM (to_jsonb(OLD) - lifecycle) AND (

@@ -4588,9 +4588,11 @@ export interface ColumnLimit {
  * part of the case they are ever shown. A comment on a suggestion in a
  * document is said to the document's editors, who alone suggest and settle
  * suggestions: its row policy asks edit access of the subject, and it names
- * the suggestion it is about (``suggestion_id``). Each is kept apart from
- * the thread: the case and the suggestion show theirs on their own, and the
- * thread, its counts and its feeds never carry them.
+ * the suggestion it is about (``suggestion_id``). A comment on words the
+ * editors selected is said to them the same way, by the id its words are
+ * marked with, and its first comment holds the words (``quote``). Each is
+ * kept apart from the thread: the case and the document show theirs on their
+ * own, and the thread, its counts and its feeds never carry them.
  */
 export type CommentAudience = (typeof CommentAudience)[keyof typeof CommentAudience];
 
@@ -4616,15 +4618,20 @@ export interface CommentCreate {
   parent_comment_id?: number | null;
   /**
    * Who it is said to. ``filer`` only on an operations case somebody filed, where it
-   * is the reply they are shown; ``editors`` on a suggestion in a document, with
-   * ``suggestion_id``; ``members`` everywhere else.
+   * is the reply they are shown; ``editors`` on a suggestion or on selected words in a
+   * document, with ``suggestion_id``; ``members`` everywhere else.
    */
   audience?: CommentAudience;
   /**
-   * The suggestion a comment said to the editors is about, by the id the document's
-   * text marks it with.
+   * The suggestion or the words a comment said to the editors is about, by the id the
+   * document's text marks them with.
    */
   suggestion_id?: string | null;
+  /**
+   * The selected words, on the first ``editors`` comment about them. Leave it out on a
+   * reply and on a suggestion.
+   */
+  quote?: string | null;
 }
 
 /**
@@ -4709,12 +4716,22 @@ export interface CommentRead {
   removed: CommentRemoval | null;
   /**
    * Who it is said to. ``filer`` on the part of an operations case that is said to
-   * the person who filed it; ``editors`` on a suggestion's conversation; ``members`` on
-   * everything else.
+   * the person who filed it; ``editors`` on a conversation about a suggestion or
+   * selected words; ``members`` on everything else.
    */
   audience: CommentAudience;
-  /** The suggestion an ``editors`` comment is about. */
+  /** The suggestion or the words an ``editors`` comment is about. */
   suggestion_id: string | null;
+  /**
+   * The words a conversation is on, as they were when it began, on its first comment;
+   * ``null`` on every other comment.
+   */
+  quote: string | null;
+  /**
+   * When the conversation this comment started was resolved; ``null`` while it is
+   * open.
+   */
+  resolved_at: string | null;
   /**
    * What kind of note this is, for one Initiative wrote on an operations case;
    * ``null`` for what a person or a plug-in wrote.
@@ -4744,10 +4761,16 @@ export interface CommentListResponse {
 }
 
 /**
- * Schema for updating a comment. Only content can be changed.
+ * A change to a comment. What is left out stays as it is.
  */
 export interface CommentUpdate {
-  content: string;
+  /** What it says, which only its author can change. */
+  content?: string | null;
+  /**
+   * ``true`` resolves the conversation on selected words that this comment started, and
+   * ``false`` reopens it. Anyone who can edit the document can do either.
+   */
+  resolved?: boolean | null;
 }
 
 /**
