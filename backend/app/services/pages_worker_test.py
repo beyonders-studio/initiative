@@ -9,10 +9,12 @@ from typing import Any
 import pytest
 from docling.backend.iwork import archives, pages_iwa
 from docling.backend.iwork.archives import IWAObject, safe_fields
-from numbers_parser.generated.TSDArchives_pb2 import GroupArchive
+from numbers_parser.generated.TSDArchives_pb2 import CommentStorageArchive, GroupArchive
+from numbers_parser.generated.TSKArchives_pb2 import AnnotationAuthorArchive
 from numbers_parser.generated.TSWPArchives_pb2 import (
     CharacterStyleArchive,
     FootnoteReferenceAttachmentArchive,
+    HighlightArchive,
     NumberAttachmentArchive,
     ParagraphStyleArchive,
     ShapeInfoArchive,
@@ -73,6 +75,59 @@ def test_a_run_looks_as_its_paragraphs_style_then_its_own_say() -> None:
         (6, paragraph),
         (9, base),
     ]
+
+
+def test_text_says_which_comments_it_is_on() -> None:
+    """A highlight without one is a color, and says nothing."""
+    objects: dict[int, IWAObject] = {}
+
+    def add(kind: int, message: Any) -> int:
+        at = len(objects) + 1
+        objects[at] = IWAObject(at, kind, message.SerializePartialToString())
+        return at
+
+    author = add(archives.TSK_ANNOTATION_AUTHOR, AnnotationAuthorArchive(name="Cy"))
+
+    def comment(words: str, *replies: int) -> int:
+        said = CommentStorageArchive(text=words)
+        said.author.identifier = author
+        said.creation_date.seconds = 60
+        for reply in replies:
+            said.replies.add(identifier=reply)
+        return add(archives.TSD_COMMENT_STORAGE, said)
+
+    def highlight(storage: int) -> int:
+        held = HighlightArchive()
+        held.commentStorage.identifier = storage
+        return add(archives.TSWP_COMMENT_FIELD, held)
+
+    first = highlight(comment("Why?", comment("So")))
+    color, second = highlight(comment("")), highlight(comment("Hm"))
+    storage = StorageArchive()
+    for at, named in ((4, first), (8, None), (20, color), (25, None)):
+        entry = storage.table_highlight.entries.add(character_index=at)
+        if named:
+            entry.object.identifier = named
+    over = storage.table_overlapping_highlight.entries.add()
+    over.range.location, over.range.length = 6, 4
+    over.field.identifier = second
+
+    pages_worker._said.clear()
+    runs = pages_worker._iwa_storage_runs(
+        safe_fields(storage.SerializePartialToString()), objects
+    )
+
+    a, b = str(first), str(second)
+    assert runs.characters == [
+        (4, {"comments": [a]}),
+        (6, {"comments": [a, b]}),
+        (8, {"comments": [b]}),
+        (10, {}),
+    ]
+    assert pages_worker._said == {
+        a: [["Why?", "Cy", 60], ["So", "Cy", 60]],
+        b: [["Hm", "Cy", 60]],
+    }
 
 
 def _field(number: int, value: int | bytes) -> bytes:

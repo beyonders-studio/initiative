@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from datetime import UTC, datetime
 
 import pytest
 from defusedxml.ElementTree import fromstring
@@ -153,6 +154,95 @@ def test_a_words_field_is_the_pages_or_its_last_words() -> None:
 
     field = '<span data-field="PAGE" />'
     assert _body(read) == (f"<p>{field}</p><p>Chapter 2</p><p>{field}</p><p>After</p>")
+
+
+_W14 = "http://schemas.microsoft.com/office/word/2010/wordml"
+_W15 = "http://schemas.microsoft.com/office/word/2012/wordml"
+
+
+def _on_words(read) -> list[tuple[str, list[str], bool]]:
+    """The words each conversation is on, what is said in it, and whether it
+    is resolved."""
+    root = fromstring(read.xhtml.replace("ac:", "").replace("ri:", ""))
+    return [
+        (
+            "|".join(
+                "".join(span.itertext())
+                for span in root.iter("span")
+                if each.mark in (span.get("data-comments") or "").split()
+            ),
+            [f"{said.author}: {said.body}" for said in each.said],
+            each.resolved,
+        )
+        for each in read.comments
+    ]
+
+
+def test_a_word_files_comments_are_on_their_words() -> None:
+    """With the replies to each and whether it is resolved. One on no words is
+    on the line it stands in, and a footnote's words are not on its text's."""
+
+    def says(number: int, words: str, last: str) -> str:
+        return (
+            f'<w:comment w:id="{number}" w:author="Ann"'
+            f' w:date="2024-05-0{number + 1}T10:00:00Z">'
+            f"<w:p><w:r><w:annotationRef/></w:r><w:r><w:t>{words}</w:t></w:r></w:p>"
+            f'<w:p w14:paraId="{last}" xmlns:w14="{_W14}"><w:r><w:t>so</w:t><w:tab/>'
+            "<w:t>there</w:t></w:r></w:p></w:comment>"
+        )
+
+    def run(words: str) -> str:
+        return f"<w:r><w:t>{words}</w:t></w:r>"
+
+    def mark(at: str, number: int) -> str:
+        if at == "Reference":
+            return f'<w:r><w:commentReference w:id="{number}"/></w:r>'
+        return f'<w:commentRange{at} w:id="{number}"/>'
+
+    body = (
+        f"<w:p>{run('One ')}{mark('Start', 0)}{mark('Start', 1)}{run('two')}"
+        f'<w:r><w:footnoteReference w:id="7"/></w:r></w:p>'
+        f"<w:p>{run('three')}{mark('End', 0)}{mark('Reference', 0)}{mark('End', 1)}"
+        f"{mark('Reference', 1)}{run(' four')}</w:p>"
+        f"<w:p>{run('A line')}{mark('Reference', 2)}</w:p>"
+        f"{mark('Start', 3)}<w:p>{run('Last')}</w:p>{mark('End', 3)}"
+    )
+    extended = "".join(
+        f'<x:commentEx xmlns:x="{_W15}" x:paraId="{own}" {more}/>'
+        for own, more in (("A", 'x:done="1"'), ("B", 'x:paraIdParent="A" x:done="1"'))
+    )
+    read = read_document(
+        FileType.docx,
+        _docx(
+            body,
+            comments=says(0, "Why?", "A")
+            + says(1, "Because", "B")
+            + says(2, "Here", "C")
+            + says(3, "End", "D"),
+            commentsExtended=extended,
+            footnotes=f'<w:footnote w:id="7"><w:p>{run("aside")}</w:p></w:footnote>',
+        ),
+    )
+    assert _on_words(read) == [
+        (
+            "two|three",
+            ["Ann: Why?\n\nso\tthere", "Ann: Because\n\nso\tthere"],
+            True,
+        ),
+        ("A line", ["Ann: Here\n\nso\tthere"], False),
+        ("Last", ["Ann: End\n\nso\tthere"], False),
+    ]
+    assert read.comments[0].said[0].at == datetime(2024, 5, 1, 10, tzinfo=UTC)
+
+
+def test_comments_past_what_a_document_holds_are_refused(monkeypatch) -> None:
+    monkeypatch.setattr(document_import, "MAX_TABLE_BYTES", 400)
+    comments = "".join(
+        f'<w:comment w:id="{number}"><w:p><w:r><w:t>Hm</w:t></w:r></w:p></w:comment>'
+        for number in range(2)
+    )
+    with pytest.raises(FileContentError, match=FileMessages.TOO_LARGE_TO_CONVERT):
+        read_document(FileType.docx, _docx("<w:p/>", comments=comments))
 
 
 def test_a_words_field_looks_as_what_it_shows() -> None:
@@ -1135,6 +1225,38 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
         assert (_body(read), read.pictures) == (body, pictures), case
 
 
+def test_an_opendocument_files_comments_are_on_their_words() -> None:
+    def note(name: str, words: str, more: str = "") -> str:
+        return (
+            f'<office:annotation office:name="{name}" {more}'
+            ' xmlns:dc="http://purl.org/dc/elements/1.1/"'
+            ' xmlns:loext="urn:org:documentfoundation:names:experimental:office'
+            ':xmlns:loext:1.0"><dc:creator>Bo</dc:creator>'
+            "<dc:date>2024-05-01T10:00:00.123456789</dc:date>"
+            f"<text:p>{words}<text:line-break/>now</text:p></office:annotation>"
+        )
+
+    def ends(name: str) -> str:
+        return f'<office:annotation-end office:name="{name}"/>'
+
+    why = note("a", "Why?", 'loext:resolved="true"')
+    so = note("b", "So", 'loext:parent-name="a"')
+    read = read_document(
+        FileType.odt,
+        _odt(
+            f"<text:p>One {why}two<text:s/>{so}three{ends('a')}{ends('b')} four</text:p>"
+            f"<text:p>A line{note('c', 'Here')}</text:p><text:p>Last</text:p>"
+        ),
+    )
+    assert _on_words(read) == [
+        ("two| |three", ["Bo: Why?\nnow", "Bo: So\nnow"], True),
+        ("A line", ["Bo: Here\nnow"], False),
+    ]
+    at = read.comments[0].said[0].at
+    assert at is not None
+    assert at.replace(microsecond=0) == datetime(2024, 5, 1, 10, tzinfo=UTC)
+
+
 def test_an_opendocument_file_keeps_its_first_page_style_breaks_and_indents() -> None:
     def layout(name: str, width: str, height: str, margins: str) -> str:
         return (
@@ -1503,6 +1625,44 @@ def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> Non
         "<table><tr><th><p>Item</p></th><th><p>Cost</p></th></tr></table>"
     )
     assert read.pictures == {"shot.png": b"picture"}
+
+
+def test_a_pages_files_comments_are_on_their_words(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runs = [["One ", None, None], ["two", {"comments": ["9"]}, None]]
+    blocks = [
+        {"runs": runs, "heading": None, "list": None},
+        {"comment": "9", "said": [["Why?", "Cy", 86400.0], ["So", None, None]]},
+    ]
+
+    class Reader:
+        def ask(self, _: object) -> dict[str, object]:
+            return {"blocks": blocks}
+
+    def saved(name: str, words: str) -> bytes:
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as package:
+            package.writestr(name, words)
+        return out.getvalue()
+
+    with monkeypatch.context() as patched:
+        patched.setattr(document_import, "_the_pages_pool", Reader)
+        read = read_document(FileType.pages, saved("Index/Document.iwa", ""))
+    assert _on_words(read) == [("two", ["Cy: Why?", ": So"], False)]
+    assert read.comments[0].said[0].at == datetime(2001, 1, 2, tzinfo=UTC)
+
+    # A file from before 2013 is read for what, and on which words.
+    old = """<sl:document xmlns:sl="http://developer.apple.com/namespaces/sl"
+        xmlns:sf="http://developer.apple.com/namespaces/sf"
+        xmlns:sfa="http://developer.apple.com/namespaces/sfa">
+        <sf:annotations><sf:annotation sf:target="f1"><sf:text-storage><sf:text-body>
+        <sf:p>Why?</sf:p></sf:text-body></sf:text-storage></sf:annotation>
+        </sf:annotations><sf:text-storage><sf:text-body><sf:p>One
+        <sf:annotation-field sfa:ID="f1">two</sf:annotation-field> three</sf:p>
+        </sf:text-body></sf:text-storage></sl:document>"""
+    read = read_document(FileType.pages, saved("index.xml", old))
+    assert _on_words(read) == [("two", [": Why?"], False)]
 
 
 def test_a_pages_files_notes_boxes_and_headers_are_the_documents() -> None:
