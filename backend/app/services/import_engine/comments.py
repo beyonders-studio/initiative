@@ -24,7 +24,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.search import SearchEntityType
 from app.models.tenant._mixins import ActorKind
-from app.models.tenant.comment import Comment
+from app.models.tenant.comment import Comment, CommentAudience
 from app.services.import_engine.context import ImportContext
 from app.services.import_engine.links import links_to_pages
 from app.services.import_engine.mentions import place_markdown_mentions
@@ -52,6 +52,12 @@ class ImportedComment:
     external_ref: str | None = None
     reply_to_ref: str | None = None
     mention_handles: list[str] = field(default_factory=list)
+    #: For one said to a document's editors about its words: the id the words
+    #: are marked with. The comment that begins the conversation has the words
+    #: too, and when it was resolved, if it was.
+    words_id: str | None = None
+    quote: str | None = None
+    resolved_at: datetime | None = None
 
 
 def comment_author(
@@ -139,6 +145,12 @@ async def write_comments(
             parent_comment_id=written.get(imported.reply_to_ref or "")
             or _written_before(context, imported.reply_to_ref),
             created_at=imported.created_at or datetime.now(UTC),
+            audience=CommentAudience.editors
+            if imported.words_id
+            else CommentAudience.members,
+            suggestion_id=imported.words_id,
+            quote=imported.quote,
+            resolved_at=imported.resolved_at,
         )
         session.add(comment)
         made.append((comment, imported))

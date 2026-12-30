@@ -16,8 +16,10 @@ too, as the editor's document keeps them, and so are a Word file's headers and
 footers, with the page numbers, dates and file names in them. A text box is a
 shape with its words in it, or, where it holds what a shape's text cannot (a
 list, a table, a picture, a link, a field, a footnote), its words come after the
-paragraph it is in. An endnote reads as a footnote. Comments and embedded objects are not read. A tracked
-insertion reads as written and a tracked deletion as gone.
+paragraph it is in. An endnote reads as a footnote. Comments are handed back
+beside the XHTML, whose words name the ones on them (``data-comments``).
+Embedded objects are not read. A tracked insertion reads as written and a
+tracked deletion as gone.
 
 The XML is read through defusedxml, one top-level block at a time, and
 nothing is opened before the zip's declared sizes are checked.
@@ -33,11 +35,14 @@ import posixpath
 import re
 import tempfile
 import threading
+import uuid
 import zipfile
 import zlib
-from collections.abc import Iterator
+from collections.abc import Generator, Iterable, Iterator
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from itertools import chain
 from pathlib import Path
 from typing import IO, Any
@@ -60,6 +65,7 @@ from app.services.export.lexical import (
     page_setup,
 )
 from app.services.export.markdown import list_start
+from app.services.import_engine.common import parse_datetime
 from app.services.tenant.attachments import MAX_IMAGE_BYTES
 from app.services.tenant.files import FileContentError
 from app.services.worker_pool import Pool, PoolError
@@ -90,8 +96,10 @@ _FORMATS = _BOLD, _ITALIC, _UNDERLINE, _STRIKE, _SUB, _SUP = (
 )
 
 #: What text looks like: each formatting tag, on or off, and each CSS property
-#: of :data:`_TEXT_CSS` it is set in, empty for the document's own.
+#: of :data:`_TEXT_CSS` it is set in, empty for the document's own; and the
+#: marks of the comments on it, in :data:`_COMMENTS`.
 Look = dict[str, bool | str]
+_COMMENTS = "data-comments"
 _TEXT_CSS = ("color", "background-color", "font-family", "font-size")
 #: The size of the editor's own text, which a paragraph needn't say.
 _TEXT_SIZE = 16
@@ -122,6 +130,25 @@ _BULLETS = {
 }
 
 
+@dataclass(frozen=True)
+class ReadComment:
+    """What somebody said in a comment, or in a reply to one."""
+
+    body: str
+    author: str
+    at: datetime | None
+
+
+@dataclass
+class ReadConversation:
+    """A comment and the replies to it."""
+
+    #: The id the words it is on carry in the XHTML.
+    mark: str = field(default_factory=lambda: str(uuid.uuid4()))
+    said: list[ReadComment] = field(default_factory=list)
+    resolved: bool = False
+
+
 @dataclass
 class ReadDocument:
     xhtml: str
@@ -132,6 +159,7 @@ class ReadDocument:
     #: Its headers and footers: which it is (``header``, ``footer``), the
     #: pages it is for (``default``, ``first``, ``even``) and its XHTML.
     headers: list[tuple[str, str, str]] = field(default_factory=list)
+    comments: list[ReadConversation] = field(default_factory=list)
 
 
 def read_document(file_type: FileType, data: bytes) -> ReadDocument:
@@ -159,6 +187,7 @@ def read_document(file_type: FileType, data: bytes) -> ReadDocument:
         )
         try:
             root = reader.read()
+            reader.comments.settle(root)
             pictures = {
                 name: package.read(name)
                 for name in reader.pictures
@@ -190,6 +219,7 @@ def read_document(file_type: FileType, data: bytes) -> ReadDocument:
             (part, pages, tostring(words, encoding="unicode"))
             for part, pages, words in getattr(reader, "headers", ())
         ],
+        list(reader.comments.conversations.values()),
     )
 
 
@@ -249,7 +279,10 @@ def _text_look(look: Look, kind: str) -> Look:
 
 def _formatted(parent: Element, look: Look) -> Element:
     """Where text that looks like ``look`` goes inside ``parent``: one element
-    per format, nested, and one for its CSS."""
+    per format, nested, and one for its CSS, inside one that names the comments
+    on it."""
+    if on := look.get(_COMMENTS):
+        parent = SubElement(parent, "span", {_COMMENTS: str(on)})
     for tag in _FORMATS:
         if look.get(tag):
             parent = SubElement(parent, tag)
@@ -260,6 +293,100 @@ def _formatted(parent: Element, look: Look) -> Element:
 def _add_words(parent: Element, look: Look, words: str) -> None:
     if words:
         _add_text(_formatted(parent, look), words)
+
+
+class _Comments:
+    """A file's comments, and the words they are on, as its text is read."""
+
+    def __init__(self) -> None:
+        #: By the file's name for the comment that begins each.
+        self.conversations: dict[str, ReadConversation] = {}
+        #: Each comment's conversation, by the file's name for the comment.
+        self.of: dict[str, ReadConversation] = {}
+        #: The comments the words being read are on, by name.
+        self.open: dict[str, str] = {}
+        #: Where each conversation stands, by its mark.
+        self.places: dict[str, Element] = {}
+        #: How much more they may add, counted as they are written.
+        self.room = MAX_TABLE_BYTES
+
+    def spend(self, cost: int) -> None:
+        self.room -= cost
+        if self.room < 0:
+            raise _too_large()
+
+    def add(
+        self,
+        name: str,
+        body: str,
+        author: str = "",
+        at: datetime | None = None,
+        *,
+        answers: str = "",
+        resolved: bool = False,
+    ) -> None:
+        """A comment the file calls ``name``, or a reply to the one it
+        ``answers``, which came before it."""
+        body = body.strip()
+        if not body or name in self.of:
+            return
+        self.spend(_CELL_BYTES + len(body))
+        conversation = self.of.get(answers)
+        if conversation is None:
+            conversation = ReadConversation(resolved=resolved)
+            self.conversations[name] = conversation
+        conversation.said.append(ReadComment(body, author.strip(), at))
+        self.of[name] = conversation
+
+    def stand(self, name: str, place: Element) -> None:
+        """``name`` is said in ``place``, a line of the text."""
+        if conversation := self.of.get(name):
+            self.places.setdefault(conversation.mark, place)
+
+    def start(self, name: str) -> None:
+        if conversation := self.of.get(name):
+            self.open[name] = conversation.mark
+
+    def end(self, name: str) -> None:
+        self.open.pop(name, None)
+
+    @contextmanager
+    def apart(self) -> Generator[None]:
+        """While words that stand apart from the text around them are read: a
+        footnote's, a text box's."""
+        outer, self.open = self.open, {}
+        try:
+            yield
+        finally:
+            self.open = outer
+
+    def look(self, names: Iterable[str] | None = None) -> Look:
+        """What words on the open comments, or on ``names``, say of them."""
+        marks = (
+            self.open.values()
+            if names is None
+            else [self.of[name].mark for name in names if name in self.of]
+        )
+        if not marks:
+            return {}
+        on = " ".join(dict.fromkeys(marks))
+        self.spend(len(on))
+        return {_COMMENTS: on}
+
+    def settle(self, root: Element) -> None:
+        """Put each conversation on no words of ``root`` on the line it stands
+        in, where that has some."""
+        held = {
+            mark
+            for span in root.iter("span")
+            if (on := span.get(_COMMENTS)) and "".join(span.itertext()).strip()
+            for mark in on.split()
+        }
+        for mark, place in self.places.items():
+            if mark not in held and "".join(place.itertext()).strip():
+                words = Element("span", {_COMMENTS: mark})
+                words.text, place.text = place.text, None
+                words[:], place[:] = place[:], [words]
 
 
 def _editor_px(twips: float) -> float:
@@ -566,6 +693,12 @@ def _spaced(layout: dict[str, float], *, boxed: bool = False) -> dict[str, float
     return {"before": 0, "after": 0, "line": 240} | layout if given else layout
 
 
+def _moment(raw: str | None) -> datetime | None:
+    """When a file says something was said, in UTC where it names no zone."""
+    at = parse_datetime(raw)
+    return at if at is None or at.tzinfo else at.replace(tzinfo=UTC)
+
+
 class _Neighbours:
     """Leaves out the space between paragraphs of one style, where the style
     asks for none between them."""
@@ -597,6 +730,8 @@ def _page(width: int, height: int, margins: dict[str, int]) -> dict[str, Any]:
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
+_W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
 _WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
@@ -776,6 +911,7 @@ class _Docx:
         self.notes: dict[
             tuple[str, str], tuple[Element, dict[str, str], dict[str, str]]
         ] = {}
+        self.comments = _Comments()
         #: The colors its drawings name, as six hex digits.
         self.theme: dict[str, str] = {}
         #: What is behind or in front of the text, as :func:`_stack` takes it.
@@ -793,6 +929,7 @@ class _Docx:
     def read(self) -> Element:
         for kind in ("footnote", "endnote"):
             self.read_notes(kind)
+        self.read_comments()
         self.read_relationships("word/numbering.xml")
         self.read_numbering()
         self.read_relationships("word/document.xml")
@@ -948,6 +1085,38 @@ class _Docx:
                 elif element.tag == f"{_W}evenAndOddHeaders":
                     self.page["evenAndOddHeaders"] = _on(element)
 
+    def read_comments(self) -> None:
+        """Its comments. What each answers, and whether it is resolved, is in
+        a part of its own, by the id of the comment's last paragraph."""
+        more: dict[str, Element] = {}
+        if handle := _part(self.package, "word/commentsExtended.xml"):
+            with handle:
+                for element in _elements(handle):
+                    more[element.get(f"{_W15}paraId") or ""] = deepcopy(element)
+        handle = _part(self.package, "word/comments.xml")
+        if handle is None:
+            return
+        #: Each comment's name, by its last paragraph's id.
+        named: dict[str, str] = {}
+        with handle:
+            for element in _elements(handle):
+                name = element.get(f"{_W}id") or ""
+                lines = list(element.iter(f"{_W}p"))
+                last = (lines[-1].get(f"{_W14}paraId") or "") if lines else ""
+                named.setdefault(last, name)
+                says = more.get(last) if last else None
+                self.comments.add(
+                    name,
+                    "\n\n".join(_docx_words(line) for line in lines),
+                    element.get(f"{_W}author") or "",
+                    _moment(element.get(f"{_W}date")),
+                    answers=""
+                    if says is None
+                    else named.get(says.get(f"{_W15}paraIdParent") or "-", ""),
+                    resolved=says is not None
+                    and says.get(f"{_W15}done") in ("1", "true"),
+                )
+
     def read_notes(self, kind: str) -> None:
         name = f"word/{kind}s.xml"
         handle = _part(self.package, name)
@@ -977,9 +1146,10 @@ class _Docx:
         # The text boxes beside it are its paragraph's, not its own.
         boxes, self.boxes = self.boxes, []
         aside, self.aside = self.aside, True
-        for child in element:
-            for block in _unwrapped(child):
-                self.block(words, block, 0)
+        with self.comments.apart():
+            for child in element:
+                for block in _unwrapped(child):
+                    self.block(words, block, 0)
         self.boxes, self.aside = boxes, aside
         self.links, self.images, self.fields, self.breaks, *rest = outer
         self.kind, self.table_layout, self.neighbours = rest
@@ -1188,6 +1358,10 @@ class _Docx:
             self.table(container, element, depth + 1)
         elif tag == f"{_W}sectPr":
             self.section(element)
+        elif tag == f"{_W}commentRangeStart":
+            self.comments.start(element.get(f"{_W}id") or "")
+        elif tag == f"{_W}commentRangeEnd":
+            self.comments.end(element.get(f"{_W}id") or "")
 
     def box(
         self,
@@ -1202,8 +1376,9 @@ class _Docx:
         self.neighbours.last, self.fields = None, []
         self.boxed = shape is not None
         into = container if shape is None else _Container(shape)
-        for child in _children(content):
-            self.block(into, child, depth)
+        with self.comments.apart():
+            for child in _children(content):
+                self.block(into, child, depth)
         self.boxed = False
         self.neighbours.last, self.fields = outer
         if shape is not None:
@@ -1470,6 +1645,10 @@ class _Docx:
         for child in _children(element):
             if child.tag == f"{_W}r":
                 self.run(target, child, base)
+            elif child.tag == f"{_W}commentRangeStart":
+                self.comments.start(child.get(f"{_W}id") or "")
+            elif child.tag == f"{_W}commentRangeEnd":
+                self.comments.end(child.get(f"{_W}id") or "")
             elif child.tag == f"{_W}fldSimple":
                 run = child.find(f"{_W}r")
                 look = self.look(run, base) if run is not None else {}
@@ -1511,7 +1690,7 @@ class _Docx:
             on |= _docx_text_css(layer)
         if on.get("font-family") in self.fonts:
             on["font-family"] = self.fonts[str(on["font-family"])]
-        return _text_look(on, self.kind)
+        return _text_look(on, self.kind) | self.comments.look()
 
     def run(self, target: Element, run: Element, base: list[Element]) -> None:
         look = self.look(run, base)
@@ -1531,14 +1710,19 @@ class _Docx:
             elif tag == f"{_W}instrText" and self.fields:
                 code, written = self.fields.pop()
                 self.fields.append((code + (child.text or ""), written))
+            elif tag == f"{_W}commentReference":
+                # After the words it is on, if any.
+                name = child.get(f"{_W}id") or ""
+                self.comments.end(name)
+                self.comments.stand(name, target)
             elif tag != f"{_W}rPr" and self.in_field(target, look, run):
                 continue
             elif tag == f"{_W}t":
                 _add_words(target, look, child.text or "")
             elif tag == f"{_W}tab":
-                _add_text(target, "\t")
+                _add_words(target, self.comments.look(), "\t")
             elif tag == f"{_W}noBreakHyphen":
-                _add_text(target, "-")
+                _add_words(target, self.comments.look(), "-")
             elif tag == f"{_W}cr" or (
                 tag == f"{_W}br" and child.get(f"{_W}type") in (None, "textWrapping")
             ):
@@ -2116,6 +2300,16 @@ def _cells(row: Element) -> list[Element]:
     return [cell for cell in _children(row) if cell.tag == f"{_W}tc"]
 
 
+def _docx_words(paragraph: Element) -> str:
+    """A paragraph's words alone."""
+    breaks = {f"{_W}tab": "\t", f"{_W}br": "\n", f"{_W}noBreakHyphen": "-"}
+    return "".join(
+        (each.text or "") if each.tag == f"{_W}t" else breaks.get(each.tag, "")
+        for run in paragraph.iter(f"{_W}r")
+        for each in run
+    )
+
+
 def _text_of(element: Element) -> str:
     return "".join(t.text or "" for t in element.iter(f"{_W}t")).strip()
 
@@ -2130,6 +2324,8 @@ _DRAW = "{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}"
 _FO = "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}"
 _SVG = "{urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0}"
 _XLINK = "{http://www.w3.org/1999/xlink}"
+_DC = "{http://purl.org/dc/elements/1.1/}"
+_LOEXT = "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}"
 
 #: Pixels at 96 dpi in one of each length unit OpenDocument writes.
 _PX_PER_UNIT = {
@@ -2190,15 +2386,9 @@ _ODT_PRESETS = {
     "diamond": "diamond",
     "hexagon": "hexagon",
 }
-#: Inline content that isn't the text: comments, tracked-change marks.
+#: Inline content that isn't the text: tracked-change marks.
 _ODT_SKIPPED_INLINE = frozenset(
-    {
-        f"{_OFFICE}annotation",
-        f"{_OFFICE}annotation-end",
-        f"{_TEXT}change",
-        f"{_TEXT}change-start",
-        f"{_TEXT}change-end",
-    }
+    {f"{_TEXT}change", f"{_TEXT}change-start", f"{_TEXT}change-end"}
 )
 
 
@@ -2240,6 +2430,9 @@ class _Odt:
         #: Each page layout's properties, by name.
         self.layouts: dict[str, dict[str, Any]] = {}
         self.body = _Container(Element("div"))
+        self.comments = _Comments()
+        #: The comments on words, which are the ones the file says the end of.
+        self.ended: set[str] = set()
         #: How many separate lists the body has started.
         self.lists = 0
         self.counts = _Counts()
@@ -2275,6 +2468,11 @@ class _Odt:
                         if master is not None:
                             name = master.get(f"{_STYLE}page-layout-name") or ""
                             self.page |= self.layouts.get(name, {})
+        with self.package.open("content.xml") as handle:
+            for _, element in iterparse(handle, events=("end",)):
+                if element.tag == f"{_OFFICE}annotation-end":
+                    self.ended.add(element.get(f"{_OFFICE}name") or "")
+                element.clear()
         with self.package.open("content.xml") as handle:
             for element in _elements(handle, f"{_OFFICE}text"):
                 if element.tag in (
@@ -2504,8 +2702,9 @@ class _Odt:
             last, self.neighbours.last = self.neighbours.last, None
             self.boxed = shape is not None
             into = container if shape is None else _Container(shape)
-            for child in content:
-                self.block(into, child, depth)
+            with self.comments.apart():
+                for child in content:
+                    self.block(into, child, depth)
             self.boxed = False
             self.neighbours.last = last
             if shape is not None:
@@ -2658,12 +2857,44 @@ class _Odt:
 
     # -- inline ---------------------------------------------------------------
 
+    def comment(self, target: Element, annotation: Element) -> None:
+        """A comment, on the words from here to where it ends, if it does."""
+        # One without a name is on no words and answers nothing.
+        name = annotation.get(f"{_OFFICE}name") or f"#{len(self.comments.of)}"
+        lines = []
+        with self.comments.apart():
+            for paragraph in annotation.iter(f"{_TEXT}p"):
+                line = Element("p")
+                self.inline(line, paragraph, {})
+                for end in line.iter("br"):
+                    end.text = "\n"
+                lines.append("".join(line.itertext()))
+        self.comments.add(
+            name,
+            "\n\n".join(lines),
+            annotation.findtext(f"{_DC}creator") or "",
+            _moment(annotation.findtext(f"{_DC}date")),
+            answers=annotation.get(f"{_LOEXT}parent-name") or "",
+            resolved=annotation.get(f"{_LOEXT}resolved") == "true",
+        )
+        self.comments.stand(name, target)
+        if name in self.ended:
+            self.comments.start(name)
+
+    def words(self, target: Element, look: Look, words: str) -> None:
+        if words:
+            _add_words(target, look | self.comments.look(), words)
+
     def inline(self, target: Element, element: Element, look: Look) -> None:
-        _add_words(target, look, element.text or "")
+        self.words(target, look, element.text or "")
         for child in element:
             tag = child.tag
             if tag in _ODT_SKIPPED_INLINE:
                 pass
+            elif tag == f"{_OFFICE}annotation":
+                self.comment(target, child)
+            elif tag == f"{_OFFICE}annotation-end":
+                self.comments.end(child.get(f"{_OFFICE}name") or "")
             elif tag == f"{_TEXT}span":
                 style = child.get(f"{_TEXT}style-name") or ""
                 self.inline(target, child, self.look(style, look))
@@ -2676,17 +2907,18 @@ class _Odt:
                     look,
                 )
             elif tag == f"{_TEXT}s":
-                _add_text(target, " ")
+                self.words(target, {}, " ")
             elif tag == f"{_TEXT}tab":
-                _add_text(target, "\t")
+                self.words(target, {}, "\t")
             elif tag == f"{_TEXT}line-break":
                 SubElement(target, "br")
             elif tag == f"{_TEXT}note":
                 words = _Container(SubElement(target, "span", {"data-footnote": ""}))
                 outer = self.neighbours, self.boxes, self.aside
                 self.neighbours, self.boxes, self.aside = _Neighbours(), [], True
-                for block in child.iterfind(f"{_TEXT}note-body/*"):
-                    self.block(words, block, 0)
+                with self.comments.apart():
+                    for block in child.iterfind(f"{_TEXT}note-body/*"):
+                        self.block(words, block, 0)
                 self.neighbours, self.boxes, self.aside = outer
             elif tag in _ODT_FRAMES or tag == _ODT_GROUP:
                 self.frame(target, child)
@@ -2696,7 +2928,7 @@ class _Odt:
             else:
                 # A field or a bookmark: what it shows, if anything.
                 self.inline(target, child, look)
-            _add_words(target, look, child.tail or "")
+            self.words(target, look, child.tail or "")
 
     def frame(
         self,
@@ -3047,6 +3279,8 @@ def _pages_look(says: dict[str, Any]) -> Look:
     return look
 
 
+#: What a Pages file counts its times from.
+_APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC)
 #: Where in a header or footer its words are, left to right.
 _PAGES_PLACES = ("left", "center", "right")
 
@@ -3062,6 +3296,7 @@ class _Pages:
         self.body = _Container(Element("div"))
         #: Its headers and footers, as :class:`ReadDocument` has them.
         self.headers: list[tuple[str, str, Element]] = []
+        self.comments = _Comments()
         #: Each footnote's blocks, until the text gets to its number.
         self.notes: dict[int, list[dict[str, Any]]] = {}
 
@@ -3082,6 +3317,16 @@ class _Pages:
         for block in read["blocks"]:
             if "note" in block:
                 self.notes[block["note"]] = block["blocks"]
+            elif "comment" in block:
+                name = block["comment"]
+                for index, (body, author, at) in enumerate(block["said"]):
+                    self.comments.add(
+                        f"{name} {index}" if index else name,
+                        body,
+                        author or "",
+                        _APPLE_EPOCH + timedelta(seconds=at) if at else None,
+                        answers=name if index else "",
+                    )
             elif "part" in block:
                 places = parts.setdefault((block["part"], block["pages"]), {})
                 places[block["place"]] = block["blocks"]
@@ -3225,6 +3470,7 @@ class _Pages:
             if isinstance(run, list):
                 text, says, link = run
                 look = _text_look(_pages_look(says or {}), kind)
+                look |= self.comments.look((says or {}).get("comments", ()))
                 into = SubElement(target, "a", href=link) if link else target
                 self.text(into, text, look)
             elif "field" in run:
