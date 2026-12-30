@@ -98,6 +98,7 @@ Exporting and erasing cover the two requests privacy laws ask for most often: a 
 - **One item**, such as a project, file, wiki or calendar: **Send to…** › **Export as…** on its page, or its settings' **Advanced** tab, for whoever can delete it. An initiative can [block exports](../guides/initiatives.md#keep-an-initiatives-content-inside-it).
 - **A whole initiative**, from its settings.
 - **A whole community**, with **Export this community**, for its superadmin, once every 48 hours unless the server changes that.
+- **The audit log's entries about a community**, with [**Export the audit log**](../guides/running-a-community.md#export-the-audit-log), for its superadmins, where the server offers it.
 - **A member list**, with **Export all as CSV** in **Users**, for community admins.
 
 Each export holds what the person exporting can see.
@@ -130,6 +131,8 @@ Entries name accounts and communities by ID, never by name or email address, and
 | Moderation | Platform role changes, suspensions, held content, removals, reports and the evidence opened on them |
 | Configuration | Sign-in, security, email, storage and AI settings, plug-ins and what they were allowed, and rotating the secret key |
 | Accounts and data | Created, deactivated, deleted, restored or exported accounts, communities and initiatives. Purges from the trash, signatures, API keys, webhooks, and each time content goes to an AI provider. |
+
+A community's superadmins can [export the entries about it](../guides/running-a-community.md#export-the-audit-log) where the server offers that. Entries kept for platform safety or legal reasons aren't in the export.
 
 Access for a support case is always emailed to the community's superadmins when it starts. For a security or moderation case, they may be told later or not at all.
 

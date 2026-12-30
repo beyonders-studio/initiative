@@ -49,7 +49,7 @@ Which tabs you see depends on what you hold:
 | **Initiatives** | Every initiative in the community, and rules for all of them. | Admins |
 | **Integrations** | AI settings and plug-ins. See [AI features](../account/ai-features.md) and [Plug-ins & the marketplace](plugins-and-marketplace.md). | Superadmins |
 | **Trash** | Everything deleted in the community, ready to restore. | Admins |
-| **Data** | Exporting the whole community, and bringing work in. | Superadmins |
+| **Data** | Exporting the whole community or its audit log, and bringing work in. | Superadmins |
 | **Danger zone** | Deleting the community. | Superadmins |
 
 A custom role changes this: a member whose role holds a job sees that job's tab, and an admin whose role narrows them sees only the tabs for the jobs they hold.
@@ -379,6 +379,19 @@ An importable backup of the whole community carries every plug-in it has install
 The export runs in the background, and you get a notification when it's ready. Finished exports stay in the table on the **Data** tab, which says who took the last one and when, so you can download them again until they expire. A community can export everything once every couple of days; whoever runs your server sets the exact wait. A very large export is written to the server's export folder instead, and whoever runs the server can give you the file.
 
 To put a backup back, or to bring in work from another app, see [Bringing work in from another tool](importing.md).
+
+## Export the audit log
+
+When an auditor asks who had access to what last spring, this is the file to hand them. It lists who signed in to the community, changed its members, roles and settings, or exported and deleted things. Superadmins can ask for it, where your server offers it and the community's plan includes it. You need to have been a superadmin, with the same email address, for at least 3 days.
+
+1. Open Community settings and select **Data**.
+2. Under **Export the audit log**, set **From** and **To**.
+3. Under **Format**, choose **CSV, for a spreadsheet** or **JSON Lines, for another system**.
+4. Select **Export**.
+
+It can take a while, so go do something else. You get an email with a link when it's ready, and the community's other superadmins get one saying you exported it. Only you can open the link, signed in as yourself, and it works for 7 days. The community can have one export on the go at a time.
+
+Entries kept for platform safety or legal reasons aren't in the file.
 
 ## Delete the community
 
