@@ -15,9 +15,11 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.file import FileVersion
+from app.models.tenant.comment import Comment, CommentAudience
+from app.models.tenant.file import File, FileVersion
 from app.models.tenant.upload import Upload
-from app.services.tenant import attachments, file_conversion
+from app.services import editor_engine
+from app.services.tenant import attachments, body_states, file_conversion
 from app.testing import route_session_to_guild
 
 
@@ -199,6 +201,53 @@ async def test_a_word_file_becomes_a_document_and_its_pictures_uploads(
 
     (name,) = removed
     assert name.endswith(".png")
+
+
+async def test_a_word_files_comments_are_said_to_its_editors_on_their_words(
+    client: AsyncClient, acting_user, session, monkeypatch
+):
+    """The words' marks are in the live document, and not in what is saved. A
+    file the editor makes no live document of stays as it was."""
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    document = Document()
+    line = document.add_paragraph("Tea at ")
+    document.add_comment(line.add_run("four"), text="Or five?", author="Ann")
+    out = io.BytesIO()
+    document.save(out)
+    uploaded = await _upload(client, owner, "minutes.docx", out.getvalue())
+
+    async def failing(_content):
+        raise editor_engine.EditorError("no answer")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(editor_engine, "bootstrap", failing)
+        refused = await _convert(client, owner, uploaded["id"])
+    assert refused.status_code == 400
+    kept = await client.get(owner.g(f"/files/{uploaded['id']}"), headers=owner.headers)
+    assert kept.json()["file_type"] == "docx"
+
+    converted = await _convert(client, owner, uploaded["id"])
+
+    assert converted.status_code == 200, converted.text
+    content = converted.json()["content"]
+    assert not body_states.holds_suggestions(content["root"])
+    await route_session_to_guild(session, owner.guild.id)
+    (said,) = (await session.exec(select(Comment))).all()
+    assert (said.subject_id, said.content, said.quote) == (
+        uploaded["id"],
+        "Or five?",
+        "four",
+    )
+    assert (said.audience, said.resolved_at) == (CommentAudience.editors, None)
+    assert (said.created_by, said.imported_author_name) == (owner.user.id, "Ann")
+    state = (await session.exec(select(File.yjs_state))).one()
+    live = await editor_engine.render(state, suggestions=True)
+    (words,) = [
+        node
+        for node in live["root"]["children"][0]["children"]
+        if "comments" in node.get("$", {})
+    ]
+    assert (words["text"], words["$"]["comments"]) == ("four", [said.suggestion_id])
 
 
 async def test_a_mac_file_keeps_its_type_and_a_locked_one_is_refused(
