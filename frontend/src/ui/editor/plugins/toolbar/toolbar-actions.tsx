@@ -156,6 +156,7 @@ import {
 import { MERMAID_LANGUAGE } from "@/ui/editor/plugins/mermaid-preview-plugin";
 import { InsertTableDialog, TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
+import { $editFormatting } from "@/ui/editor/suggestions/suggestions-extension";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
@@ -600,7 +601,8 @@ export const useApplyStyle = () => {
     (property: "color" | "background-color" | "font-family", value: string) => {
       activeEditor.update(() => {
         const selection = $getSelection();
-        if (selection !== null) $patchStyleText(selection, { [property]: value || null });
+        if (selection === null) return;
+        $editFormatting(() => $patchStyleText(selection, { [property]: value || null }));
       });
     },
     [activeEditor]
@@ -713,7 +715,8 @@ export const useApplyFontSize = () => {
       const clamped = Math.min(Math.max(size, MIN_FONT_SIZE), MAX_FONT_SIZE);
       activeEditor.update(() => {
         const selection = $getSelection();
-        if (selection !== null) $patchStyleText(selection, { "font-size": `${clamped}px` });
+        if (selection === null) return;
+        $editFormatting(() => $patchStyleText(selection, { "font-size": `${clamped}px` }));
       });
       return clamped;
     },

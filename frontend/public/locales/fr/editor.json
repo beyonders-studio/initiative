@@ -415,6 +415,19 @@
     "replace": "Remplacer « {{deleted}} » par « {{inserted}} »",
     "formatOn": "Format : {{formats}}",
     "formatOff": "Retirer le format : {{formats}}",
+    "code": "Code",
+    "font": "Police : {{font}}",
+    "size": "Taille : {{size}}",
+    "styleOn": {
+      "color": "Couleur du texte",
+      "background-color": "Surlignage"
+    },
+    "styleOff": {
+      "font-family": "Police par défaut",
+      "font-size": "Taille par défaut",
+      "color": "Couleur du texte par défaut",
+      "background-color": "Sans surlignage"
+    },
     "newParagraph": "Nouveau paragraphe",
     "joinParagraphs": "Joindre les paragraphes",
     "margin": "Suggestions"

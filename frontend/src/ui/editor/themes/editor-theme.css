@@ -644,6 +644,49 @@ tr[data-page-push] > :is(td, th) {
 .suggestions-hidden [data-was_underline="on"][data-was_strikethrough="on"] * {
   text-decoration: underline line-through;
 }
+.suggestions-hidden code[data-was_code="off"] {
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+}
+.suggestions-hidden :not(code)[data-was_code="on"] {
+  padding: 0.25rem;
+  border-radius: calc(var(--radius) - 2px);
+  background-color: var(--secondary);
+  font-family: var(--font-mono);
+}
+.suggestions-hidden :is(sub, sup)[data-was_subscript="off"][data-was_superscript="off"] {
+  position: static;
+  font-size: inherit;
+}
+.suggestions-hidden [data-was_subscript="on"],
+.suggestions-hidden [data-was_superscript="on"] {
+  position: relative;
+  font-size: 75%;
+  line-height: 0;
+  vertical-align: baseline;
+}
+.suggestions-hidden [data-was_subscript="on"] {
+  top: auto;
+  bottom: -0.25em;
+}
+.suggestions-hidden [data-was_superscript="on"] {
+  top: -0.5em;
+  bottom: auto;
+}
+/* A style is written on the element itself, which only `!important` passes. */
+.suggestions-hidden [data-was_font-family] {
+  font-family: var(--was-font-family, inherit) !important;
+}
+.suggestions-hidden [data-was_font-size] {
+  font-size: var(--was-font-size, inherit) !important;
+}
+.suggestions-hidden [data-was_color] {
+  color: var(--was-color, inherit) !important;
+}
+.suggestions-hidden [data-was_background-color] {
+  background-color: var(--was-background-color, transparent) !important;
+}
 /* A suggested new paragraph, not yet made: the two run on as one. */
 .suggestions-hidden :is(p, h1, h2, h3, h4, h5, h6):has(+ .suggestion-split),
 .suggestions-hidden :is(p, h1, h2, h3, h4, h5, h6).suggestion-split {

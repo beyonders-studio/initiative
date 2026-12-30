@@ -415,6 +415,19 @@
     "replace": "Replace “{{deleted}}” with “{{inserted}}”",
     "formatOn": "Format: {{formats}}",
     "formatOff": "Remove format: {{formats}}",
+    "code": "Code",
+    "font": "Font: {{font}}",
+    "size": "Size: {{size}}",
+    "styleOn": {
+      "color": "Text color",
+      "background-color": "Highlight"
+    },
+    "styleOff": {
+      "font-family": "Default font",
+      "font-size": "Default size",
+      "color": "Default text color",
+      "background-color": "No highlight"
+    },
     "newParagraph": "New paragraph",
     "joinParagraphs": "Join paragraphs",
     "margin": "Suggestions"

@@ -415,6 +415,19 @@
     "replace": "Cambiar «{{deleted}}» por «{{inserted}}»",
     "formatOn": "Formato: {{formats}}",
     "formatOff": "Quitar formato: {{formats}}",
+    "code": "Código",
+    "font": "Fuente: {{font}}",
+    "size": "Tamaño: {{size}}",
+    "styleOn": {
+      "color": "Color de texto",
+      "background-color": "Resaltado"
+    },
+    "styleOff": {
+      "font-family": "Fuente predeterminada",
+      "font-size": "Tamaño predeterminado",
+      "color": "Color de texto predeterminado",
+      "background-color": "Sin resaltado"
+    },
     "newParagraph": "Párrafo nuevo",
     "joinParagraphs": "Unir párrafos",
     "margin": "Sugerencias"
