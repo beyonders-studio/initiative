@@ -36,6 +36,7 @@ import {
 } from "@/ui/editor/nodes/format-state";
 import { $isImageNode, type ImageNode } from "@/ui/editor/nodes/image-node";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
+import { type Snaps, snapsUnder } from "@/ui/editor/page-grid";
 
 /** What can be a layer: a picture or a shape. */
 export type ObjectNode = ImageNode | ShapeNode;
@@ -354,6 +355,17 @@ export function boundsOf(editor: LexicalEditor, nodes: readonly ObjectNode[]): D
     top,
     Math.max(...boxes.map((box) => box.right)) - left,
     Math.max(...boxes.map((box) => box.bottom)) - top
+  );
+}
+
+/** What those with `keys`, in `box`, snap to as they are dragged: their page,
+ *  and the other pictures and shapes on it. */
+export function $snapsFor(editor: LexicalEditor, keys: readonly NodeKey[], box: DOMRect): Snaps {
+  const others = $collect($getRoot(), []).filter((node) => !keys.includes(node.getKey()));
+  return snapsUnder(
+    editor.getRootElement() as HTMLElement,
+    box,
+    others.flatMap((node) => boxOf(editor, node.getKey()) ?? [])
   );
 }
 

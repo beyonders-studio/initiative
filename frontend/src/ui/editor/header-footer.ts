@@ -50,6 +50,8 @@ export interface HeaderFooterEditing {
   close: () => void;
   /** Write in the text with its pages shown, for what only they can say. */
   onPages: ($write: () => void) => void;
+  /** The page the caret is on, or the one at the top of what is seen. */
+  caretPage: () => number;
 }
 
 /** Put the caret back where it was in the text, or at its start. */
@@ -190,6 +192,7 @@ export function useHeaderFooter(
       });
     },
     close,
+    caretPage,
     onPages: ($write) => {
       if (!onPage) view.setLayout("page");
       editor.update(() => {

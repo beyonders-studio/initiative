@@ -160,6 +160,26 @@ To move one, select it and drag it. In line, it goes where you let go in the tex
 
 Resizing works the same way for any picture or shape that isn't in line with the text or turned: the edge that moves stops at a line. Hold ++alt++ while you drag to put something between the lines, or untick **Snap to grid** in the same menu. The grid is for your eyes only and never prints.
 
+### Line things up with each other { #line-up }
+
+A picture or shape that is behind or in front of the text also lines up with what's around it as you drag it. A line shows what it met:
+
+- **The page**: its edges, its middle and its margins, in **Page layout**.
+- **Other pictures and shapes**: their edges and middles.
+- **Even gaps**: beside two others, it stops where the gaps match.
+
+Resizing stops at the same edges and middles. Hold ++alt++ to place something freely, or untick **View** › **Snap to objects**.
+
+### Keep your own guides { #guides }
+
+A guide is a line you put on a page for pictures and shapes to snap to. Everybody who opens the document sees it, and it never prints.
+
+1. Choose **View** › **Layout** › **Page layout**, then **View** › **Ruler**.
+2. Drag from the ruler above the page for a line across it, or from the ruler beside the page for a line down it.
+3. Drag a guide to move it, or drag it off the page to remove it.
+
+A guide stays on its page when the text moves to another one. **View** › **Guides** hides them for you alone, or clears the page you're on for everybody.
+
 ### What else to know about wrapping
 
 Text wraps only around a picture or shape in a plain paragraph or heading. One in a list, a table, a quote, a callout or a column stays in line, and **Text wrapping** is greyed out there with the reason. On a narrow screen, like a phone, everything sits in line so the words have room, and goes back to its layout on a wider one.
@@ -375,13 +395,15 @@ A date that updates does so each time somebody opens the page or exports it.
 
 ## Change how a page looks to you
 
-Everything in **View** is for your eyes only. Nobody else's copy changes.
+Everything in **View** is for your eyes only, except clearing a page's [guides](#guides), which clears them for everybody.
 
 | Choose | To see |
 |---|---|
 | **Layout** | The document on its pages, text across the whole window (**Web layout**), a narrow column for reading (**Read mode**), or its [Markdown source](#see-a-page-as-markdown) |
-| **Ruler** | A ruler above the page |
+| **Ruler** | Rulers above and beside each page, in **Page layout** |
 | **Page grid** | Evenly spaced lines over each page, in **Page layout**. [Pictures and shapes line up with them](#line-things-up-on-a-grid). |
+| **Guides** | The [guides](#guides) people put on the pages |
+| **Snap to objects** | Pictures and shapes [line up with each other](#line-up) as you drag them |
 | **Table gridlines** | Where the cells are in a table without borders |
 | **Zoom** and **Page width** | Everything bigger or smaller |
 | **Light or dark** | This document light or dark, whatever the rest of the app is |

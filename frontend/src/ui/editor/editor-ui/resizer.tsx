@@ -4,8 +4,9 @@ import type * as React from "react";
 import { type JSX, type ReactNode, useRef } from "react";
 
 import { MoveSurface, OverPage } from "@/ui/editor/editor-ui/object-frame";
+import { $snapsFor } from "@/ui/editor/layers";
 import { $getFormat, turnCss } from "@/ui/editor/nodes/format-state";
-import { type Grid, gridsUnder, snapToGrid } from "@/ui/editor/page-grid";
+import { type Snaps, showMarks, snapBox } from "@/ui/editor/page-grid";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -26,8 +27,8 @@ const Direction = {
  *  Drawn over the page (`OverPage`), with `turned` in its frame and
  *  `children` under it whichever way it is turned.
  *
- *  Over a page grid, the edge that moves as any out of the line is resized
- *  snaps to it, unless Alt is held. A resize keeps its top left corner, or its
+ *  The edge that moves as any out of the line is resized snaps to its page,
+ *  what else is on it and its grid (`snapBox`), unless Alt is held. A resize keeps its top left corner, or its
  *  right edge at the column's, whichever handle is dragged. */
 export function Resizer({
   onResizeStart,
@@ -75,9 +76,9 @@ export function Resizer({
     startWidth: number;
     startX: number;
     startY: number;
-    /** Where it is on the screen, and the grids it snaps to. */
+    /** Where it is on the screen, and what it snaps to. */
     box: DOMRect | null;
-    grids: Grid[];
+    snaps: Snaps | null;
     /** Whether its right side stays where it is, at the column's edge. */
     fromRight: boolean;
   }>({
@@ -91,7 +92,7 @@ export function Resizer({
     startX: 0,
     startY: 0,
     box: null,
-    grids: [],
+    snaps: null,
     fromRight: false,
   });
   const editorRootElement = editor.getRootElement();
@@ -160,10 +161,11 @@ export function Resizer({
         const node = $getNodeByKey(nodeKey);
         return node && $getFormat(node).wrap;
       });
-      // A turned one's sides are not along the grid's lines.
-      const snaps = wrap && !rotation && editorRootElement;
-      positioning.box = element.getBoundingClientRect();
-      positioning.grids = snaps ? gridsUnder(editorRootElement) : [];
+      // A turned one's sides are not along the lines.
+      const box = element.getBoundingClientRect();
+      positioning.box = box;
+      positioning.snaps =
+        wrap && !rotation ? editor.read(() => $snapsFor(editor, [nodeKey], box)) : null;
       positioning.fromRight = wrap?.mode === "right";
 
       setStartCursor(direction);
@@ -195,14 +197,22 @@ export function Resizer({
       let width = positioning.startWidth;
       let height = positioning.startHeight;
       const { box, fromRight } = positioning;
-      const grids = event.altKey ? [] : positioning.grids;
+      const snaps = event.altKey ? null : positioning.snaps;
       const snapped = (size: number, side: "width" | "height") => {
-        if (!box || !grids.length) return size;
-        if (side === "height")
-          return (snapToGrid(grids, box.left, box.top + size * zoom).y - box.top) / zoom;
-        return fromRight
-          ? (box.right - snapToGrid(grids, box.right - size * zoom, box.top).x) / zoom
-          : (snapToGrid(grids, box.left + size * zoom, box.top).x - box.left) / zoom;
+        if (!box || !snaps) {
+          showMarks([]);
+          return size;
+        }
+        const wide = side === "width";
+        const { left, top, marks } = snapBox(snaps, {
+          left: !wide ? box.left : fromRight ? box.right - size * zoom : box.left + size * zoom,
+          top: wide ? box.top : box.top + size * zoom,
+          width: 0,
+          height: 0,
+        });
+        showMarks(marks.filter(({ width }) => (width === 0) === wide));
+        if (!wide) return (top - box.top) / zoom;
+        return (fromRight ? box.right - left : left - box.left) / zoom;
       };
       if (isVertical && !isHorizontal) {
         const diff = positioning.direction & Direction.south ? down : -down;
@@ -241,6 +251,7 @@ export function Resizer({
       positioning.isResizing = false;
 
       controlWrapper.classList.remove("touch-action-none");
+      showMarks([]);
 
       setEndCursor();
       onResizeEnd(width, height);

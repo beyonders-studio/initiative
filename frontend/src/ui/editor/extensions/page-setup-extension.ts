@@ -54,10 +54,20 @@ export interface PageMargins {
   left: number;
 }
 
+/** A line down or across a page that pictures and shapes snap to, under
+ *  PresentationML's names for one (`guideLst`, `orient`, `pos`): how far it is
+ *  from the page's left or top edge, on the page numbered `page` from 0. */
+export interface PageGuide {
+  orient: "horz" | "vert";
+  pos: number;
+  page: number;
+}
+
 export interface PageSetup {
   size?: PageSize;
   margins?: PageMargins;
   hyphenate: boolean;
+  guides: PageGuide[];
 }
 
 /** The largest page Word lays out, and the smallest it is worth to. */
@@ -117,12 +127,34 @@ const hyphenationState = createState("autoHyphenation", {
   parse: (value): true | undefined => (value === true ? true : undefined),
 });
 
+/** Far more than anyone lays a document out by. */
+const MOST_GUIDES = 100;
+
+const guidesState = createState("guideLst", {
+  parse: (value): PageGuide[] =>
+    (Array.isArray(value) ? value : [])
+      .flatMap((each) => {
+        const { orient, pos, page } = (each ?? {}) as Partial<PageGuide>;
+        return (orient === "horz" || orient === "vert") &&
+          whole(pos, [0, PAGE_LIMITS[1]]) &&
+          whole(page, [0, 9999])
+          ? { orient, pos, page }
+          : [];
+      })
+      .slice(0, MOST_GUIDES),
+  isEqual: sameJson,
+});
+
+export const $setGuides = (guides: PageGuide[]) =>
+  $setState($getRoot(), guidesState, guides.slice(0, MOST_GUIDES));
+
 export function $getPageSetup(): PageSetup {
   const root = $getRoot();
   return {
     size: $getState(root, sizeState),
     margins: $getState(root, marginsState),
     hyphenate: $getState(root, hyphenationState) === true,
+    guides: $getState(root, guidesState),
   };
 }
 
