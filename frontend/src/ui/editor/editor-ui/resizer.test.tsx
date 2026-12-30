@@ -199,3 +199,49 @@ describe("moving a picture or a shape", () => {
     );
   });
 });
+
+describe("resizing a shape drawn smaller than it is", () => {
+  /** An 800 × 200 star drawn at half that, as in a column narrower than it. */
+  async function halfDrawnStar() {
+    const drawnAt = (size: number, page: number) =>
+      function (this: HTMLElement) {
+        return this.getAttribute("role") === "img" ? size : page;
+      };
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(drawnAt(400, 1000));
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(drawnAt(100, 1000));
+    const { editor } = await selectedStar(
+      documentOf(paragraph({ ...star({}), width: 800, height: 200 }))
+    );
+    /** Each shape's size as the document keeps it. */
+    const sizes = () =>
+      editor.read(() =>
+        $getRoot()
+          .getChildren()
+          .flatMap((block) => ($isElementNode(block) ? block.getChildren() : []))
+          .map((node) => node.exportJSON() as { width?: number; height?: number })
+      );
+    const east = document.querySelector<HTMLElement>("[data-over-page] .cursor-ew-resize");
+    const shape = document.querySelector<HTMLElement>('[role="img"]');
+    return { east: east as HTMLElement, shape: shape as HTMLElement, sizes };
+  }
+
+  it("keeps its size when a handle is let go of where it was taken", async () => {
+    const { east, shape, sizes } = await halfDrawnStar();
+
+    fireEvent.pointerDown(east, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerUp(document, { clientX: 0, clientY: 0 });
+
+    expect(sizes()).toMatchObject([{ width: 800, height: 200 }]);
+    // Drawn from its own size again, not the one the drag set inline.
+    expect(shape.style.width).toBe("800px");
+    expect(shape.style.height).toBe("");
+  });
+
+  it("changes its own size in the proportion it is dragged", async () => {
+    const { east, sizes } = await halfDrawnStar();
+
+    drag(east, { clientX: 40, clientY: 0 });
+
+    await waitFor(() => expect(sizes()).toMatchObject([{ width: 880, height: 200 }]));
+  });
+});

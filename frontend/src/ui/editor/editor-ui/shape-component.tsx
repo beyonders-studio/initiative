@@ -112,6 +112,8 @@ export default function ShapeComponent({
   const shapeRef = useRef<HTMLSpanElement | null>(null);
   const boxRef = useRef<HTMLSpanElement | null>(null);
   const textRef = useRef<HTMLSpanElement | null>(null);
+  /** Its drawn width and height when a resize starts. */
+  const drawnAtStart = useRef<[number, number] | null>(null);
   // A shape the page cannot draw, as somebody may have stored it, draws as a
   // rectangle.
   const preset = isPresetShape(shape) ? shape : "rect";
@@ -219,15 +221,18 @@ export default function ShapeComponent({
   return (
     <span
       ref={boxRef}
-      className="relative inline-block align-middle"
+      className="relative inline-block max-w-full align-middle"
       data-selected={(isEditable && (isSelected || writing)) || undefined}
     >
       {/* Turned inside its box, which keeps its place in the line. */}
       <span className="relative block" style={{ transform: turnCss(format.rotation) }}>
+        {/* Wider than the column it is in, as beside the Layers and Format
+            panel or on a phone, it is drawn smaller, as a picture is, in the
+            same proportions. A line, with no height, keeps its own. */}
         <span
           ref={shapeRef}
-          className="relative block"
-          style={{ width, height }}
+          className="relative block max-w-full"
+          style={height > 0 ? { width, aspectRatio: `${width} / ${height}` } : { width, height }}
           onDoubleClick={editing ? write : undefined}
           {...(words
             ? { role: "group", "aria-label": words }
@@ -329,12 +334,36 @@ export default function ShapeComponent({
           lockAspect={format.lockAspect === true}
           rotation={format.rotation}
           onRotate={(rotation, done) => onFormat({ rotation }, done)}
-          onResizeStart={() => setIsResizing(true)}
+          onResizeStart={() => {
+            const shape = shapeRef.current;
+            drawnAtStart.current = shape ? [shape.offsetWidth, shape.offsetHeight] : null;
+            setIsResizing(true);
+          }}
           onResizeEnd={(nextWidth, nextHeight) => {
             // Hidden a moment longer, so the click that ends the drag does
             // not land on the shape.
             setTimeout(() => setIsResizing(false), 200);
-            onFormat({ width: nextWidth, height: nextHeight });
+            // The drag is in the size it is drawn at, which is smaller where
+            // the column is narrower than it: what it keeps is its own size,
+            // changed in the same proportion. Let go of where it was taken,
+            // it keeps the size it had.
+            const [drawnWidth, drawnHeight] = drawnAtStart.current ?? [nextWidth, nextHeight];
+            const moved = nextWidth !== drawnWidth || nextHeight !== drawnHeight;
+            const scale = drawnWidth ? width / drawnWidth : 1;
+            const kept = moved
+              ? { width: Math.round(nextWidth * scale), height: Math.round(nextHeight * scale) }
+              : { width, height };
+            // The drag sized it inline. Put back what it is drawn from, as
+            // nothing redraws a size that did not change: its width, and its
+            // proportions for its height, so it still draws smaller in a
+            // narrower column.
+            const shape = shapeRef.current;
+            if (shape) {
+              shape.style.width = `${kept.width}px`;
+              if (kept.height > 0) shape.style.removeProperty("height");
+              else shape.style.height = "0px";
+            }
+            if (moved) onFormat(kept);
           }}
           onDoubleClick={write}
           turned={handles.map((handle, index) => (
@@ -343,7 +372,7 @@ export default function ShapeComponent({
               type="button"
               aria-label={t("adjustShape")}
               className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 cursor-pointer border border-black bg-yellow-300 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              style={{ left: handle.x, top: handle.y }}
+              style={{ left: percent(handle.x, width), top: percent(handle.y, height || 1) }}
               onPointerDown={(event) => {
                 event.preventDefault();
                 event.stopPropagation();

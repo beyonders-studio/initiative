@@ -82,3 +82,19 @@ describe("a shape's words", () => {
     });
   });
 });
+
+describe("a shape's size", () => {
+  it("is drawn smaller in a column narrower than it, in its own proportions", async () => {
+    const document = {
+      root: root([paragraph([shape({ width: 800, height: 200, $: { altText: "Banner" } })])]),
+    } as unknown as SerializedEditorState;
+    renderPage(() => <Editor editorSerializedState={document} />);
+
+    const drawn = await screen.findByRole("img", { name: "Banner" });
+    expect(drawn).toHaveClass("max-w-full");
+    expect(drawn.parentElement?.parentElement).toHaveClass("max-w-full");
+    // The span Lexical keeps it in, or that is as wide as the shape.
+    expect(drawn.closest("p > span")).toHaveClass("max-w-full");
+    expect(drawn.style).toMatchObject({ width: "800px", height: "", aspectRatio: "800 / 200" });
+  });
+});
