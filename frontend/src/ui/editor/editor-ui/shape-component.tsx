@@ -219,15 +219,18 @@ export default function ShapeComponent({
   return (
     <span
       ref={boxRef}
-      className="relative inline-block align-middle"
+      className="relative inline-block max-w-full align-middle"
       data-selected={(isEditable && (isSelected || writing)) || undefined}
     >
       {/* Turned inside its box, which keeps its place in the line. */}
       <span className="relative block" style={{ transform: turnCss(format.rotation) }}>
+        {/* Wider than the column it is in, as beside the Layers and Format
+            panel or on a phone, it is drawn smaller, as a picture is, in the
+            same proportions. A line, with no height, keeps its own. */}
         <span
           ref={shapeRef}
-          className="relative block"
-          style={{ width, height }}
+          className="relative block max-w-full"
+          style={height > 0 ? { width, aspectRatio: `${width} / ${height}` } : { width, height }}
           onDoubleClick={editing ? write : undefined}
           {...(words
             ? { role: "group", "aria-label": words }
@@ -334,6 +337,9 @@ export default function ShapeComponent({
             // Hidden a moment longer, so the click that ends the drag does
             // not land on the shape.
             setTimeout(() => setIsResizing(false), 200);
+            // The drag sized it inline; its proportions size it from here,
+            // so it still draws smaller in a narrower column.
+            if (nextHeight > 0) shapeRef.current?.style.removeProperty("height");
             onFormat({ width: nextWidth, height: nextHeight });
           }}
           onDoubleClick={write}
@@ -343,7 +349,7 @@ export default function ShapeComponent({
               type="button"
               aria-label={t("adjustShape")}
               className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 cursor-pointer border border-black bg-yellow-300 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              style={{ left: handle.x, top: handle.y }}
+              style={{ left: percent(handle.x, width), top: percent(handle.y, height || 1) }}
               onPointerDown={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
