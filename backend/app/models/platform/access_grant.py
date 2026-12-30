@@ -243,6 +243,16 @@ class AccessGrant(SQLModel, table=True):
         sa_column=Column(DateTime(timezone=True), nullable=False),
     )
 
+    @property
+    def break_glass(self) -> bool:
+        """Whether the holder issued this grant to themselves. A request that
+        breaking glass settles is denied in its requester's own name, and was
+        never issued."""
+        return (
+            self.status != AccessGrantStatus.denied.value
+            and self.requested_by_id == self.approved_by_id
+        )
+
     def is_live(self, *, now: datetime) -> bool:
         """Whether this grant confers access at ``now``."""
         return grant_is_live(self.status, self.expires_at, now)

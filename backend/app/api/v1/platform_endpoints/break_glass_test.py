@@ -23,6 +23,7 @@ from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import auth_context
+from app.core.audit_events import AuditEventType
 from app.core.login_methods import SecondFactorRequirement
 from app.models.platform.guild import CommunityRole, Guild
 from app.models.platform.user import UserRole
@@ -36,6 +37,7 @@ from app.testing import (
     create_passkey,
     signed_in_headers,
 )
+from app.testing.audit import emitted
 
 BREAK_GLASS = "/api/v1/access-grants/break-glass"
 MINE = "/api/v1/access-grants"
@@ -87,7 +89,7 @@ async def _live_pair(client: AsyncClient, actor: Actor) -> set[tuple[str, str]]:
 
 
 async def test_admin_reaches_guild_only_after_clicking_through(
-    client: AsyncClient, session: AsyncSession, acting_user, outsider
+    client: AsyncClient, session: AsyncSession, acting_user, outsider, capfd
 ):
     """THE Phase 3 smoke test: reach into a community comes from the grant, so
     the same request answers 403 before clicking through and 200 after, scoped
@@ -187,6 +189,19 @@ async def test_admin_reaches_guild_only_after_clicking_through(
     assert await _live_pair(client, a) == THE_PAIR
     listed = await client.get(MINE, headers=a.headers)
     assert sum(1 for g in listed.json()["items"] if g["status"] == "revoked") == 2
+
+    # Each grant's ending says it was break glass, replaced or revoked alike;
+    # the settled request, which was never issued, says it was not.
+    live = next(g for g in listed.json()["items"] if g["status"] == "approved")
+    ended = await client.post(f"{MINE}/{live['id']}/revoke", headers=a.headers)
+    assert ended.status_code == 200, ended.text
+    decided = emitted(capfd, AuditEventType.ACCESS_GRANT_DECIDED)
+    assert [(e["detail"]["decision"], e["detail"]["break_glass"]) for e in decided] == [
+        ("denied", False),
+        ("revoked", True),
+        ("revoked", True),
+        ("revoked", True),
+    ]
 
     joined = await create_guild(session)
     await create_guild_membership(

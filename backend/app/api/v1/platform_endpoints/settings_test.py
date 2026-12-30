@@ -592,6 +592,7 @@ async def test_the_billing_handoff_self_issues_one_grant_and_names_it(
     assert issued[0]["detail"] == {
         "purpose": "billing",
         "level": "read",
+        "break_glass": True,
         "self_approved": True,
     }
 

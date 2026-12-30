@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from typing import cast
+from typing import Any, cast
 
 from fastapi import status
 from sqlalchemy import or_
@@ -66,6 +66,16 @@ logger = logging.getLogger(__name__)
 
 class AccessGrantError(CodedError):
     """Raised for PAM rule violations, with an ``AccessGrantMessages`` code."""
+
+
+def audit_facts(grant: AccessGrant) -> dict[str, Any]:
+    """What every audit line about a grant says of it. ``break_glass`` is on
+    each, so the line that ends a grant says which kind it was by itself."""
+    return {
+        "purpose": grant.purpose,
+        "level": grant.access_level,
+        "break_glass": grant.break_glass,
+    }
 
 
 async def _lock_user_guild_grants(
@@ -757,33 +767,31 @@ async def expire_due(session: AsyncSession) -> int:
     # same moment, or a revocation landing first, finds the row no longer
     # approved and leaves it alone, so each ending is recorded exactly once.
     claimed = (
-        await session.exec(
-            sa_update(AccessGrant)
-            .where(
-                AccessGrant.status == AccessGrantStatus.approved.value,
-                AccessGrant.expires_at <= now,
+        (
+            await session.exec(
+                sa_update(AccessGrant)
+                .where(
+                    AccessGrant.status == AccessGrantStatus.approved.value,
+                    AccessGrant.expires_at <= now,
+                )
+                .values(status=AccessGrantStatus.expired.value, updated_at=now)
+                .returning(AccessGrant)
+                .execution_options(synchronize_session=False)
             )
-            .values(status=AccessGrantStatus.expired.value, updated_at=now)
-            .returning(
-                AccessGrant.id,
-                AccessGrant.guild_id,
-                AccessGrant.purpose,
-                AccessGrant.access_level,
-            )
-            .execution_options(synchronize_session=False)
         )
-    ).all()
-    for grant_id, guild_id, purpose, level in claimed:
+        .scalars()
+        .all()
+    )
+    for grant in claimed:
         await audit_service.record(
             session,
             event_type=AuditEventType.ACCESS_GRANT_DECIDED,
             actor_user_id=None,
-            guild_id=guild_id,
+            guild_id=grant.guild_id,
             target_type="access_grant",
-            target_id=grant_id,
+            target_id=grant.id,
             detail={
-                "purpose": purpose,
-                "level": level,
+                **audit_facts(grant),
                 "decision": AccessGrantStatus.expired.value,
             },
         )
