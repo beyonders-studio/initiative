@@ -322,9 +322,12 @@
     "toDocument": {
       "markdown": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, listas, tablas, enlaces y el formato del texto.",
       "text": "Se convierte en un documento que puedes editar aquí, con su texto en párrafos.",
-      "word": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, colores, fuentes, espaciado, listas, tablas, enlaces, imágenes, cuadros de texto y notas al pie, además del papel, los márgenes y los encabezados y pies de página de un archivo de Word. Los comentarios no, y los cambios registrados llegan aceptados.",
-      "pages": "Se convierte en un documento que puedes editar aquí. Se conservan el formato del texto, las fuentes, los colores, las listas, las tablas, los enlaces, las imágenes, los cuadros de texto, las notas al pie y los encabezados y pies de página, y también los títulos que usan los nombres de estilo en inglés de Pages. El diseño de página, los comentarios y los gráficos no."
+      "word": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, colores, fuentes, espaciado, listas, tablas, enlaces, imágenes, cuadros de texto y notas al pie, además del papel, los márgenes y los encabezados y pies de página de un archivo de Word. También los comentarios, para quienes pueden editar, y los cambios registrados llegan aceptados.",
+      "pages": "Se convierte en un documento que puedes editar aquí. Se conservan el formato del texto, las fuentes, los colores, las listas, las tablas, los enlaces, las imágenes, los cuadros de texto, las notas al pie y los encabezados y pies de página, y también los títulos que usan los nombres de estilo en inglés de Pages. También los comentarios, para quienes pueden editar. El diseño de página y los gráficos no."
     },
+    "reading": "Leyendo sus comentarios…",
+    "people": "¿Quién escribió sus comentarios?",
+    "peopleNote": "Elige qué miembro es cada nombre. Las coincidencias exactas ya están puestas; deja uno en blanco para conservar solo el nombre. Cada comentario dice que viene de este archivo.",
     "replaces": "El archivo subido y sus versiones anteriores se reemplazan. La exportación te devuelve un archivo cuando lo necesites.",
     "confirm": "Convertir",
     "converting": "Convirtiendo…",

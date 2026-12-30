@@ -155,6 +155,8 @@ The budget arrived as an Excel file and the minutes as a Word file, and three pe
 | Markdown (`.md`) | Text document | Headings, lists, tables, links and formatting. |
 | Plain text (`.txt`) | Text document | The text, as paragraphs. |
 
+If the file has comments, the dialog asks who wrote them. Pick the member of the initiative each name is; a name that matches a member exactly is filled in for you, so check it. One you leave blank keeps its name from the file. Every comment says which file it came from, because the names and the words are whatever the file says.
+
 A Pages or Numbers file locked with a password converts once you remove the password in its own app and upload it again.
 
 Converting replaces the upload and all its earlier versions, and the dialog says so before anything happens. **Edit** shows only to people who can edit the file, and only on the newest version. When you need a Word or Excel file again, [export it](#download-a-copy-in-another-format).

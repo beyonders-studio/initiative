@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
 - **Suggest fonts, sizes and colors.** While **Suggesting**, changing words' font, size, color, highlight, subscript, superscript or inline code makes a suggestion, and its card shows what changed.
-- **Comments come with your files.** Convert a Word, OpenDocument or Pages file, and its comments and replies arrive on their words, with who wrote them and when.
+- **Comments come with your files.** Convert a Word, OpenDocument or Pages file, and its comments and replies arrive on their words, with who wrote them and when. The dialog asks which member each name is, and every comment says which file it came from.
 
 ### Changed
 
