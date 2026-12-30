@@ -14,8 +14,17 @@ from app.core.identity_boundary import PersonId
 from app.core.moderation import RemovalReason
 from app.core.tools import COMMENT_TARGETS
 from app.models.platform.user import Presence
-from app.models.tenant.comment import SUGGESTION_ID_LENGTH, CommentAudience
-from app.schemas.base import RichMentionStr, RichTextStr, SanitizedBaseModel
+from app.models.tenant.comment import (
+    QUOTE_LENGTH,
+    SUGGESTION_ID_LENGTH,
+    CommentAudience,
+)
+from app.schemas.base import (
+    RichMentionStr,
+    RichTextStr,
+    SanitizedBaseModel,
+    reject_null,
+)
 from app.schemas.platform.user import PersonShape, ProfileDecorations
 from app.schemas.tenant.created_by import CreatedByRead
 from app.schemas.tenant.reaction import ReactionGroup
@@ -57,16 +66,20 @@ class CommentAuthor(PersonShape):
         return presence.online.presence_of(self.id)
 
 
+def _words(value: str) -> str:
+    normalized = value.strip()
+    if not normalized:
+        raise ValueError("Content is required")
+    return normalized
+
+
 class CommentBase(SanitizedBaseModel):
     content: RichMentionStr
 
     @field_validator("content")
     @classmethod
     def validate_content(cls, value: str) -> str:
-        normalized = value.strip()
-        if not normalized:
-            raise ValueError("Content is required")
-        return normalized
+        return _words(value)
 
 
 #: What a comment can be said on: every tool, and the kinds inside one that
@@ -88,13 +101,19 @@ class CommentCreate(CommentBase):
     """The comment it replies to."""
     audience: CommentAudience = CommentAudience.members
     """Who it is said to. ``filer`` only on an operations case somebody filed, where it
-    is the reply they are shown; ``editors`` on a suggestion in a document, with
-    ``suggestion_id``; ``members`` everywhere else."""
+    is the reply they are shown; ``editors`` on a suggestion or on selected words in a
+    document, with ``suggestion_id``; ``members`` everywhere else."""
     suggestion_id: str | None = Field(
         default=None, min_length=1, max_length=SUGGESTION_ID_LENGTH
     )
-    """The suggestion a comment said to the editors is about, by the id the document's
-    text marks it with."""
+    """The suggestion or the words a comment said to the editors is about, by the id the
+    document's text marks them with."""
+    # Kept verbatim: words in a document may read as markup, and are shown as text.
+    quote: RichTextStr | None = Field(
+        default=None, min_length=1, max_length=QUOTE_LENGTH
+    )
+    """The selected words, on the first ``editors`` comment about them. Leave it out on a
+    reply and on a suggestion."""
 
 
 class ToolCommentSettings(SanitizedBaseModel):
@@ -108,8 +127,17 @@ class ToolCommentSettings(SanitizedBaseModel):
     comments_enabled: bool
 
 
-class CommentUpdate(CommentBase):
-    """Schema for updating a comment. Only content can be changed."""
+class CommentUpdate(SanitizedBaseModel):
+    """A change to a comment. What is left out stays as it is."""
+
+    content: RichMentionStr | None = None
+    """What it says, which only its author can change."""
+    resolved: bool | None = None
+    """``true`` resolves the conversation on selected words that this comment started, and
+    ``false`` reopens it. Anyone who can edit the document can do either."""
+
+    _required = reject_null("content", "resolved")
+    _content = field_validator("content")(_words)
 
 
 class RemovedBy(str, Enum):
@@ -166,10 +194,16 @@ class CommentRead(CommentBase, CreatedByRead):
     replies. Its content is empty, and it names no author."""
     audience: CommentAudience = CommentAudience.members
     """Who it is said to. ``filer`` on the part of an operations case that is said to
-    the person who filed it; ``editors`` on a suggestion's conversation; ``members`` on
-    everything else."""
+    the person who filed it; ``editors`` on a conversation about a suggestion or
+    selected words; ``members`` on everything else."""
     suggestion_id: str | None = None
-    """The suggestion an ``editors`` comment is about."""
+    """The suggestion or the words an ``editors`` comment is about."""
+    quote: RichTextStr | None = None
+    """The words a conversation is on, as they were when it began, on its first comment;
+    ``null`` on every other comment."""
+    resolved_at: datetime | None = None
+    """When the conversation this comment started was resolved; ``null`` while it is
+    open."""
     system_kind: str | None = None
     """What kind of note this is, for one Initiative wrote on an operations case;
     ``null`` for what a person or a plug-in wrote."""

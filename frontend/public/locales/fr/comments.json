@@ -9,6 +9,8 @@
   "deleteConfirmTitle": "Supprimer ce commentaire ?",
   "deleteConfirmDescription": "Il sera placé dans la corbeille.",
   "deleteConfirmWithReplies": "Il va dans votre corbeille. Les réponses restent, sous une ligne indiquant que vous l'avez supprimé.",
+  "replyCount_one": "{{count}} réponse",
+  "replyCount_other": "{{count}} réponses",
   "deleteError": "Le commentaire n'a pas pu être supprimé.",
   "editPlaceholder": "Modifier votre commentaire...",
   "edited": "(modifié)",

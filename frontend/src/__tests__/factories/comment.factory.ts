@@ -24,6 +24,8 @@ export function buildComment(overrides: Partial<CommentRead> = {}): CommentRead 
     subject_id: 1,
     parent_comment_id: null,
     suggestion_id: null,
+    quote: null,
+    resolved_at: null,
     created_at: "2026-01-15T00:00:00.000Z",
     updated_at: null,
     imported_author_name: null,

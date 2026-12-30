@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Comment on words.** People who can edit a document or wiki page select words and pick **Insert** › **Comment**. The conversation sits beside the words in the margin until someone resolves it, and **View** › **Resolved comments** brings it back.
+
+### Changed
+
+- **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
+
 ### Fixed
 
 - **Find no longer hides Fullscreen.** In a narrow document or sheet, an empty find box closes when you click back into the page, bringing back undo, redo and Fullscreen.

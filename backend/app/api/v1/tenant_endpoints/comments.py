@@ -51,6 +51,7 @@ CommentsWrite = Annotated[ActorContext, Depends(plugin_scope("comments:write"))]
                 CommentMessages.NOT_ON_A_SUGGESTION,
                 CommentMessages.NOT_SAID_TO_A_FILER,
                 CommentMessages.PARENT_MISMATCH,
+                CommentMessages.QUOTE_NOT_ALLOWED,
             ],
             403: [
                 CommentMessages.COMMENTS_DISABLED,
@@ -86,6 +87,7 @@ async def create_comment(
         parent_comment_id=comment_in.parent_comment_id,
         audience=comment_in.audience,
         suggestion_id=comment_in.suggestion_id,
+        quote=comment_in.quote,
         subject=(comment_in.subject_type, comment_in.subject_id),
     )
 
@@ -147,8 +149,8 @@ async def list_comments(
     """One page of the thread on one subject: ``limit`` conversations, newest
     first, each with every reply under it. Follow ``next_cursor`` for older
     conversations. ``audience`` ``editors`` reads the conversations on the
-    document's suggestions instead, each naming its suggestion: its editors'
-    alone."""
+    document's suggestions and selected words instead, each naming what it is
+    about: its editors' alone."""
     page = await comments_service.list_comments(
         session,
         user=current_user,
@@ -206,7 +208,11 @@ async def read_comment(
     response_model=CommentRead,
     responses=refuses(
         {
-            400: [CommentMessages.REMOVED],
+            400: [
+                CommentMessages.NOT_ON_A_SUGGESTION,
+                CommentMessages.NOT_RESOLVABLE,
+                CommentMessages.REMOVED,
+            ],
             403: [
                 CommentMessages.AUTHOR_ONLY_EDIT,
                 CommentMessages.COMMENTS_DISABLED,
@@ -230,13 +236,16 @@ async def update_comment(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> CommentRead:
-    """Update a comment. Only the original author can edit."""
+    """Change what a comment says, which only its author can, or resolve or
+    reopen the conversation on selected words it started, which anyone who can
+    edit the document can."""
     comment, let_go = await comments_service.update_comment(
         session,
         comment_id=comment_id,
         user=current_user,
         guild_id=guild_context.guild_id,
         content=comment_in.content,
+        resolved=comment_in.resolved,
     )
     # Note: Content validation (empty string) is handled by Pydantic schema (422).
 

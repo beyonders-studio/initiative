@@ -726,6 +726,11 @@ class CommentMessages:
     #: A comment said to a document's editors is about one of its suggestions,
     #: and only such a comment names one.
     NOT_ON_A_SUGGESTION = "COMMENT_NOT_ON_A_SUGGESTION"
+    #: Only the first comment on selected words, said to the document's
+    #: editors, holds a quote.
+    QUOTE_NOT_ALLOWED = "COMMENT_QUOTE_NOT_ALLOWED"
+    #: Only a conversation on selected words is resolved, by its first comment.
+    NOT_RESOLVABLE = "COMMENT_NOT_RESOLVABLE"
 
 
 class SharingMessages:

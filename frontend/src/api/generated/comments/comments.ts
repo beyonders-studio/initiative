@@ -144,8 +144,8 @@ export const useCreateComment = <TError = ErrorType<Problem>, TContext = unknown
  * One page of the thread on one subject: ``limit`` conversations, newest
  * first, each with every reply under it. Follow ``next_cursor`` for older
  * conversations. ``audience`` ``editors`` reads the conversations on the
- * document's suggestions instead, each naming its suggestion: its editors'
- * alone.
+ * document's suggestions and selected words instead, each naming what it is
+ * about: its editors' alone.
  * @summary List comments
  */
 export const listComments = (
@@ -547,7 +547,9 @@ export function useReadComment<
 }
 
 /**
- * Update a comment. Only the original author can edit.
+ * Change what a comment says, which only its author can, or resolve or
+ * reopen the conversation on selected words it started, which anyone who can
+ * edit the document can.
  * @summary Update comment
  */
 export const updateComment = (

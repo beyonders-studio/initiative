@@ -1,8 +1,9 @@
 /**
  * A document's suggestions in its margin, with what its editors say about
- * each: comments said to the document's editors, each naming the suggestion
- * it is about, read in one list for the document and kept apart from its
- * thread. A reader sees the cards without them.
+ * each, and their comments on its words: comments said to the document's
+ * editors, each naming the suggestion or the marked words it is about, read
+ * in one list for the document and kept apart from its thread. A reader sees
+ * the suggestions' cards without them, and no comment on words.
  */
 
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
@@ -10,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CommentAudience, type CommentRead } from "@/api/generated/initiativeAPI.schemas";
+import { CommentContent } from "@/components/comments/CommentContent";
 import { CommentInput } from "@/components/comments/CommentInput";
 import { CommentThread } from "@/components/comments/CommentThread";
 import { ProfileAvatar } from "@/components/user/ProfileAvatar";
@@ -27,8 +29,11 @@ import { useMentionedPerson } from "@/hooks/useMentionedPeople";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { referenceRef } from "@/lib/smartChips";
 import { getUserDisplayName } from "@/lib/userDisplay";
-import type { SuggestionSummary } from "@/ui/editor/suggestions/suggestion";
 import { SuggestionMargin } from "@/ui/editor/suggestions/suggestion-margin";
+import type { WordComment } from "@/ui/editor/suggestions/suggestions-extension";
+
+/** The most of the words a comment keeps: `QUOTE_LENGTH` on the server. */
+const QUOTE_LENGTH = 2000;
 
 const byTime = (a: CommentRead, b: CommentRead) =>
   a.created_at === b.created_at ? a.id - b.id : a.created_at < b.created_at ? -1 : 1;
@@ -51,19 +56,26 @@ function Suggester({ id }: { id: number }) {
   );
 }
 
-/** What the editors said about one suggestion, oldest first, and a box to say
- *  more while it is the one picked and the document can be written in. */
+/** What the editors said about one suggestion, or on one run of words,
+ *  oldest first, and a box to say more while it is the one picked and the
+ *  document can be written in. Until it is picked it shows how it starts and
+ *  how much more there is, so the margin's cards stay short enough to sit by
+ *  their words. `words` are what a comment's first words are said on. */
 function SuggestionConversation({
   params,
-  suggestion,
+  id,
   comments,
   open,
+  writes,
+  words,
   initiativeId,
 }: {
   params: CommentThreadParams;
-  suggestion: SuggestionSummary;
+  id: string;
   comments: CommentRead[];
   open: boolean;
+  writes: boolean;
+  words?: string;
   initiativeId: number;
 }) {
   const { t } = useTranslation("comments");
@@ -82,6 +94,22 @@ function SuggestionConversation({
   });
   const remove = useDeleteComment();
   const update = useUpdateComment({ onSuccess: cache.putComment });
+  const [first, ...rest] = comments;
+  if (!open) {
+    return first ? (
+      <div className="flex flex-col gap-1">
+        {first.created_by === null ? null : <Suggester id={first.created_by} />}
+        <div className="line-clamp-2 text-muted-foreground">
+          <CommentContent content={first.content} disableLinks />
+        </div>
+        {rest.length > 0 ? (
+          <span className="text-muted-foreground text-xs">
+            {t("replyCount", { count: rest.length })}
+          </span>
+        ) : null}
+      </div>
+    ) : null;
+  }
   return (
     <div className="flex flex-col gap-2">
       {comments.map((comment) => (
@@ -103,23 +131,27 @@ function SuggestionConversation({
           canReply={false}
         />
       ))}
-      {open ? (
+      {writes ? (
         <CommentInput
           compact
+          autoFocus={words !== undefined}
           value={content}
           onChange={setContent}
-          onSubmit={(words) => {
-            const normalized = words.trim();
+          onSubmit={(said) => {
+            const normalized = said.trim();
             if (!normalized) return;
-            // One conversation a suggestion: the first word starts it, and
-            // the rest answer it, so whoever started it hears back.
+            // One conversation a suggestion or a run of words: the first
+            // word starts it, and the rest answer it, so whoever started it
+            // hears back.
             create.mutate({
               content: normalized,
               subject_type: params.subject_type,
               subject_id: params.subject_id,
               audience: CommentAudience.editors,
-              suggestion_id: suggestion.id,
-              parent_comment_id: comments[0]?.id,
+              suggestion_id: id,
+              // A deleted comment takes no answer: the next one that stands.
+              parent_comment_id: comments.find((comment) => comment.removed === null)?.id,
+              quote: first ? undefined : words?.slice(0, QUOTE_LENGTH),
             });
           }}
           placeholder={t(comments.length > 0 ? "replyPlaceholder" : "placeholder")}
@@ -178,19 +210,51 @@ export function DocumentSuggestions({
     }
     return grouped;
   }, [comments.data]);
+  // The conversations on words: the ones whose first comment quotes them.
+  const heads = useMemo(() => {
+    const found = new Map<string, CommentRead>();
+    for (const [id, [first]] of bySuggestion) {
+      if (typeof first?.quote === "string") found.set(id, first);
+    }
+    return found;
+  }, [bySuggestion]);
+  const wordComments = useMemo(
+    () =>
+      new Map<string, WordComment>(
+        [...heads].map(([id, head]) => [
+          id,
+          {
+            quote: head.quote ?? "",
+            resolved: head.resolved_at !== null,
+            // A deleted first comment is out of its editors' reach.
+            settles: head.removed === null,
+          },
+        ])
+      ),
+    [heads]
+  );
+  const cache = useCommentsCache(params);
+  const resolve = useUpdateComment({ onSuccess: cache.putComment });
   return (
     <SuggestionMargin
       row={row}
       person={(id) => <Suggester id={id} />}
+      wordComments={wordComments}
+      onResolve={(id, resolved) => {
+        const head = heads.get(id);
+        if (head) resolve.mutate({ commentId: head.id, data: { resolved } });
+      }}
       conversation={
         readOnly
           ? undefined
-          : (suggestion, open) => (
+          : (id, open, words) => (
               <SuggestionConversation
                 params={params}
-                suggestion={suggestion}
-                comments={bySuggestion.get(suggestion.id) ?? []}
-                open={open && editable}
+                id={id}
+                comments={bySuggestion.get(id) ?? []}
+                open={open}
+                writes={open && editable}
+                words={words}
                 initiativeId={initiativeId}
               />
             )

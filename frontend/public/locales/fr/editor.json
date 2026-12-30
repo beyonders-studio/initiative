@@ -419,6 +419,17 @@
     "joinParagraphs": "Joindre les paragraphes",
     "margin": "Suggestions"
   },
+  "wordComments": {
+    "insert": "Commentaire",
+    "selectWords": "Sélectionnez les mots à commenter",
+    "needsLive": "Activez la modification en direct pour commenter",
+    "quote": "« {{words}} »",
+    "wordsDeleted": "Ces mots ont été supprimés",
+    "resolve": "Résoudre",
+    "reopen": "Rouvrir",
+    "discard": "Abandonner",
+    "showResolved": "Commentaires résolus"
+  },
   "widgets": {
     "insert": "Widget",
     "height": "Hauteur du widget",
@@ -514,6 +525,7 @@
     "illustrations": "Illustrations",
     "live": "Connexions Initiative",
     "text": "Texte",
+    "comments": "Commentaires",
     "pageSetup": "Mise en page",
     "arrange": "Organiser",
     "voice": "Voix",

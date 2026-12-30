@@ -9,6 +9,8 @@
   "deleteConfirmTitle": "Delete this comment?",
   "deleteConfirmDescription": "It goes to the trash.",
   "deleteConfirmWithReplies": "It goes to your trash. The replies to it stay, under a line saying you deleted it.",
+  "replyCount_one": "{{count}} reply",
+  "replyCount_other": "{{count}} replies",
   "deleteError": "The comment could not be deleted.",
   "editPlaceholder": "Edit your comment...",
   "edited": "(edited)",

@@ -7,6 +7,9 @@
  * its suggester's colour. Suggesting takes every gesture that changes text
  * ahead of the editor's own handling and makes it a suggestion instead
  * (`suggestion.ts`), and turns away the rest. Viewing hides them.
+ *
+ * Comments on words are drawn here too (`word-comments.ts`): the words of
+ * each conversation the page says is open, and no others.
  */
 
 import { effect, signal } from "@lexical/extension";
@@ -20,9 +23,11 @@ import {
   BEFORE_INPUT_COMMAND,
   COLLABORATION_TAG,
   COMMAND_PRIORITY_CRITICAL,
+  COMMAND_PRIORITY_EDITOR,
   COMPOSITION_END_COMMAND,
   CONTROLLED_TEXT_INSERTION_COMMAND,
   CUT_COMMAND,
+  createCommand,
   DELETE_CHARACTER_COMMAND,
   DELETE_LINE_COMMAND,
   DELETE_WORD_COMMAND,
@@ -38,6 +43,7 @@ import {
   INSERT_TAB_COMMAND,
   KEY_BACKSPACE_COMMAND,
   KEY_DELETE_COMMAND,
+  KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_TAB_COMMAND,
   type LexicalCommand,
@@ -70,6 +76,12 @@ import {
   SUGGESTED_FORMATS,
   type SuggestionKind,
 } from "./suggestion";
+import {
+  $clearComments,
+  $commentOnSelection,
+  $commentsAtSelection,
+  $commentsOf,
+} from "./word-comments";
 
 /** What the editor does with what is typed into it, and whether it shows
  *  suggestions: Editing and Suggesting do, Viewing draws the document as it
@@ -81,10 +93,36 @@ const KINDS: readonly SuggestionKind[] = ["insert", "delete", "format", "split",
 /** The class on the editor's root while suggestions are hidden. */
 const HIDDEN = "suggestions-hidden";
 
-/** Draws one node's suggestion onto its element. */
-function decorate(editor: LexicalEditor, node: LexicalNode, chosen: string | null) {
+/** A conversation on words, as the page tells the editor of it. */
+export interface WordComment {
+  /** The words as they were when it started, shown once they are gone. */
+  quote: string;
+  resolved: boolean;
+  /** Whether it can be resolved or reopened now. */
+  settles: boolean;
+}
+
+/** Comment on the selected words: marks them, and opens a card to write in. */
+export const COMMENT_ON_SELECTION_COMMAND: LexicalCommand<void> = createCommand(
+  "COMMENT_ON_SELECTION_COMMAND"
+);
+
+/** Draws one node's suggestion, and the comments on it that are `shown`,
+ *  onto its element. */
+function decorate(
+  editor: LexicalEditor,
+  node: LexicalNode,
+  chosen: string | null,
+  shown: (id: string) => boolean
+) {
   const dom = editor.getElementByKey(node.getKey());
   if (dom === null) return;
+  const comments = $commentsOf(node).filter(shown);
+  dom.classList.toggle("word-comment", comments.length > 0);
+  dom.classList.toggle("word-comment-chosen", chosen !== null && comments.includes(chosen));
+  // The ones a tap on the words opens.
+  if (comments.length > 0) dom.dataset.comment = comments.join(" ");
+  else delete dom.dataset.comment;
   const suggestion = $suggestionOf(node);
   dom.classList.toggle("suggestion", suggestion !== null);
   for (const kind of KINDS) dom.classList.toggle(`suggestion-${kind}`, suggestion?.kind === kind);
@@ -214,11 +252,12 @@ function registerSuggesting(editor: LexicalEditor, by: number) {
   );
 }
 
-/** Clears the suggestions from what is pasted: a copy of suggested words
- *  pastes as the words. */
+/** Clears the suggestions and the comments from what is pasted: a copy of
+ *  marked words pastes as the words. */
 function $clearSuggestions(nodes: LexicalNode[]) {
   for (const node of nodes) {
     $clearSuggestion(node);
+    $clearComments(node);
     if ($isElementNode(node)) $clearSuggestions(node.getChildren());
   }
 }
@@ -239,15 +278,29 @@ export const SuggestionsExtension = defineExtension({
     /** Whether Viewing shows the suggestions, which it starts without. The
      *  other modes always show them: they are what is being edited. */
     shown: signal(false),
+    /** The conversations on words, by the id the words carry: the page's to
+     *  set. Words are drawn only for the ones here. */
+    wordComments: signal<ReadonlyMap<string, WordComment>>(new Map()),
+    /** Whether resolved conversations are drawn too. */
+    resolvedShown: signal(false),
+    /** The conversation being started: words marked, nothing said yet. */
+    drafting: signal<string | null>(null),
   }),
   register: (editor, _config, state) => {
-    const { mode, by, chosen, shown } = state.getOutput();
+    const { mode, by, canSuggest, chosen, shown, wordComments, resolvedShown, drafting } =
+      state.getOutput();
+    /** Whether a conversation's words are drawn: an open one, a resolved one
+     *  while those are asked for, and the one being started. */
+    const commentShown = (id: string) => {
+      const comment = wordComments.peek().get(id);
+      return comment ? !comment.resolved || resolvedShown.peek() : id === drafting.peek();
+    };
     const decorateAll = (keys: Iterable<NodeKey>) =>
       editor.getEditorState().read(() => {
         const picked = chosen.peek();
         for (const key of keys) {
           const node = $getNodeByKey(key);
-          if (node !== null) decorate(editor, node, picked);
+          if (node !== null) decorate(editor, node, picked, commentShown);
         }
       });
     const onMutation = (
@@ -271,12 +324,48 @@ export const SuggestionsExtension = defineExtension({
       ...[TextNode, LineBreakNode, ...TEXT_BLOCKS].map((klass) =>
         editor.registerMutationListener(klass, onMutation, { skipInitialization: false })
       ),
-      // The suggestion the caret is in is the one picked, as it moves.
+      // The suggestion or the comment the caret is in is the one picked, as
+      // it moves.
       editor.registerUpdateListener(({ editorState, tags }) => {
         if (tags.has(COLLABORATION_TAG)) return;
-        const here = editorState.read($suggestionAtSelection);
+        const here = editorState.read(() => {
+          const suggestion = $suggestionAtSelection();
+          const comments = $commentsAtSelection().filter(commentShown);
+          // Words can hold several: the one picked stays picked on them.
+          const picked = chosen.peek();
+          if (picked !== null && (picked === suggestion || comments.includes(picked))) {
+            return picked;
+          }
+          return suggestion ?? comments.pop() ?? null;
+        });
         if (here !== chosen.peek()) chosen.value = here;
       }),
+      editor.registerCommand(
+        COMMENT_ON_SELECTION_COMMAND,
+        () => {
+          if (!canSuggest.peek() || mode.peek() === "viewing") return false;
+          // An earlier one nothing was said in keeps its marks, which draw
+          // nothing: it may be on its way to being saved.
+          const id = crypto.randomUUID();
+          if (!$commentOnSelection(id)) return false;
+          drafting.value = id;
+          chosen.value = id;
+          return true;
+        },
+        COMMAND_PRIORITY_EDITOR
+      ),
+      // Ctrl+Alt+M, as Word has it.
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          if (event.code !== "KeyM" || !event.altKey || !(event.ctrlKey || event.metaKey)) {
+            return false;
+          }
+          event.preventDefault();
+          return editor.dispatchCommand(COMMENT_ON_SELECTION_COMMAND, undefined);
+        },
+        COMMAND_PRIORITY_EDITOR
+      ),
       // Pasted words arrive as written: a suggestion is never copied.
       editor.registerCommand(
         SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
@@ -301,9 +390,13 @@ export const SuggestionsExtension = defineExtension({
       }),
       effect(() => {
         const picked = chosen.value;
+        // Read so a conversation opened, resolved or started draws again.
+        void [wordComments.value, resolvedShown.value, drafting.value];
         editor.getEditorState().read(() => {
           for (const { node } of $dfs()) {
-            if ($suggestionOf(node) !== null) decorate(editor, node, picked);
+            if ($suggestionOf(node) !== null || $commentsOf(node).length > 0) {
+              decorate(editor, node, picked, commentShown);
+            }
           }
         });
       })

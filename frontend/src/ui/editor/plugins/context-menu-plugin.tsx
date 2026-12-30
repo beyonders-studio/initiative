@@ -29,6 +29,7 @@ import {
   Copy,
   Layers,
   Link2Off,
+  MessageSquarePlus,
   ScanText,
   Scissors,
   SpellCheck,
@@ -49,6 +50,11 @@ import {
   type EditorAction,
   TABLE_ACTION_GROUPS,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { $suggestText } from "@/ui/editor/suggestions/suggestion";
+import {
+  COMMENT_ON_SELECTION_COMMAND,
+  SuggestionsExtension,
+} from "@/ui/editor/suggestions/suggestions-extension";
 import {
   checkWord,
   getSuggestions,
@@ -104,6 +110,10 @@ export function ContextMenuPlugin(): JSX.Element {
   const [editor] = useLexicalComposerContext();
   const { t } = useTranslation("editor");
   const { panel } = useExtensionDependency(LayersExtension).output;
+  const marks = useExtensionDependency(SuggestionsExtension).output;
+  // Suggesting carries words alone: the menu keeps Comment, the clipboard and
+  // spelling, which it suggests, and leaves out what changes anything else.
+  const suggesting = useCallback(() => marks.mode.peek() === "suggesting", [marks]);
 
   // Use refs to store spell data so it's available synchronously in $showOn
   const spellDataRef = useRef<{
@@ -174,6 +184,7 @@ export function ContextMenuPlugin(): JSX.Element {
         () => {
           const node = event.target instanceof Node && $getNearestNodeFromDOMNode(event.target);
           if (
+            !suggesting() &&
             $isObjectNode(node || null) &&
             !$selectedObjects().some((each) => node && each.is(node))
           ) {
@@ -187,19 +198,19 @@ export function ContextMenuPlugin(): JSX.Element {
         const node = event.target instanceof Node ? $getNearestNodeFromDOMNode(event.target) : null;
         decoratorKeyRef.current = $isDecoratorNode(node) ? node.getKey() : null;
         tableActionsRef.current = new Map(
-          ($tableActions(editor, t) ?? [])
+          (suggesting() ? [] : ($tableActions(editor, t) ?? []))
             .flat()
             .filter((action) => action.active === undefined)
             .map((action) => [action.id, action])
         );
         wrapActionsRef.current = new Map(
-          (decoratorKeyRef.current
+          (decoratorKeyRef.current && !suggesting()
             ? ($wrapActions(editor, t, decoratorKeyRef.current) ?? [])
             : []
           ).map((action) => [action.id, action])
         );
         arrangeActionsRef.current = new Map(
-          (decoratorKeyRef.current ? ($arrangeActions(editor, t) ?? []) : [])
+          (decoratorKeyRef.current && !suggesting() ? ($arrangeActions(editor, t) ?? []) : [])
             .filter(({ disabled }) => !disabled)
             .map((action) => [action.id, action])
         );
@@ -211,13 +222,14 @@ export function ContextMenuPlugin(): JSX.Element {
     return () => {
       rootElement.removeEventListener("contextmenu", handler, true);
     };
-  }, [editor, updateSpellData, t]);
+  }, [editor, updateSpellData, t, suggesting]);
 
   // Store spell option refs for title mutation
   const spellOptionsRef = useRef<NodeContextMenuOption[]>([]);
 
   // Create menu items - includes spell placeholders that show/hide via $showOn
   const items = useMemo(() => {
+    const $editedObject = (node: LexicalNode) => !suggesting() && $isObjectNode(node);
     // Create spell suggestion items for each slot
     const spellItems: (NodeContextMenuOption | NodeContextMenuSeparator)[] = [];
     spellOptionsRef.current = [];
@@ -235,6 +247,14 @@ export function ContextMenuPlugin(): JSX.Element {
 
             const node = selection.anchor.getNode();
             if (!$isTextNode(node)) return;
+
+            const by = marks.by.peek();
+            if (suggesting()) {
+              if (by === null) return;
+              node.select(wordInfo.startOffset, wordInfo.endOffset);
+              $suggestText(suggestion, by);
+              return;
+            }
 
             const textContent = node.getTextContent();
             const before = textContent.slice(0, wordInfo.startOffset);
@@ -281,12 +301,28 @@ export function ContextMenuPlugin(): JSX.Element {
         $onSelect: () => {
           editor.dispatchCommand(TOGGLE_LINK_COMMAND, null);
         },
-        $showOn: (node: LexicalNode) => $isLinkNode(node.getParent()),
+        $showOn: (node: LexicalNode) => !suggesting() && $isLinkNode(node.getParent()),
         disabled: false,
         icon: <Link2Off className="h-4 w-4" />,
       }),
       new NodeContextMenuSeparator({
-        $showOn: (node: LexicalNode) => $isLinkNode(node.getParent()),
+        $showOn: (node: LexicalNode) => !suggesting() && $isLinkNode(node.getParent()),
+      }),
+      new NodeContextMenuOption(t("wordComments.insert"), {
+        $onSelect: () => {
+          editor.dispatchCommand(COMMENT_ON_SELECTION_COMMAND, undefined);
+        },
+        $showOn: () => {
+          const selection = $getSelection();
+          return (
+            marks.canSuggest.peek() &&
+            marks.mode.peek() !== "viewing" &&
+            $isRangeSelection(selection) &&
+            !selection.isCollapsed()
+          );
+        },
+        disabled: false,
+        icon: <MessageSquarePlus className="h-4 w-4" />,
       }),
       new NodeContextMenuOption(t("contextMenu.cut"), {
         $onSelect: () => {
@@ -360,7 +396,7 @@ export function ContextMenuPlugin(): JSX.Element {
         disabled: false,
         icon: <ClipboardType className="h-4 w-4" />,
       }),
-      new NodeContextMenuSeparator({ $showOn: $isObjectNode }),
+      new NodeContextMenuSeparator({ $showOn: $editedObject }),
       new NodeContextMenuOption(t("contextMenu.editAltText"), {
         $onSelect: () => {
           // One's own words: not its group's, nor all that is selected.
@@ -371,12 +407,13 @@ export function ContextMenuPlugin(): JSX.Element {
             panel.value = "altText";
           });
         },
-        $showOn: $isObjectNode,
+        $showOn: $editedObject,
         disabled: false,
         icon: <ScanText className="h-4 w-4" />,
       }),
-      new NodeContextMenuSeparator(),
+      new NodeContextMenuSeparator({ $showOn: () => !suggesting() }),
       new NodeContextMenuOption(t("contextMenu.deleteNode"), {
+        $showOn: () => !suggesting(),
         $onSelect: () => {
           const decorator = decoratorKeyRef.current && $getNodeByKey(decoratorKeyRef.current);
           if (decorator) {
@@ -476,14 +513,14 @@ export function ContextMenuPlugin(): JSX.Element {
         $onSelect: () => {
           panel.value = "layers";
         },
-        $showOn: $isObjectNode,
+        $showOn: $editedObject,
         disabled: false,
         icon: <Layers className="h-4 w-4" />,
       }),
     ];
 
     return [...spellItems, ...baseItems, ...tableItems, ...wrapItems, ...arrangeItems];
-  }, [editor, t, panel]);
+  }, [editor, t, panel, marks, suggesting]);
 
   return (
     <NodeContextMenuPlugin

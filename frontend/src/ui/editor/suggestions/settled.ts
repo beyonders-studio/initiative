@@ -1,9 +1,10 @@
 /**
- * A document's saved JSON as it stands: every suggestion in it left out.
+ * A document's saved JSON as it stands: every suggestion in it left out, and
+ * every mark of a comment on its words.
  *
  * What the server saves as a body's content, which search, exports, AI,
  * plug-ins and everything else outside the live editor read, so none of
- * them ever meets a suggestion. Works on the JSON alone, as they do.
+ * them ever meets either. Works on the JSON alone, as they do.
  */
 
 import { parseSuggestion } from "./suggestion";
@@ -20,16 +21,17 @@ export interface SerializedNode {
 
 export const suggestionIn = (node: SerializedNode) => parseSuggestion(node.$?.suggestion);
 
-/** Whether anything under `node` is suggested. */
+/** Whether anything under `node` is suggested, or commented on. */
 export const holdsSuggestions = (node: SerializedNode): boolean =>
   suggestionIn(node) !== null ||
+  node.$?.comments !== undefined ||
   [...(node.children ?? []), ...Object.values(node.$slots ?? {})].some(holdsSuggestions);
 
-/** `node` without its suggestion. */
+/** `node` without its suggestion and its comments. */
 function unmarked(node: SerializedNode): SerializedNode {
   const { $: state, ...rest } = node;
   if (state === undefined) return rest;
-  const { suggestion: _, ...others } = state;
+  const { suggestion: _, comments: __, ...others } = state;
   return Object.keys(others).length > 0 ? { ...rest, $: others } : rest;
 }
 

@@ -588,6 +588,19 @@ tr[data-page-push] > :is(td, th) {
   text-decoration: line-through 2px;
 }
 
+/* Words with a comment on them, while its conversation shows. */
+.word-comment {
+  background-color: hsl(45 95% 55% / 0.28);
+  border-bottom: 2px solid hsl(45 90% 45%);
+}
+.word-comment-chosen {
+  background-color: hsl(45 95% 55% / 0.55);
+}
+.suggestions-hidden .word-comment {
+  background-color: transparent;
+  border-bottom: 0;
+}
+
 /* Viewing: the document as it stands, every suggestion left out. */
 .suggestions-hidden .suggestion-insert {
   display: none;

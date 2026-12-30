@@ -486,7 +486,8 @@ export function Plugins({
           />
         )}
 
-        {editing && <ContextMenuPlugin />}
+        {/* While suggesting it keeps what a suggestion can carry. */}
+        {(editing || suggesting) && <ContextMenuPlugin />}
         {dictating && editing && <SpeechToTextPlugin />}
         {editing && <DragDropPastePlugin />}
         {editing && <EmojiPickerPlugin />}

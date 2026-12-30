@@ -1,15 +1,27 @@
 /**
- * The margin beside a document's text: a card for each suggestion, level with
- * its words, saying who made it, when and what it does, with Accept and
- * Reject, and whatever the host shows under it (its conversation).
+ * The margin beside a document's text: a card for each suggestion and each
+ * comment on its words, level with them. A suggestion's says who made it,
+ * when and what it does, with Accept and Reject; a comment's quotes its
+ * words, with Resolve. Under either goes whatever the host shows (its
+ * conversation).
  *
- * Where the page is too narrow for a margin, a suggestion tapped in the text
- * opens its card in a sheet instead.
+ * Where the page is too narrow for a margin, a suggestion or a comment
+ * tapped in the text opens its card in a sheet instead.
  */
 
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { CheckIcon, XIcon } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
+import type { NodeKey } from "lexical";
+import { CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
@@ -22,17 +34,72 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 import type { SuggestionSummary } from "./suggestion";
+import { SuggestionsExtension, type WordComment } from "./suggestions-extension";
 import { useSuggestions } from "./use-suggestions";
 
 /** Room between two cards. */
 const GAP = 8;
 
+const NO_COMMENTS: ReadonlyMap<string, WordComment> = new Map();
+
 interface CardProps {
   /** Who made a suggestion, drawn as the host draws a person. */
   person: (userId: number) => ReactNode;
-  /** What goes under a card: the suggestion's conversation. `open` while it
-   *  is the one picked, which is when there is room to answer in it. */
-  conversation?: (suggestion: SuggestionSummary, open: boolean) => ReactNode;
+  /** What goes under a card: its conversation, short until `open`, which it
+   *  is while the card is the one picked. `words` come with a comment nothing
+   *  has been said in yet: what its first words are about. */
+  conversation?: (id: string, open: boolean, words?: string) => ReactNode;
+  /** Resolves a comment on words, or reopens it. */
+  onResolve?: (id: string, resolved: boolean) => void;
+}
+
+/** A card of the margin: a suggestion, or a comment on words. */
+type Entry = { id: string; key: NodeKey | null } & (
+  | { suggestion: SuggestionSummary }
+  | {
+      suggestion?: undefined;
+      /** The words it is on, or was on (`key` is null) before they went. */
+      words: string;
+      resolved: boolean;
+      /** Whether it can be resolved or reopened. */
+      settles: boolean;
+      /** Nothing has been said in it yet. */
+      draft: boolean;
+    }
+);
+
+type Margin = ReturnType<typeof useSuggestions>;
+
+/** The margin's cards: conversations whose words are gone, then the
+ *  suggestions and the comments the text marks. */
+function entriesOf({
+  list,
+  commented,
+  wordComments,
+  resolvedShown,
+  drafting,
+}: Pick<Margin, "list" | "commented" | "wordComments" | "resolvedShown" | "drafting">): Entry[] {
+  const marked = new Set(commented.map((each) => each.id));
+  const shown = (comment: WordComment) => !comment.resolved || resolvedShown;
+  return [
+    ...[...wordComments]
+      .filter(([id, comment]) => !marked.has(id) && shown(comment))
+      .map(([id, { quote, resolved, settles }]) => ({
+        id,
+        key: null,
+        words: quote,
+        resolved,
+        settles,
+        draft: false,
+      })),
+    ...list.map((suggestion) => ({ id: suggestion.id, key: suggestion.key, suggestion })),
+    ...commented.flatMap(({ id, key, words }) => {
+      const comment = wordComments.get(id);
+      if (comment ? !shown(comment) : id !== drafting) return [];
+      const { resolved = false, settles = false } = comment ?? {};
+      return [{ id, key, words, resolved, settles, draft: !comment }];
+    }),
+  ];
 }
 
 /** What a suggestion does, a line for each part of it. */
@@ -59,7 +126,7 @@ function useDescribe() {
   };
 }
 
-/** Accepting or rejecting one suggestion. */
+/** One thing a card's corner does: accepting, rejecting, resolving. */
 function SettleButton({
   label,
   icon,
@@ -81,29 +148,37 @@ function SettleButton({
   );
 }
 
-/** One suggestion's card. */
-function SuggestionCard({
-  suggestion,
-  chosen,
+/** One suggestion's card, or one comment's. */
+function MarginCard({
+  entry,
+  margin,
   person,
   conversation,
+  onResolve,
   className,
   style,
   cardRef,
 }: CardProps & {
-  suggestion: SuggestionSummary;
-  chosen: boolean;
+  entry: Entry;
+  margin: Margin;
   className?: string;
   style?: React.CSSProperties;
   cardRef?: (element: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation("editor");
   const describe = useDescribe();
-  const { choose, accept, reject, canSettle } = useSuggestions();
+  const { choose, accept, reject, discard, canSettle } = margin;
+  const { id, suggestion } = entry;
+  const chosen = id === margin.chosen;
+  const open = chosen || (!suggestion && entry.draft);
+  // Choosing a card selects its words in the text. The words wrap, as a
+  // button's one line would not let them.
+  const picker =
+    "-mx-2 h-auto min-w-0 flex-col items-start gap-0.5 whitespace-normal px-2 py-1 text-start font-normal";
   return (
     <Card
       ref={cardRef}
-      data-suggestion-card={suggestion.id}
+      data-suggestion-card={id}
       className={cn(
         "flex flex-col gap-2 p-3 text-sm transition-shadow",
         chosen && "shadow-md ring-2 ring-ring/40",
@@ -112,70 +187,120 @@ function SuggestionCard({
       style={style}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          {person(suggestion.by)}
-          <RelativeTime date={suggestion.at} className="text-muted-foreground text-xs" />
-        </div>
-        {canSettle ? (
+        {suggestion ? (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            {person(suggestion.by)}
+            <RelativeTime date={suggestion.at} className="text-muted-foreground text-xs" />
+          </div>
+        ) : (
+          <Button type="button" variant="ghost" className={picker} onClick={() => choose(id)}>
+            <span className="line-clamp-2 break-words text-muted-foreground italic">
+              {t("wordComments.quote", { words: entry.words })}
+            </span>
+            {entry.key === null ? (
+              <span className="text-muted-foreground text-xs">
+                {t("wordComments.wordsDeleted")}
+              </span>
+            ) : null}
+          </Button>
+        )}
+        {!canSettle ? null : suggestion ? (
           <div className="flex shrink-0">
             <SettleButton
               label={t("suggestions.accept")}
               icon={<CheckIcon />}
-              onClick={() => accept(suggestion.id)}
+              onClick={() => accept(id)}
             />
             <SettleButton
               label={t("suggestions.reject")}
               icon={<XIcon />}
-              onClick={() => reject(suggestion.id)}
+              onClick={() => reject(id)}
             />
           </div>
+        ) : entry.draft ? (
+          <SettleButton
+            label={t("wordComments.discard")}
+            icon={<XIcon />}
+            onClick={() => discard(id)}
+          />
+        ) : onResolve && entry.settles ? (
+          <SettleButton
+            label={t(entry.resolved ? "wordComments.reopen" : "wordComments.resolve")}
+            icon={entry.resolved ? <RotateCcwIcon /> : <CheckIcon />}
+            onClick={() => onResolve(id, !entry.resolved)}
+          />
         ) : null}
       </div>
-      {/* Choosing it selects its words in the text. The words wrap, as a
-          button's one line would not let them. */}
-      <Button
-        type="button"
-        variant="ghost"
-        className="-mx-2 h-auto flex-col items-start gap-0.5 whitespace-normal px-2 py-1 text-start font-normal"
-        onClick={() => choose(suggestion.id)}
-      >
-        {describe(suggestion).map((line) => (
-          <span key={line} className="break-words">
-            {line}
-          </span>
-        ))}
-      </Button>
-      {conversation?.(suggestion, chosen)}
+      {suggestion ? (
+        <Button type="button" variant="ghost" className={picker} onClick={() => choose(id)}>
+          {describe(suggestion).map((line) => (
+            <span key={line} className="break-words">
+              {line}
+            </span>
+          ))}
+        </Button>
+      ) : null}
+      {conversation?.(id, open, suggestion || !entry.draft ? undefined : entry.words)}
     </Card>
   );
 }
 
-/** The column of cards, each as level with its words as the ones above it
- *  allow. */
-function MarginColumn(props: CardProps) {
+/**
+ * The column of cards. The one picked sits level with its words, and the
+ * rest are as level with theirs as it and the cards between allow: the ones
+ * before it stack up from it, the ones after it down. With none picked they
+ * stack down from the top.
+ */
+function MarginColumn({ entries, margin, ...props }: CardProps & Listed) {
   const [editor] = useLexicalComposerContext();
-  const { list, chosen } = useSuggestions();
+  const { chosen } = margin;
   const columnRef = useRef<HTMLDivElement>(null);
   const cards = useRef(new Map<string, HTMLElement>());
   const [tops, setTops] = useState<Record<string, number>>({});
+  const [height, setHeight] = useState(0);
 
   const layout = useCallback(() => {
     const column = columnRef.current;
     if (column === null) return;
     const origin = column.getBoundingClientRect().top;
-    const next: Record<string, number> = {};
-    let floor = 0;
-    for (const suggestion of list) {
-      const words = editor.getElementByKey(suggestion.key);
-      const wanted = words ? words.getBoundingClientRect().top - origin : floor;
-      const top = Math.max(wanted, floor);
-      next[suggestion.id] = top;
-      floor = top + (cards.current.get(suggestion.id)?.offsetHeight ?? 0) + GAP;
+    const placed = entries
+      .map(({ id, key }) => ({
+        id,
+        words: key === null ? null : editor.getElementByKey(key),
+        height: cards.current.get(id)?.offsetHeight ?? 0,
+        top: 0,
+      }))
+      // In the order of the text, whichever kind each is; one with no words
+      // left stays ahead of them all.
+      .sort((a, b) =>
+        a.words === null || b.words === null
+          ? Number(a.words !== null) - Number(b.words !== null)
+          : a.words === b.words
+            ? 0
+            : a.words.compareDocumentPosition(b.words) & Node.DOCUMENT_POSITION_PRECEDING
+              ? 1
+              : -1
+      );
+    const wanted = placed.map(({ words }) =>
+      words ? words.getBoundingClientRect().top - origin : 0
+    );
+    const anchor = placed.findIndex(({ id, words }) => id === chosen && words !== null);
+    for (let index = Math.max(anchor, 0); index < placed.length; index++) {
+      const above = placed[index - 1];
+      const floor = above && index !== anchor ? above.top + above.height + GAP : 0;
+      placed[index].top = index === anchor ? wanted[index] : Math.max(wanted[index], floor);
     }
+    for (let index = anchor - 1; index >= 0; index--) {
+      const ceiling = placed[index + 1].top - placed[index].height - GAP;
+      placed[index].top = Math.min(wanted[index], ceiling);
+    }
+    const next = Object.fromEntries(placed.map(({ id, top }) => [id, top]));
     setTops((previous) => (JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
-  }, [editor, list]);
+    const last = placed[placed.length - 1];
+    setHeight(last ? last.top + last.height : 0);
+  }, [editor, entries, chosen]);
 
-  useLayoutEffect(layout, [layout, chosen]);
+  useLayoutEffect(layout, [layout]);
   useEffect(() => {
     const root = editor.getRootElement();
     if (root === null || typeof ResizeObserver === "undefined") return;
@@ -186,64 +311,119 @@ function MarginColumn(props: CardProps) {
   }, [editor, layout]);
 
   return (
-    <div ref={columnRef} className="relative w-72 shrink-0">
-      {list.map((suggestion) => (
-        <SuggestionCard
-          key={suggestion.id}
-          {...props}
-          suggestion={suggestion}
-          chosen={suggestion.id === chosen}
-          className="absolute inset-x-2"
-          style={{ top: tops[suggestion.id] ?? 0 }}
-          cardRef={(element) => {
-            if (element) cards.current.set(suggestion.id, element);
-            else cards.current.delete(suggestion.id);
-          }}
-        />
-      ))}
+    // A card the picked one pushed above the page is cut off there, not
+    // drawn over what is above the text.
+    <div
+      ref={columnRef}
+      className="relative w-72 shrink-0 overflow-y-clip"
+      style={{ minHeight: height }}
+    >
+      {[...entries]
+        .sort((a, b) => (tops[a.id] ?? 0) - (tops[b.id] ?? 0))
+        .map((entry) => (
+          <MarginCard
+            key={entry.id}
+            {...props}
+            entry={entry}
+            margin={margin}
+            className={cn(
+              "absolute inset-x-2 transition-[top,box-shadow] motion-reduce:transition-none",
+              tops[entry.id] === undefined && "invisible"
+            )}
+            style={{ top: tops[entry.id] ?? 0 }}
+            cardRef={(element) => {
+              if (element) cards.current.set(entry.id, element);
+              else cards.current.delete(entry.id);
+            }}
+          />
+        ))}
     </div>
   );
 }
 
-/** A tapped suggestion's card, in a sheet, where there is no margin. */
-function MarginSheet(props: CardProps) {
+interface Listed {
+  entries: Entry[];
+  margin: Margin;
+}
+
+/** The cards of the suggestion and the comments on the words tapped, in a
+ *  sheet, where there is no margin. A comment being started opens in it too. */
+function MarginSheet({ entries, margin, ...props }: CardProps & Listed) {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
-  const { list } = useSuggestions();
-  const [open, setOpen] = useState<string | null>(null);
+  const { drafting } = margin;
+  const [open, setOpen] = useState<readonly string[]>([]);
+  useEffect(() => {
+    if (drafting !== null) setOpen([drafting]);
+  }, [drafting]);
   useEffect(() => {
     const root = editor.getRootElement();
     if (root === null) return;
     const onClick = (event: MouseEvent) => {
-      const marked = (event.target as HTMLElement).closest<HTMLElement>("[data-suggestion]");
-      if (marked?.dataset.suggestion) setOpen(marked.dataset.suggestion);
+      const marked = (event.target as HTMLElement).closest<HTMLElement>(
+        "[data-suggestion], [data-comment]"
+      );
+      const { suggestion, comment } = marked?.dataset ?? {};
+      const ids = [...(suggestion ? [suggestion] : []), ...(comment?.split(" ") ?? [])];
+      if (ids.length > 0) setOpen(ids);
     };
     root.addEventListener("click", onClick);
     return () => root.removeEventListener("click", onClick);
   }, [editor]);
-  const suggestion = list.find((entry) => entry.id === open);
+  const shown = entries.filter((each) => open.includes(each.id));
   return (
-    <Sheet open={suggestion !== undefined} onOpenChange={(next) => !next && setOpen(null)}>
+    <Sheet open={shown.length > 0} onOpenChange={(next) => !next && setOpen([])}>
       <SheetContent side="bottom">
         <SheetHeader>
-          <SheetTitle>{t("suggestions.margin")}</SheetTitle>
+          <SheetTitle>
+            {t(
+              shown.some((each) => each.suggestion) ? "suggestions.margin" : "wordComments.insert"
+            )}
+          </SheetTitle>
         </SheetHeader>
-        {suggestion ? (
-          <SuggestionCard {...props} suggestion={suggestion} chosen className="m-4 mt-0" />
-        ) : null}
+        {shown.map((entry) => (
+          <MarginCard
+            key={entry.id}
+            {...props}
+            entry={entry}
+            margin={{ ...margin, chosen: entry.id }}
+            className="m-4 mt-0"
+          />
+        ))}
       </SheetContent>
     </Sheet>
   );
 }
 
 /**
- * The suggestions beside the text, while the document shows them: a column
- * of cards where the row the text and the margin share is wide enough, else
- * a sheet a tapped suggestion opens.
+ * The suggestions and the comments beside the text, while the document shows
+ * them: a column of cards where the row the text and the margin share is
+ * wide enough, else a sheet a tap on marked words opens.
+ *
+ * `wordComments` is every conversation on words the reader may see, by the
+ * id its words carry. The text draws the words of those, and no others.
  */
-export function SuggestionMargin({ row, ...props }: CardProps & { row: HTMLElement | null }) {
-  const { list, hidden } = useSuggestions();
+export function SuggestionMargin({
+  row,
+  wordComments = NO_COMMENTS,
+  ...props
+}: CardProps & { row: HTMLElement | null; wordComments?: ReadonlyMap<string, WordComment> }) {
+  const { output } = useExtensionDependency(SuggestionsExtension);
+  useEffect(() => {
+    output.wordComments.value = wordComments;
+    // Something was said in the one being started: it is a conversation now.
+    const draft = output.drafting.peek();
+    if (draft !== null && wordComments.has(draft)) output.drafting.value = null;
+  }, [output, wordComments]);
+  const margin = useSuggestions();
+  const { list, commented, resolvedShown, drafting } = margin;
+  const shownComments = margin.wordComments;
+  const entries = useMemo(
+    () => entriesOf({ list, commented, wordComments: shownComments, resolvedShown, drafting }),
+    [list, commented, shownComments, resolvedShown, drafting]
+  );
   const wide = atLeast(useRegionWidthClass(row), "md");
-  if (hidden || list.length === 0) return null;
-  return wide ? <MarginColumn {...props} /> : <MarginSheet {...props} />;
+  if (margin.hidden || entries.length === 0) return null;
+  const Shown = wide ? MarginColumn : MarginSheet;
+  return <Shown {...props} entries={entries} margin={margin} />;
 }
