@@ -13,11 +13,13 @@
  * editor update, as Lexical's own do.
  */
 
+import { getStyleObjectFromCSS } from "@lexical/selection";
 import { $dfs, $findMatchingParent } from "@lexical/utils";
 import {
   $createLineBreakNode,
   $createTextNode,
   $getEditor,
+  $getNodeByKey,
   $getSelection,
   $getState,
   $isElementNode,
@@ -45,7 +47,7 @@ export type SuggestionKind =
   | "insert"
   /** Words to take away. */
   | "delete"
-  /** Words to format otherwise: `was` is the format they had. */
+  /** Words to format otherwise: `was` and `wasStyle` are how they were. */
   | "format"
   /** A new paragraph: the break before this block. */
   | "split"
@@ -63,6 +65,8 @@ export interface Suggestion {
   at: string;
   /** For a change of format, the format the words had. */
   was?: number;
+  /** For a change of font, size, color or highlight, the style they had. */
+  wasStyle?: string;
 }
 
 const KINDS: ReadonlySet<string> = new Set<SuggestionKind>([
@@ -76,7 +80,7 @@ const KINDS: ReadonlySet<string> = new Set<SuggestionKind>([
 /** A suggestion as JSON holds it, or null for anything that is not one. */
 export function parseSuggestion(value: unknown): Suggestion | null {
   if (value === null || typeof value !== "object") return null;
-  const { id, kind, by, at, was } = value as Record<string, unknown>;
+  const { id, kind, by, at, was, wasStyle } = value as Record<string, unknown>;
   if (
     typeof id !== "string" ||
     typeof kind !== "string" ||
@@ -88,6 +92,7 @@ export function parseSuggestion(value: unknown): Suggestion | null {
   }
   const suggestion: Suggestion = { id, kind: kind as SuggestionKind, by, at };
   if (typeof was === "number") suggestion.was = was;
+  if (typeof wasStyle === "string") suggestion.wasStyle = wasStyle;
   return suggestion;
 }
 
@@ -99,7 +104,8 @@ const same = (a: Suggestion | null, b: Suggestion | null) =>
     a.kind === b.kind &&
     a.by === b.by &&
     a.at === b.at &&
-    a.was === b.was);
+    a.was === b.was &&
+    a.wasStyle === b.wasStyle);
 
 /** The state a suggestion is kept in, on what it marks. Two runs of words
  *  merge only where it is the same, so a suggestion's words stay apart from
@@ -119,13 +125,31 @@ const $mark = (node: LexicalNode, suggestion: Suggestion | null) => {
 /** Takes the suggestion off a node, leaving it as it reads. */
 export const $clearSuggestion = (node: LexicalNode) => $mark(node, null);
 
-/** The formats a suggestion may change. The rest are edited. */
-export const SUGGESTED_FORMATS: readonly TextFormatType[] = [
+/** The formats a suggestion may change. */
+export const SUGGESTED_FORMATS = [
   "bold",
   "italic",
   "underline",
   "strikethrough",
-];
+  "code",
+  "subscript",
+  "superscript",
+] as const satisfies readonly TextFormatType[];
+export type SuggestedFormat = (typeof SUGGESTED_FORMATS)[number];
+
+/** What a run's style holds, by its CSS name. */
+export const SUGGESTED_STYLES = ["font-family", "font-size", "color", "background-color"] as const;
+export type SuggestedStyle = (typeof SUGGESTED_STYLES)[number];
+
+/** What each of a run's styles was and is, for the ones that changed; empty
+ *  where it had, or has, none. */
+export function styleChanges(was: string, now: string) {
+  const [before, after] = [getStyleObjectFromCSS(was), getStyleObjectFromCSS(now)];
+  return SUGGESTED_STYLES.flatMap((style) => {
+    const change = { style, was: before[style] ?? "", now: after[style] ?? "" };
+    return change.was === change.now ? [] : [change];
+  });
+}
 
 /** A suggestion starting now. */
 const fresh = (kind: SuggestionKind, by: number): Suggestion => ({
@@ -360,7 +384,9 @@ function $suggestRemoval(
       const was = $suggestionOf(node);
       if (was === null) $mark(node, suggestion);
       else if (was.kind === "insert" && was.by === by) node.remove();
-      else if (was.kind === "format" && was.by === by) $mark(node, { ...suggestion, was: was.was });
+      else if (was.kind === "format" && was.by === by) {
+        $mark(node, { ...suggestion, was: was.was, wasStyle: was.wasStyle });
+      }
       crossed($blockOf(node));
     } else if ($isTextBlock(node)) {
       crossed(node);
@@ -490,35 +516,69 @@ export function $suggestRemovingSelection(by: number): void {
   }
 }
 
+/** Puts back the format and the style words had before `suggestion`. */
+function $putBack(node: LexicalNode, { was, wasStyle }: Pick<Suggestion, "was" | "wasStyle">) {
+  if (!$isTextNode(node)) return;
+  if (was !== undefined) node.setFormat(was);
+  if (wasStyle !== undefined) node.setStyle(wasStyle);
+}
+
 /**
- * Bold, italic, underline or strikethrough over the selection, suggested.
- * Your own suggested words take it outright. Returns false for a collapsed
- * caret, where it changes what is typed next, as it always does.
+ * Makes a suggestion of what `edit` changes in how the selected words look:
+ * their formats, font, size, color and highlight. Your own suggested words
+ * take it outright. Returns false for a collapsed caret, where it changes
+ * what is typed next, as it always does.
  */
-export function $suggestFormat(by: number, format: TextFormatType): boolean {
+export function $suggestFormatting(by: number, edit: (words: TextNode[]) => void): boolean {
   const selection = $getSelection();
-  if (!$isRangeSelection(selection) || selection.isCollapsed()) return false;
-  const words = selection.extract().filter($isWords);
-  const on = !words.every((node) => node.hasFormat(format));
+  if (selection === null || selection.isCollapsed()) return false;
+  // Cells picked in a table are taken whole.
+  const nodes = $isRangeSelection(selection) ? selection.extract() : selection.getNodes();
+  const texts = nodes.filter($isTextNode).map((node) => ({
+    key: node.getKey(),
+    was: node.getFormat(),
+    wasStyle: node.getStyle(),
+  }));
+  edit(nodes.filter($isWords));
   const suggestion = fresh("format", by);
-  for (const node of words) {
-    const was = $suggestionOf(node);
-    if (node.hasFormat(format) === on || was?.kind === "delete") continue;
-    if (was?.kind === "insert") {
-      // Words being suggested take the format as they are typed: your own, and
-      // nobody else's.
-      if (was.by === by) node.toggleFormat(format);
+  for (const { key, ...before } of texts) {
+    const node = $getNodeByKey(key);
+    if (!$isTextNode(node)) continue;
+    const mark = $suggestionOf(node);
+    // Words being suggested take the format as they are typed: your own, and
+    // nobody else's. Somebody else's change of format stays theirs, to accept
+    // or reject on its own; your own grows.
+    if (mark?.kind === "insert" && mark.by === by) continue;
+    if (!$isWords(node) || (mark !== null && (mark.kind !== "format" || mark.by !== by))) {
+      if (node.getFormat() !== before.was || node.getStyle() !== before.wasStyle) {
+        $putBack(node, before);
+      }
       continue;
     }
-    // Somebody else's change of format stays theirs, to accept or reject on
-    // its own; your own grows.
-    if (was?.kind === "format" && was.by !== by) continue;
-    const before = was?.kind === "format" && was.was !== undefined ? was.was : node.getFormat();
-    node.toggleFormat(format);
-    $mark(node, node.getFormat() === before ? null : { ...(was ?? suggestion), was: before });
+    const { was = before.was, wasStyle = before.wasStyle } = mark ?? {};
+    const formatted = node.getFormat() !== was;
+    const styled = styleChanges(wasStyle, node.getStyle()).length > 0;
+    $mark(
+      node,
+      formatted || styled
+        ? {
+            ...asKind(mark ?? suggestion, "format"),
+            ...(formatted && { was }),
+            ...(styled && { wasStyle }),
+          }
+        : null
+    );
   }
   return true;
 }
+
+/** One of {@link SUGGESTED_FORMATS} over the selection, suggested: off where
+ *  all of it has it, on otherwise. */
+export const $suggestFormat = (by: number, format: TextFormatType): boolean =>
+  $suggestFormatting(by, (words) => {
+    const on = !words.every((node) => node.hasFormat(format));
+    for (const node of words) if (node.hasFormat(format) !== on) node.toggleFormat(format);
+  });
 
 /**
  * Accepts or rejects one suggestion, or every one. Accepting keeps an
@@ -544,14 +604,12 @@ export function $settle(accept: boolean, id?: string): void {
         if (accept) node.remove();
         else {
           $mark(node, null);
-          if (suggestion.was !== undefined && $isTextNode(node)) node.setFormat(suggestion.was);
+          $putBack(node, suggestion);
         }
         break;
       case "format":
         $mark(node, null);
-        if (!accept && suggestion.was !== undefined && $isTextNode(node)) {
-          node.setFormat(suggestion.was);
-        }
+        if (!accept) $putBack(node, suggestion);
         break;
       default:
         breaks.push([node as ElementNode, suggestion]);
@@ -573,8 +631,10 @@ export interface SuggestionSummary {
   inserted: string;
   deleted: string;
   /** The formats it turns on, and off. */
-  formatsOn: TextFormatType[];
-  formatsOff: TextFormatType[];
+  formatsOn: SuggestedFormat[];
+  formatsOff: SuggestedFormat[];
+  /** The styles it sets, empty for one it takes off. */
+  styles: Partial<Record<SuggestedStyle, string>>;
   /** Whether it adds a paragraph break, or takes one away. */
   splits: boolean;
   joins: boolean;
@@ -598,6 +658,7 @@ export function $listSuggestions(): SuggestionSummary[] {
         deleted: "",
         formatsOn: [],
         formatsOff: [],
+        styles: {},
         splits: false,
         joins: false,
         key: node.getKey(),
@@ -609,11 +670,15 @@ export function $listSuggestions(): SuggestionSummary[] {
     else if (suggestion.kind === "delete") summary.deleted += words;
     else if (suggestion.kind === "split") summary.splits = true;
     else if (suggestion.kind === "join") summary.joins = true;
-    else if ($isTextNode(node) && suggestion.was !== undefined) {
+    else if ($isTextNode(node)) {
+      const { was = node.getFormat(), wasStyle = node.getStyle() } = suggestion;
+      for (const { style, now } of styleChanges(wasStyle, node.getStyle())) {
+        summary.styles[style] = now;
+      }
       for (const format of SUGGESTED_FORMATS) {
         const bit = TEXT_TYPE_TO_FORMAT[format];
         const now = (node.getFormat() & bit) !== 0;
-        if (now === ((suggestion.was & bit) !== 0)) continue;
+        if (now === ((was & bit) !== 0)) continue;
         const list = now ? summary.formatsOn : summary.formatsOff;
         if (!list.includes(format)) list.push(format);
       }

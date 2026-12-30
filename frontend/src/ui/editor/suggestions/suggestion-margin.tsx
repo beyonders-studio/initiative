@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
+import { brandRoleOf, fontName } from "@/ui/fonts";
 import { listFormat } from "@/ui/lib/intl";
 import { atLeast, useRegionWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
@@ -33,7 +34,12 @@ import { RelativeTime } from "@/ui/relative-time";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
-import type { SuggestionSummary } from "./suggestion";
+import {
+  SUGGESTED_STYLES,
+  type SuggestedFormat,
+  type SuggestedStyle,
+  type SuggestionSummary,
+} from "./suggestion";
 import { SuggestionsExtension, type WordComment } from "./suggestions-extension";
 import { useSuggestions } from "./use-suggestions";
 
@@ -104,10 +110,32 @@ function entriesOf({
 
 /** What a suggestion does, a line for each part of it. */
 function useDescribe() {
-  const { t, i18n } = useTranslation("editor");
-  const formats = (list: readonly string[]) =>
-    listFormat(i18n.language).format(list.map((format) => t(format as "bold").toLowerCase()));
-  return (suggestion: SuggestionSummary): string[] => {
+  const { t, i18n } = useTranslation(["editor", "ui"]);
+  const formats = (list: readonly SuggestedFormat[]) =>
+    listFormat(i18n.language).format(
+      list.map((format) => t(format === "code" ? "suggestions.code" : format).toLowerCase())
+    );
+  const fontOf = (family: string) => {
+    const role = brandRoleOf(family);
+    return role ? t(`ui:brandRole.${role}`) : fontName(family);
+  };
+  const styled = (style: SuggestedStyle, value: string): ReactNode => {
+    if (value === "") return t(`suggestions.styleOff.${style}`);
+    if (style === "font-family") return t("suggestions.font", { font: fontOf(value) });
+    if (style === "font-size") return t("suggestions.size", { size: Number.parseFloat(value) });
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        {t(`suggestions.styleOn.${style}`)}
+        <span
+          aria-hidden="true"
+          className="size-3.5 rounded-sm border"
+          style={{ backgroundColor: value }}
+        />
+      </span>
+    );
+  };
+  /** Each line, under a name of its own. */
+  return (suggestion: SuggestionSummary): [string, ReactNode][] => {
     const lines: string[] = [];
     const inserted = suggestion.inserted.replace(/\n/g, " ↵ ").trim();
     const deleted = suggestion.deleted.replace(/\n/g, " ↵ ").trim();
@@ -122,7 +150,13 @@ function useDescribe() {
     }
     if (suggestion.splits) lines.push(t("suggestions.newParagraph"));
     if (suggestion.joins) lines.push(t("suggestions.joinParagraphs"));
-    return lines;
+    return [
+      ...lines.map((line): [string, ReactNode] => [line, line]),
+      ...SUGGESTED_STYLES.flatMap((style): [string, ReactNode][] => {
+        const value = suggestion.styles[style];
+        return value === undefined ? [] : [[style, styled(style, value)]];
+      }),
+    ];
   };
 }
 
@@ -233,8 +267,8 @@ function MarginCard({
       </div>
       {suggestion ? (
         <Button type="button" variant="ghost" className={picker} onClick={() => choose(id)}>
-          {describe(suggestion).map((line) => (
-            <span key={line} className="break-words">
+          {describe(suggestion).map(([name, line]) => (
+            <span key={name} className="break-words">
               {line}
             </span>
           ))}

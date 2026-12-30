@@ -8,6 +8,7 @@ import { ColorTrigger } from "@/ui/cell-format-controls";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { colorOfStyle, colorStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { $editFormatting } from "@/ui/editor/suggestions/suggestions-extension";
 
 /** The text's color, or with `highlight` the color behind it. */
 export function FontColorToolbarPlugin({ highlight = false }: { highlight?: boolean }) {
@@ -53,7 +54,9 @@ export function FontColorToolbarPlugin({ highlight = false }: { highlight?: bool
           $setSelection(selection.clone());
           const restored = $getSelection();
           if (restored) {
-            $patchStyleText(restored, { [property]: colorStyle(picked, highlight) || null });
+            $editFormatting(() =>
+              $patchStyleText(restored, { [property]: colorStyle(picked, highlight) || null })
+            );
           }
         });
       }}

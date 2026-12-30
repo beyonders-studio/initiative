@@ -16,6 +16,7 @@ export interface SerializedNode {
   $slots?: Record<string, SerializedNode>;
   text?: string;
   format?: number | string;
+  style?: string;
   $?: Record<string, unknown>;
 }
 
@@ -49,6 +50,7 @@ function settleChildren(children: SerializedNode[]): SerializedNode[] {
     if (suggestion?.kind === "insert") continue;
     const node = unmarked(child);
     if (suggestion?.was !== undefined) node.format = suggestion.was;
+    if (suggestion?.wasStyle !== undefined) node.style = suggestion.wasStyle;
     if (node.children) node.children = settleChildren(node.children);
     if (node.$slots) {
       node.$slots = Object.fromEntries(

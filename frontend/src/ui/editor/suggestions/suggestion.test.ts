@@ -1,10 +1,12 @@
 import { buildEditorFromExtensions } from "@lexical/extension";
 import { ListExtension } from "@lexical/list";
 import { RichTextExtension } from "@lexical/rich-text";
+import { $patchStyleText } from "@lexical/selection";
 import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
+  $getSelection,
   $isElementNode,
   $isLineBreakNode,
   $isTextNode,
@@ -22,6 +24,7 @@ import {
   $suggestBreak,
   $suggestDeletion,
   $suggestFormat,
+  $suggestFormatting,
   $suggestionOf,
   $suggestRemovingSelection,
   $suggestText,
@@ -188,6 +191,61 @@ describe("suggesting", () => {
     });
     expect(show(editor)).toEqual(["The cat sat"]);
   });
+
+  it("suggests a font, a size and a color, keeping what the words had", () => {
+    const editor = makeEditor("The cat sat");
+    const patch = (styles: Record<string, string | null>) =>
+      update(editor, () => {
+        const selection = $getSelection();
+        if (selection) $suggestFormatting(ME, () => $patchStyleText(selection, styles));
+      });
+    const cat = () => editor.getEditorState().read(() => $text(0).getNextSibling() as TextNode);
+    update(editor, () => {
+      $text(0).setStyle("color: red;").select(4, 7);
+    });
+    patch({ color: "blue", "font-size": "20px" });
+    expect(show(editor)).toEqual(["The [~cat] sat"]);
+    expect(editor.getEditorState().read($listSuggestions)).toMatchObject([
+      { formatsOn: [], styles: { color: "blue", "font-size": "20px" } },
+    ]);
+    // Rejecting reads it back as it was; so does changing it back by hand.
+    patch({ color: "red" });
+    expect(editor.getEditorState().read($listSuggestions)[0].styles).toEqual({
+      "font-size": "20px",
+    });
+    update(editor, () => $settle(false));
+    expect(show(editor)).toEqual(["The cat sat"]);
+    expect(editor.getEditorState().read(() => $text(0).getStyle())).toBe("color: red;");
+
+    update(editor, () => $text(0).select(4, 7));
+    patch({ color: "blue" });
+    patch({ color: null });
+    expect(editor.getEditorState().read($listSuggestions)[0].styles).toEqual({ color: "" });
+    update(editor, () => $settle(true));
+    expect(editor.getEditorState().read(() => cat().getStyle())).toBe("");
+  });
+
+  it("leaves the look of words somebody else is changing alone", () => {
+    const editor = makeEditor("The cat sat");
+    update(editor, () => {
+      $text(0).select(4, 7);
+      $suggestRemovingSelection(THEM);
+    });
+    update(editor, () => {
+      const selection = $getRoot().select(0, 1);
+      $suggestFormatting(ME, () => $patchStyleText(selection, { color: "blue" }));
+    });
+    expect(show(editor)).toEqual(["[~The ][-cat][~ sat]"]);
+    const styles = editor
+      .getEditorState()
+      .read(() =>
+        ($getRoot().getFirstChild() as ElementNode)
+          .getChildren<TextNode>()
+          .map((node) => node.getStyle())
+      );
+    expect(styles[1]).toBe("");
+  });
+
   it("leaves somebody else's change of format theirs", () => {
     const editor = makeEditor("The cat sat");
     update(editor, () => {
