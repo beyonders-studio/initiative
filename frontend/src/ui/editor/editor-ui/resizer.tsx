@@ -4,8 +4,9 @@ import type * as React from "react";
 import { type JSX, type ReactNode, useRef } from "react";
 
 import { MoveSurface, OverPage } from "@/ui/editor/editor-ui/object-frame";
+import { $snapsFor } from "@/ui/editor/layers";
 import { $getFormat, turnCss } from "@/ui/editor/nodes/format-state";
-import { type Grid, gridsUnder, snapToGrid } from "@/ui/editor/page-grid";
+import { type Snaps, showMarks, snapBox, snapCorner } from "@/ui/editor/page-grid";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -26,8 +27,8 @@ const Direction = {
  *  Drawn over the page (`OverPage`), with `turned` in its frame and
  *  `children` under it whichever way it is turned.
  *
- *  Over a page grid, the edge that moves as any out of the line is resized
- *  snaps to it, unless Alt is held. A resize keeps its top left corner, or its
+ *  The edge that moves as any out of the line is resized snaps to its page,
+ *  what else is on it and its grid (`snapBox`), unless Alt is held. A resize keeps its top left corner, or its
  *  right edge at the column's, whichever handle is dragged. */
 export function Resizer({
   onResizeStart,
@@ -75,9 +76,9 @@ export function Resizer({
     startWidth: number;
     startX: number;
     startY: number;
-    /** Where it is on the screen, and the grids it snaps to. */
+    /** Where it is on the screen, and what it snaps to. */
     box: DOMRect | null;
-    grids: Grid[];
+    snaps: Snaps | null;
     /** Whether its right side stays where it is, at the column's edge. */
     fromRight: boolean;
   }>({
@@ -91,7 +92,7 @@ export function Resizer({
     startX: 0,
     startY: 0,
     box: null,
-    grids: [],
+    snaps: null,
     fromRight: false,
   });
   const editorRootElement = editor.getRootElement();
@@ -160,10 +161,10 @@ export function Resizer({
         const node = $getNodeByKey(nodeKey);
         return node && $getFormat(node).wrap;
       });
-      // A turned one's sides are not along the grid's lines.
-      const snaps = wrap && !rotation && editorRootElement;
+      // A turned one's sides are not along the lines.
       positioning.box = element.getBoundingClientRect();
-      positioning.grids = snaps ? gridsUnder(editorRootElement) : [];
+      positioning.snaps =
+        wrap && !rotation ? editor.read(() => $snapsFor(editor, [nodeKey])) : null;
       positioning.fromRight = wrap?.mode === "right";
 
       setStartCursor(direction);
@@ -195,14 +196,28 @@ export function Resizer({
       let width = positioning.startWidth;
       let height = positioning.startHeight;
       const { box, fromRight } = positioning;
-      const grids = event.altKey ? [] : positioning.grids;
-      const snapped = (size: number, side: "width" | "height") => {
-        if (!box || !grids.length) return size;
-        if (side === "height")
-          return (snapToGrid(grids, box.left, box.top + size * zoom).y - box.top) / zoom;
-        return fromRight
-          ? (box.right - snapToGrid(grids, box.right - size * zoom, box.top).x) / zoom
-          : (snapToGrid(grids, box.left + size * zoom, box.top).x - box.left) / zoom;
+      const snaps = event.altKey ? null : positioning.snaps;
+      /** The size it is to be, a side of it on what it meets: `side`'s, or,
+       *  by a corner, whichever of them meets something. */
+      const snapped = (wide: number, high: number, side: "width" | "height", corner = false) => {
+        if (!box) return { width: wide, height: high };
+        const at = {
+          left: fromRight ? box.right - wide * zoom : box.left + wide * zoom,
+          top: box.top + high * zoom,
+        };
+        let to = { ...at, wide: side === "width" };
+        if (corner) to = snapCorner(snaps, at, true);
+        else {
+          const { left, top, marks } = snapBox(snaps, { ...at, width: 0, height: 0 });
+          to = { left, top, wide: side === "width" };
+          showMarks(marks.filter(({ width }) => (width === 0) === to.wide));
+        }
+        return to.wide
+          ? { width: (fromRight ? box.right - to.left : to.left - box.left) / zoom, height: high }
+          : {
+              width: corner ? ((to.top - box.top) / zoom) * positioning.ratio : wide,
+              height: (to.top - box.top) / zoom,
+            };
       };
       if (isVertical && !isHorizontal) {
         const diff = positioning.direction & Direction.south ? down : -down;
@@ -210,11 +225,15 @@ export function Resizer({
         const most = lockAspect
           ? Math.min(maxHeightContainer, maxWidthContainer / positioning.ratio)
           : maxHeightContainer;
-        height = clamp(snapped(positioning.startHeight + diff, "height"), minSize, most);
+        height = clamp(snapped(width, height + diff, "height").height, minSize, most);
         if (lockAspect) width = height * positioning.ratio;
       } else {
         const diff = positioning.direction & Direction.east ? across : -across;
-        width = clamp(snapped(positioning.startWidth + diff, "width"), minSize, maxWidthContainer);
+        const asked = width + diff;
+        const to = isVertical
+          ? snapped(asked, asked / positioning.ratio, "width", true)
+          : snapped(asked, height, "width");
+        width = clamp(to.width, minSize, maxWidthContainer);
         // A corner keeps its proportions.
         if (isVertical || lockAspect) height = width / positioning.ratio;
       }
@@ -241,6 +260,7 @@ export function Resizer({
       positioning.isResizing = false;
 
       controlWrapper.classList.remove("touch-action-none");
+      showMarks([]);
 
       setEndCursor();
       onResizeEnd(width, height);
