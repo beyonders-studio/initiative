@@ -121,6 +121,24 @@ describe("the editor's right-click menu", () => {
     expect(rule.zIndex).toBeGreaterThan(10);
   });
 
+  it("keeps what a suggestion can carry while suggesting", async () => {
+    renderPage(() => (
+      <Editor
+        editorSerializedState={STATE as unknown as SerializedEditorState}
+        suggestions={{ by: 7, canSuggest: true, mode: "suggesting", onModeChange: vi.fn() }}
+      />
+    ));
+    const content = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>("[contenteditable]");
+      if (!element?.textContent?.includes("Hi")) throw new Error("the editor has not rendered");
+      return element;
+    });
+    fireEvent.contextMenu(content.querySelector("span") ?? content);
+
+    expect(await screen.findByRole("menuitem", { name: "Paste" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Delete Node" })).toBeNull();
+  });
+
   it("deletes the chip it was opened on", async () => {
     renderPage(() => (
       <InitiativeEditor editorSerializedState={CHIP_STATE as unknown as SerializedEditorState} />
