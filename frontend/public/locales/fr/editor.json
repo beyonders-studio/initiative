@@ -419,6 +419,19 @@
     "joinParagraphs": "Joindre les paragraphes",
     "margin": "Suggestions"
   },
+  "review": {
+    "previous": "Précédent",
+    "next": "Suivant",
+    "previousOf": {
+      "comment": "Commentaire précédent",
+      "suggestion": "Suggestion précédente"
+    },
+    "nextOf": {
+      "comment": "Commentaire suivant",
+      "suggestion": "Suggestion suivante"
+    },
+    "pickFirst": "Cliquez d’abord dans une suggestion"
+  },
   "wordComments": {
     "insert": "Commentaire",
     "selectWords": "Sélectionnez les mots à commenter",
@@ -514,6 +527,7 @@
     "insert": "Insertion",
     "design": "Création",
     "layout": "Mise en page",
+    "review": "Révision",
     "tools": "Outils",
     "tableDesign": "Création de tableau",
     "tableLayout": "Mise en page du tableau",
@@ -526,6 +540,7 @@
     "live": "Connexions Initiative",
     "text": "Texte",
     "comments": "Commentaires",
+    "changes": "Modifications",
     "pageSetup": "Mise en page",
     "arrange": "Organiser",
     "voice": "Voix",
