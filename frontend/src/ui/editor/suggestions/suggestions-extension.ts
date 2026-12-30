@@ -16,10 +16,12 @@ import { effect, signal } from "@lexical/extension";
 import { TOGGLE_LINK_COMMAND } from "@lexical/link";
 import { $dfs, mergeRegister } from "@lexical/utils";
 import {
+  $getEditor,
   $getNodeByKey,
   $getSelection,
   $isElementNode,
   $isRangeSelection,
+  $isTextNode,
   BEFORE_INPUT_COMMAND,
   COLLABORATION_TAG,
   COMMAND_PRIORITY_CRITICAL,
@@ -68,13 +70,16 @@ import {
   $suggestComposed,
   $suggestDeletion,
   $suggestFormat,
+  $suggestFormatting,
   $suggestionAtSelection,
   $suggestionOf,
   $suggestLineBreak,
   $suggestRemovingSelection,
   $suggestText,
   SUGGESTED_FORMATS,
+  SUGGESTED_STYLES,
   type SuggestionKind,
+  styleChanges,
 } from "./suggestion";
 import {
   $clearComments,
@@ -101,6 +106,22 @@ export interface WordComment {
   /** Whether it can be resolved or reopened now. */
   settles: boolean;
 }
+
+/** Change how the selected words look, with the edit that does it. Taken only
+ *  while suggesting, which makes a suggestion of it: `$editFormatting`. */
+const EDIT_FORMATTING_COMMAND: LexicalCommand<() => void> =
+  createCommand("EDIT_FORMATTING_COMMAND");
+
+/** Runs `edit`, which changes how the selected words look, as a suggestion
+ *  while suggesting. Every such edit but a format's own command goes through
+ *  here. */
+export function $editFormatting(edit: () => void): void {
+  if (!$getEditor().dispatchCommand(EDIT_FORMATTING_COMMAND, edit)) edit();
+}
+
+/** Show the card of the suggestion or comment with this id, where the page is
+ *  too narrow to have it beside the text. */
+export const SHOW_CARD_COMMAND: LexicalCommand<string> = createCommand("SHOW_CARD_COMMAND");
 
 /** Comment on the selected words: marks them, and opens a card to write in. */
 export const COMMENT_ON_SELECTION_COMMAND: LexicalCommand<void> = createCommand(
@@ -139,6 +160,17 @@ function decorate(
   for (const format of SUGGESTED_FORMATS) {
     if (was === undefined) delete dom.dataset[`was_${format}`];
     else dom.dataset[`was_${format}`] = was & TEXT_TYPE_TO_FORMAT[format] ? "on" : "off";
+  }
+  // And the style, for each part of it that changed.
+  const restyled =
+    $isTextNode(node) && suggestion?.wasStyle
+      ? styleChanges(suggestion.wasStyle, node.getStyle())
+      : [];
+  for (const style of SUGGESTED_STYLES) {
+    const change = restyled.find((each) => each.style === style);
+    dom.toggleAttribute(`data-was_${style}`, change !== undefined);
+    if (change?.was) dom.style.setProperty(`--was-${style}`, change.was);
+    else dom.style.removeProperty(`--was-${style}`);
   }
   if ($isElementNode(node)) {
     // The break after this block is drawn at its end, in the colour of
@@ -243,8 +275,9 @@ function registerSuggesting(editor: LexicalEditor, by: number) {
       return false;
     }),
     critical(FORMAT_TEXT_COMMAND, (format) =>
-      SUGGESTED_FORMATS.includes(format) ? $suggestFormat(by, format) : true
+      SUGGESTED_FORMATS.some((each) => each === format) ? $suggestFormat(by, format) : true
     ),
+    critical(EDIT_FORMATTING_COMMAND, (edit) => $suggestFormatting(by, edit)),
     critical(KEY_TAB_COMMAND, (event) => prevented(event, () => {})),
     critical(DROP_COMMAND, (event) => prevented(event, () => {})),
     critical(DRAGSTART_COMMAND, (event) => prevented(event, () => {})),

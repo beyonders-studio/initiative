@@ -770,7 +770,7 @@ async def convert_file(
         session, Tool.file, file_id, current_user, guild_context, access="write"
     )
     gone, pictures = await file_conversion.convert(
-        session, guild_context.guild_id, file
+        session, guild_context.guild_id, file, current_user.id
     )
     try:
         await session.commit()

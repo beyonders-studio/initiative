@@ -1,12 +1,6 @@
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { useSignalValue } from "@lexical/react/useExtensionSignalValue";
-import {
-  CheckCheckIcon,
-  ChevronDownIcon,
-  MessageSquareCheckIcon,
-  PencilLineIcon,
-  XIcon,
-} from "lucide-react";
+import { ChevronDownIcon, MessageSquareCheckIcon, PencilLineIcon } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -15,10 +9,8 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { Toggle } from "@/ui/toggle";
@@ -60,12 +52,11 @@ export function SuggestionsPlugin({
 
 const MODES = Object.keys(MODE_ICONS) as SuggestionMode[];
 
-/** The toolbar's switch between Editing, Suggesting and Viewing, with
- *  accepting or rejecting every suggestion at once. It names the mode but on a
- *  phone, where its icon shows it. */
+/** The toolbar's switch between Editing, Suggesting and Viewing. It names the
+ *  mode but on a phone, where its icon shows it. */
 export function SuggestionModeMenu({ onChange }: { onChange: (mode: SuggestionMode) => void }) {
   const { t } = useTranslation("editor");
-  const { mode, setMode, canSuggest, canSettle, list, acceptAll, rejectAll } = useSuggestions();
+  const { mode, setMode, canSuggest } = useSuggestions();
   const Current = MODE_ICONS[mode];
   return (
     <DropdownMenu>
@@ -110,19 +101,6 @@ export function SuggestionModeMenu({ onChange }: { onChange: (mode: SuggestionMo
             );
           })}
         </DropdownMenuRadioGroup>
-        {canSettle && list.length > 0 ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={acceptAll}>
-              <CheckCheckIcon className="size-4" />
-              {t("suggestions.acceptAll")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={rejectAll}>
-              <XIcon className="size-4" />
-              {t("suggestions.rejectAll")}
-            </DropdownMenuItem>
-          </>
-        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

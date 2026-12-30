@@ -48,11 +48,10 @@ const Icons = ({ actions }: { actions: readonly EditorAction[] }) =>
     />
   ));
 
-/** Bold, italic, underline and strikethrough: all a suggestion can carry. */
-const TextFormats = () => <Icons actions={useTextFormatActions()} />;
-
-const FontGroup = () => {
+/** `suggesting` leaves out clearing, which takes paragraphs' formatting too. */
+const FontGroup = ({ suggesting = false }: { suggesting?: boolean }) => {
   const { t } = useTranslation("editor");
+  const clearFormatting = useClearFormatting();
   return (
     <RibbonRows>
       <RibbonRow>
@@ -60,16 +59,18 @@ const FontGroup = () => {
         <FontSizeToolbarPlugin />
       </RibbonRow>
       <RibbonRow>
-        <TextFormats />
+        <Icons actions={useTextFormatActions()} />
         <Icons actions={useSubSuperActions()} />
         <FontColorToolbarPlugin highlight />
         <FontColorToolbarPlugin />
-        <RibbonButton
-          look="icon"
-          icon={<EraserIcon />}
-          label={t("clearFormatting")}
-          onClick={useClearFormatting()}
-        />
+        {suggesting ? null : (
+          <RibbonButton
+            look="icon"
+            icon={<EraserIcon />}
+            label={t("clearFormatting")}
+            onClick={clearFormatting}
+          />
+        )}
       </RibbonRow>
     </RibbonRows>
   );
@@ -169,7 +170,7 @@ export function useHomeGroups(
     label: t(`ribbon.${id}`),
     node,
   });
-  if (suggesting) return [group("font", <TextFormats />)];
+  if (suggesting) return [group("font", <FontGroup suggesting />)];
   if (blockType === "code") {
     return [group("code", <CodeLanguageToolbarPlugin />), group("styles", <StylesGroup />)];
   }

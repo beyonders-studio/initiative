@@ -105,7 +105,7 @@ describe("the suggestions extension", () => {
     signals(editor).by.value = 7;
     signals(editor).mode.value = "suggesting";
     select(editor, 4, 7);
-    dispatch(editor, FORMAT_TEXT_COMMAND, "code");
+    dispatch(editor, FORMAT_TEXT_COMMAND, "uppercase");
     expect(runs(editor)).toEqual([["The cat", null]]);
     dispatch(editor, FORMAT_TEXT_COMMAND, "italic");
     expect(runs(editor)).toEqual([

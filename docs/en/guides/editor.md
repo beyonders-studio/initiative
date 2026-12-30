@@ -322,7 +322,7 @@ A document has no page to start with: its text runs the width of the window. Set
 
 You see each page as its own sheet, and a new one starts when the text reaches the bottom. A heading stays with the text under it, and a table carries on from one page to the next between its rows, with its header row again at the top of each.
 
-A PDF of the document comes out as you see it here, with its text the same size and its pages ending in the same places. A Word copy has the same paper, orientation and margins, but Word lays out the text itself, so its pages can end elsewhere. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
+A PDF of the document comes out as you see it here, with its text the same size and its pages ending in the same places. A Word copy has the same paper, orientation and margins, but Word lays out the text itself, so its pages can end elsewhere. Sizes are in inches and paper starts as US Letter, or centimeters and A4 with **Metric units** on in your [preferences](../account/profile-and-preferences.md#preferences).
 
 - **Breaks** › **Page break** starts a new page, and **Column break** moves to the next column.
 - **Hyphenation** › **Automatic** splits long words at the end of a line.
@@ -407,19 +407,19 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 2. Select **Editing** in the top row, then **Suggesting**.
 3. Edit.
 
-What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. **Insert** keeps **Symbol** and **Comment**. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
+What you type shows in your color, underlined, and what you delete stays put, struck through. A change to how words look (bold and the like, their font, size, color or highlight) shows with a dotted underline, and its card says what changed. A paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. **Insert** keeps **Symbol** and **Comment**. Headings, lists, tables, links, pictures and the tabs besides **Review** and **Tools** wait until you switch back to **Editing**.
 
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.webp#only-light)
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.dark.webp#only-dark)
 
-Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **View** › **Suggestions** brings them back. People who can only read the document are always in Viewing, and can turn them on the same way whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
+Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **Review** › **Suggestions** brings them back. People who can only read the document are always in Viewing, and can turn them on under **View** › **Suggestions** whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
 
 ### Accept or reject a suggestion
 
 1. Select the suggestion in the text, or its card in the margin.
 2. On its card, select **Accept** (the tick) or **Reject** (the cross).
 
-To settle all of them at once, open the same switch and pick **Accept all** or **Reject all**. Accepting or rejecting is an edit like any other, so [version history](tools.md#version-history) puts it under your name, and the words a suggestion added under the name of whoever suggested them. On a narrow screen, tap a suggestion in the text to open its card.
+To go through them in order, open the **Review** tab. **Next** and **Previous** pick a suggestion, and **Accept** and **Reject** settle the one you're on and pick the next. **Accept all** and **Reject all** settle every one. Accepting or rejecting is an edit like any other, so [version history](tools.md#version-history) puts it under your name, and the words a suggestion added under the name of whoever suggested them. On a narrow screen, tap a suggestion in the text to open its card.
 
 ### Talk about a suggestion
 
@@ -432,17 +432,17 @@ A comment on words is for the question you'd otherwise scribble in the margin: i
 Anyone who can edit a text document or wiki page can comment on its words, in **Editing** or **Suggesting**. In a document, **Live collaboration** has to be ticked. People who can only read it don't see these comments, and keep the comments under the document.
 
 1. Select the words.
-2. Select **Insert** › **Comment**, right-click and pick **Comment**, or press Ctrl+Alt+M (⌘+Option+M on a Mac).
+2. Select **Review** › **Comment** or **Insert** › **Comment**, right-click and pick **Comment**, or press Ctrl+Alt+M (⌘+Option+M on a Mac).
 3. Write in the card that opens in the margin and send it. **Discard** on the card lets it go instead.
 
 The words are highlighted while the conversation is open. Select them, or their card, to read the whole conversation and reply. The card you pick lines up with its words, and the others make room around it. On a narrow screen, tap the highlighted words to open the card.
 
-**Resolve** on a card closes its conversation: the highlight and the card go away, and the document itself isn't edited. **View** › **Resolved comments** brings the resolved ones back, each with **Reopen**.
+**Resolve** on a card closes its conversation: the highlight and the card go away, and the document itself isn't edited. **Review** › **Resolved comments** brings the resolved ones back, each with **Reopen**, and **Next** and **Previous** beside it go from one comment to the next.
 
 If the words are deleted, the conversation stays open at the top of the margin with the words quoted. Undo, or restoring a version that had them, puts it back beside them. Words you copy paste without their comments.
 
 ??? techspec "How suggestions are kept"
-    A suggestion is state on the text it marks (`suggestion`: its id, `insert`, `delete` or `format`, who made it and when, and the format the words had), or on the block after a paragraph break it adds (`split`) or takes away (`join`). It travels with the document's live copy and is kept in its history. The document's saved content, which search, exports, AI summaries, plug-ins and the API read, is the document with every suggestion left out. A write of that content through the API keeps the suggestions in the paragraphs it leaves alone, and the paragraphs it changes take the words as written; `replaces_suggestions` makes it replace them all, as restoring a version does. A conversation is made of comments said to the document's editors (`audience` `editors`, with the suggestion's `suggestion_id`); the database lets only people who can edit the document read or write them, and `GET /comments/?audience=editors` lists them. A comment on words is one of those conversations: the words carry its id in a list (`comments`) beside their suggestion, which the saved content leaves out too, and its first comment holds the words as they were (`quote`) and when it was resolved (`resolved_at`). Words are highlighted only while their conversation is open, so resolving one changes the comment and never the document.
+    A suggestion is state on the text it marks (`suggestion`: its id, `insert`, `delete` or `format`, who made it and when, and the format and style the words had, `was` and `wasStyle`), or on the block after a paragraph break it adds (`split`) or takes away (`join`). It travels with the document's live copy and is kept in its history. The document's saved content, which search, exports, AI summaries, plug-ins and the API read, is the document with every suggestion left out. A write of that content through the API keeps the suggestions in the paragraphs it leaves alone, and the paragraphs it changes take the words as written; `replaces_suggestions` makes it replace them all, as restoring a version does. A conversation is made of comments said to the document's editors (`audience` `editors`, with the suggestion's `suggestion_id`); the database lets only people who can edit the document read or write them, and `GET /comments/?audience=editors` lists them. A comment on words is one of those conversations: the words carry its id in a list (`comments`) beside their suggestion, which the saved content leaves out too, and its first comment holds the words as they were (`quote`) and when it was resolved (`resolved_at`). Words are highlighted only while their conversation is open, so resolving one changes the comment and never the document.
 
 ## Jump around a long document
 

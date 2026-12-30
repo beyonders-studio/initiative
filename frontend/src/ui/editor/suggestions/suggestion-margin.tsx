@@ -11,7 +11,7 @@
 
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
-import type { NodeKey } from "lexical";
+import { COMMAND_PRIORITY_EDITOR, type NodeKey } from "lexical";
 import { CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import {
   type ReactNode,
@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
+import { brandRoleOf, fontName } from "@/ui/fonts";
 import { listFormat } from "@/ui/lib/intl";
 import { atLeast, useRegionWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
@@ -33,8 +34,13 @@ import { RelativeTime } from "@/ui/relative-time";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
-import type { SuggestionSummary } from "./suggestion";
-import { SuggestionsExtension, type WordComment } from "./suggestions-extension";
+import {
+  SUGGESTED_STYLES,
+  type SuggestedFormat,
+  type SuggestedStyle,
+  type SuggestionSummary,
+} from "./suggestion";
+import { SHOW_CARD_COMMAND, SuggestionsExtension, type WordComment } from "./suggestions-extension";
 import { useSuggestions } from "./use-suggestions";
 
 /** Room between two cards. */
@@ -70,44 +76,45 @@ type Entry = { id: string; key: NodeKey | null } & (
 
 type Margin = ReturnType<typeof useSuggestions>;
 
-/** The margin's cards: conversations whose words are gone, then the
- *  suggestions and the comments the text marks. */
-function entriesOf({
-  list,
-  commented,
-  wordComments,
-  resolvedShown,
-  drafting,
-}: Pick<Margin, "list" | "commented" | "wordComments" | "resolvedShown" | "drafting">): Entry[] {
-  const marked = new Set(commented.map((each) => each.id));
-  const shown = (comment: WordComment) => !comment.resolved || resolvedShown;
-  return [
-    ...[...wordComments]
-      .filter(([id, comment]) => !marked.has(id) && shown(comment))
-      .map(([id, { quote, resolved, settles }]) => ({
-        id,
-        key: null,
-        words: quote,
-        resolved,
-        settles,
-        draft: false,
-      })),
-    ...list.map((suggestion) => ({ id: suggestion.id, key: suggestion.key, suggestion })),
-    ...commented.flatMap(({ id, key, words }) => {
-      const comment = wordComments.get(id);
-      if (comment ? !shown(comment) : id !== drafting) return [];
-      const { resolved = false, settles = false } = comment ?? {};
-      return [{ id, key, words, resolved, settles, draft: !comment }];
-    }),
-  ];
-}
+/** The margin's cards. The column sorts them by where their words are. */
+const entriesOf = ({ list, comments }: Pick<Margin, "list" | "comments">): Entry[] => [
+  ...list.map((suggestion) => ({ id: suggestion.id, key: suggestion.key, suggestion })),
+  ...comments.map(({ comment, ...each }) => ({
+    ...each,
+    resolved: comment?.resolved ?? false,
+    settles: comment?.settles ?? false,
+    draft: comment === undefined,
+  })),
+];
 
 /** What a suggestion does, a line for each part of it. */
 function useDescribe() {
-  const { t, i18n } = useTranslation("editor");
-  const formats = (list: readonly string[]) =>
-    listFormat(i18n.language).format(list.map((format) => t(format as "bold").toLowerCase()));
-  return (suggestion: SuggestionSummary): string[] => {
+  const { t, i18n } = useTranslation(["editor", "ui"]);
+  const formats = (list: readonly SuggestedFormat[]) =>
+    listFormat(i18n.language).format(
+      list.map((format) => t(format === "code" ? "suggestions.code" : format).toLowerCase())
+    );
+  const fontOf = (family: string) => {
+    const role = brandRoleOf(family);
+    return role ? t(`ui:brandRole.${role}`) : fontName(family);
+  };
+  const styled = (style: SuggestedStyle, value: string): ReactNode => {
+    if (value === "") return t(`suggestions.styleOff.${style}`);
+    if (style === "font-family") return t("suggestions.font", { font: fontOf(value) });
+    if (style === "font-size") return t("suggestions.size", { size: Number.parseFloat(value) });
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        {t(`suggestions.styleOn.${style}`)}
+        <span
+          aria-hidden="true"
+          className="size-3.5 rounded-sm border"
+          style={{ backgroundColor: value }}
+        />
+      </span>
+    );
+  };
+  /** Each line, under a name of its own. */
+  return (suggestion: SuggestionSummary): [string, ReactNode][] => {
     const lines: string[] = [];
     const inserted = suggestion.inserted.replace(/\n/g, " ↵ ").trim();
     const deleted = suggestion.deleted.replace(/\n/g, " ↵ ").trim();
@@ -122,7 +129,13 @@ function useDescribe() {
     }
     if (suggestion.splits) lines.push(t("suggestions.newParagraph"));
     if (suggestion.joins) lines.push(t("suggestions.joinParagraphs"));
-    return lines;
+    return [
+      ...lines.map((line): [string, ReactNode] => [line, line]),
+      ...SUGGESTED_STYLES.flatMap((style): [string, ReactNode][] => {
+        const value = suggestion.styles[style];
+        return value === undefined ? [] : [[style, styled(style, value)]];
+      }),
+    ];
   };
 }
 
@@ -233,8 +246,8 @@ function MarginCard({
       </div>
       {suggestion ? (
         <Button type="button" variant="ghost" className={picker} onClick={() => choose(id)}>
-          {describe(suggestion).map((line) => (
-            <span key={line} className="break-words">
+          {describe(suggestion).map(([name, line]) => (
+            <span key={name} className="break-words">
               {line}
             </span>
           ))}
@@ -301,6 +314,13 @@ function MarginColumn({ entries, margin, ...props }: CardProps & Listed) {
   }, [editor, entries, chosen]);
 
   useLayoutEffect(layout, [layout]);
+  // One whose words went has none to scroll to: its card is what is shown.
+  const wordless = entries.some(({ id, key }) => id === chosen && key === null);
+  useEffect(() => {
+    if (wordless && chosen !== null) {
+      cards.current.get(chosen)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [wordless, chosen]);
   useEffect(() => {
     const root = editor.getRootElement();
     if (root === null || typeof ResizeObserver === "undefined") return;
@@ -347,7 +367,8 @@ interface Listed {
 }
 
 /** The cards of the suggestion and the comments on the words tapped, in a
- *  sheet, where there is no margin. A comment being started opens in it too. */
+ *  sheet, where there is no margin. A comment being started opens in it too,
+ *  and one reached from Review. */
 function MarginSheet({ entries, margin, ...props }: CardProps & Listed) {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
@@ -356,6 +377,18 @@ function MarginSheet({ entries, margin, ...props }: CardProps & Listed) {
   useEffect(() => {
     if (drafting !== null) setOpen([drafting]);
   }, [drafting]);
+  useEffect(
+    () =>
+      editor.registerCommand(
+        SHOW_CARD_COMMAND,
+        (id) => {
+          setOpen([id]);
+          return true;
+        },
+        COMMAND_PRIORITY_EDITOR
+      ),
+    [editor]
+  );
   useEffect(() => {
     const root = editor.getRootElement();
     if (root === null) return;
@@ -416,12 +449,8 @@ export function SuggestionMargin({
     if (draft !== null && wordComments.has(draft)) output.drafting.value = null;
   }, [output, wordComments]);
   const margin = useSuggestions();
-  const { list, commented, resolvedShown, drafting } = margin;
-  const shownComments = margin.wordComments;
-  const entries = useMemo(
-    () => entriesOf({ list, commented, wordComments: shownComments, resolvedShown, drafting }),
-    [list, commented, shownComments, resolvedShown, drafting]
-  );
+  const { list, comments } = margin;
+  const entries = useMemo(() => entriesOf({ list, comments }), [list, comments]);
   const wide = atLeast(useRegionWidthClass(row), "md");
   if (margin.hidden || entries.length === 0) return null;
   const Shown = wide ? MarginColumn : MarginSheet;
