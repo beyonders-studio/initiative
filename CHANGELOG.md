@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Previewing a theme keeps the page still.** Pointing at themes in a document's **Design** tab no longer makes the page jump up and down.
+
 ## [0.86.1] - 2026-12-29
 
 ### Fixed
