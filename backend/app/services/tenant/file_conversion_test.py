@@ -204,9 +204,10 @@ async def test_a_word_file_becomes_a_document_and_its_pictures_uploads(
 
 
 async def test_a_word_files_comments_are_said_to_its_editors_on_their_words(
-    client: AsyncClient, acting_user, session
+    client: AsyncClient, acting_user, session, monkeypatch
 ):
-    """The words' marks are in the live document, and not in what is saved."""
+    """The words' marks are in the live document, and not in what is saved. A
+    file the editor makes no live document of stays as it was."""
     owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     document = Document()
     line = document.add_paragraph("Tea at ")
@@ -214,6 +215,16 @@ async def test_a_word_files_comments_are_said_to_its_editors_on_their_words(
     out = io.BytesIO()
     document.save(out)
     uploaded = await _upload(client, owner, "minutes.docx", out.getvalue())
+
+    async def failing(_content):
+        raise editor_engine.EditorError("no answer")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(editor_engine, "bootstrap", failing)
+        refused = await _convert(client, owner, uploaded["id"])
+    assert refused.status_code == 400
+    kept = await client.get(owner.g(f"/files/{uploaded['id']}"), headers=owner.headers)
+    assert kept.json()["file_type"] == "docx"
 
     converted = await _convert(client, owner, uploaded["id"])
 

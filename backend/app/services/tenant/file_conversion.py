@@ -149,6 +149,9 @@ async def convert(
         if comments:
             # The words' marks are in the live document alone.
             file.yjs_state = await saved_state(body_states.LEXICAL, None, content)
+            if file.yjs_state is None:
+                # The original goes, and the words its comments are on with it.
+                raise _refuse(status.HTTP_400_BAD_REQUEST, FileMessages.INVALID_FILE)
             file.content = await body_states.saved_content(
                 body_states.LEXICAL, file.yjs_state, content
             )
