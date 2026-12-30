@@ -345,6 +345,7 @@ _PLAN_FIELDS = {
     "branding_enabled": "branding",
     "support_enabled": "help_requests",
     "email_enabled": "email",
+    "audit_export_enabled": "audit_export",
 }
 
 

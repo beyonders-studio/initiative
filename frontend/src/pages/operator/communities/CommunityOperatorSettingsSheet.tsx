@@ -414,6 +414,16 @@ export const CommunityOperatorSettingsSheet = ({
               />
             </SettingsRow>
             <SettingsRow
+              label={t("communities.sheet.auditExportLabel")}
+              description={t("communities.sheet.auditExportHelp")}
+            >
+              <Switch
+                checked={community.audit_export_enabled}
+                onCheckedChange={(checked) => patch({ audit_export_enabled: Boolean(checked) })}
+                disabled={update.isPending || planLocked}
+              />
+            </SettingsRow>
+            <SettingsRow
               label={t("communities.sheet.aiConnectionsLabel")}
               description={t("communities.sheet.aiConnectionsHelp")}
             >

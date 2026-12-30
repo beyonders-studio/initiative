@@ -514,6 +514,9 @@ class PlatformCommunityStorageRead(SanitizedBaseModel):
     """Whether this community's members may send a help request."""
     email_enabled: bool = False
     """Whether this community may receive email at addresses of its own."""
+    audit_export_enabled: bool = False
+    """Whether this community's superadmins may export the audit log's entries about
+    it."""
     ai_connections_open: bool = False
     """Whether this community may set up its own AI connections. Closed, what it set up
     stays and nobody in it can change it."""
@@ -642,6 +645,9 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
     """Whether this community's members may send a help request."""
     email_enabled: bool | None = None
     """Whether this community may receive email at addresses of its own."""
+    audit_export_enabled: bool | None = None
+    """Whether this community's superadmins may export the audit log's entries about
+    it."""
     ai_connections_open: bool | None = None
     """Whether this community may set up its own AI connections."""
     plugins_open: bool | None = None

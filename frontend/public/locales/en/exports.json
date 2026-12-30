@@ -142,6 +142,39 @@
     "failedNote": "Nothing was exported.",
     "nextAvailable": "Next export available"
   },
+  "auditLog": {
+    "title": "Export the audit log",
+    "description": "Who signed in to this community, changed its members, roles and settings, or exported and deleted things. Entries kept for platform safety or legal reasons aren't included.",
+    "notIncluded": "This community's plan doesn't include audit log export.",
+    "changePlan": "Change plan",
+    "from": "From",
+    "to": "To",
+    "format": "Format",
+    "csv": "CSV, for a spreadsheet",
+    "jsonl": "JSON Lines, for another system",
+    "zone": "Times are in {{zone}}.",
+    "request": "Export",
+    "requested": "We'll email you a link when it's ready.",
+    "requestFailed": "The export couldn't be requested.",
+    "last": "Last export",
+    "range": "{{from}} to {{to}}",
+    "status": {
+      "pending": "Queued",
+      "running": "Running",
+      "ready": "Ready",
+      "failed": "Failed",
+      "refused": "Not made",
+      "expired": "Expired"
+    },
+    "note": {
+      "pending": "The person who asked gets an email with a link when it's ready. It can take a while.",
+      "running": "The person who asked gets an email with a link when it's ready. It can take a while.",
+      "ready": "The link is in the email to the person who asked, and only they can use it.",
+      "failed": "Something went wrong. You can ask for it again.",
+      "refused": "Whoever asks has to have been a superadmin, with the same email address, for at least 3 days.",
+      "expired": "The file has been deleted. You can ask for a new one."
+    }
+  },
   "table": {
     "title": "Recent exports",
     "description": "Finished exports can be re-downloaded until they expire (7 days). This list covers every member's exports.",

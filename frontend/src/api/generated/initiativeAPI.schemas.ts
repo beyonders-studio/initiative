@@ -15408,6 +15408,11 @@ export interface PlatformCommunityStorageRead {
   /** Whether this community may receive email at addresses of its own. */
   email_enabled: boolean;
   /**
+   * Whether this community's superadmins may export the audit log's entries about
+   * it.
+   */
+  audit_export_enabled: boolean;
+  /**
    * Whether this community may set up its own AI connections. Closed, what it set up
    * stays and nobody in it can change it.
    */
@@ -15479,6 +15484,11 @@ export interface PlatformCommunityStorageUpdate {
   support_enabled?: boolean | null;
   /** Whether this community may receive email at addresses of its own. */
   email_enabled?: boolean | null;
+  /**
+   * Whether this community's superadmins may export the audit log's entries about
+   * it.
+   */
+  audit_export_enabled?: boolean | null;
   /** Whether this community may set up its own AI connections. */
   ai_connections_open?: boolean | null;
   plugins_open?: boolean | null;
