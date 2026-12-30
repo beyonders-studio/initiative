@@ -7,7 +7,7 @@
  * them ever meets either. Works on the JSON alone, as they do.
  */
 
-import { parseSuggestion } from "./suggestion";
+import { parseSuggestion, styleBefore } from "./suggestion";
 
 export interface SerializedNode {
   type: string;
@@ -50,7 +50,7 @@ function settleChildren(children: SerializedNode[]): SerializedNode[] {
     if (suggestion?.kind === "insert") continue;
     const node = unmarked(child);
     if (suggestion?.was !== undefined) node.format = suggestion.was;
-    if (suggestion?.wasStyle !== undefined) node.style = suggestion.wasStyle;
+    if (suggestion?.wasStyle) node.style = styleBefore(node.style ?? "", suggestion.wasStyle);
     if (node.children) node.children = settleChildren(node.children);
     if (node.$slots) {
       node.$slots = Object.fromEntries(

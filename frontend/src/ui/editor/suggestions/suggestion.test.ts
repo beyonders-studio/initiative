@@ -225,6 +225,23 @@ describe("suggesting", () => {
     expect(editor.getEditorState().read(() => cat().getStyle())).toBe("");
   });
 
+  it("puts back only what it changed, blank paragraphs kept as they were", () => {
+    const editor = makeEditor("The cat", "", "sat");
+    update(editor, () => {
+      $getRoot().select(0, 3);
+      const selection = $getSelection();
+      if (selection)
+        $suggestFormatting(ME, () => $patchStyleText(selection, { "font-size": "20px" }));
+    });
+    // A color set outright, on words whose size is suggested.
+    update(editor, () => $patchStyleText($getRoot().select(0, 3), { color: "red" }));
+    update(editor, () => $settle(false));
+    editor.getEditorState().read(() => {
+      expect($text(0).getStyle()).toBe("color: red;");
+      expect(($getRoot().getChildAtIndex(1) as ElementNode).getTextStyle()).toBe("color: red;");
+    });
+  });
+
   it("leaves the look of words somebody else is changing alone", () => {
     const editor = makeEditor("The cat sat");
     update(editor, () => {

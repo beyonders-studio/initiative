@@ -57,7 +57,7 @@ const Walk = ({
   entries,
 }: {
   kind: "comment" | "suggestion";
-  entries: readonly { id: string; key: string }[];
+  entries: readonly { id: string; key: string | null }[];
 }) => {
   const { t } = useTranslation("editor");
   const { step } = useSuggestions();
@@ -85,23 +85,19 @@ const Walk = ({
 
 const CommentsGroup = () => {
   const { t } = useTranslation("editor");
-  const { mode, commented, wordComments, resolvedShown, setResolvedShown } = useSuggestions();
-  const comments = [...wordComments.values()];
-  const shown = commented.filter(({ id }) => {
-    const comment = wordComments.get(id);
-    return comment !== undefined && (!comment.resolved || resolvedShown);
-  });
+  const { mode, hidden, comments, wordComments, resolvedShown, setResolvedShown } =
+    useSuggestions();
   return (
     <>
       {mode === "viewing" ? null : <CommentButton />}
       <RibbonRows>
-        <Walk kind="comment" entries={shown} />
+        <Walk kind="comment" entries={hidden ? [] : comments} />
         <RibbonButton
           look="small"
           icon={<MessageSquareCheckIcon />}
           label={t("wordComments.showResolved")}
           pressed={resolvedShown}
-          disabled={!comments.some((comment) => comment.resolved)}
+          disabled={![...wordComments.values()].some((comment) => comment.resolved)}
           onClick={() => setResolvedShown(!resolvedShown)}
         />
       </RibbonRows>

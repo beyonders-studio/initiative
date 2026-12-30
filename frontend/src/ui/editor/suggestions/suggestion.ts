@@ -13,7 +13,7 @@
  * editor update, as Lexical's own do.
  */
 
-import { getStyleObjectFromCSS } from "@lexical/selection";
+import { getCSSFromStyleObject, getStyleObjectFromCSS } from "@lexical/selection";
 import { $dfs, $findMatchingParent } from "@lexical/utils";
 import {
   $createLineBreakNode,
@@ -65,8 +65,10 @@ export interface Suggestion {
   at: string;
   /** For a change of format, the format the words had. */
   was?: number;
-  /** For a change of font, size, color or highlight, the style they had. */
-  wasStyle?: string;
+  /** For a change of font, size, color or highlight, what each one changed
+   *  was, empty for none. What it leaves alone is not in it, so a color set
+   *  outright later outlives rejecting a font. */
+  wasStyle?: Styles;
 }
 
 const KINDS: ReadonlySet<string> = new Set<SuggestionKind>([
@@ -92,7 +94,14 @@ export function parseSuggestion(value: unknown): Suggestion | null {
   }
   const suggestion: Suggestion = { id, kind: kind as SuggestionKind, by, at };
   if (typeof was === "number") suggestion.was = was;
-  if (typeof wasStyle === "string") suggestion.wasStyle = wasStyle;
+  if (wasStyle !== null && typeof wasStyle === "object") {
+    const held = wasStyle as Record<string, unknown>;
+    suggestion.wasStyle = Object.fromEntries(
+      SUGGESTED_STYLES.flatMap((style) =>
+        typeof held[style] === "string" ? [[style, held[style]]] : []
+      )
+    );
+  }
   return suggestion;
 }
 
@@ -105,7 +114,7 @@ const same = (a: Suggestion | null, b: Suggestion | null) =>
     a.by === b.by &&
     a.at === b.at &&
     a.was === b.was &&
-    a.wasStyle === b.wasStyle);
+    SUGGESTED_STYLES.every((style) => a.wasStyle?.[style] === b.wasStyle?.[style]));
 
 /** The state a suggestion is kept in, on what it marks. Two runs of words
  *  merge only where it is the same, so a suggestion's words stay apart from
@@ -141,15 +150,27 @@ export type SuggestedFormat = (typeof SUGGESTED_FORMATS)[number];
 export const SUGGESTED_STYLES = ["font-family", "font-size", "color", "background-color"] as const;
 export type SuggestedStyle = (typeof SUGGESTED_STYLES)[number];
 
-/** What each of a run's styles was and is, for the ones that changed; empty
- *  where it had, or has, none. */
-export function styleChanges(was: string, now: string) {
-  const [before, after] = [getStyleObjectFromCSS(was), getStyleObjectFromCSS(now)];
+/** Some of a run's styles, empty for one it has none of. */
+export type Styles = Partial<Record<SuggestedStyle, string>>;
+
+/** The ones in `was` that a run's style, `css`, now has otherwise. */
+export function styleChanges(was: Styles, css: string) {
+  const styles = getStyleObjectFromCSS(css);
   return SUGGESTED_STYLES.flatMap((style) => {
-    const change = { style, was: before[style] ?? "", now: after[style] ?? "" };
-    return change.was === change.now ? [] : [change];
+    const change = { style, was: was[style], now: styles[style] ?? "" };
+    return change.was === undefined || change.was === change.now
+      ? []
+      : [{ ...change, was: change.was }];
   });
 }
+
+/** A run's style with the ones in `was` put back. */
+export const styleBefore = (css: string, was: Styles): string =>
+  getCSSFromStyleObject(
+    Object.fromEntries(
+      Object.entries({ ...getStyleObjectFromCSS(css), ...was }).filter(([, value]) => value !== "")
+    )
+  );
 
 /** A suggestion starting now. */
 const fresh = (kind: SuggestionKind, by: number): Suggestion => ({
@@ -520,7 +541,7 @@ export function $suggestRemovingSelection(by: number): void {
 function $putBack(node: LexicalNode, { was, wasStyle }: Pick<Suggestion, "was" | "wasStyle">) {
   if (!$isTextNode(node)) return;
   if (was !== undefined) node.setFormat(was);
-  if (wasStyle !== undefined) node.setStyle(wasStyle);
+  if (wasStyle) node.setStyle(styleBefore(node.getStyle(), wasStyle));
 }
 
 /**
@@ -537,11 +558,17 @@ export function $suggestFormatting(by: number, edit: (words: TextNode[]) => void
   const texts = nodes.filter($isTextNode).map((node) => ({
     key: node.getKey(),
     was: node.getFormat(),
-    wasStyle: node.getStyle(),
+    css: node.getStyle(),
   }));
+  // What a blank paragraph is typed in is changed too, and holds no words to
+  // carry a suggestion: it stays as it is.
+  const blocks = nodes.filter($isElementNode).map((node) => [node, node.getTextStyle()] as const);
   edit(nodes.filter($isWords));
+  for (const [block, style] of blocks) {
+    if (block.getLatest().getTextStyle() !== style) block.setTextStyle(style);
+  }
   const suggestion = fresh("format", by);
-  for (const { key, ...before } of texts) {
+  for (const { key, was: format, css } of texts) {
     const node = $getNodeByKey(key);
     if (!$isTextNode(node)) continue;
     const mark = $suggestionOf(node);
@@ -550,21 +577,24 @@ export function $suggestFormatting(by: number, edit: (words: TextNode[]) => void
     // or reject on its own; your own grows.
     if (mark?.kind === "insert" && mark.by === by) continue;
     if (!$isWords(node) || (mark !== null && (mark.kind !== "format" || mark.by !== by))) {
-      if (node.getFormat() !== before.was || node.getStyle() !== before.wasStyle) {
-        $putBack(node, before);
-      }
+      if (node.getFormat() !== format) node.setFormat(format);
+      if (node.getStyle() !== css) node.setStyle(css);
       continue;
     }
-    const { was = before.was, wasStyle = before.wasStyle } = mark ?? {};
+    const { was = format, wasStyle } = mark ?? {};
     const formatted = node.getFormat() !== was;
-    const styled = styleChanges(wasStyle, node.getStyle()).length > 0;
+    const had = getStyleObjectFromCSS(css);
+    const before = SUGGESTED_STYLES.map((style) => [style, had[style] ?? ""]);
+    const changes = styleChanges({ ...Object.fromEntries(before), ...wasStyle }, node.getStyle());
     $mark(
       node,
-      formatted || styled
+      formatted || changes.length > 0
         ? {
             ...asKind(mark ?? suggestion, "format"),
             ...(formatted && { was }),
-            ...(styled && { wasStyle }),
+            ...(changes.length > 0 && {
+              wasStyle: Object.fromEntries(changes.map((each) => [each.style, each.was])),
+            }),
           }
         : null
     );
@@ -671,7 +701,7 @@ export function $listSuggestions(): SuggestionSummary[] {
     else if (suggestion.kind === "split") summary.splits = true;
     else if (suggestion.kind === "join") summary.joins = true;
     else if ($isTextNode(node)) {
-      const { was = node.getFormat(), wasStyle = node.getStyle() } = suggestion;
+      const { was = node.getFormat(), wasStyle = {} } = suggestion;
       for (const { style, now } of styleChanges(wasStyle, node.getStyle())) {
         summary.styles[style] = now;
       }
