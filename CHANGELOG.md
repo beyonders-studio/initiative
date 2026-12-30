@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Layers and Format stay put on a mid-sized screen.** Opening either beside a document no longer makes the panel jump back and forth between the side and the bottom of the screen.
-- **A shape wider than the text shrinks to fit,** as a picture does, instead of running under the Layers and Format panel or off a phone's screen.
+- **Wide shapes fit the text.** A shape wider than the text shrinks to fit, as a picture does, beside **Layers** and **Format** and on a phone.
+- **Layers and Format stay docked.** On a mid-sized screen, the panel stays beside your document.
 
 ## [0.86.1] - 2026-12-29
 

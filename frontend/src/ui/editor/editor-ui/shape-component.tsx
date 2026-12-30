@@ -112,6 +112,8 @@ export default function ShapeComponent({
   const shapeRef = useRef<HTMLSpanElement | null>(null);
   const boxRef = useRef<HTMLSpanElement | null>(null);
   const textRef = useRef<HTMLSpanElement | null>(null);
+  /** Its drawn width and height when a resize starts. */
+  const drawnAtStart = useRef<[number, number] | null>(null);
   // A shape the page cannot draw, as somebody may have stored it, draws as a
   // rectangle.
   const preset = isPresetShape(shape) ? shape : "rect";
@@ -332,15 +334,36 @@ export default function ShapeComponent({
           lockAspect={format.lockAspect === true}
           rotation={format.rotation}
           onRotate={(rotation, done) => onFormat({ rotation }, done)}
-          onResizeStart={() => setIsResizing(true)}
+          onResizeStart={() => {
+            const shape = shapeRef.current;
+            drawnAtStart.current = shape ? [shape.offsetWidth, shape.offsetHeight] : null;
+            setIsResizing(true);
+          }}
           onResizeEnd={(nextWidth, nextHeight) => {
             // Hidden a moment longer, so the click that ends the drag does
             // not land on the shape.
             setTimeout(() => setIsResizing(false), 200);
-            // The drag sized it inline; its proportions size it from here,
-            // so it still draws smaller in a narrower column.
-            if (nextHeight > 0) shapeRef.current?.style.removeProperty("height");
-            onFormat({ width: nextWidth, height: nextHeight });
+            // The drag is in the size it is drawn at, which is smaller where
+            // the column is narrower than it: what it keeps is its own size,
+            // changed in the same proportion. Let go of where it was taken,
+            // it keeps the size it had.
+            const [drawnWidth, drawnHeight] = drawnAtStart.current ?? [nextWidth, nextHeight];
+            const moved = nextWidth !== drawnWidth || nextHeight !== drawnHeight;
+            const scale = drawnWidth ? width / drawnWidth : 1;
+            const kept = moved
+              ? { width: Math.round(nextWidth * scale), height: Math.round(nextHeight * scale) }
+              : { width, height };
+            // The drag sized it inline. Put back what it is drawn from, as
+            // nothing redraws a size that did not change: its width, and its
+            // proportions for its height, so it still draws smaller in a
+            // narrower column.
+            const shape = shapeRef.current;
+            if (shape) {
+              shape.style.width = `${kept.width}px`;
+              if (kept.height > 0) shape.style.removeProperty("height");
+              else shape.style.height = "0px";
+            }
+            if (moved) onFormat(kept);
           }}
           onDoubleClick={write}
           turned={handles.map((handle, index) => (
