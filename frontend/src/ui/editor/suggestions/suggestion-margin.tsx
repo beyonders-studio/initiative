@@ -11,7 +11,7 @@
 
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
-import type { NodeKey } from "lexical";
+import { COMMAND_PRIORITY_EDITOR, type NodeKey } from "lexical";
 import { CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import {
   type ReactNode,
@@ -34,7 +34,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 import type { SuggestionSummary } from "./suggestion";
-import { SuggestionsExtension, type WordComment } from "./suggestions-extension";
+import { SHOW_CARD_COMMAND, SuggestionsExtension, type WordComment } from "./suggestions-extension";
 import { useSuggestions } from "./use-suggestions";
 
 /** Room between two cards. */
@@ -70,37 +70,16 @@ type Entry = { id: string; key: NodeKey | null } & (
 
 type Margin = ReturnType<typeof useSuggestions>;
 
-/** The margin's cards: conversations whose words are gone, then the
- *  suggestions and the comments the text marks. */
-function entriesOf({
-  list,
-  commented,
-  wordComments,
-  resolvedShown,
-  drafting,
-}: Pick<Margin, "list" | "commented" | "wordComments" | "resolvedShown" | "drafting">): Entry[] {
-  const marked = new Set(commented.map((each) => each.id));
-  const shown = (comment: WordComment) => !comment.resolved || resolvedShown;
-  return [
-    ...[...wordComments]
-      .filter(([id, comment]) => !marked.has(id) && shown(comment))
-      .map(([id, { quote, resolved, settles }]) => ({
-        id,
-        key: null,
-        words: quote,
-        resolved,
-        settles,
-        draft: false,
-      })),
-    ...list.map((suggestion) => ({ id: suggestion.id, key: suggestion.key, suggestion })),
-    ...commented.flatMap(({ id, key, words }) => {
-      const comment = wordComments.get(id);
-      if (comment ? !shown(comment) : id !== drafting) return [];
-      const { resolved = false, settles = false } = comment ?? {};
-      return [{ id, key, words, resolved, settles, draft: !comment }];
-    }),
-  ];
-}
+/** The margin's cards. The column sorts them by where their words are. */
+const entriesOf = ({ list, comments }: Pick<Margin, "list" | "comments">): Entry[] => [
+  ...list.map((suggestion) => ({ id: suggestion.id, key: suggestion.key, suggestion })),
+  ...comments.map(({ comment, ...each }) => ({
+    ...each,
+    resolved: comment?.resolved ?? false,
+    settles: comment?.settles ?? false,
+    draft: comment === undefined,
+  })),
+];
 
 /** What a suggestion does, a line for each part of it. */
 function useDescribe() {
@@ -301,6 +280,13 @@ function MarginColumn({ entries, margin, ...props }: CardProps & Listed) {
   }, [editor, entries, chosen]);
 
   useLayoutEffect(layout, [layout]);
+  // One whose words went has none to scroll to: its card is what is shown.
+  const wordless = entries.some(({ id, key }) => id === chosen && key === null);
+  useEffect(() => {
+    if (wordless && chosen !== null) {
+      cards.current.get(chosen)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [wordless, chosen]);
   useEffect(() => {
     const root = editor.getRootElement();
     if (root === null || typeof ResizeObserver === "undefined") return;
@@ -347,7 +333,8 @@ interface Listed {
 }
 
 /** The cards of the suggestion and the comments on the words tapped, in a
- *  sheet, where there is no margin. A comment being started opens in it too. */
+ *  sheet, where there is no margin. A comment being started opens in it too,
+ *  and one reached from Review. */
 function MarginSheet({ entries, margin, ...props }: CardProps & Listed) {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
@@ -356,6 +343,18 @@ function MarginSheet({ entries, margin, ...props }: CardProps & Listed) {
   useEffect(() => {
     if (drafting !== null) setOpen([drafting]);
   }, [drafting]);
+  useEffect(
+    () =>
+      editor.registerCommand(
+        SHOW_CARD_COMMAND,
+        (id) => {
+          setOpen([id]);
+          return true;
+        },
+        COMMAND_PRIORITY_EDITOR
+      ),
+    [editor]
+  );
   useEffect(() => {
     const root = editor.getRootElement();
     if (root === null) return;
@@ -416,12 +415,8 @@ export function SuggestionMargin({
     if (draft !== null && wordComments.has(draft)) output.drafting.value = null;
   }, [output, wordComments]);
   const margin = useSuggestions();
-  const { list, commented, resolvedShown, drafting } = margin;
-  const shownComments = margin.wordComments;
-  const entries = useMemo(
-    () => entriesOf({ list, commented, wordComments: shownComments, resolvedShown, drafting }),
-    [list, commented, shownComments, resolvedShown, drafting]
-  );
+  const { list, comments } = margin;
+  const entries = useMemo(() => entriesOf({ list, comments }), [list, comments]);
   const wide = atLeast(useRegionWidthClass(row), "md");
   if (margin.hidden || entries.length === 0) return null;
   const Shown = wide ? MarginColumn : MarginSheet;

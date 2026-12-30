@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
+import { SuggestionMargin } from "@/ui/editor/suggestions/suggestion-margin";
 
 const text = (words: string, suggested?: string) => ({
   type: "text",
@@ -126,6 +127,24 @@ describe("the suggestion modes", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Next suggestion" })).toBeDisabled()
     );
+  });
+
+  it("walks to a comment whose words went, opening its card where there is no margin", async () => {
+    const user = userEvent.setup();
+    const comments = new Map([["c1", { quote: "gone words", resolved: false, settles: true }]]);
+    renderPage(() => (
+      <Editor
+        editorSerializedState={PLAIN}
+        suggestions={writing()}
+        aside={(row) => <SuggestionMargin row={row} wordComments={comments} person={() => null} />}
+      />
+    ));
+    await drawn("Hi");
+    await user.click(await screen.findByRole("tab", { name: "Review" }));
+    expect(screen.queryByText("“gone words”")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Next comment" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("gone words");
   });
 
   it("keeps the symbols on Insert while suggesting, being words", async () => {
