@@ -208,7 +208,11 @@ async def read_comment(
     response_model=CommentRead,
     responses=refuses(
         {
-            400: [CommentMessages.NOT_RESOLVABLE, CommentMessages.REMOVED],
+            400: [
+                CommentMessages.NOT_ON_A_SUGGESTION,
+                CommentMessages.NOT_RESOLVABLE,
+                CommentMessages.REMOVED,
+            ],
             403: [
                 CommentMessages.AUTHOR_ONLY_EDIT,
                 CommentMessages.COMMENTS_DISABLED,

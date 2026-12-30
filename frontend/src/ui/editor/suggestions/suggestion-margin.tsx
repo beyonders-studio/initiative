@@ -342,15 +342,15 @@ interface Listed {
   margin: Margin;
 }
 
-/** A tapped suggestion's or comment's card, in a sheet, where there is no
- *  margin. A comment being started opens in it too. */
+/** The cards of the suggestion and the comments on the words tapped, in a
+ *  sheet, where there is no margin. A comment being started opens in it too. */
 function MarginSheet({ entries, margin, ...props }: CardProps & Listed) {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const { drafting } = margin;
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<readonly string[]>([]);
   useEffect(() => {
-    if (drafting !== null) setOpen(drafting);
+    if (drafting !== null) setOpen([drafting]);
   }, [drafting]);
   useEffect(() => {
     const root = editor.getRootElement();
@@ -359,29 +359,33 @@ function MarginSheet({ entries, margin, ...props }: CardProps & Listed) {
       const marked = (event.target as HTMLElement).closest<HTMLElement>(
         "[data-suggestion], [data-comment]"
       );
-      const id = marked?.dataset.suggestion ?? marked?.dataset.comment;
-      if (id) setOpen(id);
+      const { suggestion, comment } = marked?.dataset ?? {};
+      const ids = [...(suggestion ? [suggestion] : []), ...(comment?.split(" ") ?? [])];
+      if (ids.length > 0) setOpen(ids);
     };
     root.addEventListener("click", onClick);
     return () => root.removeEventListener("click", onClick);
   }, [editor]);
-  const entry = entries.find((each) => each.id === open);
+  const shown = entries.filter((each) => open.includes(each.id));
   return (
-    <Sheet open={entry !== undefined} onOpenChange={(next) => !next && setOpen(null)}>
+    <Sheet open={shown.length > 0} onOpenChange={(next) => !next && setOpen([])}>
       <SheetContent side="bottom">
         <SheetHeader>
           <SheetTitle>
-            {t(entry?.suggestion ? "suggestions.margin" : "wordComments.insert")}
+            {t(
+              shown.some((each) => each.suggestion) ? "suggestions.margin" : "wordComments.insert"
+            )}
           </SheetTitle>
         </SheetHeader>
-        {entry ? (
+        {shown.map((entry) => (
           <MarginCard
+            key={entry.id}
             {...props}
             entry={entry}
             margin={{ ...margin, chosen: entry.id }}
             className="m-4 mt-0"
           />
-        ) : null}
+        ))}
       </SheetContent>
     </Sheet>
   );

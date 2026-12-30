@@ -137,8 +137,8 @@ function SuggestionConversation({
           autoFocus={words !== undefined}
           value={content}
           onChange={setContent}
-          onSubmit={(words) => {
-            const normalized = words.trim();
+          onSubmit={(said) => {
+            const normalized = said.trim();
             if (!normalized) return;
             // One conversation a suggestion or a run of words: the first
             // word starts it, and the rest answer it, so whoever started it
@@ -149,7 +149,8 @@ function SuggestionConversation({
               subject_id: params.subject_id,
               audience: CommentAudience.editors,
               suggestion_id: id,
-              parent_comment_id: first?.id,
+              // A deleted comment takes no answer: the next one that stands.
+              parent_comment_id: comments.find((comment) => comment.removed === null)?.id,
               quote: first ? undefined : words?.slice(0, QUOTE_LENGTH),
             });
           }}

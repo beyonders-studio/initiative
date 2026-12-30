@@ -96,9 +96,8 @@ export function $listCommentedWords(): CommentedWords[] {
   return [...found.values()].map(({ id, words, key }) => ({ id, words, key }));
 }
 
-/** The conversation, of those `shown`, on the words the caret is in. */
-export function $commentAtSelection(shown: (id: string) => boolean): string | null {
+/** The conversations on the words the caret is in. */
+export function $commentsAtSelection(): readonly string[] {
   const selection = $getSelection();
-  if (!$isRangeSelection(selection)) return null;
-  return $commentsOf(selection.anchor.getNode()).filter(shown).pop() ?? null;
+  return $isRangeSelection(selection) ? $commentsOf(selection.anchor.getNode()) : NONE;
 }

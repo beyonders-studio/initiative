@@ -78,10 +78,9 @@ import {
 } from "./suggestion";
 import {
   $clearComments,
-  $commentAtSelection,
   $commentOnSelection,
+  $commentsAtSelection,
   $commentsOf,
-  $removeComment,
 } from "./word-comments";
 
 /** What the editor does with what is typed into it, and whether it shows
@@ -119,8 +118,8 @@ function decorate(
   const comments = $commentsOf(node).filter(shown);
   dom.classList.toggle("word-comment", comments.length > 0);
   dom.classList.toggle("word-comment-chosen", chosen !== null && comments.includes(chosen));
-  // The one a tap on the words opens.
-  if (comments.length > 0) dom.dataset.comment = comments[comments.length - 1];
+  // The ones a tap on the words opens.
+  if (comments.length > 0) dom.dataset.comment = comments.join(" ");
   else delete dom.dataset.comment;
   const suggestion = $suggestionOf(node);
   dom.classList.toggle("suggestion", suggestion !== null);
@@ -327,18 +326,24 @@ export const SuggestionsExtension = defineExtension({
       // it moves.
       editor.registerUpdateListener(({ editorState, tags }) => {
         if (tags.has(COLLABORATION_TAG)) return;
-        const here = editorState.read(
-          () => $suggestionAtSelection() ?? $commentAtSelection(commentShown)
-        );
+        const here = editorState.read(() => {
+          const suggestion = $suggestionAtSelection();
+          const comments = $commentsAtSelection().filter(commentShown);
+          // Words can hold several: the one picked stays picked on them.
+          const picked = chosen.peek();
+          if (picked !== null && (picked === suggestion || comments.includes(picked))) {
+            return picked;
+          }
+          return suggestion ?? comments.pop() ?? null;
+        });
         if (here !== chosen.peek()) chosen.value = here;
       }),
       editor.registerCommand(
         COMMENT_ON_SELECTION_COMMAND,
         () => {
           if (!canSuggest.peek() || mode.peek() === "viewing") return false;
-          // One at a time: words marked for a comment nobody wrote are let go.
-          const abandoned = drafting.peek();
-          if (abandoned !== null && !wordComments.peek().has(abandoned)) $removeComment(abandoned);
+          // An earlier one nothing was said in keeps its marks, which draw
+          // nothing: it may be on its way to being saved.
           const id = crypto.randomUUID();
           if (!$commentOnSelection(id)) return false;
           drafting.value = id;
