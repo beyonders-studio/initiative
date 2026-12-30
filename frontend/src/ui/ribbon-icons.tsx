@@ -20,6 +20,7 @@ const ICONS = {
     "M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7",
   ],
   symbol: ["M3.5 20H9v-3a6.5 6.5 0 1 1 6 0v3h5.5", "M12 8.5v5M9.5 11h5"],
+  comment: ["M4 4.5h16v12h-9l-4.5 4v-4H4z", "M8 9h8M8 12.5h5"],
   footnote: ["M4 5h10M4 10h8", "M16.5 5.5 18.5 4v7M4 15h7M4 19h16"],
   blocks: ["M4 4h7v7H4zM4 14h7v6H4zM14 14h6v6h-6z", "M17 4v7M13.5 7.5h7"],
   textBox: ["M3 5h18v14H3z", "M8.5 9.5V8.5h7v1M12 8.5v7M10.5 15.5h3"],

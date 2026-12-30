@@ -419,6 +419,17 @@
     "joinParagraphs": "Absätze verbinden",
     "margin": "Vorschläge"
   },
+  "wordComments": {
+    "insert": "Kommentar",
+    "selectWords": "Markiere die Wörter, die du kommentieren möchtest",
+    "needsLive": "Schalte die Live-Bearbeitung ein, um zu kommentieren",
+    "quote": "„{{words}}“",
+    "wordsDeleted": "Diese Wörter wurden gelöscht",
+    "resolve": "Erledigen",
+    "reopen": "Wieder öffnen",
+    "discard": "Verwerfen",
+    "showResolved": "Erledigte Kommentare"
+  },
   "widgets": {
     "insert": "Widget",
     "height": "Widget-Höhe",
@@ -514,6 +525,7 @@
     "illustrations": "Illustrationen",
     "live": "Initiative-Verbindungen",
     "text": "Text",
+    "comments": "Kommentare",
     "pageSetup": "Seite einrichten",
     "arrange": "Anordnen",
     "voice": "Sprache",

@@ -145,7 +145,7 @@ const asKind = ({ id, by, at }: Suggestion, kind: SuggestionKind): Suggestion =>
 
 /** Plain words: what a suggestion marks. A keyword, a code token or any other
  *  text a transform owns is left as it is. */
-const $isWords = (node: LexicalNode | null | undefined): node is TextNode =>
+export const $isWords = (node: LexicalNode | null | undefined): node is TextNode =>
   $isTextNode(node) && node.getType() === "text";
 
 const $isMarkable = (node: LexicalNode | null | undefined): boolean =>
@@ -637,11 +637,11 @@ export function $suggestionAtSelection(): string | null {
   return here?.id ?? null;
 }
 
-/** Selects the words of one suggestion, for its card to show where it is. */
-export function $selectSuggestion(id: string): void {
+/** Selects the words `marks` picks out, for a card to show where it is. */
+export function $selectMarked(marks: (node: LexicalNode) => boolean): void {
   const marked = $dfs()
     .map(({ node }) => node)
-    .filter((node) => $suggestionOf(node)?.id === id);
+    .filter(marks);
   const first = marked[0];
   const last = marked[marked.length - 1];
   if (first === undefined || last === undefined) return;

@@ -1,6 +1,12 @@
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { useSignalValue } from "@lexical/react/useExtensionSignalValue";
-import { CheckCheckIcon, ChevronDownIcon, PencilLineIcon, XIcon } from "lucide-react";
+import {
+  CheckCheckIcon,
+  ChevronDownIcon,
+  MessageSquareCheckIcon,
+  PencilLineIcon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -149,6 +155,27 @@ export function ShowSuggestionsItem() {
     <DropdownMenuCheckboxItem checked={shown} onCheckedChange={setShown}>
       <PencilLineIcon className="size-4" />
       {t("suggestions.margin")}
+    </DropdownMenuCheckboxItem>
+  );
+}
+
+/** Whether the margin shows the comments on words that are resolved: an
+ *  entry of the View menu, while there are any. */
+export function ShowResolvedItem() {
+  const { t } = useTranslation("editor");
+  const { output } = useExtensionDependency(SuggestionsExtension);
+  const comments = useSignalValue(output.wordComments);
+  const shown = useSignalValue(output.resolvedShown);
+  if (![...comments.values()].some((comment) => comment.resolved)) return null;
+  return (
+    <DropdownMenuCheckboxItem
+      checked={shown}
+      onCheckedChange={(next) => {
+        output.resolvedShown.value = next;
+      }}
+    >
+      <MessageSquareCheckIcon className="size-4" />
+      {t("wordComments.showResolved")}
     </DropdownMenuCheckboxItem>
   );
 }

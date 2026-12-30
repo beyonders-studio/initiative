@@ -1,3 +1,4 @@
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { DRAG_DROP_PASTE } from "@lexical/rich-text";
 import {
   $createTextNode,
@@ -43,7 +44,12 @@ import {
   useHostActions,
   useInsertTableDialog,
   useToggleLink,
+  withShortcut,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import {
+  COMMENT_ON_SELECTION_COMMAND,
+  SuggestionsExtension,
+} from "@/ui/editor/suggestions/suggestions-extension";
 import {
   RibbonButton,
   RibbonChoices,
@@ -156,6 +162,33 @@ const FootnoteButton = () => {
       disabled={!takes}
       title={takes ? undefined : t("footnoteNotHere")}
       onClick={() => activeEditor.dispatchCommand(INSERT_FOOTNOTE_COMMAND, undefined)}
+    />
+  );
+};
+
+/** Word's New Comment, on the selected words. It needs the live document,
+ *  as suggesting does. */
+const CommentButton = () => {
+  const { t } = useTranslation("editor");
+  const { activeEditor } = useToolbarContext();
+  const canSuggest = useExtensionSignalValue(SuggestionsExtension, "canSuggest");
+  const [selected, setSelected] = useState(false);
+  useUpdateToolbarHandler((selection) =>
+    setSelected($isRangeSelection(selection) && !selection.isCollapsed())
+  );
+  return (
+    <RibbonButton
+      icon={<RibbonIcon name="comment" />}
+      label={t("wordComments.insert")}
+      disabled={!canSuggest || !selected}
+      title={
+        canSuggest
+          ? selected
+            ? withShortcut(t("wordComments.insert"), "Alt+M")
+            : t("wordComments.selectWords")
+          : t("wordComments.needsLive")
+      }
+      onClick={() => activeEditor.dispatchCommand(COMMENT_ON_SELECTION_COMMAND, undefined)}
     />
   );
 };
@@ -334,23 +367,26 @@ export interface HostInsertActions {
   links: readonly HostAction[];
 }
 
-/** `slim` for suggesting, which carries words: the symbols alone. */
+/** `slim` for suggesting, which carries words: the symbols alone, and a
+ *  comment. `comments` where the document takes comments on its words. */
 export function useInsertGroups(
   { inserts, pictures, links }: HostInsertActions,
   setIsLinkEditMode: (value: boolean) => void,
   slim: boolean,
-  headerFooter: HeaderFooterCommandsProps
+  headerFooter: HeaderFooterCommandsProps,
+  comments: boolean
 ): RibbonGroup[] {
   const { t } = useTranslation("editor");
   const group = (
-    id: "tables" | "illustrations" | "live" | "headerFooter" | "text",
+    id: "tables" | "illustrations" | "live" | "headerFooter" | "text" | "comments",
     node: JSX.Element
   ) => ({
     id,
     label: t(`ribbon.${id}`),
     node,
   });
-  if (slim) return [group("text", <SymbolPanel />)];
+  const commenting = comments ? [group("comments", <CommentButton />)] : [];
+  if (slim) return [group("text", <SymbolPanel />), ...commenting];
   return [
     group("tables", <TableMenu />),
     group(
@@ -372,5 +408,6 @@ export function useInsertGroups(
         <SymbolPanel />
       </>
     ),
+    ...commenting,
   ];
 }

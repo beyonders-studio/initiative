@@ -19,6 +19,7 @@ import {
   $suggestFormat,
   $suggestText,
 } from "./suggestion";
+import { $commentOnSelection, $listCommentedWords, $removeComment } from "./word-comments";
 
 function makeEditor(...paragraphs: string[]): LexicalEditor {
   const editor = buildEditorFromExtensions(
@@ -79,6 +80,22 @@ describe("settled", () => {
     const suggested = root(editor);
     update(editor, () => $settle(false));
     expect(written(settled(suggested))).toEqual(written(root(editor)));
+  });
+
+  it("leaves out the comments on words, which come off as they went on", () => {
+    const editor = makeEditor("The cat sat", "On the mat");
+    const plain = written(root(editor));
+    update(editor, () => {
+      $text(0).select(4, 4).focus.set($text(1).getKey(), 2, "text");
+      expect($commentOnSelection("c1")).toBe(true);
+    });
+    expect(editor.getEditorState().read($listCommentedWords)).toMatchObject([
+      { id: "c1", words: "cat sat On" },
+    ]);
+    expect(written(settled(root(editor)))).toEqual(plain);
+    update(editor, () => $removeComment("c1"));
+    expect(editor.getEditorState().read($listCommentedWords)).toEqual([]);
+    expect(written(root(editor))).toEqual(plain);
   });
 
   it("hands back a document without suggestions as it is", () => {

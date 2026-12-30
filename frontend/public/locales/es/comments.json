@@ -9,6 +9,8 @@
   "deleteConfirmTitle": "¿Eliminar este comentario?",
   "deleteConfirmDescription": "Se moverá a la papelera.",
   "deleteConfirmWithReplies": "Va a tu papelera. Las respuestas se quedan, bajo una línea que dice que lo eliminaste.",
+  "replyCount_one": "{{count}} respuesta",
+  "replyCount_other": "{{count}} respuestas",
   "deleteError": "No se pudo eliminar el comentario.",
   "editPlaceholder": "Edita tu comentario...",
   "edited": "(editado)",

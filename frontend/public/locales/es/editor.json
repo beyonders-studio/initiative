@@ -419,6 +419,17 @@
     "joinParagraphs": "Unir párrafos",
     "margin": "Sugerencias"
   },
+  "wordComments": {
+    "insert": "Comentario",
+    "selectWords": "Selecciona las palabras que quieres comentar",
+    "needsLive": "Activa la edición en vivo para comentar",
+    "quote": "«{{words}}»",
+    "wordsDeleted": "Estas palabras se eliminaron",
+    "resolve": "Resolver",
+    "reopen": "Reabrir",
+    "discard": "Descartar",
+    "showResolved": "Comentarios resueltos"
+  },
   "widgets": {
     "insert": "Widget",
     "height": "Altura del widget",
@@ -514,6 +525,7 @@
     "illustrations": "Ilustraciones",
     "live": "Conexiones de Initiative",
     "text": "Texto",
+    "comments": "Comentarios",
     "pageSetup": "Configurar página",
     "arrange": "Organizar",
     "voice": "Voz",

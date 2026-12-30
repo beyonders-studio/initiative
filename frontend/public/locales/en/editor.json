@@ -419,6 +419,17 @@
     "joinParagraphs": "Join paragraphs",
     "margin": "Suggestions"
   },
+  "wordComments": {
+    "insert": "Comment",
+    "selectWords": "Select the words to comment on",
+    "needsLive": "Turn live editing on to comment",
+    "quote": "“{{words}}”",
+    "wordsDeleted": "These words were deleted",
+    "resolve": "Resolve",
+    "reopen": "Reopen",
+    "discard": "Discard",
+    "showResolved": "Resolved comments"
+  },
   "widgets": {
     "insert": "Widget",
     "height": "Widget height",
@@ -514,6 +525,7 @@
     "illustrations": "Illustrations",
     "live": "Initiative Connections",
     "text": "Text",
+    "comments": "Comments",
     "pageSetup": "Page setup",
     "arrange": "Arrange",
     "voice": "Voice",

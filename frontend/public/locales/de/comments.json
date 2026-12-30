@@ -9,6 +9,8 @@
   "deleteConfirmTitle": "Diesen Kommentar löschen?",
   "deleteConfirmDescription": "Er wird in den Papierkorb verschoben.",
   "deleteConfirmWithReplies": "Er landet in deinem Papierkorb. Die Antworten darauf bleiben, unter einem Hinweis, dass du ihn gelöscht hast.",
+  "replyCount_one": "{{count}} Antwort",
+  "replyCount_other": "{{count}} Antworten",
   "deleteError": "Der Kommentar konnte nicht gelöscht werden.",
   "editPlaceholder": "Bearbeite deinen Kommentar...",
   "edited": "(bearbeitet)",

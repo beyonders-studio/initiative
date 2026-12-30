@@ -48,6 +48,7 @@ import type { SuggestionMode } from "@/ui/editor/suggestions/suggestions-extensi
 import {
   type EditorSuggestions,
   IfSuggestions,
+  ShowResolvedItem,
   ShowSuggestionsItem,
   SuggestionModeMenu,
 } from "@/ui/editor/suggestions/suggestions-plugin";
@@ -233,6 +234,7 @@ const ViewEntries = ({
           <ShowSuggestionsItem />
         </IfSuggestions>
       ) : null}
+      <ShowResolvedItem />
       <DropdownMenuSeparator />
       <ZoomRow view={view} />
       <DropdownMenuItem onSelect={() => view.show({ zoom: "width" })}>
@@ -376,11 +378,13 @@ export function DocumentRibbon({
   useLinkShortcut(setIsLinkEditMode, laidOut);
 
   const home = useHomeGroups(!editing, inserts.pictures);
-  const insert = useInsertGroups(inserts, setIsLinkEditMode, !editing, {
-    headers,
-    brand,
-    fileName,
-  });
+  const insert = useInsertGroups(
+    inserts,
+    setIsLinkEditMode,
+    !editing,
+    { headers, brand, fileName },
+    suggestions !== null
+  );
   const layout = useLayoutGroups(view);
   const table = useTableGroups();
   const object = useObjectTab();

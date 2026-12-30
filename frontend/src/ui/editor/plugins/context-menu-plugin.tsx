@@ -29,6 +29,7 @@ import {
   Copy,
   Layers,
   Link2Off,
+  MessageSquarePlus,
   ScanText,
   Scissors,
   SpellCheck,
@@ -49,6 +50,10 @@ import {
   type EditorAction,
   TABLE_ACTION_GROUPS,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import {
+  COMMENT_ON_SELECTION_COMMAND,
+  SuggestionsExtension,
+} from "@/ui/editor/suggestions/suggestions-extension";
 import {
   checkWord,
   getSuggestions,
@@ -104,6 +109,7 @@ export function ContextMenuPlugin(): JSX.Element {
   const [editor] = useLexicalComposerContext();
   const { t } = useTranslation("editor");
   const { panel } = useExtensionDependency(LayersExtension).output;
+  const suggestions = useExtensionDependency(SuggestionsExtension).output;
 
   // Use refs to store spell data so it's available synchronously in $showOn
   const spellDataRef = useRef<{
@@ -287,6 +293,22 @@ export function ContextMenuPlugin(): JSX.Element {
       }),
       new NodeContextMenuSeparator({
         $showOn: (node: LexicalNode) => $isLinkNode(node.getParent()),
+      }),
+      new NodeContextMenuOption(t("wordComments.insert"), {
+        $onSelect: () => {
+          editor.dispatchCommand(COMMENT_ON_SELECTION_COMMAND, undefined);
+        },
+        $showOn: () => {
+          const selection = $getSelection();
+          return (
+            suggestions.canSuggest.peek() &&
+            suggestions.mode.peek() !== "viewing" &&
+            $isRangeSelection(selection) &&
+            !selection.isCollapsed()
+          );
+        },
+        disabled: false,
+        icon: <MessageSquarePlus className="h-4 w-4" />,
       }),
       new NodeContextMenuOption(t("contextMenu.cut"), {
         $onSelect: () => {
@@ -483,7 +505,7 @@ export function ContextMenuPlugin(): JSX.Element {
     ];
 
     return [...spellItems, ...baseItems, ...tableItems, ...wrapItems, ...arrangeItems];
-  }, [editor, t, panel]);
+  }, [editor, t, panel, suggestions]);
 
   return (
     <NodeContextMenuPlugin
