@@ -95,6 +95,7 @@ from app.core.user_input_validators import (
     is_safe_next_path,
     is_valid_provider_slug,
     normalize_timezone,
+    zone_is_metric,
 )
 from app.core.usernames import UsernameError
 from app.db import post_commit
@@ -501,6 +502,7 @@ async def _register_account(
         }
         if normalized_timezone is not None:
             user_kwargs["timezone"] = normalized_timezone
+            user_kwargs["metric_units"] = zone_is_metric(normalized_timezone)
         user = User(**user_kwargs)
         # Under the minimum for an account where they are is refused, and no
         # account is made. Older than that but under age is recorded rather

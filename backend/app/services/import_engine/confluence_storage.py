@@ -468,6 +468,18 @@ def _all_in_style(nodes: list[dict], outer: dict[str, str]) -> list[dict]:
     return [_in_style(node, outer) for node in nodes] if outer else nodes
 
 
+def _commented(node: dict, on: list[str]) -> dict:
+    """``node``'s words with the comments ``on`` them, as the editor marks them
+    (``word-comments.ts``)."""
+    if node.get("type") == "link":
+        return {**node, "children": [_commented(n, on) for n in node["children"]]}
+    if not _is_text(node):
+        return node
+    state = node.get("$") or {}
+    marks = list(dict.fromkeys([*on, *state.get("comments", ())]))
+    return {**node, "$": {**state, "comments": marks}}
+
+
 def _linebreak() -> dict[str, Any]:
     return {"type": "linebreak", "version": 1}
 
@@ -493,6 +505,7 @@ def _tidy_inline(nodes: list[dict]) -> list[dict]:
                 and _is_text(out[-1])
                 and out[-1]["format"] == node["format"]
                 and out[-1]["style"] == node["style"]
+                and out[-1].get("$") == node.get("$")
             ):
                 out[-1] = {**out[-1], "text": out[-1]["text"] + node["text"]}
                 continue
@@ -1145,6 +1158,8 @@ class _Walker:
     ) -> list[dict]:
         """An element inside a line, its words in the style it sets."""
         content = self.inline_content(element, fmt=fmt, in_link=in_link)
+        if on := element.attr("data-comments").split():
+            content = [_commented(node, on) for node in content]
         if self.is_block(element):
             # Its lines have it already.
             return content

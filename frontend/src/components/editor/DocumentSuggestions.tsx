@@ -98,7 +98,11 @@ function SuggestionConversation({
   if (!open) {
     return first ? (
       <div className="flex flex-col gap-1">
-        {first.created_by === null ? null : <Suggester id={first.created_by} />}
+        {first.imported_author_name ? (
+          <span className="truncate font-medium text-foreground">{first.imported_author_name}</span>
+        ) : first.created_by === null ? null : (
+          <Suggester id={first.created_by} />
+        )}
         <div className="line-clamp-2 text-muted-foreground">
           <CommentContent content={first.content} disableLinks />
         </div>
