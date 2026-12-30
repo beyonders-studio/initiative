@@ -10,9 +10,9 @@ from app.core.config import (
     DATABASE_LOGINS,
     DEFAULT_OIDC_SCOPES,
     Settings,
-    derive_database_password,
     main_checkout,
 )
+from app.core.key_derivation import derive_database_password
 
 # Test-only key satisfying the SECRET_KEY validator (64 hex chars). Not a secret.
 TEST_SECRET_KEY = "f2d8a1c4b7e90365d4a2f8c1b6e3079a5c8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f"
