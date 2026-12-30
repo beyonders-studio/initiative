@@ -24,7 +24,10 @@ answer is ``{"blocks": [...]}``, the body in reading order, each block one of
 - ``{"part", "pages", "place", "blocks"}``: what a ``header`` or ``footer``
   says at its ``left``, ``center`` or ``right``, on the pages it is for
   (``default``, ``first``, ``even``);
-- ``{"page"}``: which of those the document has, named as Word names them.
+- ``{"page"}``: which of those the document has, named as Word names them;
+- ``{"comment", "said"}``: a comment by its name, and what was said in it, first
+  to last, each ``[text, author or None, seconds since 2001 or None]``. The
+  words it is on have its name in their look's ``comments``.
 
 It is ``{"too_large": true}`` for a file that decompresses to more than ``<file
 bytes>`` or whose tables hold more than ``<cells>`` cells, and ``{"error"}`` for
@@ -55,12 +58,15 @@ from docling.backend.iwork.iwa import IWAObject
 from docling_core.types.doc import DocItemLabel, TableData
 from google.protobuf.message import DecodeError
 from numbers_parser.generated.TSDArchives_pb2 import (
+    CommentStorageArchive,
     ScalarPathSourceArchive,
     StrokePatternArchive,
 )
+from numbers_parser.generated.TSKArchives_pb2 import AnnotationAuthorArchive
 from numbers_parser.generated.TSPMessages_pb2 import Path
 from numbers_parser.generated.TSWPArchives_pb2 import (
     CharacterStyleArchive,
+    HighlightArchive,
     NumberAttachmentArchive,
     ParagraphStyleArchive,
     ShapeInfoArchive,
@@ -95,6 +101,10 @@ _MARK = re.compile(f"([{chr(_FIRST_MARK)}-{chr(_LAST_MARK)}])")
 _CLOSE = "close"
 #: What each mark in the file being read says. A process reads one at a time.
 _marks: list[dict[str, Any]] = []
+#: What is said in each comment of that file, by its name.
+_said: dict[str, list[list[Any]]] = {}
+#: The most the text's looks name its comments, all told.
+_MAX_COMMENTED = 1_000_000
 
 
 def _mark(**says: Any) -> str:
@@ -206,6 +216,103 @@ def _iwa_styles(
         payload = above.payload
 
 
+def _iwa_comments(
+    fields: dict[int, list[int | bytes]], objects: dict[int, IWAObject]
+) -> list[tuple[int, _Look]]:
+    """The comments the text is on from each place, where they change: those
+    in the table of highlights, each on the text up to the next, and those in
+    the table of ones that overlap."""
+    storage = StorageArchive()
+    try:
+        for number, table in (
+            (archives.STORAGE_COMMENT_FIELD, storage.table_highlight),
+            (_OVERLAPPING, storage.table_overlapping_highlight),
+        ):
+            for raw in fields.get(number, ()):
+                if isinstance(raw, bytes):
+                    table.MergeFromString(raw)
+    except DecodeError:
+        return []
+    entries = sorted(storage.table_highlight.entries, key=lambda e: e.character_index)
+    ends = [*(entry.character_index for entry in entries[1:]), 2**32]
+    spans = {
+        (entry.character_index, end, entry.object.identifier)
+        for entry, end in zip(entries, ends, strict=False)
+    } | {
+        (
+            each.range.location,
+            each.range.location + each.range.length,
+            each.field.identifier,
+        )
+        for each in storage.table_overlapping_highlight.entries
+    }
+    changes: dict[int, list[tuple[bool, str]]] = {}
+    for start, end, highlight in sorted(spans):
+        if start < end and _heard(highlight, objects):
+            changes.setdefault(start, []).append((True, str(highlight)))
+            changes.setdefault(end, []).append((False, str(highlight)))
+    on: dict[str, None] = {}
+    looks: list[tuple[int, _Look]] = []
+    room = _MAX_COMMENTED
+    for at, change in sorted(changes.items()):
+        # What ends here does before anything starts.
+        for starts, name in sorted(change):
+            if starts:
+                on[name] = None
+            else:
+                on.pop(name, None)
+        room -= len(on)
+        if room < 0:
+            raise _TooLarge
+        looks.append((at, {"comments": list(on)} if on else {}))
+    return looks
+
+
+def _heard(identifier: int, objects: dict[int, IWAObject]) -> bool:
+    """Whether a highlight has a comment, whose words and replies' it keeps in
+    :data:`_said`. One without is only a color."""
+
+    def read(identifier: int, kind: int, message: Any) -> Any:
+        found = objects.get(identifier)
+        if found is None or found.message_type != kind:
+            return None
+        try:
+            return message.FromString(found.payload)
+        except DecodeError:
+            return None
+
+    name = str(identifier)
+    if name in _said:
+        return True
+    highlight = read(identifier, archives.TSWP_COMMENT_FIELD, HighlightArchive)
+    if highlight is None:
+        return False
+    said: list[list[Any]] = []
+    ahead, seen = [highlight.commentStorage.identifier], set()
+    while ahead:
+        current = ahead.pop(0)
+        comment = read(current, archives.TSD_COMMENT_STORAGE, CommentStorageArchive)
+        if comment is None or current in seen:
+            continue
+        seen.add(current)
+        ahead += [reply.identifier for reply in comment.replies]
+        if comment.text.strip():
+            author = read(
+                comment.author.identifier,
+                archives.TSK_ANNOTATION_AUTHOR,
+                AnnotationAuthorArchive,
+            )
+            at = comment.creation_date.seconds
+            # The years 2001 to 9000: outside them it is no time.
+            timed = 0 < at < 2.2e11
+            said.append(
+                [comment.text, author.name if author else None, at if timed else None]
+            )
+    if said:
+        _said[name] = said
+    return bool(said)
+
+
 def _iwa_storage_runs(
     fields: dict[int, list[int | bytes]], objects: dict[int, archives.IWAObject]
 ) -> StorageRuns:
@@ -230,16 +337,17 @@ def _iwa_storage_runs(
         CharacterStyleArchive,
     )
     both: list[Any] = []
-    paragraph: _Look = {}
-    character: _Look = {}
-    runs = [(at, True, look) for at, look in paragraphs]
-    runs += [(at, False, look) for at, look in characters]
-    for at, starts, look in sorted(runs, key=lambda run: run[0]):
-        if starts:
-            paragraph = look or {}
-        else:
-            character = look or {}
-        both.append((at, paragraph | character))
+    layers: list[_Look] = [{}, {}, {}]
+    runs = [
+        (at, layer, look)
+        for layer, table in enumerate(
+            (paragraphs, characters, _iwa_comments(fields, objects))
+        )
+        for at, look in table
+    ]
+    for at, layer, look in sorted(runs, key=lambda run: run[0]):
+        layers[layer] = look or {}
+        both.append((at, layers[0] | layers[1] | layers[2]))
     return _read_storage_runs(fields, objects)._replace(characters=both)
 
 
@@ -247,6 +355,10 @@ def _iwa_storage_runs(
 _SHAPE_STYLE = 2025
 _NUMBER = 2043
 _TEXTUAL = (2004, 2007, 2009)
+#: The field of ``TSWP.StorageArchive`` with the comments on words others are on.
+_OVERLAPPING = StorageArchive.DESCRIPTOR.fields_by_name[
+    "table_overlapping_highlight"
+].number
 _FIELDS = {
     TextualAttachmentArchive.kKindPageNumber: "PAGE",
     TextualAttachmentArchive.kKindPageCount: "NUMPAGES",
@@ -774,6 +886,10 @@ def _legacy_index(*arguments: Any) -> Element:
                 setattr(element, words, _MARK.sub("\ufffd", said))
         if element.tag in written:
             element.text = written[element.tag]()
+        elif element.tag == pages_xml.SF_ANNOTATION_FIELD:
+            name = _sfa(element, "ID")
+            element.text = _mark(comment=name, on=True) + (element.text or "")
+            element.tail = _mark(comment=name, on=False) + (element.tail or "")
     looks = _xml_styles(root, _sf("graphic-style"), _xml_paint)
     for shape in root.iter(_sf("drawable-shape")):
         body = shape.find(f"{_sf('text')}/{_sf('text-storage')}/{_sf('text-body')}")
@@ -802,13 +918,23 @@ pages_xml.legacy_runs = _legacy_runs  # ty: ignore[invalid-assignment]
 def _paragraph(paragraph: Paragraph) -> dict[str, Any]:
     listed = paragraph.list_label
     runs: list[Any] = []
+    # The comments the words being read are on.
+    on: dict[str, None] = {}
     for run in paragraph.runs:
         for piece in filter(None, _MARK.split(run.text)):
-            if _MARK.match(piece):
-                says = _marks[ord(piece) - _FIRST_MARK]
-                runs.append(says | {"look": run.formatting})
+            look = run.formatting
+            if not _MARK.match(piece):
+                if on:
+                    look = (look or {}) | {"comments": list(on)}
+                runs.append([piece, look, run.hyperlink])
+                continue
+            says = _marks[ord(piece) - _FIRST_MARK]
+            if "comment" not in says:
+                runs.append(says | {"look": look})
+            elif says["on"]:
+                on[says["comment"]] = None
             else:
-                runs.append([piece, run.formatting, run.hyperlink])
+                on.pop(says["comment"], None)
     return {
         "runs": runs,
         "heading": 1 if paragraph.label == DocItemLabel.TITLE else paragraph.level,
@@ -836,6 +962,7 @@ def _table(table: TableData, cells: int) -> dict[str, Any]:
 
 def _blocks(path: str, limit: int, cells: int) -> list[dict[str, Any]]:
     _marks.clear()
+    _said.clear()
     with zipfile.ZipFile(path) as package:
         index = next(
             (name for name in package.namelist() if name.startswith("index.xml")), None
@@ -865,7 +992,10 @@ def _blocks(path: str, limit: int, cells: int) -> list[dict[str, Any]]:
             cells -= block.num_rows * block.num_cols
         elif isinstance(block, Picture) and block.data is not None:
             blocks.append({"picture": block.name})
-    return within[0]
+    if index is not None:
+        for comment in content.comments:
+            _said.setdefault(comment.anchor, []).append([comment.text, None, None])
+    return within[0] + [{"comment": name, "said": said} for name, said in _said.items()]
 
 
 def answer(request: dict[str, Any], limit: int, cells: int) -> dict[str, Any]:

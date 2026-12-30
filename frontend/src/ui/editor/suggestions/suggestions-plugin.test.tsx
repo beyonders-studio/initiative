@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
+import { SuggestionMargin } from "@/ui/editor/suggestions/suggestion-margin";
 
-const text = (words: string, suggested = false) => ({
+const text = (words: string, suggested?: string) => ({
   type: "text",
   version: 1,
   detail: 0,
@@ -15,7 +16,7 @@ const text = (words: string, suggested = false) => ({
   style: "",
   text: words,
   ...(suggested
-    ? { $: { suggestion: { id: "s1", kind: "insert", by: 9, at: "2026-12-01T00:00:00Z" } } }
+    ? { $: { suggestion: { id: suggested, kind: "insert", by: 9, at: "2026-12-01T00:00:00Z" } } }
     : {}),
 });
 
@@ -44,7 +45,7 @@ const paragraphOf = (...words: ReturnType<typeof text>[]) =>
   }) as unknown as SerializedEditorState;
 
 const PLAIN = paragraphOf(text("Hi"));
-const SUGGESTED = paragraphOf(text("Hi"), text(" there", true));
+const SUGGESTED = paragraphOf(text("Hi"), text(" there", "s1"));
 
 /** The editable text, once it has drawn `words`. */
 const drawn = (words: string) =>
@@ -83,10 +84,67 @@ describe("the suggestion modes", () => {
     expect(screen.queryByRole("tab", insert)).toBeNull();
     // Viewing starts without the suggestions, and shows them when asked.
     expect(content).toHaveClass("suggestions-hidden");
-    await user.click(screen.getByRole("menuitem", { name: "View" }));
-    (await screen.findByRole("menuitemcheckbox", { name: "Suggestions" })).focus();
-    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("tab", { name: "Review" }));
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Suggestions" }));
     expect(content).not.toHaveClass("suggestions-hidden");
+  });
+
+  it("walks the suggestions from Review, and settles the one picked", async () => {
+    const user = userEvent.setup();
+    const document = paragraphOf(
+      text("Hi"),
+      text(" there", "s1"),
+      text(" old"),
+      text(" friend", "s2")
+    );
+    renderPage(() => <Editor editorSerializedState={document} suggestions={writing()} />);
+    const content = await drawn("Hi there old friend");
+    const picked = () =>
+      [...content.querySelectorAll(".suggestion-chosen")].map((each) => each.textContent);
+
+    await user.click(await screen.findByRole("tab", { name: "Review" }));
+    const press = (name: string) => user.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
+
+    await press("Next suggestion");
+    await waitFor(() => expect(picked()).toEqual([" there"]));
+    await press("Next suggestion");
+    await waitFor(() => expect(picked()).toEqual([" friend"]));
+    // Past the last is the first again.
+    await press("Next suggestion");
+    await waitFor(() => expect(picked()).toEqual([" there"]));
+    await press("Previous suggestion");
+    await waitFor(() => expect(picked()).toEqual([" friend"]));
+
+    // Settling one picks the one after it.
+    await press("Reject");
+    await waitFor(() => expect(content).toHaveTextContent(/^Hi there old$/));
+    await waitFor(() => expect(picked()).toEqual([" there"]));
+    await press("Accept");
+    await waitFor(() => expect(content.querySelector(".suggestion")).toBeNull());
+    expect(content).toHaveTextContent(/^Hi there old$/);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Next suggestion" })).toBeDisabled()
+    );
+  });
+
+  it("walks to a comment whose words went, opening its card where there is no margin", async () => {
+    const user = userEvent.setup();
+    const comments = new Map([["c1", { quote: "gone words", resolved: false, settles: true }]]);
+    renderPage(() => (
+      <Editor
+        editorSerializedState={PLAIN}
+        suggestions={writing()}
+        aside={(row) => <SuggestionMargin row={row} wordComments={comments} person={() => null} />}
+      />
+    ));
+    await drawn("Hi");
+    await user.click(await screen.findByRole("tab", { name: "Review" }));
+    expect(screen.queryByText("“gone words”")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Next comment" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("gone words");
   });
 
   it("keeps the symbols on Insert while suggesting, being words", async () => {
