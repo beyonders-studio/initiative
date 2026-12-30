@@ -2201,6 +2201,59 @@ export interface AttachmentUploadResponse {
   size: number;
 }
 
+export type AuditExportFormat = (typeof AuditExportFormat)[keyof typeof AuditExportFormat];
+
+export const AuditExportFormat = {
+  csv: "csv",
+  jsonl: "jsonl",
+} as const;
+
+/**
+ * The entries to export, and as what.
+ */
+export interface AuditExportCreate {
+  starts_at: string;
+  ends_at: string;
+  format?: AuditExportFormat;
+}
+
+export type AuditExportStatus = (typeof AuditExportStatus)[keyof typeof AuditExportStatus];
+
+export const AuditExportStatus = {
+  pending: "pending",
+  running: "running",
+  ready: "ready",
+  failed: "failed",
+  refused: "refused",
+  expired: "expired",
+} as const;
+
+/**
+ * One export somebody asked for.
+ */
+export interface AuditExportRead {
+  /** Its id. */
+  id: string;
+  requested_by_id: number;
+  starts_at: string;
+  ends_at: string;
+  format: AuditExportFormat;
+  status: AuditExportStatus;
+  /** When it was made. */
+  created_at: string;
+  finished_at?: string | null;
+  expires_at?: string | null;
+}
+
+/**
+ * Whether a community can export its audit log, and how its last one went.
+ */
+export interface AuditExportState {
+  offered: boolean;
+  included: boolean;
+  latest?: AuditExportRead | null;
+}
+
 /**
  * A new operator-global login provider. Complete rows only — the login
  * flow refuses config-incomplete providers, so the CRUD does too.
