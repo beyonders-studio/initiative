@@ -78,6 +78,27 @@ describe("Ribbon", () => {
     await user.keyboard("{ArrowRight}");
     expect(await screen.findByRole("menuitem", { name: "Import…" })).toBeInTheDocument();
   });
+
+  it("gives the row's end back when focus leaves an empty find", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Ribbon
+          find={{ ...FIND, focusKey: 1 }}
+          menus={{ file: [null] }}
+          tabs={[]}
+          end={<button type="button">Fullscreen</button>}
+        />
+        <button type="button">Page</button>
+      </>
+    );
+
+    expect(screen.getByRole("textbox", { name: "Find" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Fullscreen" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Page" }));
+    expect(screen.getByRole("button", { name: "Fullscreen" })).toBeInTheDocument();
+  });
 });
 
 describe("RibbonGallery", () => {

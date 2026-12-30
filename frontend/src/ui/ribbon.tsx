@@ -286,7 +286,21 @@ export const Ribbon = ({
             )}
           >
             {tucked && !finding ? null : (
-              <div className={cn("flex flex-1", !tucked && "justify-center")}>
+              <div
+                className={cn("flex flex-1", !tucked && "justify-center")}
+                // An empty find gives the row's end back once focus goes
+                // elsewhere. Its options menu opens outside this box.
+                onBlur={(event) => {
+                  const box = event.currentTarget;
+                  if (find.query || find.replacing) return;
+                  if (
+                    box.contains(event.relatedTarget) ||
+                    box.querySelector("[aria-expanded=true]")
+                  )
+                    return;
+                  setFinding(false);
+                }}
+              >
                 <FindField
                   find={find}
                   onLeave={() => {
