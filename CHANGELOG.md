@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
+- **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
 
 ### Fixed
 
