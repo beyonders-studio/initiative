@@ -102,6 +102,10 @@ export interface WordComment {
   settles: boolean;
 }
 
+/** Show the card of the suggestion or comment with this id, where the page is
+ *  too narrow to have it beside the text. */
+export const SHOW_CARD_COMMAND: LexicalCommand<string> = createCommand("SHOW_CARD_COMMAND");
+
 /** Comment on the selected words: marks them, and opens a card to write in. */
 export const COMMENT_ON_SELECTION_COMMAND: LexicalCommand<void> = createCommand(
   "COMMENT_ON_SELECTION_COMMAND"

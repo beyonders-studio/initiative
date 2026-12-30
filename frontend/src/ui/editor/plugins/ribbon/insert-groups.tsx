@@ -1,4 +1,3 @@
-import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { DRAG_DROP_PASTE } from "@lexical/rich-text";
 import {
   $createTextNode,
@@ -35,6 +34,7 @@ import {
   type HeaderFooterCommandsProps,
 } from "@/ui/editor/plugins/ribbon/header-footer-groups";
 import { type HostPicture, usePictureChoices } from "@/ui/editor/plugins/ribbon/picture-choices";
+import { CommentButton } from "@/ui/editor/plugins/ribbon/review-groups";
 import { TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import {
@@ -44,12 +44,7 @@ import {
   useHostActions,
   useInsertTableDialog,
   useToggleLink,
-  withShortcut,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
-import {
-  COMMENT_ON_SELECTION_COMMAND,
-  SuggestionsExtension,
-} from "@/ui/editor/suggestions/suggestions-extension";
 import {
   RibbonButton,
   RibbonChoices,
@@ -162,33 +157,6 @@ const FootnoteButton = () => {
       disabled={!takes}
       title={takes ? undefined : t("footnoteNotHere")}
       onClick={() => activeEditor.dispatchCommand(INSERT_FOOTNOTE_COMMAND, undefined)}
-    />
-  );
-};
-
-/** Word's New Comment, on the selected words. It needs the live document,
- *  as suggesting does. */
-const CommentButton = () => {
-  const { t } = useTranslation("editor");
-  const { activeEditor } = useToolbarContext();
-  const canSuggest = useExtensionSignalValue(SuggestionsExtension, "canSuggest");
-  const [selected, setSelected] = useState(false);
-  useUpdateToolbarHandler((selection) =>
-    setSelected($isRangeSelection(selection) && !selection.isCollapsed())
-  );
-  return (
-    <RibbonButton
-      icon={<RibbonIcon name="comment" />}
-      label={t("wordComments.insert")}
-      disabled={!canSuggest || !selected}
-      title={
-        canSuggest
-          ? selected
-            ? withShortcut(t("wordComments.insert"), "Alt+M")
-            : t("wordComments.selectWords")
-          : t("wordComments.needsLive")
-      }
-      onClick={() => activeEditor.dispatchCommand(COMMENT_ON_SELECTION_COMMAND, undefined)}
     />
   );
 };
