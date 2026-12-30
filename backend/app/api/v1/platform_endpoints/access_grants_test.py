@@ -410,6 +410,7 @@ async def test_a_grant_past_its_window_is_marked_expired(
         session,
         user=grantee.user,
         guild=host.guild,
+        approved_by_id=host.user.id,
         expires_at=datetime.now(UTC) - timedelta(minutes=5),
     )
     live = await create_access_grant(session, user=grantee.user, guild=other_host.guild)
@@ -438,4 +439,5 @@ async def test_a_grant_past_its_window_is_marked_expired(
     assert [(e["target"]["id"], e["detail"]["decision"]) for e in decided] == [
         (lapsed.id, "expired")
     ]
+    assert decided[0]["detail"]["break_glass"] is False
     assert decided[0]["actor_user_id"] is None

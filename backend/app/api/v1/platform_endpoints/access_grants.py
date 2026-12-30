@@ -164,7 +164,7 @@ async def _tell_requested(
             guild_id=grant.guild_id,
             target_type="access_grant",
             target_id=grant.id,
-            detail={"case_task_id": case, "purpose": grant.purpose},
+            detail={"case_task_id": case, **service.audit_facts(grant)},
         )
     await grant_cases.note(
         case,
@@ -258,10 +258,7 @@ async def create_access_request(
             guild_id=requested.guild_id,
             target_type="access_grant",
             target_id=requested.id,
-            detail={
-                "purpose": requested.purpose,
-                "level": requested.access_level,
-            },
+            detail=service.audit_facts(requested),
         )
     await _commit_with_case(session, asked, payload.case_task_id, payload.community_id)
     read = await _one(grant, system_session=session)
@@ -404,8 +401,7 @@ async def break_glass_access(
             target_type="access_grant",
             target_id=prior.id,
             detail={
-                "purpose": prior.purpose,
-                "level": prior.access_level,
+                **service.audit_facts(prior),
                 "decision": prior.status,
                 "replacement": "break_glass",
             },
@@ -421,8 +417,7 @@ async def break_glass_access(
             target_type="access_grant",
             target_id=issued.id,
             detail={
-                "purpose": issued.purpose,
-                "level": issued.access_level,
+                **service.audit_facts(issued),
                 "self_approved": True,
             },
         )
@@ -597,8 +592,7 @@ async def approve_access_grant(
         target_type="access_grant",
         target_id=grant.id,
         detail={
-            "purpose": grant.purpose,
-            "level": grant.access_level,
+            **service.audit_facts(grant),
             "decision": "approved",
         },
     )
@@ -649,8 +643,7 @@ async def deny_access_grant(
         target_type="access_grant",
         target_id=grant.id,
         detail={
-            "purpose": grant.purpose,
-            "level": grant.access_level,
+            **service.audit_facts(grant),
             "decision": "denied",
         },
     )
@@ -693,8 +686,7 @@ async def revoke_access_grant(
         target_type="access_grant",
         target_id=grant.id,
         detail={
-            "purpose": grant.purpose,
-            "level": grant.access_level,
+            **service.audit_facts(grant),
             "decision": "revoked",
         },
     )
