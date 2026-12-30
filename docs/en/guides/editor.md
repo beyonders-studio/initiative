@@ -407,19 +407,19 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 2. Select **Editing** in the top row, then **Suggesting**.
 3. Edit.
 
-What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. **Insert** keeps **Symbol** and **Comment**. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
+What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. **Insert** keeps **Symbol** and **Comment**. Headings, lists, tables, links, pictures and the tabs besides **Review** and **Tools** wait until you switch back to **Editing**.
 
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.webp#only-light)
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.dark.webp#only-dark)
 
-Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **View** › **Suggestions** brings them back. People who can only read the document are always in Viewing, and can turn them on the same way whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
+Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **Review** › **Suggestions** brings them back. People who can only read the document are always in Viewing, and can turn them on under **View** › **Suggestions** whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
 
 ### Accept or reject a suggestion
 
 1. Select the suggestion in the text, or its card in the margin.
 2. On its card, select **Accept** (the tick) or **Reject** (the cross).
 
-To settle all of them at once, open the same switch and pick **Accept all** or **Reject all**. Accepting or rejecting is an edit like any other, so [version history](tools.md#version-history) puts it under your name, and the words a suggestion added under the name of whoever suggested them. On a narrow screen, tap a suggestion in the text to open its card.
+To go through them in order, open the **Review** tab. **Next** and **Previous** pick a suggestion, and **Accept** and **Reject** settle the one you're on and pick the next. **Accept all** and **Reject all** settle every one. Accepting or rejecting is an edit like any other, so [version history](tools.md#version-history) puts it under your name, and the words a suggestion added under the name of whoever suggested them. On a narrow screen, tap a suggestion in the text to open its card.
 
 ### Talk about a suggestion
 
@@ -432,12 +432,12 @@ A comment on words is for the question you'd otherwise scribble in the margin: i
 Anyone who can edit a text document or wiki page can comment on its words, in **Editing** or **Suggesting**. In a document, **Live collaboration** has to be ticked. People who can only read it don't see these comments, and keep the comments under the document.
 
 1. Select the words.
-2. Select **Insert** › **Comment**, right-click and pick **Comment**, or press Ctrl+Alt+M (⌘+Option+M on a Mac).
+2. Select **Review** › **Comment** or **Insert** › **Comment**, right-click and pick **Comment**, or press Ctrl+Alt+M (⌘+Option+M on a Mac).
 3. Write in the card that opens in the margin and send it. **Discard** on the card lets it go instead.
 
 The words are highlighted while the conversation is open. Select them, or their card, to read the whole conversation and reply. The card you pick lines up with its words, and the others make room around it. On a narrow screen, tap the highlighted words to open the card.
 
-**Resolve** on a card closes its conversation: the highlight and the card go away, and the document itself isn't edited. **View** › **Resolved comments** brings the resolved ones back, each with **Reopen**.
+**Resolve** on a card closes its conversation: the highlight and the card go away, and the document itself isn't edited. **Review** › **Resolved comments** brings the resolved ones back, each with **Reopen**, and **Next** and **Previous** beside it go from one comment to the next.
 
 If the words are deleted, the conversation stays open at the top of the margin with the words quoted. Undo, or restoring a version that had them, puts it back beside them. Words you copy paste without their comments.
 

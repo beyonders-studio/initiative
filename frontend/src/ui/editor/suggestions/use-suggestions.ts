@@ -2,7 +2,8 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { useSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
-import { mergeRegister } from "@lexical/utils";
+import { $dfs, mergeRegister } from "@lexical/utils";
+import { $getSelection, $isRangeSelection, type NodeKey } from "lexical";
 import { useEffect, useState } from "react";
 
 import {
@@ -75,6 +76,35 @@ export function useSuggestions() {
 
   const settle = (accept: boolean, id?: string) => editor.update(() => $settle(accept, id));
 
+  /** Picks a suggestion or a comment, selecting its words. */
+  const choose = (id: string | null) => {
+    output.chosen.value = id;
+    if (id !== null) {
+      editor.update(() =>
+        $selectMarked((node) => $suggestionOf(node)?.id === id || $commentsOf(node).includes(id))
+      );
+    }
+  };
+  /** The one of `entries` (in the text's order) after the one picked, or
+   *  before it, going round; from the caret where none of them is picked. */
+  const beside = <T extends { id: string; key: NodeKey }>(
+    entries: readonly T[],
+    forward: boolean
+  ): T | undefined => {
+    const at = entries.findIndex((each) => each.id === chosen);
+    if (at >= 0) return entries[(at + (forward ? 1 : entries.length - 1)) % entries.length];
+    const [place, caret] = editor.getEditorState().read(() => {
+      const places = new Map($dfs().map(({ node }, index) => [node.getKey(), index]));
+      const selection = $getSelection();
+      const anchor = $isRangeSelection(selection) ? places.get(selection.anchor.key) : undefined;
+      return [places, anchor ?? -1] as const;
+    });
+    const after = (each: T) => (place.get(each.key) ?? -1) > caret;
+    return forward
+      ? (entries.find(after) ?? entries[0])
+      : (entries.filter((each) => !after(each)).pop() ?? entries[entries.length - 1]);
+  };
+
   return {
     list,
     mode,
@@ -94,14 +124,19 @@ export function useSuggestions() {
     /** Whether they may accept and reject: whoever can edit. */
     canSettle: editable,
     chosen,
-    /** Picks a suggestion or a comment, selecting its words. */
-    choose: (id: string | null) => {
-      output.chosen.value = id;
-      if (id !== null) {
-        editor.update(() =>
-          $selectMarked((node) => $suggestionOf(node)?.id === id || $commentsOf(node).includes(id))
-        );
-      }
+    choose,
+    /** Picks the one of `entries` after the one picked, or before it. */
+    step: (entries: readonly { id: string; key: NodeKey }[], forward: boolean) => {
+      const next = beside(entries, forward);
+      if (next) choose(next.id);
+    },
+    /** Accepts or rejects the suggestion picked, then picks the one after
+     *  it, as Word does. */
+    settlePicked: (accept: boolean) => {
+      if (!list.some((each) => each.id === chosen) || chosen === null) return;
+      const next = beside(list, true);
+      settle(accept, chosen);
+      choose(next && next.id !== chosen ? next.id : null);
     },
     accept: (id: string) => settle(true, id),
     reject: (id: string) => settle(false, id),
@@ -113,6 +148,9 @@ export function useSuggestions() {
     /** The conversations on words the page told the editor of. */
     wordComments,
     resolvedShown,
+    setResolvedShown: (next: boolean) => {
+      output.resolvedShown.value = next;
+    },
     /** The comment being started, until something is said in it. */
     drafting,
     /** Lets go of a comment nothing was said in. */

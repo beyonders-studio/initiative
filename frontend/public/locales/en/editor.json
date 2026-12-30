@@ -419,6 +419,19 @@
     "joinParagraphs": "Join paragraphs",
     "margin": "Suggestions"
   },
+  "review": {
+    "previous": "Previous",
+    "next": "Next",
+    "previousOf": {
+      "comment": "Previous comment",
+      "suggestion": "Previous suggestion"
+    },
+    "nextOf": {
+      "comment": "Next comment",
+      "suggestion": "Next suggestion"
+    },
+    "pickFirst": "Click in a suggestion first"
+  },
   "wordComments": {
     "insert": "Comment",
     "selectWords": "Select the words to comment on",
@@ -514,6 +527,7 @@
     "insert": "Insert",
     "design": "Design",
     "layout": "Layout",
+    "review": "Review",
     "tools": "Tools",
     "tableDesign": "Table design",
     "tableLayout": "Table layout",
@@ -526,6 +540,7 @@
     "live": "Initiative Connections",
     "text": "Text",
     "comments": "Comments",
+    "changes": "Changes",
     "pageSetup": "Page setup",
     "arrange": "Arrange",
     "voice": "Voice",
