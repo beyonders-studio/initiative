@@ -40,12 +40,13 @@ import {
   $press,
   $putAt,
   $selectedObjects,
+  $snapsFor,
   blockAt,
   boundsOf,
   boxOf,
 } from "@/ui/editor/layers";
 import { $getFormat, $setFormat } from "@/ui/editor/nodes/format-state";
-import { gridsUnder, snapToGrid } from "@/ui/editor/page-grid";
+import { showMarks, snapBox, snapCorner } from "@/ui/editor/page-grid";
 import { cn } from "@/ui/lib/utils";
 
 /** How far a press goes before it is a move, in px. */
@@ -203,8 +204,8 @@ const swallowClick = () => {
  * they hold: one in line goes where the caret is under the pointer; one at an
  * edge, to the start of the paragraph or heading there, on that side of the
  * column; and what is behind or in front of the text, where it was dropped,
- * its corner snapping to the page's grid unless Alt is held. A peer changing
- * any of them meanwhile ends the drag.
+ * snapping to the page, what else is on it and its grid (`snapBox`) unless
+ * Alt is held. A peer changing any of them meanwhile ends the drag.
  */
 export function MoveSurface({
   editor,
@@ -245,13 +246,18 @@ export function MoveSurface({
     if (!from) return;
     // The pointer moves in px of the screen, and they in px of the page.
     const zoom = calculateZoomLevel(root, true);
-    const grids = edge === null ? gridsUnder(root) : [];
+    const snaps = edge === null ? editor.read(() => $snapsFor(editor, moving)) : null;
     let moved = false;
-    /** How far they go with the pointer, or to the grid. */
-    const by = (move: { clientX: number; clientY: number; altKey: boolean }): [number, number] => {
-      const to = [from.left + move.clientX - down.clientX, from.top + move.clientY - down.clientY];
-      const { x, y } = snapToGrid(move.altKey ? [] : grids, to[0], to[1]);
-      return [x - from.left, y - from.top];
+    /** How far they go with the pointer, or to what they snap to. */
+    const by = (move: globalThis.PointerEvent): [number, number] => {
+      const { left, top, marks } = snapBox(move.altKey ? null : snaps, {
+        left: from.left + move.clientX - down.clientX,
+        top: from.top + move.clientY - down.clientY,
+        width: from.width,
+        height: from.height,
+      });
+      showMarks(marks);
+      return [left - from.left, top - from.top];
     };
     const sideAt = (x: number) => {
       const column = root.getBoundingClientRect();
@@ -288,10 +294,11 @@ export function MoveSurface({
       setCaret(caretFor(move) ?? null);
     };
     const onUp = (up: globalThis.PointerEvent) => {
+      const to = by(up);
       end();
       if (!moved) return;
       swallowClick();
-      drop(up.clientX, up.clientY, ...by(up));
+      drop(up.clientX, up.clientY, ...to);
     };
     const drop = (x: number, y: number, dx: number, dy: number) =>
       editor.update(() => {
@@ -342,6 +349,7 @@ export function MoveSurface({
         element.style.translate = "";
       }
       setCaret(null);
+      showMarks([]);
       stop.current = null;
     };
     document.addEventListener("pointermove", onMove);
@@ -440,7 +448,7 @@ export function ObjectsFrame({ editing }: { editing: boolean }) {
       ...boxes.map(({ box }) => (LEAST * zoom) / Math.min(box.width, box.height))
     );
     const most = root.getBoundingClientRect().width / bounds.width;
-    const grids = gridsUnder(root);
+    const snaps = editor.read(() => $snapsFor(editor, keys));
     let scale = 1;
     const at = (box: DOMRect) => ({
       left: fixed.x + (box.left - fixed.x) * scale,
@@ -456,22 +464,29 @@ export function ObjectsFrame({ editing }: { editing: boolean }) {
       setScaling(true);
       const dx = move.clientX - down.clientX;
       const dy = move.clientY - down.clientY;
-      const corner = snapToGrid(
-        move.altKey ? [] : grids,
-        (across > 0 ? bounds.right : bounds.left) + dx,
-        (vertical > 0 ? bounds.bottom : bounds.top) + dy
-      );
       // In proportion, by the side the pointer has moved more of.
-      const to =
-        Math.abs(dx) / bounds.width >= Math.abs(dy) / bounds.height
-          ? ((corner.x - fixed.x) * across) / bounds.width
-          : ((corner.y - fixed.y) * vertical) / bounds.height;
+      const byWidth = Math.abs(dx) / bounds.width >= Math.abs(dy) / bounds.height;
+      const asked = byWidth
+        ? 1 + (dx * across) / bounds.width
+        : 1 + (dy * vertical) / bounds.height;
+      const { left, top, wide } = snapCorner(
+        move.altKey ? null : snaps,
+        {
+          left: fixed.x + across * bounds.width * asked,
+          top: fixed.y + vertical * bounds.height * asked,
+        },
+        byWidth
+      );
+      const to = wide
+        ? ((left - fixed.x) * across) / bounds.width
+        : ((top - fixed.y) * vertical) / bounds.height;
       scale = Math.min(Math.max(to, least), most);
       for (const { key, box } of boxes) show(editor.getElementByKey(key), box);
       show(frame.current, bounds);
     };
     const end = () => {
       setScaling(false);
+      showMarks([]);
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
       document.removeEventListener("pointercancel", end);
