@@ -693,6 +693,30 @@ class AuditEventType(str, Enum):
     # Data leaving: nothing here changed, which is what is worth knowing.
     #: A whole community handed over as a bundle.
     GUILD_EXPORTED = ("guild.exported", AuditCategory.LIFECYCLE, 2, False, True)
+    #: A superadmin asked for the log's entries about their community; the
+    #: exporter (``app.audit_export``) wrote them to a file, or did not; and
+    #: the file was downloaded.
+    AUDIT_EXPORT_REQUESTED = (
+        "audit_export.requested",
+        AuditCategory.LIFECYCLE,
+        2,
+        False,
+        True,
+    )
+    AUDIT_EXPORT_FINISHED = (
+        "audit_export.finished",
+        AuditCategory.LIFECYCLE,
+        2,
+        False,
+        True,
+    )
+    AUDIT_EXPORT_DOWNLOADED = (
+        "audit_export.downloaded",
+        AuditCategory.LIFECYCLE,
+        2,
+        False,
+        True,
+    )
     #: A community's roster, as a spreadsheet.
     GUILD_MEMBERS_EXPORTED = (
         "guild.members_exported",
