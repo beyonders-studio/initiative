@@ -411,7 +411,7 @@ async def create_access_grant(
     community they do not belong to.
 
     Self-approved, which is what a break-glass row is; a requested-then-approved
-    one differs only in who decided it, and nothing that reads a grant asks.
+    one differs only in who decided it: pass ``approved_by_id`` for that.
     ``case_task_id`` links it to that case in the operations community, as
     asking for it for a case does.
     """

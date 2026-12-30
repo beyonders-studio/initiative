@@ -415,9 +415,35 @@
     "replace": "Remplacer « {{deleted}} » par « {{inserted}} »",
     "formatOn": "Format : {{formats}}",
     "formatOff": "Retirer le format : {{formats}}",
+    "code": "Code",
+    "font": "Police : {{font}}",
+    "size": "Taille : {{size}}",
+    "styleOn": {
+      "color": "Couleur du texte",
+      "background-color": "Surlignage"
+    },
+    "styleOff": {
+      "font-family": "Police par défaut",
+      "font-size": "Taille par défaut",
+      "color": "Couleur du texte par défaut",
+      "background-color": "Sans surlignage"
+    },
     "newParagraph": "Nouveau paragraphe",
     "joinParagraphs": "Joindre les paragraphes",
     "margin": "Suggestions"
+  },
+  "review": {
+    "previous": "Précédent",
+    "next": "Suivant",
+    "previousOf": {
+      "comment": "Commentaire précédent",
+      "suggestion": "Suggestion précédente"
+    },
+    "nextOf": {
+      "comment": "Commentaire suivant",
+      "suggestion": "Suggestion suivante"
+    },
+    "pickFirst": "Cliquez d’abord dans une suggestion"
   },
   "wordComments": {
     "insert": "Commentaire",
@@ -514,6 +540,7 @@
     "insert": "Insertion",
     "design": "Création",
     "layout": "Mise en page",
+    "review": "Révision",
     "tools": "Outils",
     "tableDesign": "Création de tableau",
     "tableLayout": "Mise en page du tableau",
@@ -526,6 +553,7 @@
     "live": "Connexions Initiative",
     "text": "Texte",
     "comments": "Commentaires",
+    "changes": "Modifications",
     "pageSetup": "Mise en page",
     "arrange": "Organiser",
     "voice": "Voix",
@@ -676,6 +704,10 @@
     "grid": "Grille de la page",
     "noGrid": "Aucune",
     "snapToGrid": "Aligner sur la grille",
+    "guides": "Repères",
+    "showGuides": "Afficher les repères",
+    "clearGuides": "Effacer les repères de cette page",
+    "snapToObjects": "Aligner sur les objets",
     "gridlines": "Quadrillage du tableau",
     "zoom": "Zoom",
     "zoomIn": "Zoom avant",

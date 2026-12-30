@@ -415,9 +415,35 @@
     "replace": "„{{deleted}}“ durch „{{inserted}}“ ersetzen",
     "formatOn": "Format: {{formats}}",
     "formatOff": "Format entfernen: {{formats}}",
+    "code": "Code",
+    "font": "Schriftart: {{font}}",
+    "size": "Größe: {{size}}",
+    "styleOn": {
+      "color": "Textfarbe",
+      "background-color": "Hervorhebung"
+    },
+    "styleOff": {
+      "font-family": "Standardschriftart",
+      "font-size": "Standardgröße",
+      "color": "Standardtextfarbe",
+      "background-color": "Keine Hervorhebung"
+    },
     "newParagraph": "Neuer Absatz",
     "joinParagraphs": "Absätze verbinden",
     "margin": "Vorschläge"
+  },
+  "review": {
+    "previous": "Zurück",
+    "next": "Weiter",
+    "previousOf": {
+      "comment": "Vorheriger Kommentar",
+      "suggestion": "Vorheriger Vorschlag"
+    },
+    "nextOf": {
+      "comment": "Nächster Kommentar",
+      "suggestion": "Nächster Vorschlag"
+    },
+    "pickFirst": "Klicke zuerst in einen Vorschlag"
   },
   "wordComments": {
     "insert": "Kommentar",
@@ -514,6 +540,7 @@
     "insert": "Einfügen",
     "design": "Entwurf",
     "layout": "Layout",
+    "review": "Überprüfen",
     "tools": "Extras",
     "tableDesign": "Tabellenentwurf",
     "tableLayout": "Tabellenlayout",
@@ -526,6 +553,7 @@
     "live": "Initiative-Verbindungen",
     "text": "Text",
     "comments": "Kommentare",
+    "changes": "Änderungen",
     "pageSetup": "Seite einrichten",
     "arrange": "Anordnen",
     "voice": "Sprache",
@@ -676,6 +704,10 @@
     "grid": "Seitenraster",
     "noGrid": "Keins",
     "snapToGrid": "Am Raster ausrichten",
+    "guides": "Hilfslinien",
+    "showGuides": "Hilfslinien anzeigen",
+    "clearGuides": "Hilfslinien auf dieser Seite entfernen",
+    "snapToObjects": "An Objekten ausrichten",
     "gridlines": "Gitternetzlinien der Tabelle",
     "zoom": "Zoom",
     "zoomIn": "Vergrößern",

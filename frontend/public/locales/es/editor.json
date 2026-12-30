@@ -415,9 +415,35 @@
     "replace": "Cambiar «{{deleted}}» por «{{inserted}}»",
     "formatOn": "Formato: {{formats}}",
     "formatOff": "Quitar formato: {{formats}}",
+    "code": "Código",
+    "font": "Fuente: {{font}}",
+    "size": "Tamaño: {{size}}",
+    "styleOn": {
+      "color": "Color de texto",
+      "background-color": "Resaltado"
+    },
+    "styleOff": {
+      "font-family": "Fuente predeterminada",
+      "font-size": "Tamaño predeterminado",
+      "color": "Color de texto predeterminado",
+      "background-color": "Sin resaltado"
+    },
     "newParagraph": "Párrafo nuevo",
     "joinParagraphs": "Unir párrafos",
     "margin": "Sugerencias"
+  },
+  "review": {
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "previousOf": {
+      "comment": "Comentario anterior",
+      "suggestion": "Sugerencia anterior"
+    },
+    "nextOf": {
+      "comment": "Comentario siguiente",
+      "suggestion": "Sugerencia siguiente"
+    },
+    "pickFirst": "Haz clic primero en una sugerencia"
   },
   "wordComments": {
     "insert": "Comentario",
@@ -514,6 +540,7 @@
     "insert": "Insertar",
     "design": "Diseño",
     "layout": "Disposición",
+    "review": "Revisar",
     "tools": "Herramientas",
     "tableDesign": "Diseño de tabla",
     "tableLayout": "Disposición de tabla",
@@ -526,6 +553,7 @@
     "live": "Conexiones de Initiative",
     "text": "Texto",
     "comments": "Comentarios",
+    "changes": "Cambios",
     "pageSetup": "Configurar página",
     "arrange": "Organizar",
     "voice": "Voz",
@@ -676,6 +704,10 @@
     "grid": "Cuadrícula de página",
     "noGrid": "Ninguna",
     "snapToGrid": "Ajustar a la cuadrícula",
+    "guides": "Guías",
+    "showGuides": "Mostrar guías",
+    "clearGuides": "Borrar las guías de esta página",
+    "snapToObjects": "Ajustar a los objetos",
     "gridlines": "Cuadrícula de tabla",
     "zoom": "Zoom",
     "zoomIn": "Acercar",
