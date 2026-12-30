@@ -240,8 +240,8 @@ describe("suggesting", () => {
       .getEditorState()
       .read(() =>
         ($getRoot().getFirstChild() as ElementNode)
-          .getChildren<TextNode>()
-          .map((node) => node.getStyle())
+          .getChildren()
+          .map((node) => (node as TextNode).getStyle())
       );
     expect(styles[1]).toBe("");
   });

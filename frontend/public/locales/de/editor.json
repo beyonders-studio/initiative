@@ -415,6 +415,19 @@
     "replace": "„{{deleted}}“ durch „{{inserted}}“ ersetzen",
     "formatOn": "Format: {{formats}}",
     "formatOff": "Format entfernen: {{formats}}",
+    "code": "Code",
+    "font": "Schriftart: {{font}}",
+    "size": "Größe: {{size}}",
+    "styleOn": {
+      "color": "Textfarbe",
+      "background-color": "Hervorhebung"
+    },
+    "styleOff": {
+      "font-family": "Standardschriftart",
+      "font-size": "Standardgröße",
+      "color": "Standardtextfarbe",
+      "background-color": "Keine Hervorhebung"
+    },
     "newParagraph": "Neuer Absatz",
     "joinParagraphs": "Absätze verbinden",
     "margin": "Vorschläge"
