@@ -7,7 +7,25 @@ from app.core.user_input_validators import (
     is_safe_next_path,
     normalize_timezone,
     resolve_zone,
+    zone_is_metric,
 )
+
+
+def test_a_zone_outside_the_united_states_is_metric():
+    """The older names browsers report count as the place they name, and a
+    zone that names no place is not metric."""
+    for zone in ("Europe/Berlin", "America/Toronto", "Asia/Calcutta"):
+        assert zone_is_metric(zone), zone
+    for zone in (
+        "America/New_York",
+        "America/Indianapolis",
+        "America/Indiana/Knox",
+        "Pacific/Honolulu",
+        "US/Pacific",
+        "UTC",
+        "Etc/GMT+5",
+    ):
+        assert not zone_is_metric(zone), zone
 
 
 def test_a_zone_resolves_to_itself_or_utc_and_a_requested_one_is_checked():

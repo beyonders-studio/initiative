@@ -44,6 +44,64 @@ def normalize_timezone(value: str | None) -> str | None:
     return cleaned
 
 
+#: The zones of the United States and its territories, where lengths are in
+#: inches and paper is US Letter. Browsers still report some by an older name
+#: (``America/Indianapolis``), so those are here too.
+_US_ZONES = frozenset(
+    [
+        "America/Adak",
+        "America/Anchorage",
+        "America/Atka",
+        "America/Boise",
+        "America/Chicago",
+        "America/Denver",
+        "America/Detroit",
+        "America/Fort_Wayne",
+        "America/Indianapolis",
+        "America/Juneau",
+        "America/Knox_IN",
+        "America/Los_Angeles",
+        "America/Louisville",
+        "America/Menominee",
+        "America/Metlakatla",
+        "America/New_York",
+        "America/Nome",
+        "America/Phoenix",
+        "America/Puerto_Rico",
+        "America/Shiprock",
+        "America/Sitka",
+        "America/St_Thomas",
+        "America/Virgin",
+        "America/Yakutat",
+        "Pacific/Guam",
+        "Pacific/Honolulu",
+        "Pacific/Johnston",
+        "Pacific/Midway",
+        "Pacific/Pago_Pago",
+        "Pacific/Saipan",
+        "Pacific/Samoa",
+        "Pacific/Wake",
+    ]
+)
+_US_ZONE_PREFIXES = (
+    "America/Indiana/",
+    "America/Kentucky/",
+    "America/North_Dakota/",
+    "US/",
+)
+
+
+def zone_is_metric(zone: str) -> bool:
+    """Whether an IANA zone is somewhere that measures in metric. One that
+    names no place (``UTC``, ``Etc/GMT+5``, ``EST5EDT``) says nothing, so it
+    is not."""
+    return (
+        "/" in zone
+        and not zone.startswith(("Etc/", *_US_ZONE_PREFIXES))
+        and zone not in _US_ZONES
+    )
+
+
 # 0 == "at the time of the event"; reminders are turned off via the
 # email/push toggles, not via this lead time.
 ALLOWED_REMINDER_MINUTES = {0, 5, 10, 15, 30, 60, 1440}
