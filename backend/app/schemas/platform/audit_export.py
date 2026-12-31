@@ -3,12 +3,13 @@
 import uuid
 from datetime import datetime
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from pydantic import AwareDatetime, ConfigDict
 
 from app.models.platform.audit_export import AuditExportFormat, AuditExportStatus
+from app.schemas.base import SanitizedBaseModel
 
 
-class AuditExportCreate(BaseModel):
+class AuditExportCreate(SanitizedBaseModel):
     """The entries to export, and as what."""
 
     starts_at: AwareDatetime
@@ -19,7 +20,7 @@ class AuditExportCreate(BaseModel):
     """`csv` for one row per entry, `jsonl` for one JSON object per line."""
 
 
-class AuditExportRead(BaseModel):
+class AuditExportRead(SanitizedBaseModel):
     """One export somebody asked for."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -39,7 +40,7 @@ class AuditExportRead(BaseModel):
     """When its file is deleted."""
 
 
-class AuditExportState(BaseModel):
+class AuditExportState(SanitizedBaseModel):
     """Whether a community can export its audit log, and how its last one went."""
 
     offered: bool
