@@ -192,6 +192,24 @@ def test_an_upload_s_type_is_read_from_its_bytes_and_a_program_is_refused():
             )
             for fmt in (plistlib.FMT_BINARY, plistlib.FMT_XML)
         ),
+        (
+            "apple-mail",
+            b"40\nFrom: a@example.com\r\n\r\nHi\r\n",
+            "1.emlx",
+            ("application/x-emlx", ".emlx"),
+        ),
+        (
+            "mailbox",
+            b"From a@example.com Thu Dec 31 10:00:00 2026\nFrom: a@example.com\n\nHi\n",
+            "Inbox.mbox",
+            ("application/mbox", ".mbox"),
+        ),
+        (
+            "outlook-mailbox",
+            b"!BDN\x00\x00\x00\x00SM\x17\x00" + b"\x00" * 600,
+            "archive.pst",
+            ("application/vnd.ms-outlook-pst", ".pst"),
+        ),
         # ... and never past it: an HTML page named as script is still HTML.
         ("html-named-js", html, "app.js", ("text/html", ".html")),
         # A format its bytes name is that format whatever it is called.

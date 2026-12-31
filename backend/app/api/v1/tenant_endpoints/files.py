@@ -90,6 +90,7 @@ from app.schemas.tenant.file import (
     FileConversionRead,
     FileConvert,
     FileCreate,
+    FilePreviewRead,
     FileRead,
     FileSummary,
     FileUpdate,
@@ -116,6 +117,7 @@ from app.services.tenant import (
     content_references,
     file_conversion,
     file_versions,
+    message_preview,
     spreadsheet_import,
     thumbnails,
     tool_listing,
@@ -975,6 +977,58 @@ async def list_file_versions(
             file_versions.read(FileVersionRead, version, file)
             for version in await file_versions.versions_newest_first(session, file)
         ]
+    )
+
+
+@router.get(
+    "/{file_id}/versions/{version_id}/preview",
+    response_model=FilePreviewRead,
+    responses=refuses(
+        {
+            400: [FileMessages.INVALID_FILE],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [CommonMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+            413: [FileMessages.FILE_TOO_LARGE],
+        }
+    ),
+)
+@limiter.limit("30/minute")
+async def read_file_preview(
+    request: Request,
+    file_id: int,
+    version_id: int,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+) -> FilePreviewRead:
+    """What a version of a saved email or web page shows. Read access."""
+    file = await resource_access.load_authorized(
+        session, Tool.file, file_id, current_user, guild_context
+    )
+    version = (
+        await session.exec(
+            select(FileVersion).where(
+                FileVersion.id == version_id, FileVersion.file_id == file.id
+            )
+        )
+    ).one_or_none()
+    if version is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=CommonMessages.VERSION_NOT_FOUND,
+        )
+    file_type = type_of_media(version.file_content_type)
+    if file_type not in message_preview.PREVIEWED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=FileMessages.INVALID_FILE
+        )
+    await storage_config.ensure_storage_config_fresh(session)
+    return await asyncio.to_thread(
+        message_preview.read,
+        guild_context.guild_id,
+        current_user.id,
+        file_type,
+        version,
     )
 
 

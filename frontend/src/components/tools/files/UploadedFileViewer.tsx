@@ -16,6 +16,7 @@ import { Document, Page, pdfjs } from "react-pdf";
 import { FileKind, FileType } from "@/api/generated/initiativeAPI.schemas";
 import { ImportPeopleStep } from "@/components/imports/ImportPeopleStep";
 import { Markdown } from "@/components/markdown/Markdown";
+import { MessagePreview } from "@/components/tools/files/MessagePreview";
 import {
   useConvertFile,
   useFileConversion,
@@ -84,6 +85,15 @@ interface UploadedFileViewerProps {
 /** Pictures edited here: the types the browser reads and writes back as
  *  themselves, so a new version is the same kind of file. */
 const EDITABLE_PICTURES = new Set<FileType>([FileType.jpeg, FileType.png, FileType.webp]);
+
+/** Saved emails and web pages, which the server reads for their preview. */
+const PREVIEWED = new Set<FileType>([
+  FileType.eml,
+  FileType.emlx,
+  FileType.msg,
+  FileType.mhtml,
+  FileType.webarchive,
+]);
 
 /** What converting a file of each type keeps, said before it is converted. */
 const CONVERT_NOTES = {
@@ -496,6 +506,12 @@ export const UploadedFileViewer = ({
               )}
             </div>
           </div>
+        ) : PREVIEWED.has(fileType) && selectedVersion ? (
+          <MessagePreview
+            fileId={fileId}
+            versionId={selectedVersion.id}
+            title={displayFilename || t("viewer.file")}
+          />
         ) : isText ? (
           // Use iframe for text files
           <iframe

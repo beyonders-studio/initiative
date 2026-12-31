@@ -12,7 +12,7 @@ from pydantic import ConfigDict, Field, computed_field
 
 from app.core.file_types import FileKind, FileType, spec_of
 from app.core.identity_boundary import UPLOAD_PATH
-from app.schemas.base import LexicalState, SanitizedBaseModel
+from app.schemas.base import LexicalState, RawTextStr, SanitizedBaseModel
 from app.schemas.platform.user import UserPublic
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
@@ -182,6 +182,26 @@ class FileRead(FileSummary):
         """The editor's own type this uploaded file becomes when somebody
         converts it to edit it (``POST /files/{id}/convert``), or ``None``."""
         return spec_of(self.file_type).converts_to
+
+
+class FilePreviewRead(SanitizedBaseModel):
+    """What a saved email or web page shows."""
+
+    html: RawTextStr
+    """The email's text, or the page, as HTML. It is whatever the file says: show
+    it only in a frame that runs no scripts."""
+    subject: RawTextStr | None = None
+    """An email's subject."""
+    sender: RawTextStr | None = None
+    """Who an email says it is from."""
+    to: RawTextStr | None = None
+    """Who an email was sent to."""
+    cc: RawTextStr | None = None
+    """Who an email was copied to."""
+    sent_at: datetime | None = None
+    """When an email says it was sent."""
+    attachments: list[RawTextStr] = Field(default_factory=list)
+    """The names of the files attached to an email."""
 
 
 class FileConversionRead(SanitizedBaseModel):

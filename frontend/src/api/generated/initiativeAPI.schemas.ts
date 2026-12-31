@@ -4166,7 +4166,10 @@ export const FileType = {
   dxf: "dxf",
   step: "step",
   eml: "eml",
+  emlx: "emlx",
   msg: "msg",
+  mbox: "mbox",
+  pst: "pst",
   mhtml: "mhtml",
   webarchive: "webarchive",
   other: "other",
@@ -4256,6 +4259,7 @@ export const FileKind = {
   ebook: "ebook",
   cad: "cad",
   email: "email",
+  webpage: "webpage",
   link: "link",
   other: "other",
 } as const;
@@ -10113,6 +10117,29 @@ export interface FileListResponse {
   has_prev: boolean;
   /** What was asked for, in order. */
   items: FileSummary[];
+}
+
+/**
+ * What a saved email or web page shows.
+ */
+export interface FilePreviewRead {
+  /**
+   * The email's text, or the page, as HTML. It is whatever the file says: show
+   * it only in a frame that runs no scripts.
+   */
+  html: string;
+  /** An email's subject. */
+  subject?: string | null;
+  /** Who an email says it is from. */
+  sender?: string | null;
+  /** Who an email was sent to. */
+  to?: string | null;
+  /** Who an email was copied to. */
+  cc?: string | null;
+  /** When an email says it was sent. */
+  sent_at?: string | null;
+  /** The names of the files attached to an email. */
+  attachments?: string[];
 }
 
 export type FileReadContent = { [key: string]: unknown };

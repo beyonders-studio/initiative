@@ -500,7 +500,16 @@
     "eml": {
       "export_formats": ["file"]
     },
+    "emlx": {
+      "export_formats": ["file"]
+    },
     "msg": {
+      "export_formats": ["file"]
+    },
+    "mbox": {
+      "export_formats": ["file"]
+    },
+    "pst": {
       "export_formats": ["file"]
     },
     "mhtml": {

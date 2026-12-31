@@ -78,7 +78,11 @@ These show inside the page: YouTube, Vimeo, Loom, Figma, Miro, Google Docs, Airt
 
 ## Open, preview or download an upload
 
-Open an upload from the list. Pictures, PDFs, video, audio and plain text show right on the page. A Markdown file shows formatted, with **View source** to see the raw text. Everything else says it can't be previewed and offers a download.
+Open an upload from the list. Pictures, PDFs, video, audio and plain text show right on the page. A Markdown file shows formatted, with **View source** to see the raw text.
+
+A saved email (`.eml`, `.emlx` or `.msg`) shows its text, who sent it, who it went to, when, and the names of the files attached to it. A saved web page (`.html`, `.mht` or `.webarchive`) shows the page. Links and scripts are off in both, and pictures from the internet aren't loaded, so opening one tells its sender nothing. Download the file to open an attachment. A whole mailbox (`.mbox` or `.pst`) only downloads.
+
+Everything else says it can't be previewed and offers a download.
 
 - **Download** saves the file to your device. Anyone who can see the file can download it.
 - **Open in new tab** opens it in the browser on its own.
@@ -275,7 +279,7 @@ To make a new file a template from the start, turn on **Save as template** in **
 
 Search, filters, tags and the **Grid** and **List** views work as they do for every tool (see [Tools](tools.md)). Two filters are Files' own, under **Filters**:
 
-- **Filter by type** shows one category: documents, spreadsheets, pictures, PDFs, video, design files, 3D models, fonts, camera raw, code, e-books, CAD drawings, emails, compressed files and more.
+- **Filter by type** shows one category: documents, spreadsheets, pictures, PDFs, video, design files, 3D models, fonts, camera raw, code, e-books, CAD drawings, emails, web pages, compressed files and more.
 - **Collection** shows the files in one [collection](collections.md).
 
 ## Keep files in folders

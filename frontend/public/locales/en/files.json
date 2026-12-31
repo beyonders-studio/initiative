@@ -334,6 +334,12 @@
     "error": "Couldn't convert this file."
   },
   "viewer": {
+    "from": "From",
+    "to": "To",
+    "cc": "Cc",
+    "sent": "Sent",
+    "attachmentsInDownload": "Download the file to open them.",
+    "nothingLoaded": "Links and scripts are off, and pictures from the internet aren't loaded.",
     "openNewTab": "Open in new tab",
     "download": "Download",
     "pageCount_one": "{{count}} page",
@@ -390,6 +396,7 @@
       "code": "Code",
       "ebook": "E-book",
       "email": "Email",
+      "webpage": "Web page",
       "cad": "CAD",
       "link": "Link",
       "other": "Other"

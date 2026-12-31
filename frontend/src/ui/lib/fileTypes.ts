@@ -47,7 +47,6 @@ export const FILE_TYPE_KINDS: Record<FileType, FileKind> = {
   [FileType.flac]: FileKind.audio,
   [FileType.txt]: FileKind.text,
   [FileType.json]: FileKind.text,
-  [FileType.html]: FileKind.text,
   [FileType.zip]: FileKind.compressed,
   [FileType.tar]: FileKind.compressed,
   [FileType.gz]: FileKind.compressed,
@@ -110,9 +109,13 @@ export const FILE_TYPE_KINDS: Record<FileType, FileKind> = {
   [FileType.dxf]: FileKind.cad,
   [FileType.step]: FileKind.cad,
   [FileType.eml]: FileKind.email,
+  [FileType.emlx]: FileKind.email,
   [FileType.msg]: FileKind.email,
-  [FileType.mhtml]: FileKind.email,
-  [FileType.webarchive]: FileKind.email,
+  [FileType.mbox]: FileKind.email,
+  [FileType.pst]: FileKind.email,
+  [FileType.html]: FileKind.webpage,
+  [FileType.mhtml]: FileKind.webpage,
+  [FileType.webarchive]: FileKind.webpage,
   [FileType.other]: FileKind.other,
 };
 

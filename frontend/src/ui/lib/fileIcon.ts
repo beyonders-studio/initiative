@@ -19,6 +19,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileVideo,
+  Globe,
   ImageIcon,
   Mail,
   Palette,
@@ -75,6 +76,7 @@ const KIND_MARKS: Partial<Record<FileKind, Mark>> = {
   [FileKind.ebook]: { Icon: BookOpen, colorClass: "text-yellow-700" },
   [FileKind.cad]: { Icon: DraftingCompass, colorClass: "text-slate-600" },
   [FileKind.email]: { Icon: Mail, colorClass: "text-blue-500" },
+  [FileKind.webpage]: { Icon: Globe, colorClass: "text-purple-500" },
   [FileKind.text]: { Icon: FileText, colorClass: "text-gray-500" },
   [FileKind.link]: PLAIN,
 };
@@ -84,7 +86,6 @@ const TYPE_MARKS: Partial<Record<FileType, Mark>> = {
   [FileType.lexical]: PLAIN,
   [FileType.sheet]: { Icon: Sheet, colorClass: "text-emerald-500" },
   [FileType.md]: { Icon: FileCode, colorClass: "text-indigo-500" },
-  [FileType.html]: { Icon: FileText, colorClass: "text-purple-500" },
 };
 
 /** The type a file not yet uploaded will be drawn as, by its format's label. */

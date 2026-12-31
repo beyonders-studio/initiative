@@ -561,6 +561,26 @@ async def test_an_upload_from_before_its_format_had_a_type_takes_a_version(
     read = await client.get(url, headers=owner.headers)
     assert read.json()["file_type"] == "eml"
 
+    # It shows to whoever may read it, and a file of another type does not.
+    preview = f"{url}/versions/{resp.json()['id']}/preview"
+    shown = await client.get(preview, headers=owner.headers)
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["sender"] == "a@example.com"
+    assert "Hi" in shown.json()["html"]
+    outsider = await acting_user(
+        "member", guild_role=CommunityRole.member, guild=owner.guild
+    )
+    assert (await client.get(preview, headers=outsider.headers)).status_code == 404
+    pdf = await _upload_initial_file_doc(client, owner, initiative=owner.initiative)
+    [version] = (
+        await client.get(owner.g(f"/files/{pdf['id']}/versions"), headers=owner.headers)
+    ).json()["items"]
+    refused = await client.get(
+        owner.g(f"/files/{pdf['id']}/versions/{version['id']}/preview"),
+        headers=owner.headers,
+    )
+    assert refused.json()["code"] == "FILE_INVALID_FILE"
+
 
 async def test_a_video_takes_one_frame_from_a_writer_as_its_thumbnail(
     client: AsyncClient, session: AsyncSession, acting_user

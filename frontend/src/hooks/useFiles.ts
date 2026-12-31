@@ -22,6 +22,7 @@ import {
   uploadFileVersion,
   useListFileVersions,
   useReadFileConversion,
+  useReadFilePreview,
 } from "@/api/generated/files/files";
 import type {
   FileConversionRead,
@@ -283,6 +284,15 @@ export const useFileConversion = (fileId: number, options?: QueryOpts<FileConver
   return useReadFileConversion(communityId, fileId, {
     // Read again each time it is asked: a newer version has its own.
     query: { staleTime: 0, refetchOnWindowFocus: false, ...options },
+  });
+};
+
+/** What a version of a saved email or web page shows. A version never changes,
+ *  so it is read once. */
+export const useFilePreview = (fileId: number, versionId: number) => {
+  const communityId = useActiveCommunityId();
+  return useReadFilePreview(communityId, fileId, versionId, {
+    query: { staleTime: Number.POSITIVE_INFINITY, retry: false },
   });
 };
 
