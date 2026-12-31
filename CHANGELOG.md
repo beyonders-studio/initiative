@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Comment on words.** People who can edit a document or wiki page select words and pick **Insert** › **Comment**. The conversation sits beside the words in the margin until someone resolves it, and **Review** › **Resolved comments** brings it back.
 - **A Review tab.** In a document or wiki page, **Review** steps through suggestions and comments with **Next** and **Previous**, and **Accept** or **Reject** moves you on to the next suggestion. **Accept all** and **Reject all** are there too.
-- **Sixty fonts.** Documents, spreadsheets, themes and brands have 53 more, Calibri, Cambria, Roboto, Open Sans and Merriweather among them. Lines break in the same places on every device, in PDFs and in files you bring in.
+- **Sixty fonts to choose from.** Documents, spreadsheets, themes and brands have 53 more, Calibri, Cambria, Roboto, Open Sans and Merriweather among them. Lines break in the same places on every device, in PDFs and in files you bring in.
+
+  ![The font menu open over a document: the theme's Heading and Body fonts, then a list of every font, each name drawn in its font](docs/images/releases/font-list.webp)
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
   ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)
