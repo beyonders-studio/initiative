@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.
+- **Columns print without outlines.** A PDF leaves out the dashed lines the editor draws around columns.
+- **Tables stay on the page.** Dragging a column's edge stops at the page's edge, and in a table that fills the page the next column gives up the room.
 - **Find no longer hides Fullscreen.** In a narrow document or sheet, an empty find box closes when you click back into the page, bringing back undo, redo and Fullscreen.
 - **Wide shapes fit the text.** A shape wider than the text shrinks to fit, as a picture does, beside **Layers** and **Format** and on a phone.
 - **Layers and Format stay docked.** On a mid-sized screen, the panel stays beside your document.
