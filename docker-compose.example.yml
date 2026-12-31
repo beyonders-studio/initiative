@@ -9,8 +9,57 @@
 # Left unset, APP_URL is http://localhost:8173, for trying it out.
 
 services:
+  # Moves the database to the PostgreSQL version `db` names, before `db` starts.
+  # It does nothing for a new database or one already there. An older one is
+  # copied to ./backups first, and put back from that copy if the upgrade fails.
+  # Keep its version the same as `db`'s.
+  db-upgrade:
+    image: pgautoupgrade/pgautoupgrade:18-trixie@sha256:4009d0f1d0c67c15009feacd67cc1922b2dad6a02481e8814952e942cae9fff9
+    network_mode: none
+    # Stopping waits for an upgrade in progress rather than cutting it off.
+    stop_grace_period: 1h
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-initiative}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set - generate with openssl rand -hex 32}
+      POSTGRES_DB: ${POSTGRES_DB:-initiative}
+      PGAUTO_ONESHOT: "yes"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./backups:/backups
+    entrypoint: ["bash", "-euo", "pipefail", "-c"]
+    command:
+      - |
+        stop() { echo "$$1" >&2; exit 1; }
+        cd /var/lib/postgresql
+        target=$${PGTARGET%%.*}
+        if compgen -G '*/upgrade_in_progress.lock' >/dev/null; then
+          stop "An upgrade was cut off. Restore the newest backups/before-postgres-$$target-*.tar.gz: see Upgrading PostgreSQL in the docs."
+        fi
+        # 17 and older fill the volume itself; newer ones, <version>/docker.
+        data=.
+        [ -s PG_VERSION ] || data=$$(ls -d [0-9]*/docker 2>/dev/null | sort -n | tail -n 1) || true
+        [ -s "$$data/PG_VERSION" ] || exit 0
+        version=$$(cat "$$data/PG_VERSION")
+        [ "$$version" != "$$target" ] || exit 0
+        [ "$$version" -lt "$$target" ] || stop "The database is PostgreSQL $$version, newer than the $$target this file names."
+        # Left by a running server, or one that was killed.
+        [ ! -e "$$data/postmaster.pid" ] || stop "PostgreSQL $$version didn't shut down. Start it with your previous compose file, run docker compose down, and try again."
+        umask 077
+        copy=/backups/before-postgres-$$target-$$(date -u +%Y-%m-%dT%H%M%SZ).tar.gz
+        echo "Copying the PostgreSQL $$version database to $$copy"
+        if ! tar -czf "$$copy.partial" .; then
+          rm -f "$$copy.partial"
+          stop "The copy failed, so nothing was upgraded. Is the disk full?"
+        fi
+        mv "$$copy.partial" "$$copy"
+        if ! docker-entrypoint.sh postgres; then
+          find . -mindepth 1 -delete
+          tar -xzf "$$copy" || stop "The upgrade failed, and so did putting the database back. It is whole in $$copy."
+          stop "The upgrade failed. The database is back as it was, on PostgreSQL $$version."
+        fi
+
   db:
-    image: postgres:17
+    image: postgres:18
     container_name: initiative-db
     restart: unless-stopped
     # Docker keeps this container's output in a file on disk. These lines cap
@@ -27,7 +76,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set - generate with openssl rand -hex 32}
       POSTGRES_DB: ${POSTGRES_DB:-initiative}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
+    depends_on:
+      db-upgrade:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
       interval: 5s

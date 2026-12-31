@@ -78,7 +78,7 @@ jobs:
           printf 'POSTGRES_PASSWORD=%s\nSECRET_KEY=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > .env
           # Postgres from its registry; the app only as tagged above, never
           # the published image of that name.
-          docker compose pull db
+          docker compose pull db db-upgrade
           docker compose up -d --pull never
           for _ in $(seq 1 90); do
             if curl -fs http://localhost:8173/api/v1/readyz | grep -q '"status":"ok"'; then exit 0; fi

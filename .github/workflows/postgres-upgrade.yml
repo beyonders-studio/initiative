@@ -1,0 +1,68 @@
+name: Postgres Upgrade
+
+# Moves a release's database to a newer PostgreSQL the way a self-hoster does,
+# by taking docker-compose.example.yml and starting it
+# (backend/scripts/upgrade_postgres.py). Nightly calls it, and it runs on the
+# pull requests that touch it.
+
+on:
+  workflow_call:
+  pull_request:
+    branches: [dev]
+    paths:
+      - docker-compose.example.yml
+      - backend/scripts/upgrade_postgres.py
+      - backend/scripts/upgrade_from_release.py
+      - .github/workflows/postgres-upgrade.yml
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Postgres ${{ matrix.from }} to ${{ matrix.to }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { from: 17, to: 18 }
+          - { from: 17, to: 19 }
+          - { from: 18, to: 19 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every release tag: the check boots the newest one.
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-backend
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Read the version, and name today for the package refresh
+        id: build
+        run: |
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: Build this tree's image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          # Read only, as upgrade.yml reads it.
+          build-args: |
+            VERSION=${{ steps.build.outputs.version }}
+            APT_REFRESH=${{ steps.build.outputs.day }}
+          cache-from: type=gha,scope=docker-build-linux-amd64
+          load: true
+          tags: initiative:ci
+
+      - name: Upgrade PostgreSQL
+        env:
+          FROM: ${{ matrix.from }}
+          TO: ${{ matrix.to }}
+        run: |
+          cd backend
+          uv run python scripts/upgrade_postgres.py --image initiative:ci --from "$FROM" --to "$TO"

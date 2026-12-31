@@ -45,7 +45,8 @@ A proxy on the same machine or your LAN, or Cloudflare in front of it, needs not
 
 | Service | Image | Holds |
 |---|---|---|
-| `db` | `postgres:17` | The database, in the Docker volume `postgres_data`. Compose waits for `pg_isready` before starting the app. |
+| `db-upgrade` | `pgautoupgrade/pgautoupgrade:18-trixie` | Nothing. It runs before `db` and exits, having [moved an older database](backups-and-updates.md#upgrading-postgresql) to the PostgreSQL version `db` names if there was one. It has no network. |
+| `db` | `postgres:18` | The database, in the Docker volume `postgres_data`. Compose waits for `pg_isready` before starting the app. |
 | `initiative` | `ghcr.io/beyonders-studio/initiative:latest` | The app on port `8173`. Uploads go to `./uploads` beside the compose file, mounted at `/app/uploads`. |
 
 Initiative is tested on PostgreSQL 17, 18 and 19. Each container keeps its last 50 MB of output on disk, in five 10 MB files.

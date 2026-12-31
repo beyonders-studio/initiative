@@ -55,7 +55,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 REPO = BACKEND.parent
 VERSIONS = BACKEND / "alembic" / "versions"
 BASELINE_SQL = BACKEND / "alembic" / "baseline"
-POSTGRES_IMAGE = "postgres:17"
+POSTGRES_IMAGE = "postgres:18"
 OWNER = "initiative"
 DATABASE = "initiative"
 #: The login that runs the migrations, and so owns what they make.

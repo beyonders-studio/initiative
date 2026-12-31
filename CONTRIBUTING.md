@@ -40,7 +40,7 @@ If you prefer not to use VS Code tasks, you can start each service by hand.
 
 - Python 3.14 and [uv](https://docs.astral.sh/uv/)
 - Node.js 26.12.1+ with pnpm
-- PostgreSQL 17
+- PostgreSQL 18
 
 #### Backend
 

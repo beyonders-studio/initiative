@@ -40,7 +40,7 @@ jobs:
     # fresh install of this tree, compared once both are built.
     services:
       upgraded:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: initiative
           POSTGRES_PASSWORD: initiative
@@ -52,7 +52,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       fresh:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: initiative
           POSTGRES_PASSWORD: initiative
