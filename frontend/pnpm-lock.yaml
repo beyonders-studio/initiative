@@ -296,8 +296,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource-variable/gelasio':
-        specifier: ^5.3.0
-        version: 5.3.0
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/ibm-plex-sans':
         specifier: ^5.3.1
         version: 5.3.1
@@ -1360,8 +1360,8 @@ packages:
   '@fontsource-variable/fira-code@5.3.1':
     resolution: {integrity: sha512-oAo260uOuppbU9jM3fHISk7EFMiV2Rl9s1Lfd5NGVS9yJIUAjdtraTTz1iCL/glrum7T8oWOuiqj2MnoSdBIrg==}
 
-  '@fontsource-variable/gelasio@5.3.0':
-    resolution: {integrity: sha512-RUfwJwntddu2U1e4B+ric2wxp0knkN501+7xYbec5Uo97wwPVfCAcK4AfQaB9xhi4S+4onQbbB5VVVC7MOHz/A==}
+  '@fontsource-variable/gelasio@5.3.1':
+    resolution: {integrity: sha512-by0WWsNXT5/QVA3tIf0T8hvdog4fMfVee/bEMmnhL+eyO27lnZW61Bxc+MI6HoTJM78w7aR8F/uSsOZ2l19jAg==}
 
   '@fontsource-variable/ibm-plex-sans@5.3.1':
     resolution: {integrity: sha512-q1+RXYULMId4Bi579nef8g5v1frmpfniMguOQrVzENha/xDrXlwP2WNl6hkZuNm0lLfHKHIaxVpZX85TKnaoyw==}
@@ -6896,7 +6896,7 @@ snapshots:
 
   '@fontsource-variable/fira-code@5.3.1': {}
 
-  '@fontsource-variable/gelasio@5.3.0': {}
+  '@fontsource-variable/gelasio@5.3.1': {}
 
   '@fontsource-variable/ibm-plex-sans@5.3.1': {}
 
