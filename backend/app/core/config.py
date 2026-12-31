@@ -351,6 +351,7 @@ DATABASE_LOGINS: tuple[tuple[str, str], ...] = (
     ("DATABASE_URL_APP", "app_user"),
     ("DATABASE_URL_ADMIN", "app_admin"),
     ("DATABASE_URL_BACKUP", "app_backup"),
+    ("DATABASE_URL_AUDIT_EXPORT", "app_audit_exporter"),
 )
 
 
@@ -418,6 +419,12 @@ class Settings(BaseSettings):
     # writes none. With named logins it is optional, and without it there is no
     # daily dump.
     DATABASE_URL_BACKUP: str = ""
+    # The login the audit log's exporter runs as (app_audit_exporter), so the
+    # bootstrap can give it its password. The app never connects as it.
+    DATABASE_URL_AUDIT_EXPORT: str = ""
+    # Whether this deployment runs the exporter (app.audit_export). Off, no
+    # community is offered an export of its audit log.
+    AUDIT_EXPORT_ENABLED: bool = False
     # The database owner, used once at startup to apply the prerequisites the
     # logins above cannot create for themselves: the logins themselves,
     # and the guild-search match operator (see app.db.bootstrap). The
@@ -616,7 +623,11 @@ class Settings(BaseSettings):
         if has_plugin:
             self._check_query_login()
             return self
-        for stray in ("DATABASE_URL_BOOTSTRAP", "DATABASE_URL_BACKUP"):
+        for stray in (
+            "DATABASE_URL_BOOTSTRAP",
+            "DATABASE_URL_BACKUP",
+            "DATABASE_URL_AUDIT_EXPORT",
+        ):
             if getattr(self, stray):
                 raise ValueError(
                     f"{stray} is set without DATABASE_URL_APP and "

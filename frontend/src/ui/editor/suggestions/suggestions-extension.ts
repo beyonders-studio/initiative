@@ -14,6 +14,14 @@
 
 import { effect, signal } from "@lexical/extension";
 import { TOGGLE_LINK_COMMAND } from "@lexical/link";
+import {
+  INSERT_CHECK_LIST_COMMAND,
+  INSERT_ORDERED_LIST_COMMAND,
+  INSERT_UNORDERED_LIST_COMMAND,
+  REMOVE_LIST_COMMAND,
+  UPDATE_LIST_START_COMMAND,
+} from "@lexical/list";
+import type { HeadingTagType } from "@lexical/rich-text";
 import { $dfs, mergeRegister } from "@lexical/utils";
 import {
   $getEditor,
@@ -37,6 +45,7 @@ import {
   DROP_COMMAND,
   defineExtension,
   type EditorState,
+  type ElementNode,
   FORMAT_ELEMENT_COMMAND,
   FORMAT_TEXT_COMMAND,
   INDENT_CONTENT_COMMAND,
@@ -60,10 +69,24 @@ import {
   TextNode,
 } from "lexical";
 
+import {
+  drawSpacingOn,
+  ParagraphSpacingExtension,
+} from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { TitleExtension } from "@/ui/editor/extensions/title-extension";
 import { TEXT_BLOCKS } from "@/ui/editor/nodes/text-blocks";
 import { getUserHue } from "@/ui/lib/userColor";
 
+import {
+  $lookOf,
+  $restyleOf,
+  type BlockLook,
+  isListLook,
+  type LookType,
+  lookBefore,
+  movesInLists,
+  type Restyle,
+} from "./block-look";
 import {
   $clearSuggestion,
   $suggestBreak,
@@ -72,6 +95,7 @@ import {
   $suggestFormat,
   $suggestFormatting,
   $suggestionAtSelection,
+  $suggestionIdsOf,
   $suggestionOf,
   $suggestLineBreak,
   $suggestRemovingSelection,
@@ -107,14 +131,14 @@ export interface WordComment {
   settles: boolean;
 }
 
-/** Change how the selected words look, with the edit that does it. Taken only
+/** Change how the selection looks, with the edit that does it. Taken only
  *  while suggesting, which makes a suggestion of it: `$editFormatting`. */
 const EDIT_FORMATTING_COMMAND: LexicalCommand<() => void> =
   createCommand("EDIT_FORMATTING_COMMAND");
 
-/** Runs `edit`, which changes how the selected words look, as a suggestion
- *  while suggesting. Every such edit but a format's own command goes through
- *  here. */
+/** Runs `edit`, which changes how the selected words or paragraphs look, as a
+ *  suggestion while suggesting. Every such edit but one a command of
+ *  Lexical's makes goes through here. */
 export function $editFormatting(edit: () => void): void {
   if (!$getEditor().dispatchCommand(EDIT_FORMATTING_COMMAND, edit)) edit();
 }
@@ -128,13 +152,54 @@ export const COMMENT_ON_SELECTION_COMMAND: LexicalCommand<void> = createCommand(
   "COMMENT_ON_SELECTION_COMMAND"
 );
 
-/** Draws one node's suggestion, and the comments on it that are `shown`,
- *  onto its element. */
+/** The classes the theme draws a text style with. */
+function styleClasses(editor: LexicalEditor, type: LookType): string[] {
+  const { heading, quote, paragraph, title, subtitle } = editor._config.theme;
+  const classes =
+    heading?.[type as HeadingTagType] ??
+    { quote, paragraph, title: title as string, subtitle: subtitle as string }[type as "quote"];
+  return classes?.split(" ") ?? [];
+}
+
+/** The blocks drawn in Viewing as they were, with the look each is drawn in. */
+const drawnAsWas = new WeakMap<HTMLElement, BlockLook>();
+
+/** Draws a block whose change of look is suggested as it was, or as it is
+ *  again. One suggested into a list or out of one is another element, which
+ *  cannot be drawn as what it was: it stays as suggested. */
+function drawLook(
+  editor: LexicalEditor,
+  dom: HTMLElement,
+  block: ElementNode,
+  restyle: Restyle | null
+) {
+  const now = $lookOf(block);
+  const before = restyle && lookBefore(now, restyle.was);
+  const was = before && !movesInLists(now, before) ? before : null;
+  if (was === null && !drawnAsWas.has(dom)) return;
+  const look = was ?? now;
+  dom.classList.remove(...styleClasses(editor, (drawnAsWas.get(dom) ?? now).type));
+  dom.classList.remove(...styleClasses(editor, now.type));
+  dom.classList.add(...styleClasses(editor, look.type));
+  dom.style.textAlign = look.align ?? "";
+  if (!isListLook(look)) {
+    dom.style.paddingInlineStart = look.indent
+      ? `calc(${look.indent} * var(--lexical-indent-base-value, 40px))`
+      : "";
+  }
+  drawSpacingOn(dom, look);
+  if (was) drawnAsWas.set(dom, was);
+  else drawnAsWas.delete(dom);
+}
+
+/** Draws one node's suggestions, and the comments on it that are `shown`,
+ *  onto its element: as it was, where the suggestions are `hidden`. */
 function decorate(
   editor: LexicalEditor,
   node: LexicalNode,
   chosen: string | null,
-  shown: (id: string) => boolean
+  shown: (id: string) => boolean,
+  hidden: boolean
 ) {
   const dom = editor.getElementByKey(node.getKey());
   if (dom === null) return;
@@ -173,6 +238,15 @@ function decorate(
     else dom.style.removeProperty(`--was-${style}`);
   }
   if ($isElementNode(node)) {
+    const restyle = $restyleOf(node);
+    dom.classList.toggle("restyled", restyle !== null);
+    dom.classList.toggle("restyled-chosen", restyle !== null && restyle.id === chosen);
+    if (restyle === null) dom.style.removeProperty("--restyle-hue");
+    else {
+      dom.style.setProperty("--restyle-hue", String(getUserHue(restyle.by)));
+      dom.dataset.suggestion ??= restyle.id;
+    }
+    drawLook(editor, dom, node, hidden ? restyle : null);
     // The break after this block is drawn at its end, in the colour of
     // whoever suggested it.
     const next = node.getNextSibling();
@@ -191,12 +265,21 @@ function decorate(
 /** Commands that change the document in ways a suggestion cannot carry,
  *  turned away while suggesting. */
 const REFUSED: readonly LexicalCommand<unknown>[] = [
-  FORMAT_ELEMENT_COMMAND,
-  INDENT_CONTENT_COMMAND,
-  OUTDENT_CONTENT_COMMAND,
   INSERT_TAB_COMMAND,
   SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
   TOGGLE_LINK_COMMAND,
+] as LexicalCommand<unknown>[];
+
+/** Commands that change how paragraphs look, each made a suggestion of. */
+const RESTYLING: readonly LexicalCommand<unknown>[] = [
+  FORMAT_ELEMENT_COMMAND,
+  INDENT_CONTENT_COMMAND,
+  OUTDENT_CONTENT_COMMAND,
+  INSERT_CHECK_LIST_COMMAND,
+  INSERT_ORDERED_LIST_COMMAND,
+  INSERT_UNORDERED_LIST_COMMAND,
+  REMOVE_LIST_COMMAND,
+  UPDATE_LIST_START_COMMAND,
 ] as LexicalCommand<unknown>[];
 
 /** Takes every gesture that changes text and makes it a suggestion by `by`. */
@@ -208,6 +291,22 @@ function registerSuggesting(editor: LexicalEditor, by: number) {
     act();
     return true;
   };
+  // The command goes round again to whatever it is that does it.
+  let restyling = false;
+  const restyle = (command: LexicalCommand<unknown>) =>
+    critical(command, (payload) => {
+      if (restyling) return false;
+      return prevented(null, () =>
+        $suggestFormatting(by, () => {
+          restyling = true;
+          try {
+            editor.dispatchCommand(command, payload);
+          } finally {
+            restyling = false;
+          }
+        })
+      );
+    });
   return mergeRegister(
     critical(BEFORE_INPUT_COMMAND, (event) => {
       // Typing, which the editor would otherwise leave to the browser.
@@ -277,7 +376,10 @@ function registerSuggesting(editor: LexicalEditor, by: number) {
     critical(FORMAT_TEXT_COMMAND, (format) =>
       SUGGESTED_FORMATS.some((each) => each === format) ? $suggestFormat(by, format) : true
     ),
-    critical(EDIT_FORMATTING_COMMAND, (edit) => $suggestFormatting(by, edit)),
+    critical(EDIT_FORMATTING_COMMAND, (edit) =>
+      prevented(null, () => $suggestFormatting(by, edit))
+    ),
+    ...RESTYLING.map(restyle),
     critical(KEY_TAB_COMMAND, (event) => prevented(event, () => {})),
     critical(DROP_COMMAND, (event) => prevented(event, () => {})),
     critical(DRAGSTART_COMMAND, (event) => prevented(event, () => {})),
@@ -299,7 +401,7 @@ export const SuggestionsExtension = defineExtension({
   name: "@initiative/suggestions",
   // It listens to every block a break can come before, Title and Subtitle
   // among them.
-  dependencies: [TitleExtension],
+  dependencies: [TitleExtension, ParagraphSpacingExtension],
   build: () => ({
     mode: signal<SuggestionMode>("editing"),
     /** Who is writing, by user id: what they suggest is theirs. */
@@ -328,12 +430,13 @@ export const SuggestionsExtension = defineExtension({
       const comment = wordComments.peek().get(id);
       return comment ? !comment.resolved || resolvedShown.peek() : id === drafting.peek();
     };
+    const isHidden = () => mode.peek() === "viewing" && !shown.peek();
     const decorateAll = (keys: Iterable<NodeKey>) =>
       editor.getEditorState().read(() => {
         const picked = chosen.peek();
         for (const key of keys) {
           const node = $getNodeByKey(key);
-          if (node !== null) decorate(editor, node, picked, commentShown);
+          if (node !== null) decorate(editor, node, picked, commentShown, isHidden());
         }
       });
     const onMutation = (
@@ -425,10 +528,11 @@ export const SuggestionsExtension = defineExtension({
         const picked = chosen.value;
         // Read so a conversation opened, resolved or started draws again.
         void [wordComments.value, resolvedShown.value, drafting.value];
+        const hidden = mode.value === "viewing" && !shown.value;
         editor.getEditorState().read(() => {
           for (const { node } of $dfs()) {
-            if ($suggestionOf(node) !== null || $commentsOf(node).length > 0) {
-              decorate(editor, node, picked, commentShown);
+            if ($suggestionIdsOf(node).length > 0 || $commentsOf(node).length > 0) {
+              decorate(editor, node, picked, commentShown, hidden);
             }
           }
         });

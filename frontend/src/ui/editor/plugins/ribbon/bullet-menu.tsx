@@ -9,15 +9,11 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
-import {
-  $bullet,
-  $selectedBulletList,
-  $selectedList,
-  $setBullet,
-  type Bullet,
-} from "@/ui/editor/extensions/list-extension";
+import { $selectedBulletList, $selectedList } from "@/ui/editor/extensions/list-extension";
+import { $bullet, $setBullet, type Bullet } from "@/ui/editor/nodes/list-markers";
 import { SymbolGallery } from "@/ui/editor/plugins/picker/symbol-picker-plugin";
 import { type HostPicture, usePictureChoices } from "@/ui/editor/plugins/ribbon/picture-choices";
+import { $editFormatting } from "@/ui/editor/suggestions/suggestions-extension";
 import { host } from "@/ui/host";
 import { RibbonChoices, RibbonMenu, RibbonSubmenu } from "@/ui/ribbon";
 
@@ -47,8 +43,10 @@ export function BulletMenu({ pictures }: { pictures: readonly HostPicture[] }) {
 
   const mark = (bullet: Bullet | undefined) =>
     activeEditor.update(() => {
-      const list = $selectedBulletList();
-      if (list) $setBullet(list, bullet);
+      $editFormatting(() => {
+        const list = $selectedBulletList();
+        if (list) $setBullet(list, bullet);
+      });
     });
   const sources = usePictureChoices(pictures, {
     multiple: false,
@@ -64,8 +62,10 @@ export function BulletMenu({ pictures }: { pictures: readonly HostPicture[] }) {
       upload(file).then(
         (src) =>
           activeEditor.update(() => {
-            const list = key ? $getNodeByKey(key) : $selectedBulletList();
-            if ($isListNode(list)) $setBullet(list, { src });
+            $editFormatting(() => {
+              const list = key ? $getNodeByKey(key) : $selectedBulletList();
+              if ($isListNode(list)) $setBullet(list, { src });
+            });
           }),
         () => host.toast.error(t("pictureNotAdded"))
       );

@@ -318,6 +318,7 @@ SHARED_ROLES = frozenset(
     {
         "app_guild_base",
         "app_guild_base_ro",
+        "app_audit_exporter",
         "app_billing_log",
         "app_dm_reader",
         "app_membership_log",
@@ -491,6 +492,40 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             # A guest's standing reads their own, as anyone's does.
             guest_base=frozenset({SELECT}),
         ),
+    ),
+    # A superadmin's requests for the audit log's entries about their community,
+    # answered by a process that serves no community (app.audit_export).
+    "audit_exports": SharedTable(
+        rls=TableRls(
+            policies=(
+                Policy(
+                    "audit_exports_exporter",
+                    ALL,
+                    ("app_audit_exporter",),
+                    using=OPEN,
+                ),
+                Policy(
+                    "audit_exports_seat_read",
+                    SELECT,
+                    ("app_superadmin",),
+                    using=seat("guild_id"),
+                ),
+                # Asked for by somebody who holds the seat as a member, for
+                # themselves; a lent seat asks for none.
+                Policy(
+                    "audit_exports_seat_insert",
+                    INSERT,
+                    ("app_superadmin",),
+                    check=(
+                        f"{seat('guild_id')} AND {GUILD_ADMIN}"
+                        f" AND {own_row('requested_by_id')} AND status = 'pending'"
+                    ),
+                ),
+            ),
+        ),
+        # The exporter's verbs are its own: SELECT, and UPDATE of how a request
+        # went, by column.
+        grants=Grants(app_superadmin=frozenset({SELECT, INSERT})),
     ),
     # An announcement's pictures. Deployment-wide, like the announcement.
     "announcement_images": SharedTable(
@@ -729,6 +764,14 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     "community_rules": SharedTable(
         rls=TableRls(
             policies=(
+                # What the audit log's exporter asks before it answers, by column
+                # grant (20261230_0683).
+                Policy(
+                    "audit_exporter_read",
+                    SELECT,
+                    ("app_audit_exporter",),
+                    using="key = 'audit_export'",
+                ),
                 # Before routing and on the platform path: the communities the
                 # reader belongs to (a sign-in reads every one it is in).
                 Policy(
@@ -1317,6 +1360,11 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     "guild_memberships": SharedTable(
         rls=TableRls(
             policies=(
+                # What the audit log's exporter asks before it answers, by column
+                # grant (20261230_0683).
+                Policy(
+                    "audit_exporter_read", SELECT, ("app_audit_exporter",), using=OPEN
+                ),
                 Policy(
                     "billing_membership_select",
                     SELECT,
@@ -1564,6 +1612,11 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     "guilds": SharedTable(
         rls=TableRls(
             policies=(
+                # What the audit log's exporter asks before it answers, by column
+                # grant (20261230_0683).
+                Policy(
+                    "audit_exporter_read", SELECT, ("app_audit_exporter",), using=OPEN
+                ),
                 # The change log's writer asks whether a community is still
                 # there (20261021_0532).
                 Policy("billing_log_read", SELECT, ("app_billing_log",), using=OPEN),
@@ -2218,6 +2271,11 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     "users": SharedTable(
         rls=TableRls(
             policies=(
+                # What the audit log's exporter asks before it answers, by column
+                # grant (20261230_0683).
+                Policy(
+                    "audit_exporter_read", SELECT, ("app_audit_exporter",), using=OPEN
+                ),
                 Policy("dm_reader_read", SELECT, ("app_dm_reader",), using=OPEN),
                 Policy("users_app_user_read", SELECT, ("app_user",), using=OPEN),
                 Policy(
@@ -2785,7 +2843,22 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     ),
     # The addresses an account signs in with.
     "user_emails": SharedTable(
-        rls=FORCED_NO_POLICY,
+        rls=TableRls(
+            policies=(
+                # The audit log's exporter mails a community's superadmins, and
+                # reads nobody else's address (20261230_0683).
+                Policy(
+                    "audit_exporter_read",
+                    SELECT,
+                    ("app_audit_exporter",),
+                    using=(
+                        "EXISTS (SELECT 1 FROM guild_memberships m"
+                        " WHERE m.user_id = user_emails.user_id"
+                        " AND m.role::text = 'superadmin')"
+                    ),
+                ),
+            )
+        ),
         grants=Grants(
             # resolving an address to an account is a pre-auth lookup, like a session
             app_admin=DML,

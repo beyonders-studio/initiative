@@ -237,7 +237,7 @@ export function Plugins({
   const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
   const suggesting = mode === "suggesting";
   // What edits the document's structure, closed while it is read or suggested
-  // in: a suggestion carries words, breaks and four formats.
+  // in: a suggestion carries words, breaks and how they look.
   const editing = !readOnly && mode === "editing";
   const [editor] = useLexicalComposerContext();
   // The typesetting half of the toolbar. A document is a place to typeset; a

@@ -21,6 +21,9 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AuditExportCreate,
+  AuditExportRead,
+  AuditExportState,
   BillingPortalHandoffResponse,
   BodySetCommunityBanner,
   BodySetCommunityBrandFont,
@@ -3837,6 +3840,224 @@ export const useDenyCommunityJoinRequest = <TError = ErrorType<Problem>, TContex
   TContext
 > => {
   return useMutation(getDenyCommunityJoinRequestMutationOptions(options), queryClient);
+};
+/**
+ * Whether the community can export its audit log, and how its last export
+ * went. For its superadmins.
+ * @summary Read audit export
+ */
+export const readAuditExport = (
+  communityId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<AuditExportState>(
+    { url: `/api/v1/communities/${communityId}/audit-export`, method: "GET", signal },
+    options
+  );
+};
+
+export const getReadAuditExportQueryKey = (communityId: number) => {
+  return [`/api/v1/communities/${communityId}/audit-export`] as const;
+};
+
+export const getReadAuditExportQueryOptions = <
+  TData = Awaited<ReturnType<typeof readAuditExport>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readAuditExport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadAuditExportQueryKey(communityId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readAuditExport>>> = ({ signal }) =>
+    readAuditExport(communityId, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: communityId !== null && communityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof readAuditExport>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ReadAuditExportQueryResult = NonNullable<Awaited<ReturnType<typeof readAuditExport>>>;
+export type ReadAuditExportQueryError = ErrorType<Problem>;
+
+export function useReadAuditExport<
+  TData = Awaited<ReturnType<typeof readAuditExport>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readAuditExport>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readAuditExport>>,
+          TError,
+          Awaited<ReturnType<typeof readAuditExport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadAuditExport<
+  TData = Awaited<ReturnType<typeof readAuditExport>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readAuditExport>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readAuditExport>>,
+          TError,
+          Awaited<ReturnType<typeof readAuditExport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadAuditExport<
+  TData = Awaited<ReturnType<typeof readAuditExport>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readAuditExport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read audit export
+ */
+
+export function useReadAuditExport<
+  TData = Awaited<ReturnType<typeof readAuditExport>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readAuditExport>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadAuditExportQueryOptions(communityId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Ask for the audit log's entries about the community between two times.
+ *
+ * It can take a while. Whoever asks gets an email with a link when the file is
+ * ready, and only they can download it. A community has one export at a time.
+ * @summary Request audit export
+ */
+export const requestAuditExport = (
+  communityId: number,
+  auditExportCreate: BodyType<AuditExportCreate>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<AuditExportRead>(
+    {
+      url: `/api/v1/communities/${communityId}/audit-export`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: auditExportCreate,
+      signal,
+    },
+    options
+  );
+};
+
+export const getRequestAuditExportMutationKey = () => ["requestAuditExport"] as const;
+
+export const getRequestAuditExportMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestAuditExport>>,
+    TError,
+    RequestAuditExportMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestAuditExport>>,
+  TError,
+  RequestAuditExportMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRequestAuditExportMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestAuditExport>>,
+    RequestAuditExportMutationVariables
+  > = (props) => {
+    const { communityId, data } = props ?? {};
+
+    return requestAuditExport(communityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestAuditExportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestAuditExport>>
+>;
+export type RequestAuditExportMutationBody = BodyType<AuditExportCreate>;
+export type RequestAuditExportMutationError = ErrorType<Problem>;
+export type RequestAuditExportMutationVariables = {
+  communityId: number;
+  data: BodyType<AuditExportCreate>;
+};
+
+/**
+ * @summary Request audit export
+ */
+export const useRequestAuditExport = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof requestAuditExport>>,
+      TError,
+      RequestAuditExportMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof requestAuditExport>>,
+  TError,
+  RequestAuditExportMutationVariables,
+  TContext
+> => {
+  return useMutation(getRequestAuditExportMutationOptions(options), queryClient);
 };
 /**
  * The community's brand colors and fonts, by role. Read on the

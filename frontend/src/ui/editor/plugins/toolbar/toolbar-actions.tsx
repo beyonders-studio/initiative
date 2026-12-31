@@ -112,12 +112,7 @@ import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-too
 import { WrapIcon } from "@/ui/editor/editor-ui/format-controls";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { $removeColumns } from "@/ui/editor/extensions/layout-extension";
-import {
-  $selectedList,
-  $setNumberFormat,
-  LIST_SHORTCUT_KEYS,
-  NUMBER_FORMATS,
-} from "@/ui/editor/extensions/list-extension";
+import { $selectedList, LIST_SHORTCUT_KEYS } from "@/ui/editor/extensions/list-extension";
 import {
   $selectedTextBlocks,
   $setSpacing,
@@ -142,6 +137,7 @@ import {
 } from "@/ui/editor/layers";
 import { $canWrap, $getFormat, WRAP_MODES } from "@/ui/editor/nodes/format-state";
 import { $isLayoutContainerNode } from "@/ui/editor/nodes/layout-container-node";
+import { $setNumberFormat, NUMBER_FORMATS } from "@/ui/editor/nodes/list-markers";
 import {
   $createSubtitleNode,
   $createTitleNode,
@@ -243,7 +239,7 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
     activeEditor.update(() => {
       const selection = $getSelection();
       if ($isRangeSelection(selection)) {
-        $setBlocksType(selection, () => $createParagraphNode());
+        $editFormatting(() => $setBlocksType($getSelection(), () => $createParagraphNode()));
       }
     });
   }, [activeEditor]);
@@ -258,7 +254,7 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
     }
     setBlockType(type);
     const toBlock = (create: () => ElementNode) =>
-      activeEditor.update(() => $setBlocksType($getSelection(), create));
+      activeEditor.update(() => $editFormatting(() => $setBlocksType($getSelection(), create)));
     switch (type) {
       case "paragraph":
         toParagraph();
@@ -341,7 +337,7 @@ export const useNumberFormatActions = (): EditorAction[] => {
     run: () =>
       activeEditor.update(() => {
         const list = $selectedList();
-        if (list) $setNumberFormat(list, format);
+        if (list) $editFormatting(() => $setNumberFormat(list, format));
       }),
   }));
 };
@@ -411,60 +407,62 @@ export const useSubSuperActions = (): EditorAction[] => {
 
 /** Strip every style and format from the selection, its paragraphs' spacing
  *  and indents included, back to plain body text. */
+const $clearFormatting = () => {
+  const selection = $getSelection();
+  if (!($isRangeSelection(selection) || $isTableSelection(selection))) return;
+
+  const anchor = selection.anchor;
+  const focus = selection.focus;
+  const nodes = selection.getNodes();
+  const extractedNodes = selection.extract();
+
+  if (anchor.key === focus.key && anchor.offset === focus.offset) return;
+
+  // Every paragraph it touches, an empty one between them included.
+  for (const block of $selectedTextBlocks()) {
+    $setSpacing(block, {
+      lineSpacing: undefined,
+      spaceBefore: undefined,
+      spaceAfter: undefined,
+      indentLeft: undefined,
+      indentRight: undefined,
+    });
+  }
+
+  nodes.forEach((node, index) => {
+    // Split the first and last node at the selection so unselected text
+    // inside them keeps what it had.
+    if ($isTextNode(node)) {
+      let textNode = node;
+      if (index === 0 && anchor.offset !== 0) {
+        textNode = textNode.splitText(anchor.offset)[1] || textNode;
+      }
+      if (index === nodes.length - 1) {
+        textNode = textNode.splitText(focus.offset)[0] || textNode;
+      }
+      const extractedTextNode = extractedNodes[0];
+      if (nodes.length === 1 && $isTextNode(extractedTextNode)) {
+        textNode = extractedTextNode;
+      }
+
+      if (textNode.__style !== "") textNode.setStyle("");
+      if (textNode.__format !== 0) {
+        textNode.setFormat(0);
+        $getNearestBlockElementAncestorOrThrow(textNode).setFormat("");
+      }
+    } else if ($isHeadingNode(node) || $isTitleOrSubtitleNode(node) || $isQuoteNode(node)) {
+      node.replace($createParagraphNode(), true);
+    } else if ($isDecoratorBlockNode(node)) {
+      node.setFormat("");
+    }
+  });
+};
+
 export const useClearFormatting = () => {
   const { activeEditor } = useToolbarContext();
 
   return useCallback(() => {
-    activeEditor.update(() => {
-      const selection = $getSelection();
-      if (!($isRangeSelection(selection) || $isTableSelection(selection))) return;
-
-      const anchor = selection.anchor;
-      const focus = selection.focus;
-      const nodes = selection.getNodes();
-      const extractedNodes = selection.extract();
-
-      if (anchor.key === focus.key && anchor.offset === focus.offset) return;
-
-      // Every paragraph it touches, an empty one between them included.
-      for (const block of $selectedTextBlocks()) {
-        $setSpacing(block, {
-          lineSpacing: undefined,
-          spaceBefore: undefined,
-          spaceAfter: undefined,
-          indentLeft: undefined,
-          indentRight: undefined,
-        });
-      }
-
-      nodes.forEach((node, index) => {
-        // Split the first and last node at the selection so unselected text
-        // inside them keeps what it had.
-        if ($isTextNode(node)) {
-          let textNode = node;
-          if (index === 0 && anchor.offset !== 0) {
-            textNode = textNode.splitText(anchor.offset)[1] || textNode;
-          }
-          if (index === nodes.length - 1) {
-            textNode = textNode.splitText(focus.offset)[0] || textNode;
-          }
-          const extractedTextNode = extractedNodes[0];
-          if (nodes.length === 1 && $isTextNode(extractedTextNode)) {
-            textNode = extractedTextNode;
-          }
-
-          if (textNode.__style !== "") textNode.setStyle("");
-          if (textNode.__format !== 0) {
-            textNode.setFormat(0);
-            $getNearestBlockElementAncestorOrThrow(textNode).setFormat("");
-          }
-        } else if ($isHeadingNode(node) || $isTitleOrSubtitleNode(node) || $isQuoteNode(node)) {
-          node.replace($createParagraphNode(), true);
-        } else if ($isDecoratorBlockNode(node)) {
-          node.setFormat("");
-        }
-      });
-    });
+    activeEditor.update(() => $editFormatting($clearFormatting));
   }, [activeEditor]);
 };
 

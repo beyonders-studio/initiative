@@ -379,8 +379,8 @@ const FileEntries = ({ readImport }: { readImport?: ReadImport }) => {
  * Insert, Design, Layout and Tools, and a table's own two tabs while the caret
  * is in one.
  *
- * What a mode closes, its tabs leave out: suggesting carries words and four
- * formats, and viewing changes nothing.
+ * What a mode closes, its tabs leave out: suggesting carries words and how
+ * they and their paragraphs look, and viewing changes nothing.
  */
 export function DocumentRibbon({
   mode,
@@ -486,7 +486,7 @@ export function DocumentRibbon({
         surface={surface}
         returnFocus={focusText}
         find={find}
-        slim={!editing}
+        slim={!writing}
         menus={{
           file: [
             page?.file,

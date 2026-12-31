@@ -78,7 +78,7 @@ export function $setIndent(block: ElementNode, side: "left" | "right", px: numbe
   $setSpacing(block, { indentLeft: Math.max(0, px - steps) || undefined });
 }
 
-const allowed = (key: SpacingKey, value: unknown): value is number => {
+export const allowedSpacing = (key: SpacingKey, value: unknown): value is number => {
   const [low, high] = SPACING_LIMITS[key];
   return typeof value === "number" && value >= low && value <= high;
 };
@@ -90,7 +90,7 @@ const STATES = (Object.keys(SPACING_LIMITS) as SpacingKey[]).map(
     [
       key,
       createState(key, {
-        parse: (value): number | undefined => (allowed(key, value) ? value : undefined),
+        parse: (value): number | undefined => (allowedSpacing(key, value) ? value : undefined),
       }),
     ] as const
 );
@@ -149,7 +149,7 @@ const drawn = new WeakMap<HTMLElement, string[]>();
  * Word's paragraph borders do. A checklist's box follows its first line
  * down (`--first-line-shift`).
  */
-function draw(dom: HTMLElement, spacing: Spacing) {
+export function drawSpacingOn(dom: HTMLElement, spacing: Spacing) {
   for (const property of drawn.get(dom) ?? []) dom.style.removeProperty(property);
   if (!Object.keys(spacing).length) {
     drawn.delete(dom);
@@ -231,7 +231,7 @@ function spacingFromCss(style: CSSStyleDeclaration, tag: string): Spacing {
         key,
         value === undefined ? value : Number(value.toFixed(key === "lineSpacing" ? 2 : 0)),
       ])
-      .filter(([key, value]) => allowed(key as SpacingKey, value))
+      .filter(([key, value]) => allowedSpacing(key as SpacingKey, value))
   );
 }
 
@@ -279,7 +279,7 @@ const onMutation = (editor: LexicalEditor) => (mutations: Map<NodeKey, NodeMutat
     for (const [key, mutation] of mutations) {
       const block = mutation === "destroyed" ? null : $getNodeByKey(key);
       const dom = editor.getElementByKey(key);
-      if (block && dom) draw(dom, $getSpacing(block));
+      if (block && dom) drawSpacingOn(dom, $getSpacing(block));
     }
   });
 

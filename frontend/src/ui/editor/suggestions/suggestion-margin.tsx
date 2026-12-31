@@ -26,8 +26,9 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
+import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
 import { brandRoleOf, fontName } from "@/ui/fonts";
-import { listFormat } from "@/ui/lib/intl";
+import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { atLeast, useRegionWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
 import { RelativeTime } from "@/ui/relative-time";
@@ -35,6 +36,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 import {
+  type LookChange,
   SUGGESTED_STYLES,
   type SuggestedFormat,
   type SuggestedStyle,
@@ -42,6 +44,17 @@ import {
 } from "./suggestion";
 import { SHOW_CARD_COMMAND, SuggestionsExtension, type WordComment } from "./suggestions-extension";
 import { useSuggestions } from "./use-suggestions";
+
+/** What aligning a paragraph is called, by how it is kept. */
+const ALIGNMENTS = {
+  "": "alignLeft",
+  left: "alignLeft",
+  start: "alignLeft",
+  center: "alignCenter",
+  right: "alignRight",
+  end: "alignRight",
+  justify: "alignJustify",
+} as const;
 
 /** Room between two cards. */
 const GAP = 8;
@@ -94,6 +107,8 @@ function useDescribe() {
     listFormat(i18n.language).format(
       list.map((format) => t(format === "code" ? "suggestions.code" : format).toLowerCase())
     );
+  const number = (value: number) =>
+    numberFormat(i18n.resolvedLanguage ?? i18n.language).format(value);
   const fontOf = (family: string) => {
     const role = brandRoleOf(family);
     return role ? t(`ui:brandRole.${role}`) : fontName(family);
@@ -101,7 +116,8 @@ function useDescribe() {
   const styled = (style: SuggestedStyle, value: string): ReactNode => {
     if (value === "") return t(`suggestions.styleOff.${style}`);
     if (style === "font-family") return t("suggestions.font", { font: fontOf(value) });
-    if (style === "font-size") return t("suggestions.size", { size: Number.parseFloat(value) });
+    if (style === "font-size")
+      return t("suggestions.size", { size: number(Number.parseFloat(value)) });
     return (
       <span className="inline-flex items-center gap-1.5">
         {t(`suggestions.styleOn.${style}`)}
@@ -112,6 +128,43 @@ function useDescribe() {
         />
       </span>
     );
+  };
+  const blockNames = useBlockTypeToBlockName();
+  /** What a paragraph is changed to. */
+  const looked = (look: LookChange): string => {
+    const changed = (what: string, value?: string | null) =>
+      t("suggestions.changed", { what, value: value ?? t("suggestions.default") });
+    switch (look.key) {
+      case "type":
+        return t("suggestions.style", { style: blockNames[look.now ?? "paragraph"].label });
+      case "align":
+        return t(ALIGNMENTS[look.now ?? "left"]);
+      case "indent":
+      case "indentLeft":
+      case "indentRight":
+        return t((look.now ?? 0) > (look.was ?? 0) ? "indent" : "outdent");
+      case "lineSpacing":
+      case "spaceBefore":
+      case "spaceAfter":
+        return changed(t(`spacing.${look.key}`), look.now == null ? null : number(look.now));
+      case "numberFormat":
+        return changed(t("numberFormats.label"), look.now && t(`numberFormats.${look.now}`));
+      case "bullet":
+        return changed(
+          t("bullets.label"),
+          typeof look.now === "object" && look.now ? t("picture") : look.now
+        );
+      case "start":
+        return changed(t("listStart.title"), String(look.now ?? 1));
+    }
+  };
+  /** A kind of list says all there is to say of the list it is in. */
+  const linesOf = (looks: readonly LookChange[]) => {
+    const relisted = looks.some((look) => look.key === "type");
+    const shown = looks.filter(
+      ({ key }) => !relisted || !["indent", "start", "numberFormat", "bullet"].includes(key)
+    );
+    return [...new Set(shown.map(looked))];
   };
   /** Each line, under a name of its own. */
   return (suggestion: SuggestionSummary): [string, ReactNode][] => {
@@ -127,6 +180,7 @@ function useDescribe() {
     if (suggestion.formatsOff.length > 0) {
       lines.push(t("suggestions.formatOff", { formats: formats(suggestion.formatsOff) }));
     }
+    lines.push(...linesOf(suggestion.looks));
     if (suggestion.splits) lines.push(t("suggestions.newParagraph"));
     if (suggestion.joins) lines.push(t("suggestions.joinParagraphs"));
     return [

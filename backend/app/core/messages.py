@@ -1149,6 +1149,15 @@ class ExportMessages:
     EXPORT_RENDER_FAILED = "EXPORT_RENDER_FAILED"
 
 
+class AuditExportMessages:
+    #: This deployment runs no exporter.
+    AUDIT_EXPORT_NOT_OFFERED = "AUDIT_EXPORT_NOT_OFFERED"
+    AUDIT_EXPORT_NOT_IN_PLAN = "AUDIT_EXPORT_NOT_IN_PLAN"
+    #: One is already being made for the community.
+    AUDIT_EXPORT_IN_PROGRESS = "AUDIT_EXPORT_IN_PROGRESS"
+    AUDIT_EXPORT_RANGE_INVALID = "AUDIT_EXPORT_RANGE_INVALID"
+
+
 class ImportEngineMessages:
     IMPORT_UNKNOWN_TYPE = "IMPORT_UNKNOWN_TYPE"
     #: A counter group in a backup from before Counters became a plug-in,

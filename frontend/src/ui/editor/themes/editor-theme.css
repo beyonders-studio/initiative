@@ -600,6 +600,38 @@ tr[data-page-push] > :is(td, th) {
   text-decoration: line-through 2px;
 }
 
+/* A paragraph whose look is suggested has a bar at its edge, as Word marks a
+ * changed line. */
+.restyled {
+  position: relative;
+}
+.restyled:not([role="checkbox"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.125rem;
+  inset-inline-start: -0.625rem;
+  width: 0.1875rem;
+  background-color: hsl(var(--restyle-hue) 75% 45%);
+}
+/* Outside its marker, in line with the paragraphs' bars. */
+li.restyled:not([role="checkbox"])::before {
+  inset-inline-start: -2.625rem;
+}
+/* A checklist's item draws its box there. */
+.restyled[role="checkbox"] {
+  box-shadow: -0.375rem 0 0 -0.1875rem hsl(var(--restyle-hue) 75% 45%);
+}
+.restyled-chosen {
+  background-color: hsl(var(--restyle-hue) 90% 50% / 0.14);
+}
+.suggestions-hidden .restyled {
+  box-shadow: none;
+  background-color: transparent;
+}
+.suggestions-hidden .restyled:not([role="checkbox"])::before {
+  content: none;
+}
+
 /* Words with a comment on them, while its conversation shows. */
 .word-comment {
   background-color: hsl(45 95% 55% / 0.28);

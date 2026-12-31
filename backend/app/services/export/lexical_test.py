@@ -495,6 +495,45 @@ def test_image_resize_carried_and_honored_in_docx():
     assert untouched.find(f".//{qn('a:xfrm')}").attrib == {}
 
 
+def test_a_list_in_a_table_cell_keeps_a_line_for_each_item():
+    import docx
+
+    def items(*each, kind="bullet", **more):
+        return {"type": "list", "listType": kind, "children": list(each), **more}
+
+    def item(*children, **more):
+        return {"type": "listitem", "children": list(children), **more}
+
+    cell = {
+        "type": "tablecell",
+        "children": [
+            items(
+                item(_text("open"), checked=False),
+                item(_text("done"), checked=True),
+                item(items(item(_text("inner")))),
+                kind="check",
+            ),
+            items(item(_text("third")), item(_text("fourth")), kind="number", start=3),
+        ],
+    }
+    state = _state(
+        [{"type": "table", "children": [{"type": "tablerow", "children": [cell]}]}]
+    )
+    (table,), assets = blocks_from_editor_state(state, guild_id=GUILD)
+    lines = ["☐ open", "☑ done", "• inner", "3. third", "4. fourth"]
+
+    runs = table["rows"][0][0]
+    assert [run["checked"] for run in runs if "checked" in run] == [False, True]
+    assert "".join(run["text"] for run in runs).split("\n") == lines
+    owns = table["cell_paragraphs"][0][0]
+    lefts = [own.get("spacing", {}).get("left") for own in owns]
+    assert lefts == [None, None, 32, None, None]
+
+    content = render_docx({"title": "", "blocks": [table], "assets": assets}, bytes)
+    written = docx.Document(io.BytesIO(content)).tables[0].cell(0, 0)
+    assert [paragraph.text for paragraph in written.paragraphs] == lines
+
+
 def test_a_picture_in_a_table_cell_stays_in_the_cell():
     """Kept among the cell's runs, its file among the assets, a picture is
     drawn in its cell: in Word no wider than the cell holds, stretched as it

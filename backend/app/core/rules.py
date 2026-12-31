@@ -342,6 +342,8 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     StoredRule("branding", _ON, True, paid=True),
     # May send a help request to whoever runs the deployment.
     StoredRule("help_requests", _ON, False, paid=True),
+    # May export the audit log's entries about it.
+    StoredRule("audit_export", _ON, False, paid=True),
     # May receive email at addresses of its own.
     StoredRule("email", _ON, False, paid=True),
     # The most members it may hold; guests take no seat.

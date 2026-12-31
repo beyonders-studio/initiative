@@ -125,6 +125,8 @@ _LOGIN_ATTRIBUTES = {
     # pg_dump turns row security off and stops where it cannot; INHERIT is how
     # it reads through pg_read_all_data.
     "DATABASE_URL_BACKUP": "LOGIN INHERIT BYPASSRLS",
+    # Its grants and policies name the role itself (app.db.public_rls).
+    "DATABASE_URL_AUDIT_EXPORT": "LOGIN NOINHERIT",
 }
 
 
@@ -153,10 +155,18 @@ def backup_login() -> LoginRole | None:
     return _login("DATABASE_URL_BACKUP") if settings.DATABASE_URL_BACKUP else None
 
 
+def exporter_login() -> LoginRole | None:
+    """The login the audit log's exporter runs as, or None where the deployment
+    names its logins and gave none for it."""
+    if not settings.DATABASE_URL_AUDIT_EXPORT:
+        return None
+    return _login("DATABASE_URL_AUDIT_EXPORT")
+
+
 def every_login() -> tuple[LoginRole, ...]:
-    """The three, and the backup login where there is one."""
-    backup = backup_login()
-    return (*login_roles(), *([backup] if backup else []))
+    """The three, and the backup and exporter logins where there are ones."""
+    optional = (backup_login(), exporter_login())
+    return (*login_roles(), *(login for login in optional if login))
 
 
 # --- Role and database statements ------------------------------------------
@@ -647,7 +657,9 @@ def _ensure_role_steps(role: LoginRole) -> list[_Step]:
 
 
 def _role_steps(
-    roles: tuple[LoginRole, ...], backup: LoginRole | None = None
+    roles: tuple[LoginRole, ...],
+    backup: LoginRole | None = None,
+    exporter: LoginRole | None = None,
 ) -> list[_Step]:
     """The logins, the database and the handover, in the order they apply.
 
@@ -660,6 +672,8 @@ def _role_steps(
     steps: list[_Step] = [step for role in roles for step in _ensure_role_steps(role)]
     if backup is not None:
         steps += [*_ensure_role_steps(backup), _GRANT_READ_ALL_DATA]
+    if exporter is not None:
+        steps += _ensure_role_steps(exporter)
     # Everything below acts for the provisioning role.
     steps += [
         ("app._bootstrap_pw", ""),
@@ -907,7 +921,7 @@ def bootstrap_sql() -> str:
         "BEGIN;",
         "",
     ]
-    for step in _role_steps(login_roles(), backup_login()):
+    for step in _role_steps(login_roles(), backup_login(), exporter_login()):
         if isinstance(step, tuple):
             key, value = step
             out.append(f"SELECT set_config('{key}', {_sql_literal(value)}, true);")
@@ -1004,7 +1018,9 @@ async def ensure_database_bootstrap(
         async with _bootstrap_lock(url), engine.begin() as conn:
             await advisory_lock(conn, LockNamespace.DATABASE_BOOTSTRAP)
             try:
-                await _run_steps(conn, _role_steps(login_roles(), backup))
+                await _run_steps(
+                    conn, _role_steps(login_roles(), backup, exporter_login())
+                )
             except Exception as exc:
                 raise RuntimeError(
                     f"{owner_setting()} could not apply the database "
@@ -1049,10 +1065,16 @@ def set_config_holders() -> tuple[str, ...]:
     """Who holds ``set_config``: the logins (``pg_dump`` calls it as it
     connects), the shared floors but the query surface's, and the billing
     role, which inherits none."""
-    return (
-        *(role.name for role in every_login()),
-        *sorted(role_name(role) for role in SHARED_ROLES - NO_SET_CONFIG_ROLES),
-        role_name("initiative_billing"),
+    # The exporter's role is a login and a shared one, and is named once: its
+    # callers count these against the catalog.
+    return tuple(
+        dict.fromkeys(
+            (
+                *(role.name for role in every_login()),
+                *sorted(role_name(role) for role in SHARED_ROLES - NO_SET_CONFIG_ROLES),
+                role_name("initiative_billing"),
+            )
+        )
     )
 
 

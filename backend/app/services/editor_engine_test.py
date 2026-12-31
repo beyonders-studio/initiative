@@ -388,6 +388,32 @@ async def test_a_write_keeps_the_suggestions_in_blocks_it_leaves_alone(
     assert _without_defaults(rendered) == _without_defaults(expected)
 
 
+async def test_a_write_keeps_a_suggested_list_it_reads_as_paragraphs():
+    """Two paragraphs suggested to be a list read as paragraphs, and a write
+    that leaves them alone leaves the suggestion."""
+    listed = _list("One", "Two")
+    for item in listed["children"]:
+        item["$"] = {
+            "restyled": {
+                "id": "s",
+                "by": 7,
+                "at": "2026-12-01T00:00:00Z",
+                "was": {"type": "paragraph"},
+            }
+        }
+    state = await editor_engine.bootstrap(_document(listed, _paragraph(_text("Three"))))
+
+    written = await editor_engine.render(state)
+    assert [block["type"] for block in written["root"]["children"]] == ["paragraph"] * 3
+    written["root"]["children"][2]["children"] = [_text("Four")]
+    update = await editor_engine.apply(state, written)
+
+    rendered = await editor_engine.render(_merged(state, update), suggestions=True)
+    assert _without_defaults(rendered) == _without_defaults(
+        _document(listed, _paragraph(_text("Four")))
+    )
+
+
 async def test_a_version_put_back_replaces_the_suggestions_too():
     """A version from before anybody suggested anything reads as it did, the
     suggestions made since gone with the rest of what changed."""
