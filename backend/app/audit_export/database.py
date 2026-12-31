@@ -91,7 +91,7 @@ class Database:
         return Request(*row) if row else None
 
     async def release_interrupted(self) -> None:
-        """Start again what a restart cut short."""
+        """Start again what was cut short."""
         async with self._engine.begin() as conn:
             await conn.execute(
                 text(
