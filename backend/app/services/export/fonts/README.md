@@ -21,12 +21,20 @@ DejaVu's changes public domain; see `LICENSE-DejaVuSans.txt`); Fira Sans is
 Google Fonts' static files, under the SIL Open Font License 1.1 (see
 `OFL-FiraSans.txt`).
 
+**The rest** are the other fonts the menus offer (`app/core/fonts.py`), from
+https://github.com/google/fonts at regular and bold, upright and italic, where
+the font has them. Each is licensed under the SIL Open Font License 1.1 (see
+`OFL-<name>.txt`), but for Roboto Slab and Special Elite, under the Apache
+License 2.0 (see `LICENSE-<name>.txt`).
+
 Static instances were generated from the Google Fonts variable fonts (Outfit:
 Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800; Arimo and Gelasio: 400 and 700, upright and
 italic) with `fonttools varLib.instancer --static --update-name-table` — Typst
 0.15 selects the default (Thin) instance from a variable font rather than the
 requested weight, so static cuts are required for correct weights. Tinos,
-Cousine, Carlito and Caladea are Google Fonts' static files as published.
+Cousine, Carlito and Caladea are Google Fonts' static files as published, and
+so are those of the rest that Google Fonts has no variable font of. The others
+were cut at 400 and 700, with every other axis at its default.
 
 Outfit has no italic, so a browser slants its letters. `Outfit-Italic.ttf` and
 `Outfit-BoldItalic.ttf` are its Regular and Bold slanted the same way (a shear of

@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => laterForUpdates(page));
 
 const NAME = "Session 1 Recap: Into the Mists";
 
-test("font-menu", async ({ page }) => {
+test("font-list", async ({ page }) => {
   // Its writer, in their own session recap.
   await signInAs(page, "user1@example.com");
   const listed = await send(page, "GET", "/c/1/files?page_size=100");
@@ -45,7 +45,7 @@ test("font-menu", async ({ page }) => {
   await expect(page.getByRole("option", { name: "Georgia", exact: true })).toBeVisible();
   await shoot(
     page,
-    "font-menu",
+    "font-list",
     text.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' rounded-lg ')][1]")
   );
 

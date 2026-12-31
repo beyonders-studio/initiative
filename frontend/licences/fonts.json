@@ -92,6 +92,406 @@
       "source": "https://github.com/googlefonts/caveat",
       "files": ["(^|/)caveat-[^/]*\\.woff2?$"],
       "packageLicence": { "package": "@fontsource-variable/caveat", "file": "LICENSE" }
+    },
+    {
+      "name": "Abril Fatface",
+      "shippedBy": "@fontsource/abril-fatface (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/abrilfatface",
+      "files": ["(^|/)abril-fatface-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/abril-fatface", "file": "LICENSE" }
+    },
+    {
+      "name": "Alfa Slab One",
+      "shippedBy": "@fontsource/alfa-slab-one (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/alfaslabone",
+      "files": ["(^|/)alfa-slab-one-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/alfa-slab-one", "file": "LICENSE" }
+    },
+    {
+      "name": "Anton",
+      "shippedBy": "@fontsource/anton (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/AntonFont",
+      "files": ["(^|/)anton-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/anton", "file": "LICENSE" }
+    },
+    {
+      "name": "Atkinson Hyperlegible",
+      "shippedBy": "@fontsource/atkinson-hyperlegible (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/atkinson-hyperlegible",
+      "files": ["(^|/)atkinson-hyperlegible-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/atkinson-hyperlegible", "file": "LICENSE" }
+    },
+    {
+      "name": "Barlow",
+      "shippedBy": "@fontsource/barlow (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/barlow",
+      "files": ["(^|/)barlow-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/barlow", "file": "LICENSE" }
+    },
+    {
+      "name": "Bebas Neue",
+      "shippedBy": "@fontsource/bebas-neue (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/Bebas-Neue",
+      "files": ["(^|/)bebas-neue-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/bebas-neue", "file": "LICENSE" }
+    },
+    {
+      "name": "Bitter",
+      "shippedBy": "@fontsource-variable/bitter (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/BitterPro",
+      "files": ["(^|/)bitter-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/bitter", "file": "LICENSE" }
+    },
+    {
+      "name": "Cinzel",
+      "shippedBy": "@fontsource-variable/cinzel (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/Cinzel",
+      "files": ["(^|/)cinzel-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/cinzel", "file": "LICENSE" }
+    },
+    {
+      "name": "Comic Neue",
+      "shippedBy": "@fontsource/comic-neue (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/comicneue",
+      "files": ["(^|/)comic-neue-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/comic-neue", "file": "LICENSE" }
+    },
+    {
+      "name": "Cormorant Garamond",
+      "shippedBy": "@fontsource-variable/cormorant-garamond (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/Cormorant",
+      "files": ["(^|/)cormorant-garamond-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/cormorant-garamond", "file": "LICENSE" }
+    },
+    {
+      "name": "Creepster",
+      "shippedBy": "@fontsource/creepster (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/creepster",
+      "files": ["(^|/)creepster-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/creepster", "file": "LICENSE" }
+    },
+    {
+      "name": "Crimson Pro",
+      "shippedBy": "@fontsource-variable/crimson-pro (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/CrimsonPro",
+      "files": ["(^|/)crimson-pro-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/crimson-pro", "file": "LICENSE" }
+    },
+    {
+      "name": "Dancing Script",
+      "shippedBy": "@fontsource-variable/dancing-script (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/DancingScript",
+      "files": ["(^|/)dancing-script-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/dancing-script", "file": "LICENSE" }
+    },
+    {
+      "name": "DM Sans",
+      "shippedBy": "@fontsource-variable/dm-sans (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/dm-fonts",
+      "files": ["(^|/)dm-sans-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/dm-sans", "file": "LICENSE" }
+    },
+    {
+      "name": "EB Garamond",
+      "shippedBy": "@fontsource-variable/eb-garamond (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/octaviopardo/EBGaramond12",
+      "files": ["(^|/)eb-garamond-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/eb-garamond", "file": "LICENSE" }
+    },
+    {
+      "name": "Figtree",
+      "shippedBy": "@fontsource-variable/figtree (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/figtree",
+      "files": ["(^|/)figtree-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/figtree", "file": "LICENSE" }
+    },
+    {
+      "name": "Fira Code",
+      "shippedBy": "@fontsource-variable/fira-code (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/FiraCode",
+      "files": ["(^|/)fira-code-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/fira-code", "file": "LICENSE" }
+    },
+    {
+      "name": "IBM Plex Mono",
+      "shippedBy": "@fontsource/ibm-plex-mono (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/plex",
+      "files": ["(^|/)ibm-plex-mono-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/ibm-plex-mono", "file": "LICENSE" }
+    },
+    {
+      "name": "IBM Plex Sans",
+      "shippedBy": "@fontsource-variable/ibm-plex-sans (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/plex",
+      "files": ["(^|/)ibm-plex-sans-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/ibm-plex-sans", "file": "LICENSE" }
+    },
+    {
+      "name": "IM Fell English",
+      "shippedBy": "@fontsource/im-fell-english (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/librefonts/imfellenglish",
+      "files": ["(^|/)im-fell-english-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/im-fell-english", "file": "LICENSE" }
+    },
+    {
+      "name": "Inter",
+      "shippedBy": "@fontsource-variable/inter (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/inter",
+      "files": ["(^|/)inter-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/inter", "file": "LICENSE" }
+    },
+    {
+      "name": "JetBrains Mono",
+      "shippedBy": "@fontsource-variable/jetbrains-mono (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/JetBrainsMono",
+      "files": ["(^|/)jetbrains-mono-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/jetbrains-mono", "file": "LICENSE" }
+    },
+    {
+      "name": "Lato",
+      "shippedBy": "@fontsource/lato (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/lato",
+      "files": ["(^|/)lato-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/lato", "file": "LICENSE" }
+    },
+    {
+      "name": "Lexend",
+      "shippedBy": "@fontsource-variable/lexend (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/lexend",
+      "files": ["(^|/)lexend-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/lexend", "file": "LICENSE" }
+    },
+    {
+      "name": "Libre Baskerville",
+      "shippedBy": "@fontsource-variable/libre-baskerville (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/impallari/Libre-Baskerville",
+      "files": ["(^|/)libre-baskerville-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/libre-baskerville", "file": "LICENSE" }
+    },
+    {
+      "name": "Lobster",
+      "shippedBy": "@fontsource/lobster (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/impallari/The-Lobster-Font",
+      "files": ["(^|/)lobster-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/lobster", "file": "LICENSE" }
+    },
+    {
+      "name": "Lora",
+      "shippedBy": "@fontsource-variable/lora (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/Lora-Cyrillic",
+      "files": ["(^|/)lora-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/lora", "file": "LICENSE" }
+    },
+    {
+      "name": "MedievalSharp",
+      "shippedBy": "@fontsource/medievalsharp (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/wmk69/Medieval-Sharp",
+      "files": ["(^|/)medievalsharp-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/medievalsharp", "file": "LICENSE" }
+    },
+    {
+      "name": "Merriweather",
+      "shippedBy": "@fontsource-variable/merriweather (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/Merriweather4",
+      "files": ["(^|/)merriweather-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/merriweather", "file": "LICENSE" }
+    },
+    {
+      "name": "Montserrat",
+      "shippedBy": "@fontsource-variable/montserrat (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/JulietaUla/Montserrat",
+      "files": ["(^|/)montserrat-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/montserrat", "file": "LICENSE" }
+    },
+    {
+      "name": "Nunito",
+      "shippedBy": "@fontsource-variable/nunito (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/nunito",
+      "files": ["(^|/)nunito-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/nunito", "file": "LICENSE" }
+    },
+    {
+      "name": "Open Sans",
+      "shippedBy": "@fontsource-variable/open-sans (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/opensans",
+      "files": ["(^|/)open-sans-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/open-sans", "file": "LICENSE" }
+    },
+    {
+      "name": "Oswald",
+      "shippedBy": "@fontsource-variable/oswald (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/OswaldFont",
+      "files": ["(^|/)oswald-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/oswald", "file": "LICENSE" }
+    },
+    {
+      "name": "Pacifico",
+      "shippedBy": "@fontsource/pacifico (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/Pacifico",
+      "files": ["(^|/)pacifico-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/pacifico", "file": "LICENSE" }
+    },
+    {
+      "name": "Patrick Hand",
+      "shippedBy": "@fontsource/patrick-hand (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/patrickhand",
+      "files": ["(^|/)patrick-hand-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/patrick-hand", "file": "LICENSE" }
+    },
+    {
+      "name": "Playfair Display",
+      "shippedBy": "@fontsource-variable/playfair-display (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/aaronbell/Playfair-Display",
+      "files": ["(^|/)playfair-display-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/playfair-display", "file": "LICENSE" }
+    },
+    {
+      "name": "Poppins",
+      "shippedBy": "@fontsource/poppins (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/Poppins",
+      "files": ["(^|/)poppins-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/poppins", "file": "LICENSE" }
+    },
+    {
+      "name": "Press Start 2P",
+      "shippedBy": "@fontsource/press-start-2p (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/googlefontdirectory-hg",
+      "files": ["(^|/)press-start-2p-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/press-start-2p", "file": "LICENSE" }
+    },
+    {
+      "name": "PT Sans",
+      "shippedBy": "@fontsource/pt-sans (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/ptsans",
+      "files": ["(^|/)pt-sans-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/pt-sans", "file": "LICENSE" }
+    },
+    {
+      "name": "PT Serif",
+      "shippedBy": "@fontsource/pt-serif (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/ptserif",
+      "files": ["(^|/)pt-serif-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/pt-serif", "file": "LICENSE" }
+    },
+    {
+      "name": "Quicksand",
+      "shippedBy": "@fontsource-variable/quicksand (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/QuicksandFamily",
+      "files": ["(^|/)quicksand-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/quicksand", "file": "LICENSE" }
+    },
+    {
+      "name": "Raleway",
+      "shippedBy": "@fontsource-variable/raleway (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/theleagueof/raleway",
+      "files": ["(^|/)raleway-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/raleway", "file": "LICENSE" }
+    },
+    {
+      "name": "Roboto",
+      "shippedBy": "@fontsource-variable/roboto (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/roboto-classic",
+      "files": ["(^|/)roboto-(?!slab)[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/roboto", "file": "LICENSE" }
+    },
+    {
+      "name": "Roboto Slab",
+      "shippedBy": "@fontsource-variable/roboto-slab (the font menu)",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/googlefonts/robotoslab",
+      "files": ["(^|/)roboto-slab-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/roboto-slab", "file": "LICENSE" }
+    },
+    {
+      "name": "Rubik",
+      "shippedBy": "@fontsource-variable/rubik (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/rubik",
+      "files": ["(^|/)rubik-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/rubik", "file": "LICENSE" }
+    },
+    {
+      "name": "Source Sans 3",
+      "shippedBy": "@fontsource-variable/source-sans-3 (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/adobe-fonts/source-sans",
+      "files": ["(^|/)source-sans-3-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/source-sans-3", "file": "LICENSE" }
+    },
+    {
+      "name": "Source Serif 4",
+      "shippedBy": "@fontsource-variable/source-serif-4 (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/adobe-fonts/source-serif",
+      "files": ["(^|/)source-serif-4-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/source-serif-4", "file": "LICENSE" }
+    },
+    {
+      "name": "Special Elite",
+      "shippedBy": "@fontsource/special-elite (the font menu)",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/googlefonts/googlefontdirectory-hg",
+      "files": ["(^|/)special-elite-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/special-elite", "file": "LICENSE" }
+    },
+    {
+      "name": "Uncial Antiqua",
+      "shippedBy": "@fontsource/uncial-antiqua (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/uncialantiqua",
+      "files": ["(^|/)uncial-antiqua-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/uncial-antiqua", "file": "LICENSE" }
+    },
+    {
+      "name": "Work Sans",
+      "shippedBy": "@fontsource-variable/work-sans (the font menu)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/weiweihuanghuang/Work-Sans",
+      "files": ["(^|/)work-sans-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/work-sans", "file": "LICENSE" }
     }
   ]
 }

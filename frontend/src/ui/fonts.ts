@@ -1,34 +1,3 @@
-// The open fonts drawn where a device lacks the one a font names. Each file
-// downloads only when text set in it is drawn.
-import "@fontsource-variable/arimo/wght.css";
-import "@fontsource-variable/arimo/wght-italic.css";
-import "@fontsource/caladea/400.css";
-import "@fontsource/caladea/400-italic.css";
-import "@fontsource/caladea/700.css";
-import "@fontsource/caladea/700-italic.css";
-import "@fontsource/carlito/400.css";
-import "@fontsource/carlito/400-italic.css";
-import "@fontsource/carlito/700.css";
-import "@fontsource/carlito/700-italic.css";
-import "@fontsource/cousine/400.css";
-import "@fontsource/cousine/400-italic.css";
-import "@fontsource/cousine/700.css";
-import "@fontsource/cousine/700-italic.css";
-import "@fontsource/dejavu-sans/400.css";
-import "@fontsource/dejavu-sans/400-italic.css";
-import "@fontsource/dejavu-sans/700.css";
-import "@fontsource/dejavu-sans/700-italic.css";
-import "@fontsource/fira-sans/400.css";
-import "@fontsource/fira-sans/400-italic.css";
-import "@fontsource/fira-sans/700.css";
-import "@fontsource/fira-sans/700-italic.css";
-import "@fontsource-variable/gelasio/wght.css";
-import "@fontsource-variable/gelasio/wght-italic.css";
-import "@fontsource/tinos/400.css";
-import "@fontsource/tinos/400-italic.css";
-import "@fontsource/tinos/700.css";
-import "@fontsource/tinos/700-italic.css";
-
 import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
 
 /** The font text is set in where it names none: the app's own. */

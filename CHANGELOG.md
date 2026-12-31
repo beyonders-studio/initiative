@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Comment on words.** People who can edit a document or wiki page select words and pick **Insert** › **Comment**. The conversation sits beside the words in the margin until someone resolves it, and **Review** › **Resolved comments** brings it back.
 - **A Review tab.** In a document or wiki page, **Review** steps through suggestions and comments with **Next** and **Previous**, and **Accept** or **Reject** moves you on to the next suggestion. **Accept all** and **Reject all** are there too.
-- **Calibri and Cambria.** The font menu in documents, spreadsheets and themes has both. Lines break in the same places on a device without them, in PDFs, and in the Word, OpenDocument, Pages and Confluence files you bring in.
+- **Sixty fonts to choose from.** Documents, spreadsheets, themes and brands have 53 more, Calibri, Cambria, Roboto, Open Sans and Merriweather among them. Lines break in the same places on every device, in PDFs and in files you bring in.
+
+  ![The font menu open over a document: the theme's Heading and Body fonts, then a list of every font, each name drawn in its font](docs/images/releases/font-list.webp)
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
   ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)
@@ -33,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Font menu.** The theme's Heading and Body fonts come first, then a line, then every font by name, with Outfit and your community's brand fonts among them. Type to search. **Default** is gone: **Clear Formatting** takes the font off.
+- **Font menu.** Your theme's Heading and Body fonts come first, then every font by name, your brand's too, with a search. **Clear Formatting** replaces **Default**.
 - **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
 - **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.

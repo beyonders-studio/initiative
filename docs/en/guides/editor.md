@@ -22,8 +22,8 @@ A text document or wiki page has tabs along the top, with each command where Wor
 - Alignment, and **Line & paragraph spacing**.
 - The styles, each drawn as it will look: **Normal text**, **Title**, **Subtitle**, **Heading 1** to **Heading 6**, **Quote** and **Code block**.
 
-![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-menu.webp#only-light)
-![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-menu.dark.webp#only-dark)
+![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-list.webp#only-light)
+![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-list.dark.webp#only-dark)
 
 The rest of the top row:
 
