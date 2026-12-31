@@ -213,9 +213,7 @@ def main() -> None:
     for major in {args.old, args.new} - {17}:
         _build_upgrade(major)
     release = _release_tags()[-1]
-    with tempfile.TemporaryDirectory(
-        prefix="upgrade-postgres-", ignore_cleanup_errors=True
-    ) as folder:
+    with tempfile.TemporaryDirectory(prefix="upgrade-postgres-") as folder:
         install = Install(Path(folder))
         try:
             install.use(args.old, _release_image(release))
@@ -264,6 +262,14 @@ def main() -> None:
             raise
         finally:
             install.compose("down", "-v", "--remove-orphans")
+            # The containers' files are theirs, so one of them deletes them.
+            _run(
+                ["docker", "run", "--rm", "-v", f"{folder}:/install"]
+                + ["--entrypoint", "find"]
+                + [f"{RELEASE_IMAGE}:postgres-upgrade-{args.new}"]
+                + ["/install", "-mindepth", "1", "-delete"],
+                cwd=REPO,
+            )
     print(f"PostgreSQL {args.old} to {args.new}: {release} kept everything.")
 
 
