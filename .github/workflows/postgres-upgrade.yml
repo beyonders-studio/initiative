@@ -11,6 +11,7 @@ on:
     branches: [dev]
     paths:
       - docker-compose.example.yml
+      - packaging/postgres-upgrade/**
       - backend/scripts/upgrade_postgres.py
       - backend/scripts/upgrade_from_release.py
       - .github/workflows/postgres-upgrade.yml

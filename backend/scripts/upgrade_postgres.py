@@ -23,6 +23,7 @@ Usage, from ``backend/`` with ports 5432 and 8173 free::
 from __future__ import annotations
 
 import argparse
+import ast
 import asyncio
 import json
 import os
@@ -36,11 +37,13 @@ import asyncpg
 from upgrade_from_release import (
     DATABASE,
     OFFLINE_REGISTRY,
+    RELEASE_IMAGE,
     REPO,
     _differences,
     _environment,
     _fail,
     _get,
+    _normalize,
     _release_image,
     _release_tags,
     _row_counts,
@@ -71,10 +74,20 @@ def _compose_file(major: int) -> str:
         return text
     text, servers = re.subn(r"image: postgres:\d+", f"image: postgres:{major}", text)
     text, upgrades = re.subn(
-        r"pgautoupgrade:\d+-trixie@sha256:\w+", f"pgautoupgrade:{major}-trixie", text
+        r"initiative:postgres-upgrade-\d+", f"initiative:postgres-upgrade-{major}", text
     )
     assert (servers, upgrades) == (1, 1), "the compose file's images have moved"
     return text
+
+
+def _build_upgrade(major: int) -> None:
+    """The image the compose file for ``major`` upgrades with, from this tree."""
+    _run(
+        ["docker", "build", "-t", f"{RELEASE_IMAGE}:postgres-upgrade-{major}"]
+        + ["--build-arg", f"BASE=pgautoupgrade/pgautoupgrade:{major}-trixie"]
+        + ["packaging/postgres-upgrade"],
+        cwd=REPO,
+    )
 
 
 class Install:
@@ -133,6 +146,17 @@ class Install:
         return {name for name in listed.split() if name.startswith("before-postgres-")}
 
 
+def _respelled(value: str) -> str:
+    """A catalog record with its expressions in one spelling: the upgrade has
+    PostgreSQL read each one again, which moves the casts of a string array."""
+    return repr(
+        [
+            _normalize("constraint", item) if isinstance(item, str) else item
+            for item in ast.literal_eval(value)
+        ]
+    )
+
+
 async def _execute(statement: str) -> None:
     conn = await asyncpg.connect(f"{SERVER}/{DATABASE}")
     try:
@@ -152,7 +176,7 @@ async def _state() -> tuple[int, dict[str, int], dict[str, dict[str, str]]]:
     # own record says whether it is one, on every version.
     shapes = {
         name: {
-            key: value
+            key: _respelled(value)
             for key, value in shape.items()
             if not (key.startswith("constraint ") and value.startswith("['NOT NULL "))
         }
@@ -186,6 +210,8 @@ def main() -> None:
     args = parser.parse_args()
     os.environ["SECRET_KEY"] = SECRET_KEY
 
+    for major in {args.old, args.new} - {17}:
+        _build_upgrade(major)
     release = _release_tags()[-1]
     with tempfile.TemporaryDirectory(
         prefix="upgrade-postgres-", ignore_cleanup_errors=True
