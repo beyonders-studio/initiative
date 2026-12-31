@@ -153,13 +153,14 @@ STORE_KEY = "GK0123456789abcdef01234567"
 STORE_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 # The login roles the bootstrap module creates for itself, with the passwords
-# CI gives them. A release from before the backup login reads nothing from
-# DATABASE_URL_BACKUP.
+# CI gives them. A release from before the backup or exporter login reads
+# nothing from its URL.
 LOGINS = {
     "DATABASE_URL": "app_provisioner",
     "DATABASE_URL_APP": "app_user",
     "DATABASE_URL_ADMIN": "app_admin",
     "DATABASE_URL_BACKUP": "app_backup",
+    "DATABASE_URL_AUDIT_EXPORT": "app_audit_exporter",
 }
 
 
