@@ -47,9 +47,9 @@ When a dump fails, the platform's owners get one bell notice carrying PostgreSQL
 | A table another statement holds | The dump waits up to 10 minutes for it, then fails. A migration that changes a table waits for a dump in progress. |
 | A dump cut short | It's written under a hidden name ending `.partial` and renamed when finished, so a half-written dump is never one of the 14. The next attempt deletes it. |
 | The login | `app_backup`, which reads every table and writes none. With one `DATABASE_URL`, Initiative makes it at every start, its password derived from `SECRET_KEY`. |
-| The client | The image carries PostgreSQL 18's `pg_dump` and `pg_dumpall`. They have to be the server's major version or newer, so they dump 16, 17 and 18. |
+| The client | The image carries PostgreSQL 19's `pg_dump` and `pg_dumpall`. They have to be the server's major version or newer, so they dump 17, 18 and 19. |
 
-On a [native package](native-packages.md), the package makes `/var/lib/initiative/backups`, owned by the `initiative` account with mode `0750`, and depends on the system's PostgreSQL client: PostgreSQL 18's on Alpine, and Debian 13's own, which is 17. To dump an 18 server from Debian, install `postgresql-client-18` from the [PostgreSQL apt repository](https://www.postgresql.org/download/linux/debian/); Debian runs the newest client installed.
+On a [native package](native-packages.md), the package makes `/var/lib/initiative/backups`, owned by the `initiative` account with mode `0750`, and depends on the system's PostgreSQL client: PostgreSQL 18's on Alpine, and Debian 13's own, which is 17. To dump a newer server from Debian, install its client, such as `postgresql-client-19`, from the [PostgreSQL apt repository](https://www.postgresql.org/download/linux/debian/); Debian runs the newest client installed. Alpine 3.24 has no PostgreSQL 19 client, so back up a 19 server there from the database's own machine.
 
 For a dump right now, say before an update, run this from the folder with your compose file, with the user and database the compose file uses (`initiative`, unless you set `POSTGRES_USER` or `POSTGRES_DB`). It takes what a daily dump takes, and lands beside the compose file rather than in `./backups`, so the daily dumps never count it among their 14:
 

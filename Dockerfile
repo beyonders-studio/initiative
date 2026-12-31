@@ -95,7 +95,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 #
 # The daily database dump's pg_dump and pg_dumpall come from the PostgreSQL apt
 # repository, whose key is pinned here: it must be the server's major version
-# or newer, and 18 covers 16 to 18.
+# or newer, and 19 covers 17 to 19.
 ADD --chmod=644 --checksum=sha256:0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76 \
     https://www.postgresql.org/media/keys/ACCC4CF8.asc /etc/apt/keyrings/postgresql.asc
 ARG APT_REFRESH=
@@ -104,7 +104,7 @@ RUN . /etc/os-release \
        > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
     && apt-get dist-upgrade -y \
-    && apt-get install -y --no-install-recommends gosu libmagic1t64 postgresql-client-18 \
+    && apt-get install -y --no-install-recommends gosu libmagic1t64 postgresql-client-19 \
     && remaining="$(apt-get --simulate dist-upgrade | grep '^Inst ' || true)" \
     && if [ -n "$remaining" ]; then \
          echo "packages still upgradable after dist-upgrade:" >&2; \
