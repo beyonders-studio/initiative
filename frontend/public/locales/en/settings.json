@@ -285,7 +285,7 @@
     },
     "metricUnits": {
       "label": "Metric units",
-      "description": "Centimeters and A4 paper in documents, in place of inches and US Letter."
+      "description": "Centimeters and A4 paper in documents, in place of inches and US Letter. A community can set its own."
     },
     "recentTabsLimit": "Recent items in tab bar",
     "recentTabsLimitDescription": "How many recently-opened items to keep in the header tab bar (1–100).",

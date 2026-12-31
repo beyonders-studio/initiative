@@ -83,6 +83,7 @@ from app.models.platform.guild import (
     CommunityJoinPolicy,
     CommunityRole,
     CommunityStatus,
+    CommunityUnits,
     Guild,
     GuildMembership,
     assignable_roles,
@@ -311,6 +312,7 @@ def _serialize_guild(
         join_policy=guild.join_policy,
         categories=[CommunityCategory(value) for value in guild.categories],
         has_adult_content=guild.has_adult_content,
+        units=CommunityUnits(guild.units),
         location=guild.location,
         # Where the guild's pictures are, not the pictures. Callers that have
         # no reason to have looked them up pass nothing, which reads the same
@@ -410,6 +412,7 @@ _GUILD_PROFILE_FIELDS = (
     "join_policy",
     "categories",
     "has_adult_content",
+    "units",
     "location",
 )
 
@@ -945,6 +948,7 @@ async def update_community(
         categories_provided=categories_provided,
         has_adult_content=updates.has_adult_content,
         has_adult_content_provided=has_adult_content_provided,
+        units=updates.units,
         banner=(updates.banner.model_dump(mode="json") if updates.banner else None),
         banner_provided=banner_provided,
         location=(

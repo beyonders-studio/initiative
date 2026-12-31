@@ -285,7 +285,7 @@
     },
     "metricUnits": {
       "label": "Unidades métricas",
-      "description": "Centímetros y papel A4 en los documentos, en lugar de pulgadas y carta."
+      "description": "Centímetros y papel A4 en los documentos, en lugar de pulgadas y carta. Una comunidad puede fijar las suyas."
     },
     "recentTabsLimit": "Elementos recientes en la barra de pestañas",
     "recentTabsLimitDescription": "Cuántos elementos abiertos recientemente mantener en la barra de pestañas del encabezado (1–100).",

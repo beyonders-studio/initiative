@@ -285,7 +285,7 @@
     },
     "metricUnits": {
       "label": "Unités métriques",
-      "description": "Centimètres et papier A4 dans les documents, au lieu des pouces et du format Letter US."
+      "description": "Centimètres et papier A4 dans les documents, au lieu des pouces et du format Letter US. Une communauté peut fixer les siennes."
     },
     "recentTabsLimit": "Éléments récents dans la barre d'onglets",
     "recentTabsLimitDescription": "Nombre d'éléments récemment ouverts à conserver dans la barre d'onglets de l'en-tête (1–100).",

@@ -53,6 +53,7 @@ from app.models.platform.guild import (
     CommunityJoinRequest,
     CommunityRole,
     CommunityStatus,
+    CommunityUnits,
     Guild,
     GuildInvite,
     GuildMembership,
@@ -1352,6 +1353,7 @@ async def update_guild(
     categories_provided: bool = False,
     has_adult_content: bool | None = None,
     has_adult_content_provided: bool = False,
+    units: CommunityUnits | None = None,
     banner: Mapping[str, str] | None = None,
     banner_provided: bool = False,
     location: Mapping[str, Any] | None = None,
@@ -1427,6 +1429,9 @@ async def update_guild(
     # undeclared) rather than "leave it alone", so it reads the provided flag.
     if has_adult_content_provided and guild.has_adult_content != has_adult_content:
         guild.has_adult_content = has_adult_content
+        updated = True
+    if units is not None and guild.units != units.value:
+        guild.units = units.value
         updated = True
     # Checked against the state the guild is ending up in, not against what this
     # PATCH happened to carry: a request that only clears the categories of an

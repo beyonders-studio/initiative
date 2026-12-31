@@ -285,7 +285,7 @@
     },
     "metricUnits": {
       "label": "Metrische Einheiten",
-      "description": "Zentimeter und A4-Papier in Dokumenten statt Zoll und US Letter."
+      "description": "Zentimeter und A4-Papier in Dokumenten statt Zoll und US Letter. Eine Community kann eigene Einheiten festlegen."
     },
     "recentTabsLimit": "Aktuelle Elemente in der Tab-Leiste",
     "recentTabsLimitDescription": "Wie viele kürzlich geöffnete Elemente in der Tab-Leiste der Kopfzeile behalten werden (1–100).",
