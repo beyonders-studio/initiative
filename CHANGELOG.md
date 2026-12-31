@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Toolbars scroll under a finger.** On a phone, swiping a document's toolbar sideways no longer opens the menu your finger started on; a tap still opens it.
 - **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.
 - **Embeds in table cells export.** A video, post, embed or widget in a table cell no longer vanishes from a PDF, Word or Markdown copy: it prints in its cell, a line at a time.
 - **X posts export and import.** A post embedded in a document exports as its link, and posts in pages imported from Confluence show again.
