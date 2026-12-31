@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Moves the database in /var/lib/postgresql to this image's PostgreSQL version,
-# and exits. It does nothing for a new database or one already there. An older
-# one is copied to /backups first, and put back from that copy if the upgrade
-# fails.
+# and exits. The database is copied to /backups first, and put back from that
+# copy if the upgrade fails.
 set -euo pipefail
 
 stop() {
@@ -22,11 +21,15 @@ data=.
 if [ ! -s PG_VERSION ]; then
   data=$(compgen -G '[0-9]*/docker' | sort -n | tail -n 1) || true
 fi
-[ -s "$data/PG_VERSION" ] || exit 0
+[ -s "$data/PG_VERSION" ] \
+  || stop "There is no database in this volume. Check its name with docker volume ls."
 version=$(cat "$data/PG_VERSION")
-[ "$version" != "$target" ] || exit 0
+if [ "$version" = "$target" ]; then
+  echo "The database is on PostgreSQL $target already."
+  exit 0
+fi
 [ "$version" -lt "$target" ] \
-  || stop "The database is PostgreSQL $version, newer than the $target this file names."
+  || stop "The database is PostgreSQL $version, newer than the $target this image upgrades to."
 
 # Left by a running server, or one that was killed. pgautoupgrade would delete
 # it and carry on.
@@ -48,3 +51,4 @@ if ! docker-entrypoint.sh postgres; then
     || stop "The upgrade failed, and so did putting the database back. It is whole in $copy."
   stop "The upgrade failed. The database is back as it was, on PostgreSQL $version."
 fi
+echo "The database is on PostgreSQL $target."

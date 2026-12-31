@@ -72,7 +72,6 @@ jobs:
         # The file as shipped, with the image under test as the
         # ghcr.io/beyonders-studio/initiative:latest it names.
         run: |
-          docker build -t ghcr.io/beyonders-studio/initiative:postgres-upgrade-18 packaging/postgres-upgrade
           mkdir -p "$RUNNER_TEMP/install"
           cp docker-compose.example.yml "$RUNNER_TEMP/install/docker-compose.yml"
           cd "$RUNNER_TEMP/install"

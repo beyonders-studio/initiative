@@ -9,24 +9,9 @@
 # Left unset, APP_URL is http://localhost:8173, for trying it out.
 
 services:
-  # Moves the database to the PostgreSQL version `db` names, before `db` starts.
-  # It does nothing for a new database or one already there. An older one is
-  # copied to ./backups first, and put back from that copy if the upgrade fails.
-  # Keep its version the same as `db`'s.
-  db-upgrade:
-    image: ghcr.io/beyonders-studio/initiative:postgres-upgrade-18
-    network_mode: none
-    # Stopping waits for an upgrade in progress rather than cutting it off.
-    stop_grace_period: 1h
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-initiative}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set - generate with openssl rand -hex 32}
-      POSTGRES_DB: ${POSTGRES_DB:-initiative}
-    volumes:
-      - postgres_data:/var/lib/postgresql
-      - ./backups:/backups
-
   db:
+    # It won't start on data an older PostgreSQL wrote. To move that over, see
+    # Upgrading PostgreSQL in docs/en/running-a-server/backups-and-updates.md.
     image: postgres:18
     container_name: initiative-db
     restart: unless-stopped
@@ -45,9 +30,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-initiative}
     volumes:
       - postgres_data:/var/lib/postgresql
-    depends_on:
-      db-upgrade:
-        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
       interval: 5s

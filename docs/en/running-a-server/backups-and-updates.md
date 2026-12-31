@@ -120,54 +120,77 @@ Initiative follows semantic versioning, and the [changelog](https://github.com/b
 
 ### Upgrading PostgreSQL
 
-`docker compose pull` never moves your database to another PostgreSQL version. Your compose file names the version, so it moves when you take a newer [`docker-compose.example.yml`](https://github.com/beyonders-studio/initiative/blob/main/docker-compose.example.yml) in place of yours:
+You can skip this for as long as your version is one Initiative is [tested on](installation.md#what-the-compose-file-runs). `docker compose pull` never moves your database to another PostgreSQL version, and a new server starts on the right one.
 
-```bash
-docker compose up -d
-```
+PostgreSQL won't start on data an older version wrote, so moving up takes one command. From the folder with your compose file:
 
-That's the whole job. The database is offline while it runs, and it takes longer the more you store. Before the database starts, the `db-upgrade` service:
+1. Stop everything, with the compose file you have now:
 
-1. Reads which version wrote your data. If it's the one the file names, or there's no database yet, it stops there.
-2. Copies the database's folder to `./backups`, as `before-postgres-18-2026-12-31T201500Z.tar.gz`. If the copy fails, nothing is upgraded.
-3. Upgrades straight to the new version, from 17 to 19 without stopping at 18, and rebuilds the indexes.
+    ```bash
+    docker compose down
+    ```
 
-You need free disk space for that copy. Initiative never deletes it, so delete it yourself once you're happy. It holds everything the database does, so keep it as safe as a dump.
+2. Find the database's volume. It's named after the folder, such as `initiative_postgres_data`:
 
-`docker compose logs db-upgrade` says what it did. When it stops, the database and Initiative don't start:
+    ```bash
+    docker volume ls -q | grep postgres_data
+    ```
+
+3. Upgrade it, with your volume's name in the first `-v`:
+
+    ```bash
+    docker run --rm --network none \
+      -v initiative_postgres_data:/var/lib/postgresql \
+      -v "$PWD/backups:/backups" \
+      ghcr.io/beyonders-studio/initiative:postgres-upgrade-18
+    ```
+
+    If you set `POSTGRES_USER` in `.env`, add `-e POSTGRES_USER=` and its value before the image's name.
+
+4. Take the new [`docker-compose.example.yml`](https://github.com/beyonders-studio/initiative/blob/main/docker-compose.example.yml) in place of yours. If you've changed yours, set two lines under `db` instead: `image: postgres:18`, and `- postgres_data:/var/lib/postgresql` under `volumes`, without the `/data` it had on the end.
+
+5. Start it:
+
+    ```bash
+    docker compose up -d
+    ```
+
+Step 3 copies the database's folder to `./backups` first, as `before-postgres-18-2026-12-31T201500Z.tar.gz`, then upgrades it and rebuilds the indexes. It needs free disk space for that copy, and takes longer the more you store. Initiative never deletes the copy, so delete it yourself once you're happy. It holds everything the database does, so keep it as safe as a dump.
+
+If step 3 stops, the last line says why:
 
 | It says | What to do |
 |---|---|
-| The copy failed | Free some disk space and run `docker compose up -d` again. Your database wasn't touched. |
-| The upgrade failed. The database is back as it was | Put your previous compose file back and start it: you're running as before. The lines above the message say what PostgreSQL refused. |
-| The upgrade failed, and so did putting the database back | [Go back](#going-back-to-the-older-postgresql) by hand from the copy it names. |
-| PostgreSQL didn't shut down | Start your previous compose file, run `docker compose down`, and try again with the new one. |
+| There is no database in this volume | Check the volume's name. Docker made an empty volume under the name you typed, which you can remove with `docker volume rm`. |
+| The copy failed | Free some disk space and run it again. Your database wasn't touched. |
+| The upgrade failed. The database is back as it was | Start your compose file as it is: you're running as before. The lines above the message say what PostgreSQL refused. |
+| The upgrade failed, and so did putting the database back | [Go back](#going-back-to-the-older-postgresql) from the copy it names. |
+| PostgreSQL didn't shut down | Start your compose file, run `docker compose down`, and try again. |
 | An upgrade was cut off | The machine stopped partway. [Go back](#going-back-to-the-older-postgresql), then try again. |
-| The database is newer than this file names | Use a compose file that names its version or a newer one. PostgreSQL doesn't go backwards. |
+| The database is newer than this image upgrades to | Use a compose file that names its version or a newer one. PostgreSQL doesn't go backwards. |
 
 #### Going back to the older PostgreSQL
 
-This puts the database back as it was when the copy was taken. Anything added since is lost. With the new compose file still in place, and the copy's own name in the second command:
+This puts the database back as it was when the copy was taken. Anything added since is lost. Run `docker compose down`, then this, with your volume's name and the copy's own name:
 
 ```bash
-docker compose down
-docker compose run --rm --no-deps --entrypoint bash db-upgrade -c \
+docker run --rm --network none \
+  -v initiative_postgres_data:/var/lib/postgresql \
+  -v "$PWD/backups:/backups" \
+  --entrypoint bash ghcr.io/beyonders-studio/initiative:postgres-upgrade-18 -c \
   'gzip -t "$0" && find . -mindepth 1 -delete && tar -xzf "$0"' \
   /backups/before-postgres-18-2026-12-31T201500Z.tar.gz
 ```
 
 Then put your previous compose file back and run `docker compose up -d`.
 
-#### If you don't use our compose file as it is
+#### If the database isn't in our compose file
 
 | Your setup | What to do |
 |---|---|
-| A compose file you changed | Copy the `db-upgrade` service across, and from `db` the `image`, `volumes` and `depends_on` lines. PostgreSQL 18 and newer keep their data one folder up, at `/var/lib/postgresql`. |
-| Extra PostgreSQL extensions | Upgrade it yourself: `db-upgrade` carries only the ones PostgreSQL ships with. |
+| Extra PostgreSQL extensions | Upgrade it yourself: this image carries only the ones PostgreSQL ships with. |
 | Your own PostgreSQL server, or the one beside a [native package](native-packages.md) | Upgrade it with your system's tools, such as `pg_upgradecluster` on Debian. Stop Initiative first. |
 | A managed database | Use your provider's upgrade. Stop Initiative first. |
-
-Staying where you are is fine too, for as long as your version is one Initiative is [tested on](installation.md#what-the-compose-file-runs).
 
 ### Knowing what's running
 

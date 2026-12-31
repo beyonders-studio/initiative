@@ -34,7 +34,7 @@ lookup, the upgrade walk, the browser journeys) fail.
 | `unchecked-<tree>`, `candidate-<tree>` | Release Candidate | a release branch's build, before and after its walk |
 | `X.Y.Z`, `X.Y`, `X`, `latest` | Build and Release | the release |
 | `stable` | Promote Stable; Build and Release for a patch to the line it is on | a release that has soaked, or a patch to it |
-| `postgres-upgrade-<major>` | Postgres Upgrade Image, from `main` | `packaging/postgres-upgrade`, which the example compose file runs before the database |
+| `postgres-upgrade-<major>` | Postgres Upgrade Image, from `main` | `packaging/postgres-upgrade`, which a self-hoster runs to move their database to that version |
 
 ```bash
 docker pull ghcr.io/beyonders-studio/initiative:latest

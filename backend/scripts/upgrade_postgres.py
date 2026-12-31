@@ -1,8 +1,8 @@
 """Move a deployment to a newer PostgreSQL with ``docker-compose.example.yml``.
 
 As a self-hoster does it: a release runs on the older PostgreSQL from the
-compose file of its day, the new compose file takes its place, and
-``docker compose up`` upgrades the database. Fails when:
+compose file of its day, ``packaging/postgres-upgrade`` upgrades the database,
+and the new compose file takes the old one's place. Fails when:
 
 * an upgrade PostgreSQL refuses does not leave the database as it was, still
   served by the old compose file;
@@ -73,15 +73,12 @@ def _compose_file(major: int) -> str:
     if f"image: postgres:{major}\n" in text:
         return text
     text, servers = re.subn(r"image: postgres:\d+", f"image: postgres:{major}", text)
-    text, upgrades = re.subn(
-        r"initiative:postgres-upgrade-\d+", f"initiative:postgres-upgrade-{major}", text
-    )
-    assert (servers, upgrades) == (1, 1), "the compose file's images have moved"
+    assert servers == 1, "the compose file's database image has moved"
     return text
 
 
 def _build_upgrade(major: int) -> None:
-    """The image the compose file for ``major`` upgrades with, from this tree."""
+    """The image that upgrades to ``major``, from this tree."""
     _run(
         ["docker", "build", "-t", f"{RELEASE_IMAGE}:postgres-upgrade-{major}"]
         + ["--build-arg", f"BASE=pgautoupgrade/pgautoupgrade:{major}-trixie"]
@@ -133,17 +130,17 @@ class Install:
             time.sleep(2)
         _fail("The app did not become ready", [])
 
+    def upgrade(self, major: int) -> bool:
+        """The documented command; whether it worked."""
+        self.compose("down")
+        command = ["docker", "run", "--rm", "--network", "none"]
+        command += ["-v", f"{self.folder.name}_postgres_data:/var/lib/postgresql"]
+        command += ["-v", f"{self.folder}/backups:/backups"]
+        command += [f"{RELEASE_IMAGE}:postgres-upgrade-{major}"]
+        return subprocess.run(command, check=False).returncode == 0
+
     def copies(self) -> set[str]:
-        """The copies taken, listed as root, who owns them."""
-        listed = subprocess.run(
-            ["docker", "compose", "run", "--rm", "-T", "--no-deps"]
-            + ["--entrypoint", "ls", "db-upgrade", "/backups"],
-            cwd=self.folder,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
-        return {name for name in listed.split() if name.startswith("before-postgres-")}
+        return {path.name for path in self.folder.glob("backups/before-postgres-*")}
 
 
 def _respelled(value: str) -> str:
@@ -210,8 +207,7 @@ def main() -> None:
     args = parser.parse_args()
     os.environ["SECRET_KEY"] = SECRET_KEY
 
-    for major in {args.old, args.new} - {17}:
-        _build_upgrade(major)
+    _build_upgrade(args.new)
     release = _release_tags()[-1]
     with tempfile.TemporaryDirectory(prefix="upgrade-postgres-") as folder:
         install = Install(Path(folder))
@@ -226,14 +222,9 @@ def main() -> None:
             asyncio.run(_execute("CREATE TABLE public.refused (made_by regproc)"))
             install.compose("stop", "initiative")
             before = asyncio.run(_state())
-            install.use(args.new, args.image)
-            refused = subprocess.run(
-                ["docker", "compose", "up", "-d"], cwd=folder, check=False
-            )
-            if refused.returncode == 0:
-                _fail("An upgrade PostgreSQL refuses did not stop the start", [])
+            if install.upgrade(args.new):
+                _fail("An upgrade PostgreSQL refuses did not fail", [])
             failed = install.copies()
-            install.use(args.old, args.image)
             install.compose("up", "-d", "--wait", "db")
             _check(
                 "A refused upgrade changed the database",
@@ -244,6 +235,8 @@ def main() -> None:
 
             asyncio.run(_execute("DROP TABLE public.refused"))
             before = asyncio.run(_state())
+            if not install.upgrade(args.new):
+                _fail(f"PostgreSQL {args.old} to {args.new} failed", [])
             install.use(args.new, args.image)
             install.compose("up", "-d", "--wait", "db")
             _check(

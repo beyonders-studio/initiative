@@ -1,6 +1,6 @@
 name: Postgres Upgrade Image
 
-# Publishes the image docker-compose.example.yml's db-upgrade service runs
+# Publishes the image a self-hoster upgrades PostgreSQL with
 # (packaging/postgres-upgrade), as initiative:postgres-upgrade-<major>. From
 # main, so a change reaches self-hosters with the release that holds it.
 
