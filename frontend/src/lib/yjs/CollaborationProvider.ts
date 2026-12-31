@@ -678,6 +678,15 @@ export class CollaborationProvider implements Provider {
     };
   }
 
+  /** Everything this doc holds past what the room had at join: what may not be
+   *  stored yet, whether or not it was sent. */
+  editsSinceJoin(): { update: Uint8Array; stateVector: Uint8Array } {
+    return {
+      update: Y.encodeStateAsUpdate(this.doc, this.roomState ?? undefined),
+      stateVector: Y.encodeStateVector(this.doc),
+    };
+  }
+
   /** The room has the edits up to `stateVector`, handed over another way. */
   handedOver(stateVector: Uint8Array): void {
     if (this.sentUpTo === null) return;

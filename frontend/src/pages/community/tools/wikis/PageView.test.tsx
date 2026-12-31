@@ -17,19 +17,23 @@ import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { emptyItemState } from "@/__tests__/helpers/handlers/personalItem.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { toast } from "@/lib/mascotToast";
 import { queryClient } from "@/lib/queryClient";
 import type { Find } from "@/ui/find-bar";
 import type { PageMenus } from "@/ui/ribbon";
 import { TooltipProvider } from "@/ui/tooltip";
 
+const room = vi.hoisted(() => ({ live: false, save: vi.fn(async () => {}) }));
 vi.mock("@/hooks/useCollaboration", () => ({
   useCollaboration: () => ({
+    hasSynced: room.live,
+    save: room.save,
     providerFactory: null,
     connectionStatus: "disconnected",
     isSynced: false,
     collaborators: [],
     collaboratorsReady: false,
-    isCollaborating: false,
+    isCollaborating: room.live,
     isReady: true,
     connect: vi.fn(),
     resume: vi.fn(),
@@ -95,6 +99,8 @@ beforeEach(() => {
   queryClient.clear();
   patches.length = 0;
   leftIn = "editing";
+  room.live = false;
+  room.save.mockClear();
   pages = {
     "11": buildWikiPage({ id: 11, wiki_id: 3, title: "Step 1", slug: "step-1" }),
     "12": buildWikiPage({ id: 12, wiki_id: 3, title: "", slug: "page-12" }),
@@ -244,6 +250,7 @@ describe("putting the eye back on", () => {
 describe("a page that has not been published", () => {
   it("offers publishing from the header, and stops once it is published", async () => {
     pages["11"] = { ...pages["11"], is_draft: true };
+    const published = vi.spyOn(toast, "success");
     const user = userEvent.setup();
     reading();
     renderPageView();
@@ -256,6 +263,7 @@ describe("a page that has not been published", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument()
     );
+    expect(published).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -305,6 +313,39 @@ describe("a wiki's look and its pages' exports", () => {
     expect(JSON.parse(asked[0].searchParams.get("filters") ?? "")).toMatchObject({
       page: { id: 11 },
     });
+  });
+});
+
+describe("exporting a page just edited", () => {
+  const editAndExport = async () => {
+    const made: { patches: number; roomSaves: number }[] = [];
+    server.use(
+      communityHttp.get("/wikis/:wikiId", () => HttpResponse.json({ ...wiki, can: ownerCan() })),
+      communityHttp.get("/exports/wiki", () => {
+        made.push({ patches: patches.length, roomSaves: room.save.mock.calls.length });
+        return new HttpResponse("%PDF");
+      })
+    );
+    const user = userEvent.setup();
+    renderPageView();
+    await user.click(await screen.findByRole("button", { name: "edit the body" }));
+    await user.click(screen.getByRole("menuitem", { name: "File" }));
+    const exportAs = await screen.findByRole("menuitem", { name: "Export as" });
+    act(() => exportAs.focus());
+    await user.keyboard("{ArrowRight}");
+    await user.click(await screen.findByRole("menuitem", { name: "PDF document" }));
+    await waitFor(() => expect(made).toHaveLength(1));
+    return made[0];
+  };
+
+  it("saves the body first, without waiting out its pause", async () => {
+    expect(await editAndExport()).toEqual({ patches: 1, roomSaves: 0 });
+    expect(patches[0]).toEqual({ pageId: "11", body: { content: editedBody } });
+  });
+
+  it("has a live room store it first", async () => {
+    room.live = true;
+    expect(await editAndExport()).toEqual({ patches: 0, roomSaves: 1 });
   });
 });
 

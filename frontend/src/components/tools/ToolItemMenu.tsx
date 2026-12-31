@@ -64,6 +64,8 @@ export interface ToolItemMenuOptions {
    *  `item`), or null where no page shows it. Left out, a list's opens the
    *  page at `to` with it showing. */
   history?: ReactNode;
+  /** Stores what the page holds, before Export as takes the server's copy. */
+  save?: () => Promise<void>;
   /** Once deleted: a page leaves for its list. */
   onDeleted?: () => void;
 }
@@ -73,7 +75,7 @@ export interface ToolItemMenuOptions {
 export const useToolItemMenu = (
   tool: string,
   item: ToolMenuItem,
-  { to, own, history, onDeleted }: ToolItemMenuOptions = {}
+  { to, own, history, save, onDeleted }: ToolItemMenuOptions = {}
 ): { items: ReactNode; dialogs: ReactNode } => {
   const { t } = useTranslation("common");
   const gp = useCommunityPath();
@@ -85,7 +87,7 @@ export const useToolItemMenu = (
   const bookmarked = useIsBookmarked(tool, id);
   const bookmark = useToggleBookmark();
   const send = useSendEntry(tool as ContentKind, id);
-  const exportAs = useExportAsMenu(tool, builtIn ? item : undefined);
+  const exportAs = useExportAsMenu(tool, builtIn ? item : undefined, { save });
   const duplicate = useDuplicateTools(tool, {
     onSuccess: (copies) => toast.success(t("bulkActions.duplicated", { count: copies.length })),
   });
@@ -236,17 +238,20 @@ export const ToolItemPageMenu = ({
   item,
   own,
   history,
+  save,
 }: {
   tool: string;
   item: ToolMenuItem;
   own?: ReactNode;
   history: ReactNode;
+  save?: () => Promise<void>;
 }) => {
   const router = useRouter();
   const gp = useCommunityPath();
   const { items, dialogs } = useToolItemMenu(tool, item, {
     own,
     history,
+    save,
     onDeleted: () =>
       void router.navigate({
         to: gp(

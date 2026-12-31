@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useExportJob } from "@/hooks/useExportJob";
+import { getErrorMessage } from "@/lib/errorMessage";
+import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
 import {
   DropdownMenu,
@@ -74,19 +76,39 @@ export function useExportFormat({
   pictures,
   resumePending,
   onExport,
+  deliver,
+  save,
 }: Pick<
   ExportButtonProps,
   "endpoint" | "params" | "filenameStem" | "pictures" | "resumePending" | "onExport"
 > & {
   /** What narrows the export, as its route's `filters` takes it. */
   filters?: Record<string, unknown>;
+  /** Takes the finished file in place of the download (`useExportJob`). */
+  deliver?: (file: Blob) => Promise<void>;
+  /** Stores what the page holds, before the server exports its own copy. When
+   *  it fails, nothing is exported rather than an older copy. */
+  save?: () => Promise<void>;
 }) {
-  const { busy, start } = useExportJob({ resumePending });
-  // Picturing the widgets comes before the job, and is part of it.
+  const { busy, start } = useExportJob({ resumePending, deliver });
+  // Saving the page and picturing its widgets come before the job, and are
+  // part of it.
+  const [saving, setSaving] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const exportAs = async (option: ExportFormatOption) => {
-    if (busy || drawing) return;
+    if (busy || saving || drawing) return;
     onExport?.();
+    if (save) {
+      setSaving(true);
+      try {
+        await save();
+      } catch (error) {
+        toast.error(getErrorMessage(error, "exports:export.error"));
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
     const narrowed = { ...filters };
     if (pictures && option.format !== "json") {
       setDrawing(true);
@@ -107,7 +129,7 @@ export function useExportFormat({
       fallbackFilename: `${option.filenameStem ?? filenameStem}.${option.format}`,
     });
   };
-  return { busy: busy || drawing, exportAs };
+  return { busy: busy || saving || drawing, exportAs };
 }
 
 export function ExportButton({

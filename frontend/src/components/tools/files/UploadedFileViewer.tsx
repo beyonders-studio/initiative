@@ -4,6 +4,7 @@ import {
   FileText,
   Loader2,
   Pencil,
+  Printer,
   SlidersHorizontal,
   ZoomIn,
   ZoomOut,
@@ -11,19 +12,30 @@ import {
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Document, Page, pdfjs } from "react-pdf";
+import { Document, Page } from "react-pdf";
 
 import { FileKind, FileType } from "@/api/generated/initiativeAPI.schemas";
 import { ImportPeopleStep } from "@/components/imports/ImportPeopleStep";
 import { Markdown } from "@/components/markdown/Markdown";
-import { MessagePreview } from "@/components/tools/files/MessagePreview";
+import { MessagePreview, messageFacts } from "@/components/tools/files/MessagePreview";
 import {
   useConvertFile,
   useFileConversion,
+  useFilePreview,
   useFileVersions,
   usePutVideoThumbnail,
   useUploadFileVersion,
 } from "@/hooks/useFiles";
+import { toast } from "@/lib/mascotToast";
+import { PDF_OPTIONS } from "@/lib/pdfjs";
+import {
+  canPrint,
+  printElement,
+  printMessage,
+  printPdf,
+  printPicture,
+  printText,
+} from "@/lib/printing";
 import { resolveFileDownloadUrl, resolveFileVersionDownloadUrl } from "@/lib/uploadUrl";
 import { drawVideoFrame } from "@/lib/videoFrame";
 import { Button } from "@/ui/button";
@@ -42,20 +54,6 @@ import { StatusMessage } from "@/ui/status-message";
 const PhotoEditor = lazy(() =>
   import("@/ui/photo-editor").then((m) => ({ default: m.PhotoEditor }))
 );
-
-// Self-host the PDF.js worker as a same-origin app asset rather than loading it
-// from a CDN. A cross-origin worker URL forces pdf.js to import() it from inside a
-// blob worker, which the app's `script-src 'self'` CSP (pentest MED-001) blocks;
-// bundling it keeps the worker same-origin (no CSP relaxation), guarantees the
-// version matches pdfjs-dist, and works offline in the native app. Both URLs are
-// built by the pdfjs plugin in vite.config.ts.
-pdfjs.GlobalWorkerOptions.workerSrc = __PDFJS_WORKER_URL__;
-
-// pdf.js decodes JBIG2, CCITT fax and JPEG 2000 images in WebAssembly, and only
-// looks for those modules if it is told where they live. Scanned and faxed PDFs
-// are where they turn up. Defined once at module scope: react-pdf reloads the
-// file whenever this object's identity changes.
-const PDF_OPTIONS = { wasmUrl: __PDFJS_WASM_URL__ };
 
 interface UploadedFileViewerProps {
   fileId: number;
@@ -94,6 +92,17 @@ const PREVIEWED = new Set<FileType>([
   FileType.mhtml,
   FileType.webarchive,
 ]);
+
+/** What a web page's own frame lets it load (`USER_CONTENT_CSP`), for a copy of
+ *  it that is printed. */
+const HTML_POLICY =
+  "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">";
+
+const readText = async (url: string) => {
+  const response = await fetch(url, { credentials: "include" });
+  if (!response.ok) throw new Error(`Reading the file answered ${response.status}`);
+  return response.text();
+};
 
 /** What converting a file of each type keeps, said before it is converted. */
 const CONVERT_NOTES = {
@@ -198,6 +207,9 @@ export const UploadedFileViewer = ({
   // Markdown viewer state
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
   const [showRendered, setShowRendered] = useState(true);
+  const markdownRef = useRef<HTMLDivElement>(null);
+
+  const [printing, setPrinting] = useState(false);
 
   // How the file is shown follows from its kind. An Illustrator file is
   // usually a PDF inside, so it is shown as one until it turns out not to be.
@@ -275,6 +287,54 @@ export const UploadedFileViewer = ({
   const handleOpenInNewTab = () => {
     if (!inlineUrl) return;
     window.open(inlineUrl, "_blank", "noopener,noreferrer");
+  };
+
+  // A saved email or web page prints what its preview shows of it.
+  const previewed = selectedVersion != null && PREVIEWED.has(selectedVersion.file_type);
+  const { data: preview } = useFilePreview(fileId, selectedVersion?.id ?? 0, {
+    enabled: previewed && !isPdf,
+  });
+
+  // What Print does with the version shown, drawn in the same order as below:
+  // nothing for a file the page can't draw, or hasn't yet.
+  const printShown = ((): (() => Promise<void>) | null => {
+    if (!inlineUrl || !canPrint()) return null;
+    const name = displayFilename || t("viewer.file");
+    if (isPdf) return pdfError ? null : () => printPdf(inlineUrl, name);
+    if (previewed) {
+      return preview
+        ? () =>
+            printMessage(preview.html, name, {
+              subject: preview.subject,
+              facts: messageFacts(preview, t),
+            })
+        : null;
+    }
+    if (isText) return async () => printText(await readText(inlineUrl), name);
+    // Held to what its frame lets it load: its own inline styles.
+    if (isHtml) {
+      return async () => printMessage(`${HTML_POLICY}${await readText(inlineUrl)}`, name);
+    }
+    if (isImage) return () => printPicture(inlineUrl, name);
+    if (isMarkdown && markdownContent !== null) {
+      return async () => {
+        if (markdownRef.current) await printElement(markdownRef.current, name);
+      };
+    }
+    return null;
+  })();
+
+  const handlePrint = async () => {
+    if (!printShown) return;
+    setPrinting(true);
+    try {
+      await printShown();
+    } catch (error) {
+      console.error("Print error:", error);
+      toast.error(t("viewer.printError"));
+    } finally {
+      setPrinting(false);
+    }
   };
 
   const onDocumentLoadSuccess = async (pdf: PDFDocumentProxy) => {
@@ -366,6 +426,12 @@ export const UploadedFileViewer = ({
             <ExternalLink className="h-4 w-4" />
             {t("viewer.openNewTab")}
           </Button>
+          {printShown ? (
+            <Button variant="outline" size="sm" onClick={handlePrint} pending={printing}>
+              <Printer className="h-4 w-4" />
+              {t("viewer.print")}
+            </Button>
+          ) : null}
           <Button variant="outline" size="sm" onClick={handleDownload}>
             <Download className="h-4 w-4" />
             {t("viewer.download")}
@@ -506,7 +572,7 @@ export const UploadedFileViewer = ({
               )}
             </div>
           </div>
-        ) : selectedVersion && PREVIEWED.has(selectedVersion.file_type) ? (
+        ) : previewed ? (
           <MessagePreview
             fileId={fileId}
             versionId={selectedVersion.id}
@@ -608,12 +674,16 @@ export const UploadedFileViewer = ({
                 <div className="flex h-full items-center justify-center">
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                 </div>
-              ) : showRendered ? (
-                <Markdown content={markdownContent} />
               ) : (
-                <pre className="whitespace-pre-wrap font-mono text-muted-foreground text-sm">
-                  {markdownContent}
-                </pre>
+                <div ref={markdownRef}>
+                  {showRendered ? (
+                    <Markdown content={markdownContent} />
+                  ) : (
+                    <pre className="whitespace-pre-wrap font-mono text-muted-foreground text-sm">
+                      {markdownContent}
+                    </pre>
+                  )}
+                </div>
               )}
             </div>
           </div>

@@ -340,4 +340,16 @@ describe("edits made without a socket", () => {
 
     expect(provider.unsentEdits()).toBeNull();
   });
+
+  it("holds what it already sent too, for a save that can't wait", () => {
+    const doc = new Y.Doc();
+    const { provider, socket } = connect(doc);
+    socket.deliver(MSG_SYNC_STEP1, stateVectorOf(new Y.Doc()));
+    socket.deliver(MSG_SYNC_STEP2, Y.encodeStateAsUpdate(new Y.Doc()));
+    doc.getMap("cells").set("A1", "sent live");
+
+    const room = new Y.Doc();
+    Y.applyUpdate(room, provider.editsSinceJoin().update);
+    expect(room.getMap("cells").get("A1")).toBe("sent live");
+  });
 });

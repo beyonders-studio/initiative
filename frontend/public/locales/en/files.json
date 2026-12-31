@@ -342,6 +342,8 @@
     "nothingLoaded": "Links and scripts are off, and pictures from the internet aren't loaded.",
     "openNewTab": "Open in new tab",
     "download": "Download",
+    "print": "Print",
+    "printError": "Couldn't print this file. Try downloading it instead.",
     "pageCount_one": "{{count}} page",
     "pageCount_other": "{{count}} pages",
     "loading": "Loading…",

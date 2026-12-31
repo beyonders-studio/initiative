@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildFileSummary } from "@/__tests__/factories";
+import { buildFileSummary, ownerCan } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { createTestQueryClient, renderPage } from "@/__tests__/helpers/render";
@@ -28,6 +28,9 @@ vi.mock("@/lib/mascotToast", () => ({
   }),
 }));
 
+const printPdf = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@/lib/printing", () => ({ canPrint: () => true, printPdf, printPicture: vi.fn() }));
+
 vi.mock("@/hooks/useNetworkStatus", () => ({
   useNetworkStatus: () => ({ isOnline: network.online }),
 }));
@@ -39,6 +42,8 @@ vi.mock("@/hooks/useCollaboration", () => ({
       providerFactory: null,
       connectionStatus: collaborating.value ? "connected" : "disconnected",
       isSynced: collaborating.value,
+      hasSynced: collaborating.value,
+      save: roomSave,
       collaborators: [],
       collaboratorsReady: collaborating.value,
       isCollaborating: collaborating.value,
@@ -54,6 +59,7 @@ vi.mock("@/components/tools/files/WhiteboardFileEditor", () => ({
   WhiteboardFileEditor: () => <div>whiteboard canvas</div>,
 }));
 
+const roomSave = vi.fn(async () => {});
 const editedBody = { root: { children: [{ type: "edited" }] } };
 
 // Stands in for Lexical, exposing the two things these tests drive: a body
@@ -102,6 +108,7 @@ beforeEach(() => {
   network.online = true;
   toasts.warning.mockClear();
   toasts.error.mockClear();
+  printPdf.mockClear();
   server.use(
     communityHttp.get("/files/:fileId", () => HttpResponse.json(stored)),
     communityHttp.patch("/files/:fileId", async ({ request }) => {
@@ -383,5 +390,74 @@ describe("the Design tab", () => {
     await user.click(screen.getByRole("button", { name: "Save to my themes" }));
 
     await waitFor(() => expect(kept).toEqual([[shared]]));
+  });
+});
+
+describe("printing or exporting a document just edited", () => {
+  const order: string[] = [];
+  beforeEach(() => {
+    order.length = 0;
+    roomSave.mockReset().mockImplementation(async () => {
+      order.push("room saved");
+    });
+    stored = { ...stored, file_type: "lexical", can: ownerCan() };
+    server.use(
+      communityHttp.get("/exports/file", () => {
+        order.push(`made after ${patches.length} PATCH`);
+        return new HttpResponse("%PDF");
+      })
+    );
+  });
+  const editAndPrint = async () => {
+    const user = userEvent.setup();
+    renderDoc();
+    await user.click(await screen.findByRole("button", { name: "edit the body" }));
+    await user.click(screen.getByRole("menuitem", { name: "File" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Print" }));
+    await waitFor(() => expect(printPdf).toHaveBeenCalled());
+  };
+
+  it("saves the body first, without waiting for the autosave", async () => {
+    await editAndPrint();
+    expect(patches[0]).toMatchObject({ content: editedBody });
+    expect(order).toEqual(["made after 1 PATCH"]);
+  });
+
+  it("has the room store it first while collaborating", async () => {
+    collaborating.value = true;
+    await editAndPrint();
+    expect(order).toEqual(["room saved", "made after 0 PATCH"]);
+  });
+
+  it.each([
+    ["the ribbon", "menuitem", "File"],
+    ["the page's menu", "button", "More actions"],
+  ])("saves it before Export as from %s", async (_where, role, menu) => {
+    const user = userEvent.setup();
+    renderDoc();
+    await user.click(await screen.findByRole("button", { name: "edit the body" }));
+    await user.click(screen.getByRole(role, { name: menu }));
+    const exportAs = await screen.findByRole("menuitem", { name: "Export as" });
+    act(() => exportAs.focus());
+    await user.keyboard("{ArrowRight}");
+    await user.click(await screen.findByRole("menuitem", { name: "PDF document" }));
+
+    await waitFor(() => expect(order).toEqual(["made after 1 PATCH"]));
+    expect(patches[0]).toMatchObject({ content: editedBody });
+  });
+
+  it("exports no older copy when the room can't store it", async () => {
+    collaborating.value = true;
+    roomSave.mockRejectedValueOnce(new Error("offline"));
+    const user = userEvent.setup();
+    renderDoc();
+    await user.click(await screen.findByRole("menuitem", { name: "File" }));
+    const exportAs = await screen.findByRole("menuitem", { name: "Export as" });
+    act(() => exportAs.focus());
+    await user.keyboard("{ArrowRight}");
+    await user.click(await screen.findByRole("menuitem", { name: "PDF document" }));
+
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledTimes(1));
+    expect(order).toEqual([]);
   });
 });
