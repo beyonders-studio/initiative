@@ -47,6 +47,16 @@ jobs:
             postgres: "17"
           - name: Postgres 19
             postgres: "19"
+            # Paused: 19 plans their tag query too slowly and it times out, a
+            # PostgreSQL bug with a fix proposed for 19. Drop this list once
+            # an update carries it (init-1009): https://www.postgresql.org/message-id/179772971250.535927.11444503777563330459%40gmail.com
+            deselect: >-
+              app/api/v1/tenant_endpoints/tags_test.py::test_a_tag_is_seen_by_everyone_in_its_place_whatever_it_is_on
+              app/api/v1/tenant_endpoints/tags_test.py::test_a_tags_page_lists_one_kind_by_name_leaving_out_the_archive
+              app/api/v1/tenant_endpoints/tags_test.py::test_a_tool_plugins_rows_are_tagged_as_a_tools_are
+              app/api/v1/tenant_endpoints/tags_test.py::test_every_tool_and_tag_target_is_tagged_and_listed_on_its_tag
+              app/db/initiative_boundary_test.py::test_a_tool_plugins_rows_stay_in_their_initiative_on_every_route
+              app/services/tenant/tags_test.py::test_a_tags_row_asks_the_gate_of_the_thing_it_is_on
           - name: Auckland, German, shuffled
             postgres: "18"
             tz: Pacific/Auckland
@@ -104,11 +114,13 @@ jobs:
       - name: Run tests (through the pooler)
         env:
           SHUFFLE: ${{ matrix.shuffle && github.run_number || '' }}
+          DESELECT: ${{ matrix.deselect }}
         run: |
           cd backend
           set -o pipefail
           uv run python -m pytest app/ alembic/ -n auto --tb=short --durations=15 \
-            ${SHUFFLE:+--shuffle=$SHUFFLE} | tee "$RUNNER_TEMP/pytest.log"
+            ${SHUFFLE:+--shuffle=$SHUFFLE} ${DESELECT:+$(printf -- '--deselect=%s ' $DESELECT)} \
+            | tee "$RUNNER_TEMP/pytest.log"
 
       - name: Run the quarantined tests
         # Their failures are expected and only reported; a quarantine older
