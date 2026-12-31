@@ -99,6 +99,7 @@ async def _build_settings(ctx: SectionContext) -> tuple[dict[str, Any], int] | N
         "categories": list(guild.categories or []),
         "location": guild.location,
         "has_adult_content": guild.has_adult_content,
+        "units": guild.units,
         # Every rule the community wrote itself; a sign-in requirement in the
         # shape the settings page reads it. What the deployment sets, its plan
         # and its surfaces among it, stays behind, and so do the initiatives a

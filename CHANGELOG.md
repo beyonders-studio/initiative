@@ -46,9 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rulers for documents.** **View › Ruler** shows one above the text in **Page layout** and **Web layout**, and one beside each page in **Page layout**.
 - **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
 - **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
+- **PostgreSQL 17, 18 and 19.** **Server operators:** Initiative is now tested on these three, and PostgreSQL 16 is no longer supported. If you run 16, move to 17 or newer.
+- **Alpine package needs Alpine 3.25.** **Server operators:** the native Alpine package is now built for Alpine 3.25, and its daily backup covers PostgreSQL 19. On 3.24, upgrade Alpine before you install it.
 
 ### Fixed
 
+- **Daily backups on PostgreSQL 19.** The Docker image's daily database backup no longer fails with a version mismatch.
 - **Toolbars scroll under a finger.** On a phone, swiping a document's toolbar sideways no longer opens the menu your finger started on; a tap still opens it.
 - **Summaries of kept-in content stay in.** A document's export leaves out the picture of a summary whose item is in an initiative with **Keep content in this initiative** on, and prints its title.
 - **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.

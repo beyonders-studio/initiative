@@ -180,6 +180,8 @@ const grantEntry = (grant: AccessGrantRead, settingsGrant?: AccessGrantRead): Co
   categories: [],
   // Community-admin territory, and a grantee acts as a member — so, unanswered.
   has_adult_content: null,
+  // The grant does not say, so the grantee keeps their own.
+  units: "auto",
   created_at: grant.requested_at,
   updated_at: grant.requested_at,
   accessType: "grant",

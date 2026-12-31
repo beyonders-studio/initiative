@@ -53,6 +53,7 @@ from app.models.platform.guild import (
     CommunityJoinRequest,
     CommunityRole,
     CommunityStatus,
+    CommunityUnits,
     Guild,
     GuildInvite,
     GuildMembership,
@@ -1352,6 +1353,7 @@ async def update_guild(
     categories_provided: bool = False,
     has_adult_content: bool | None = None,
     has_adult_content_provided: bool = False,
+    units: CommunityUnits | None = None,
     banner: Mapping[str, str] | None = None,
     banner_provided: bool = False,
     location: Mapping[str, Any] | None = None,
@@ -1428,6 +1430,11 @@ async def update_guild(
     if has_adult_content_provided and guild.has_adult_content != has_adult_content:
         guild.has_adult_content = has_adult_content
         updated = True
+    if units is not None and guild.units != units.value:
+        guild.units = units.value
+        updated = True
+        # Every member's open pages measure by it.
+        await signal_members_present(session, guild_id=guild_id)
     # Checked against the state the guild is ending up in, not against what this
     # PATCH happened to carry: a request that only clears the categories of an
     # already-listed guild has to fail for the same reason as one that lists a

@@ -742,6 +742,15 @@
     "searchPlaceholder": "Mitglieder filtern"
   },
   "unreadHere": "Ungelesenes",
+  "units": {
+    "label": "Einheiten",
+    "description": "Womit Dokumente und PDFs hier für alle messen. Automatisch folgt der eigenen Einstellung jedes Mitglieds.",
+    "options": {
+      "auto": "Automatisch",
+      "metric": "Metrisch (Zentimeter, A4)",
+      "imperial": "Imperial (Zoll, US Letter)"
+    }
+  },
   "location": {
     "ariaLabel": "Ort: {{location}}",
     "title": "Ort",

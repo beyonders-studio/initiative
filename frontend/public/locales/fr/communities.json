@@ -742,6 +742,15 @@
     "searchPlaceholder": "Filtrer les membres"
   },
   "unreadHere": "Activité non lue",
+  "units": {
+    "label": "Unités",
+    "description": "Les unités des documents et des PDF pour tout le monde ici. Automatique suit la préférence de chaque membre.",
+    "options": {
+      "auto": "Automatique",
+      "metric": "Métrique (centimètres, A4)",
+      "imperial": "Impérial (pouces, Letter US)"
+    }
+  },
   "location": {
     "ariaLabel": "Lieu : {{location}}",
     "title": "Lieu",

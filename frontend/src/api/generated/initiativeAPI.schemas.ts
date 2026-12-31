@@ -7001,6 +7001,20 @@ export interface CommunityProviderConnectionUpdate {
 }
 
 /**
+ * What lengths and paper are measured in, for everybody in a community.
+ *
+ * ``auto`` leaves each member their own preference (``User.metric_units``);
+ * the other two override it there.
+ */
+export type CommunityUnits = (typeof CommunityUnits)[keyof typeof CommunityUnits];
+
+export const CommunityUnits = {
+  auto: "auto",
+  metric: "metric",
+  imperial: "imperial",
+} as const;
+
+/**
  * A community as its own members see it (``GET /communities`` and friends).
  *
  * The payload has two tiers, decided in one place — ``_serialize_guild`` in
@@ -7077,6 +7091,11 @@ export interface CommunityRead {
    * listing it requires.
    */
   has_adult_content: boolean | null;
+  /**
+   * What lengths and paper are measured in here: ``metric`` or ``imperial`` for
+   * everybody, or ``auto`` for each member's own ``metric_units``.
+   */
+  units: CommunityUnits;
   /** The community's banner, at full size. Every community has one. */
   banner: CommunityBannerRead;
   /** Where the community is, or ``null`` for one that has not said. */
@@ -7316,6 +7335,11 @@ export interface CommunityUpdate {
   location?: CommunityLocationInput | null;
   /** Whether it holds content for adults only. ``null`` puts it back to unanswered. */
   has_adult_content?: boolean | null;
+  /**
+   * What lengths and paper are measured in here, over each member's own preference;
+   * ``auto`` leaves it to them. ``null`` changes nothing.
+   */
+  units?: CommunityUnits | null;
 }
 
 /**

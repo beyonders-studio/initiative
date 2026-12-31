@@ -277,13 +277,13 @@ async def _execute(
                 # (it reads the shared guild row); the icon bytes ride on the
                 # request.
                 from app.services.export.branding import apply_brand
-                from app.services.export.stamp import stamp_export
+                from app.services.export.stamp import measures_in_metric, stamp_export
 
                 request = await apply_brand(request, user_session)
                 return stamp_export(
                     request,
                     await name_here(user_session, user),
-                    metric=user.metric_units,
+                    metric=await measures_in_metric(user_session, user, guild_id),
                 )
             finally:
                 auth_context.reset()

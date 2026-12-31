@@ -285,7 +285,7 @@
     },
     "units": {
       "label": "Einheiten",
-      "description": "Metrisch heißt Zentimeter und A4-Papier, imperial heißt Zoll und US Letter. Automatisch richtet sich nach deiner Zeitzone.",
+      "description": "Metrisch heißt Zentimeter und A4-Papier, imperial heißt Zoll und US Letter. Automatisch richtet sich nach deiner Zeitzone. Eine Community kann eigene Einheiten festlegen.",
       "options": {
         "auto": "Automatisch",
         "metric": "Metrisch",

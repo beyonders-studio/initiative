@@ -109,7 +109,7 @@ Everything in **My Settings › Preferences** saves the moment you choose it.
 | **Timezone** | The clock your due dates, daily reminders and repeating tasks run on. It's taken from your browser when you sign up. |
 | **Week starts on** | Which day calendars and date pickers show first. |
 | **Time format** | **12-hour (1:30 PM)**, **24-hour (13:30)**, or **Browser default**, which follows your browser's language. Your computer's own clock setting doesn't change it, so this is where to settle it when the two disagree. |
-| **Units** | What documents and PDFs measure in. **Metric** is centimeters and A4 paper, and **Imperial** is inches and US Letter. **Auto** goes by your **Timezone**: imperial in the United States, metric elsewhere. |
+| **Units** | What documents and PDFs measure in. **Metric** is centimeters and A4 paper, and **Imperial** is inches and US Letter. **Auto** goes by your **Timezone**: imperial in the United States, metric elsewhere. A community can [set its own units](../guides/running-a-community.md#choose-the-communitys-units), which win there. |
 | **Read details from the title** | Typing "friday at 3pm", "every week", "!high", "#tag" or "@name" into a new task's title sets its due date, repeat, priority, tags and assignees. See [Type the details into the title](../guides/projects-and-tasks.md#typing-the-details-into-the-title). |
 | **Task completion feedback** | A bit of fun when you finish a task you were assigned: **Confetti**, **+1 Heart**, **Natural 20**, **Gold coins**, **Random (surprise me)** or **None**. |
 | **Sound on task completion** | A short pop when you finish any task. |

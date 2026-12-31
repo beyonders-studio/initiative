@@ -742,6 +742,15 @@
     "searchPlaceholder": "Filtrar miembros"
   },
   "unreadHere": "Actividad sin leer",
+  "units": {
+    "label": "Unidades",
+    "description": "En qué miden los documentos y los PDF para todos aquí. Automático sigue la preferencia de cada miembro.",
+    "options": {
+      "auto": "Automático",
+      "metric": "Métrico (centímetros, A4)",
+      "imperial": "Imperial (pulgadas, carta)"
+    }
+  },
   "location": {
     "ariaLabel": "Ubicación: {{location}}",
     "title": "Ubicación",

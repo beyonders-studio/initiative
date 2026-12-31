@@ -756,7 +756,8 @@ async def test_a_standing_needs_the_grant_and_the_token(
 async def test_the_install_floor_reads_only_what_its_standing_needs(session):
     offenders = {}
     for table, readable in [
-        ("guilds", {"id", "status"}),
+        # ``units`` is the paper its exports are on.
+        ("guilds", {"id", "status", "units"}),
         (
             "plugin_service_registrations",
             {

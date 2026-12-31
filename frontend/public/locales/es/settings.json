@@ -285,7 +285,7 @@
     },
     "units": {
       "label": "Unidades",
-      "description": "Métrico son centímetros y papel A4; imperial, pulgadas y papel carta. Automático depende de tu zona horaria.",
+      "description": "Métrico son centímetros y papel A4; imperial, pulgadas y papel carta. Automático depende de tu zona horaria. Una comunidad puede fijar las suyas.",
       "options": {
         "auto": "Automático",
         "metric": "Métrico",

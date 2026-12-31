@@ -9,9 +9,9 @@ where its format keeps metadata: PDF document info, DOCX/XLSX core properties,
 and a Markdown comment. JSON envelopes carry their own ``exported_at``; CSV,
 iCalendar and passthrough files have nowhere to put it.
 
-The paper is US Letter, or A4 for somebody who measures in metric, as the
-``pgSz`` of the item's ``page`` (``lexical.page_setup``) where a document sets
-none of its own.
+The paper is US Letter, or A4 for somebody who measures in metric
+(``measures_in_metric``), as the ``pgSz`` of the item's ``page``
+(``lexical.page_setup``) where a document sets none of its own.
 """
 
 from __future__ import annotations
@@ -20,6 +20,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.models.platform.guild import CommunityUnits, Guild
+from app.models.platform.user import User
 from app.services.export.contract import RenderRequest
 
 #: The paper a document with none of its own is exported on, in twips.
@@ -27,6 +32,17 @@ LETTER = {"w": 12_240, "h": 15_840}
 A4 = {"w": 11_906, "h": 16_838}
 
 _STAMPED_FORMATS = frozenset({"pdf", "md", "docx", "xlsx"})
+
+
+async def measures_in_metric(session: AsyncSession, user: User, guild_id: int) -> bool:
+    """Whether ``user`` measures in metric in this community: as it says, or by
+    their own preference where it leaves that to them."""
+    units = (
+        await session.exec(select(Guild.units).where(Guild.id == guild_id))
+    ).first()
+    if units in (None, CommunityUnits.auto.value):
+        return user.metric_units
+    return units == CommunityUnits.metric.value
 
 
 def stamp_export(request: RenderRequest, by: str, *, metric: bool) -> RenderRequest:

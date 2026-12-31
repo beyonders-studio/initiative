@@ -285,7 +285,7 @@
     },
     "units": {
       "label": "Units",
-      "description": "Metric is centimeters and A4 paper, imperial is inches and US Letter. Auto goes by your time zone.",
+      "description": "Metric is centimeters and A4 paper, imperial is inches and US Letter. Auto goes by your time zone. A community can set its own.",
       "options": {
         "auto": "Auto",
         "metric": "Metric",

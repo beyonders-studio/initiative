@@ -285,7 +285,7 @@
     },
     "units": {
       "label": "Unités",
-      "description": "Métrique : centimètres et papier A4. Impérial : pouces et format Letter US. Automatique suit votre fuseau horaire.",
+      "description": "Métrique : centimètres et papier A4. Impérial : pouces et format Letter US. Automatique suit votre fuseau horaire. Une communauté peut fixer les siennes.",
       "options": {
         "auto": "Automatique",
         "metric": "Métrique",

@@ -17,6 +17,7 @@ import { CommunityBrandPanel } from "./CommunityBrandPanel";
 import { CommunityDiscoveryPanel } from "./CommunityDiscoveryPanel";
 import { CommunityEmailPanel } from "./CommunityEmailPanel";
 import { CommunityLocationPanel } from "./CommunityLocationPanel";
+import { CommunityUnitsPanel } from "./CommunityUnitsPanel";
 
 export const CommunityPage = () => {
   const { activeCommunity, refreshCommunities, updateCommunityInState } = useCommunities();
@@ -30,9 +31,16 @@ export const CommunityPage = () => {
     },
   });
 
-  const [prevCommunity, setPrevCommunity] = useState(activeCommunity);
-  if (prevCommunity !== activeCommunity) {
-    setPrevCommunity(activeCommunity);
+  // Compared by value: another setting saved on this page replaces the community,
+  // which must not throw away what is being typed.
+  const saved = JSON.stringify([
+    activeCommunity?.id,
+    activeCommunity?.name,
+    activeCommunity?.description,
+  ]);
+  const [prevSaved, setPrevSaved] = useState(saved);
+  if (prevSaved !== saved) {
+    setPrevSaved(saved);
     setName(activeCommunity?.name ?? "");
     setDescription(activeCommunity?.description ?? "");
   }
@@ -84,6 +92,7 @@ export const CommunityPage = () => {
         </form>
       </SettingsSection>
       <CommunityLocationPanel />
+      <CommunityUnitsPanel community={activeCommunity} />
       <CommunityArtworkPanel community={activeCommunity} />
       <CommunityBrandPanel community={activeCommunity} />
       <CommunityEmailPanel community={activeCommunity} />

@@ -13,7 +13,7 @@ The `initiative-<version>.deb` on a release is the desktop app. For a server, ta
 | Distribution | Python | Service manager | Architectures |
 |---|---|---|---|
 | Debian 13 | 3.14, carried in the package | systemd | `amd64`, `arm64` |
-| Alpine 3.24 | 3.14, the system's | OpenRC | `x86_64`, `aarch64` |
+| Alpine 3.25 | 3.14, the system's | OpenRC | `x86_64`, `aarch64` |
 
 Initiative runs on Python 3.14 everywhere. Debian 13's own Python is 3.13, so the Debian package carries 3.14 in `/usr/lib/initiative/python`, and its fixes arrive with Initiative's releases rather than Debian's updates.
 
@@ -21,7 +21,7 @@ The native dependencies are built for each target's Python and C library, so a D
 
 ## Install
 
-You need a PostgreSQL database first, local or remote, and its owner's connection URL. Initiative is tested on PostgreSQL 16, 17 and 18. Installing the package creates no database accounts, chooses no passwords and runs no migrations.
+You need a PostgreSQL database first, local or remote, and its owner's connection URL. Initiative is tested on PostgreSQL 17, 18 and 19, but the [daily database dump](backups-and-updates.md#the-database) needs a client as new as the server: Alpine's covers all three, and Debian's covers 17 until you install a newer one. Installing the package creates no database accounts, chooses no passwords and runs no migrations.
 
 Download the package for your distribution and architecture, and the checksum file beside it, from the release's **Native Server Packages** section. The names look like this:
 

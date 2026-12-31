@@ -76,6 +76,7 @@ export function buildCommunity(overrides: Partial<CommunityRead> = {}): Communit
     join_policy: "private",
     categories: [],
     has_adult_content: null,
+    units: "auto",
     ...overrides,
   };
 }
