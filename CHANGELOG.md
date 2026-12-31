@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
 - **Print a file.** **Print** is beside **Download** on PDFs, pictures, text, Markdown, saved emails and web pages, above a whiteboard, and under **File** in a document. It prints the file by itself, without the page around it.
+
+  ![A picture opened in Files, with Print between Open in new tab and Download above it](docs/images/releases/print-file.webp)
 - **Advanced invites.** **Advanced invite**, beside **Generate invite**, takes you through who an invite is for, the initiatives they join with a role in each, and its limits. Paste in email addresses and each gets its own link, which works only for an account with that address.
 
 ### Changed
