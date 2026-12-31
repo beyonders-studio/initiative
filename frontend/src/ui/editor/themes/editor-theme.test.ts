@@ -23,6 +23,15 @@ describe("editorTheme lists", () => {
     expect(bothOrEnd).toEqual([]);
   });
 
+  // The checkbox sits in the start padding, so in a right-to-left list it has
+  // to move to the right with it, or wrapped lines run under it.
+  it("places the checkbox on the start side", () => {
+    const physical = classesOf([list.listitemChecked, list.listitemUnchecked]).filter((c) =>
+      /^(before|after):(left|right)-/.test(c)
+    );
+    expect(physical).toEqual([]);
+  });
+
   it("indents a level once, on the list rather than its items", () => {
     expect(classesOf(list.ul)).toContain("ps-8");
     expect(classesOf(list.ol)).toContain("ps-8");
