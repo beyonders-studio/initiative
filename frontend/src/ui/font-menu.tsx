@@ -1,3 +1,5 @@
+import "@/ui/font-faces";
+
 import { ChevronDownIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -42,7 +44,7 @@ export const FontMenu = ({
             brand?.fonts.find((font) => font.role === role)?.name ??
             DEFAULT_FONT_NAME,
           hint: t(`brandRole.${role}`),
-          style: { fontFamily: fileTheme ? themeFamily(fileTheme, role) : brandFamily(role) },
+          font: fileTheme ? themeFamily(fileTheme, role) : brandFamily(role),
         }))
       : [];
   const role = cellBrandRole(value);
@@ -57,7 +59,7 @@ export const FontMenu = ({
     value: name,
     label: name,
     group: t("allFonts"),
-    style: { fontFamily: fontFamily(name) },
+    font: fontFamily(name),
   }));
   const items = [...roles, ...fonts];
   const shown = items.find((item) => item.value === value);
@@ -78,7 +80,7 @@ export const FontMenu = ({
           disabled={disabled}
           className="h-8 w-36 justify-between gap-1 px-2 font-normal shadow-none"
         >
-          <span className="truncate" style={shown?.style}>
+          <span className="truncate" style={{ fontFamily: shown?.font }}>
             {shown?.label ?? (role && t(`brandRole.${role}`))}
           </span>
           <ChevronDownIcon className="size-4 opacity-50" aria-hidden />

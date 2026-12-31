@@ -16,6 +16,7 @@ import { useEffect } from "react";
 import { useReadCommunityBrand } from "@/api/generated/communities/communities";
 import { refreshUploadToken } from "@/lib/uploadToken";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
+import { fontOf } from "@/ui/fonts";
 import { BRAND_COLOR_ROLES, BRAND_FONT_ROLES, setBrand } from "@/ui/host";
 
 /** What a brand font falls back to: the app's own font. */
@@ -57,8 +58,10 @@ export function CommunityBrand({ communityId }: { communityId: number }) {
         }
         if (!response.ok) return;
         const data = await response.arrayBuffer();
-        // Under its own name too, which text picked from the font list is set in.
-        const loaded = [new FontFace(name, data), new FontFace(font.name, data)];
+        // Under its own name too, which text picked from the font list is set in,
+        // unless the menus offer another font by that name.
+        const names = fontOf(font.name) ? [name] : [name, font.name];
+        const loaded = names.map((each) => new FontFace(each, data));
         await Promise.all(loaded.map((face) => face.load()));
         if (left) return;
         for (const face of loaded) document.fonts.add(face);
@@ -67,7 +70,7 @@ export function CommunityBrand({ communityId }: { communityId: number }) {
       } else {
         // The menu's fonts, with the look-alikes it bundles for devices
         // without them, loaded only for a community that uses one.
-        const { fontOf } = await import("@/ui/fonts");
+        await import("@/ui/font-faces");
         family = `${fontOf(font.name)?.family ?? `"${font.name}"`}, ${APP_FONT}`;
       }
       if (!left) root.setProperty(`--brand-${role}`, family);

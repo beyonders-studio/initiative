@@ -1,6 +1,5 @@
 import { Check, ChevronsUpDown, Loader2, type LucideIcon, Plus } from "lucide-react";
 import {
-  type CSSProperties,
   Fragment,
   isValidElement,
   type ReactElement,
@@ -27,6 +26,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "./command";
+import { FontSample } from "./font-sample";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 export interface ComboboxItem {
@@ -51,8 +51,8 @@ export interface ComboboxItem {
   /** Heading to list this item under. Ungrouped items come first, then each
    *  group in the order it first appears. */
   group?: string;
-  /** How its label is drawn: a font's name in the font. */
-  style?: CSSProperties;
+  /** The `font-family` its label is drawn in: a font's name in the font. */
+  font?: string;
 }
 
 export type ComboboxProps = {
@@ -379,9 +379,7 @@ export const Combobox = (props: ComboboxProps) => {
                               <item.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                             ) : null}
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate" style={item.style}>
-                                {item.label}
-                              </span>
+                              <FontSample family={item.font}>{item.label}</FontSample>
                               {/* Where the row lives. Two things of the same
                                   name are told apart by this line and nothing
                                   else, so it is drawn under the name rather

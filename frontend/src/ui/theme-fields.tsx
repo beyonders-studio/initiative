@@ -3,10 +3,13 @@
  * community's brand settings, and Customize in a document or a spreadsheet.
  */
 
+import "@/ui/font-faces";
+
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
+import { FontSample } from "@/ui/font-sample";
 import { type BrandColorRole, host } from "@/ui/host";
 import { Label } from "@/ui/label";
 import { colorHex } from "@/ui/lib/colors";
@@ -73,8 +76,8 @@ export const FontSelect = ({
     <SelectContent>
       {children}
       {host.fonts.map((offered) => (
-        <SelectItem key={offered.name} value={offered.name} style={{ fontFamily: offered.family }}>
-          {offered.name}
+        <SelectItem key={offered.name} value={offered.name}>
+          <FontSample family={offered.family}>{offered.name}</FontSample>
         </SelectItem>
       ))}
     </SelectContent>
