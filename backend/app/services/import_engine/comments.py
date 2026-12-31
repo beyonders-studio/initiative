@@ -58,6 +58,8 @@ class ImportedComment:
     words_id: str | None = None
     quote: str | None = None
     resolved_at: datetime | None = None
+    #: The file it came from, by its name.
+    imported_from: str | None = None
 
 
 def comment_author(
@@ -151,6 +153,7 @@ async def write_comments(
             suggestion_id=imported.words_id,
             quote=imported.quote,
             resolved_at=imported.resolved_at,
+            imported_from=imported.imported_from,
         )
         session.add(comment)
         made.append((comment, imported))

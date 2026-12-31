@@ -289,6 +289,8 @@ _TOOL_READ_EXCLUSIONS = [
     # rather than anything a dashboard is showing.
     RouteMap(pattern=r".*/widget-catalog$", mcp_type=MCPType.EXCLUDE),
     RouteMap(pattern=r".*/installed-listings$", mcp_type=MCPType.EXCLUDE),
+    # What the convert dialog asks first; converting is no tool either.
+    RouteMap(pattern=r".*/convert$", mcp_type=MCPType.EXCLUDE),
 ]
 
 _ROUTE_MAPS = [

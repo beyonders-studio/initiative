@@ -322,9 +322,12 @@
     "toDocument": {
       "markdown": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Listen, Tabellen, Links und Textformatierung kommen mit.",
       "text": "Daraus wird ein Dokument, das du hier bearbeiten kannst, mit dem Text als Absätze.",
-      "word": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Farben, Schriftarten, Abstände, Listen, Tabellen, Links, Bilder, Textfelder und Fußnoten werden übernommen, ebenso Papierformat, Seitenränder und die Kopf- und Fußzeilen einer Word-Datei. Kommentare nicht, und nachverfolgte Änderungen gelten als angenommen.",
-      "pages": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Textformatierung, Schriften, Farben, Listen, Tabellen, Links, Bilder, Textfelder, Fußnoten sowie Kopf- und Fußzeilen kommen mit, ebenso Überschriften mit den englischen Stilnamen von Pages. Seitenlayout, Kommentare und Diagramme bleiben zurück."
+      "word": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Farben, Schriftarten, Abstände, Listen, Tabellen, Links, Bilder, Textfelder und Fußnoten werden übernommen, ebenso Papierformat, Seitenränder und die Kopf- und Fußzeilen einer Word-Datei. Kommentare kommen mit, sichtbar für alle, die bearbeiten können, und nachverfolgte Änderungen gelten als angenommen.",
+      "pages": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Textformatierung, Schriften, Farben, Listen, Tabellen, Links, Bilder, Textfelder, Fußnoten sowie Kopf- und Fußzeilen kommen mit, ebenso Überschriften mit den englischen Stilnamen von Pages. Kommentare kommen mit, sichtbar für alle, die bearbeiten können. Seitenlayout und Diagramme bleiben zurück."
     },
+    "reading": "Kommentare werden gelesen…",
+    "people": "Wer hat die Kommentare geschrieben?",
+    "peopleNote": "Wähle, welches Mitglied hinter jedem Namen steht. Genaue Treffer sind ausgefüllt; lass ein Feld leer, um nur den Namen zu behalten. Bei jedem Kommentar steht, dass er aus dieser Datei stammt.",
     "replaces": "Die hochgeladene Datei und ihre früheren Versionen werden ersetzt. Über den Export bekommst du jederzeit wieder eine Datei.",
     "confirm": "Umwandeln",
     "converting": "Wird umgewandelt…",
