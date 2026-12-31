@@ -37,7 +37,7 @@ import {
 } from "@/ui/editor/nodes/format-state";
 import { $isImageNode, type ImageNode } from "@/ui/editor/nodes/image-node";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
-import { marginsOf, type Snaps, sheetsOf, snapsUnder } from "@/ui/editor/page-grid";
+import { marginsOf, type Snaps, sheetsOf, snapsUnder, turnedBox } from "@/ui/editor/page-grid";
 
 /** What can be a layer: a picture or a shape. */
 export type ObjectNode = ImageNode | ShapeNode;
@@ -350,9 +350,17 @@ export const boxOf = (editor: LexicalEditor, key: NodeKey): DOMRect | null => {
   return box?.width ? box : null;
 };
 
-/** The box around several. */
-export function boundsOf(editor: LexicalEditor, nodes: readonly ObjectNode[]): DOMRect | null {
-  const boxes = nodes.flatMap((node) => boxOf(editor, node.getKey()) ?? []);
+/** The box around several, or with `turned`, around them as they are drawn. */
+export function boundsOf(
+  editor: LexicalEditor,
+  nodes: readonly ObjectNode[],
+  turned = false
+): DOMRect | null {
+  const boxes = nodes.flatMap((node) => {
+    const box = boxOf(editor, node.getKey());
+    if (!box) return [];
+    return turned ? turnedBox(box, $getFormat(node).rotation) : box;
+  });
   if (!boxes.length) return null;
   const left = Math.min(...boxes.map((box) => box.left));
   const top = Math.min(...boxes.map((box) => box.top));
@@ -372,7 +380,7 @@ export function $snapsFor(editor: LexicalEditor, keys: readonly NodeKey[]): Snap
   return snapsUnder(
     root,
     columnOf(root, calculateZoomLevel(root, true)),
-    others.flatMap((node) => boxOf(editor, node.getKey()) ?? [])
+    others.flatMap((node) => boundsOf(editor, [node], true) ?? [])
   );
 }
 
@@ -485,14 +493,15 @@ export function $canAlign() {
   };
 }
 
-/** Move each of `units` as one, so its box starts where `to` says. */
+/** Move each of `units` as one, so its box, as it is drawn, starts where
+ *  `to` says. */
 function $moveUnits(
   editor: LexicalEditor,
   units: readonly ObjectNode[][],
   to: (box: DOMRect, unit: ObjectNode[]) => { left?: number; top?: number }
 ): void {
   const places = units.flatMap((unit) => {
-    const box = boundsOf(editor, unit);
+    const box = boundsOf(editor, unit, true);
     if (!box) return [];
     const { left = box.left, top = box.top } = to(box, unit);
     return unit.flatMap((node) => {
@@ -512,7 +521,7 @@ export function $lineUp(editor: LexicalEditor, edge: Edge, toPage = false): void
   const { groups, parts } = $toAlign();
   const together = !toPage && parts.length > 1;
   const units = together ? parts : groups;
-  const shared = together ? boundsOf(editor, units.flat()) : null;
+  const shared = together ? boundsOf(editor, units.flat(), true) : null;
   const down = edge === "top" || edge === "middle" || edge === "bottom";
   if (!root || (!together && down && !sheetsOf(root).length)) return;
   $moveUnits(editor, units, (box) => {
@@ -537,7 +546,7 @@ export function $distribute(editor: LexicalEditor, way: "across" | "down"): void
     way === "across" ? (["left", "width"] as const) : (["top", "height"] as const);
   const row = $toAlign()
     .parts.flatMap((unit) => {
-      const box = boundsOf(editor, unit);
+      const box = boundsOf(editor, unit, true);
       return box ? { unit, box } : [];
     })
     .sort((a, b) => a.box[start] + a.box[size] / 2 - (b.box[start] + b.box[size] / 2));

@@ -19,7 +19,7 @@ import {
   $wrapAs,
   type LayerPlace,
 } from "@/ui/editor/layers";
-import { $getFormat } from "@/ui/editor/nodes/format-state";
+import { $getFormat, $setFormat } from "@/ui/editor/nodes/format-state";
 
 const element = (type: string, children: object[]) => ({
   type,
@@ -201,6 +201,10 @@ describe("layers", () => {
     select("a");
     run(() => $lineUp(editor, "right"));
     expect(xs()).toEqual([550, 255, 295, 275, 450]);
+    // Turned, by what is drawn of it: a square on its corner is wider.
+    run(() => $setFormat($all("a")[0], { rotation: 45 }));
+    run(() => $lineUp(editor, "right"));
+    expect(xs()[0]).toBe(540);
     root.remove();
   });
 

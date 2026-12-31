@@ -264,6 +264,15 @@ function along(
 /** A line to draw over the screen for what a drag met. */
 type Mark = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
+/** The box around `box` once it is turned `rotation` degrees about its
+ *  middle. */
+export function turnedBox({ left, top, width, height }: Mark, rotation: number): DOMRect {
+  const turn = (rotation * Math.PI) / 180;
+  const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+  const [wide, high] = [width * cos + height * sin, width * sin + height * cos];
+  return new DOMRect(left + (width - wide) / 2, top + (height - high) / 2, wide, high);
+}
+
 /** Where a box being dragged goes: to a line or an even gap within reach, each
  *  way on its own, and failing that to the grid. A point is a box of no size.
  *  With no `snaps`, as with Alt held, it stays where the pointer has it. */
