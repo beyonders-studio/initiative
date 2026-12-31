@@ -18,6 +18,7 @@ import {
 } from "@/api/generated/initiativeAPI.schemas";
 import { isToolPluginKind } from "@/lib/toolPlugins";
 import { CHIP_TONE_CLASSES } from "@/ui/editor/editor-ui/chip-tones";
+import { dateTimeFormat } from "@/ui/lib/intl";
 
 /** How the parts of a reference are joined — mirrors `REF_SEPARATOR`. */
 const SEPARATOR = ":";
@@ -71,6 +72,10 @@ export interface ChipDisplay {
   /** Whether this is the live reading or the words the document stored. */
   live: boolean;
 }
+
+/** A chip's date as it is written on it, on the reader's clock or `timeZone`'s. */
+export const chipDate = (iso: string, locale: string, timeZone?: string): string =>
+  dateTimeFormat(locale, { month: "short", day: "numeric", timeZone }).format(new Date(iso));
 
 export const chipDisplay = (
   fallback: string,

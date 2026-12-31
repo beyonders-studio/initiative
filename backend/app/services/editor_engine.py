@@ -33,6 +33,7 @@ __all__ = [
     "sheet_range",
     "sheet_values",
     "shutdown",
+    "smart_chips",
     "task_embeds",
     "widget_tables",
     "write_dates",
@@ -229,6 +230,24 @@ async def task_embeds(
     ]
     reply = await _ask({"op": "task_embeds", "embeds": embeds, "days": days})
     return reply["embeds"]
+
+
+async def smart_chips(
+    chips: list[dict[str, Any]], *, locale: str, zone: str, none: str
+) -> list[str]:
+    """What the page writes on each smart chip, from its state as the API
+    answers it: a date in ``locale`` on ``zone``'s clock, and ``none`` where
+    there is nothing to say."""
+    reply = await _ask(
+        {
+            "op": "smart_chips",
+            "chips": chips,
+            "locale": locale,
+            "zone": zone,
+            "none": none,
+        }
+    )
+    return reply["chips"]
 
 
 async def widget_tables(

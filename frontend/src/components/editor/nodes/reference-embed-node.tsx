@@ -7,7 +7,8 @@
  * page that embeds it without any of them being edited.
  *
  * Like the link, it serializes `text` — the name it had when written — which
- * is what an export shows and what the search index reads.
+ * is what the search index reads, and what an export shows for a thing it
+ * cannot read.
  *
  * It folds to its name, and folded is saved with the page, as a callout's is.
  *

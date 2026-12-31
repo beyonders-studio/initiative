@@ -15,6 +15,7 @@ from app.services.export.lexical import (
     blocks_from_editor_state,
     draw_shapes,
     editor_markdown,
+    live_refs,
     page_setup,
     render_docx,
     render_markdown,
@@ -2244,3 +2245,64 @@ def test_embeds_and_widgets_in_a_table_cell_print_a_line_at_a_time():
     ]
     assert [run["picture"]["alt"] for run in runs if "picture" in run] == ["Chart"]
     assert [asset["key"] for asset in assets] == ["chart.png"]
+
+
+def test_chips_links_and_embeds_print_what_they_read_as_now():
+    """Each prints the runs it is given, a link's and a table cell's too, and
+    the words it was saved with where it is given none. An open embed lists its
+    chosen details, a folded one its name alone. A mention keeps its @."""
+    chip = {"type": "smart-chip", "chipKind": "task:status", "entityId": 1}
+    box = {**chip, "chipKind": "task:checklist"}
+    link = {"type": "entity-mention", "entityType": "task", "entityId": 1}
+    gone = {**link, "entityId": 2, "text": "Old name"}
+    embed = {
+        **link,
+        "type": "reference-embed",
+        "text": "Was",
+        "display": {"mode": "fields", "fields": ["task:status", "task:due"]},
+    }
+    words = [chip, link, gone, {"type": "mention", "text": "Ada"}]
+    linked = {"type": "link", "url": "https://x.test", "children": [chip]}
+    state = _state(
+        [
+            {"type": "paragraph", "children": [*words, box, linked]},
+            embed,
+            {**embed, "collapsed": True},
+            {
+                "type": "table",
+                "children": [_row({"type": "tablecell", "children": [embed]})],
+            },
+        ]
+    )
+    assert live_refs(state) == [
+        "task:1:status",
+        "task:1",
+        "task:2",
+        "task:1:checklist",
+        "task:1:due",
+    ]
+    done = [{"text": "☑ ", "checked": True}, {"text": "Bake"}]
+    chips = {
+        "task:1": [{"text": "Bake"}],
+        "task:1:status": [{"text": "Done"}],
+        "task:1:due": [{"text": "Dec 3"}],
+        "task:1:checklist": done,
+    }
+    (line, opened, folded, table), _ = blocks_from_editor_state(
+        state, guild_id=1, chips=chips
+    )
+    assert [run["text"] for run in line["runs"][:4]] == [
+        "Done",
+        "Bake",
+        "Old name",
+        "@Ada",
+    ]
+    assert line["runs"][4:] == [*done, {"text": "Done", "link": "https://x.test"}]
+
+    def said(block: dict) -> list[str]:
+        return ["".join(run["text"] for run in b["runs"]) for b in block["blocks"]]
+
+    assert said(opened) == ["Bake", "Done · Dec 3"]
+    assert said(folded) == ["Bake"]
+    cell = "".join(run["text"] for run in table["rows"][0][0])
+    assert cell == "Bake\nDone · Dec 3"

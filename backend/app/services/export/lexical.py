@@ -184,6 +184,7 @@ def blocks_from_editor_state(
     pictures: dict[str, str] | None = None,
     tables: dict[str, dict[str, Any]] | None = None,
     tasks: dict[str, list[dict]] | None = None,
+    chips: dict[str, list[dict]] | None = None,
     locale: str | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
@@ -194,11 +195,14 @@ def blocks_from_editor_state(
     or fonts; without one, those are left out. ``pictures`` holds, by widget
     id, the address of each widget's picture, and ``tables`` each table
     widget as ``editor_engine.widget_tables`` draws it. ``tasks`` holds the
-    blocks each open task embed shows, by its key in ``task_embeds``. An embed
-    or a widget with no name of its own is given one in ``locale``; without
+    blocks each open task embed shows, by its key in ``task_embeds``, and
+    ``chips`` the runs each of its ``live_refs`` reads as now; one without any
+    keeps the words it was saved with. An embed or a widget with no name of its own is given one in ``locale``; without
     one, it has none.
     """
-    parser = _Parser(guild_id, theme, pictures or {}, tables or {}, tasks or {}, locale)
+    parser = _Parser(
+        guild_id, theme, pictures or {}, tables or {}, tasks or {}, chips or {}, locale
+    )
     root = (content or {}).get("root") or {}
     children = root.get("children") or []
     for node in children:
@@ -251,6 +255,48 @@ def _embed_key(node: dict) -> str | None:
 def task_embeds(content: dict) -> list[tuple[str, dict]]:
     """The open embeds of tasks in an editor state, each after its key."""
     return [(key, node) for node in _dicts(content) if (key := _embed_key(node))]
+
+
+def _live_ref(node: dict) -> str | None:
+    """What a smart chip (``task:12:status``), a link to a thing or an embed
+    of one (``task:12``) reads; ``None`` for any other node."""
+    ntype = node.get("type")
+    if ntype == "smart-chip":
+        return _fact_ref(node.get("chipKind"), node)
+    if ntype == "entity-mention" or (
+        ntype == "reference-embed" and not isinstance(node.get("query"), dict)
+    ):
+        return f"{node.get('entityType')}:{node.get('entityId')}"
+    return None
+
+
+def _fact_ref(chip_kind: Any, node: dict) -> str:
+    kind, _, aspect = str(chip_kind).partition(":")
+    return f"{kind}:{node.get('entityId')}:{aspect}"
+
+
+def _embed_facts(node: dict) -> list[str]:
+    """The facts an open embed of one thing shows, as chips' references."""
+    display = node.get("display")
+    if (
+        node.get("type") != "reference-embed"
+        or node.get("collapsed") is True
+        or isinstance(node.get("query"), dict)
+        or not isinstance(display, dict)
+        or display.get("mode") != "fields"
+    ):
+        return []
+    return [_fact_ref(kind, node) for kind in display.get("fields") or []]
+
+
+def live_refs(content: dict) -> list[str]:
+    """Everything an editor state shows by reference, each once."""
+    refs: dict[str, None] = {}
+    for node in _dicts(content):
+        if ref := _live_ref(node):
+            refs[ref] = None
+        refs.update(dict.fromkeys(_embed_facts(node)))
+    return list(refs)
 
 
 def _widget_table(table: dict[str, Any]) -> list[dict]:
@@ -338,6 +384,7 @@ class _Parser:
         pictures: dict[str, str],
         tables: dict[str, dict[str, Any]],
         tasks: dict[str, list[dict]],
+        chips: dict[str, list[dict]],
         locale: str | None,
     ) -> None:
         self.guild_id = guild_id
@@ -345,6 +392,7 @@ class _Parser:
         self.pictures = pictures
         self.tables = tables
         self.tasks = tasks
+        self.chips = chips
         self.locale = locale
         self.colors = theme.colors.model_dump() if theme else {}
         self.fonts = theme.fonts.model_dump() if theme else {}
@@ -387,6 +435,16 @@ class _Parser:
                 continue
             if ntype == "linebreak":
                 runs.append({"text": "\n"})
+                continue
+            if ntype in ("smart-chip", "entity-mention") and (
+                live := self.chips.get(_live_ref(node) or "")
+            ):
+                runs.extend({**run, "link": link} if link else run for run in live)
+                continue
+            if ntype == "mention":
+                # Older documents saved the name with its @.
+                if name := str(node.get("text") or "").removeprefix("@"):
+                    runs.append({"text": f"@{name}"})
                 continue
             if ntype == "status":
                 # A status reads as its word, set apart the way the pill is.
@@ -591,13 +649,21 @@ class _Parser:
                 )
             )
         elif ntype == "reference-embed":
-            # A thing shown in full keeps the panel and the name the page had
-            # for it; an open one of a task filter, the tasks under its name.
+            # A thing shown in full keeps its panel and its name, with the
+            # details chosen for it under it; an open one of a task filter,
+            # the tasks.
             self.flush_paragraph()
-            name = str(node.get("text") or "")
+            live = self.chips.get(_live_ref(node) or "")
+            name = live[0]["text"] if live else str(node.get("text") or "")
             if not name and isinstance(node.get("query"), dict):
                 name = self.unnamed("title.tasks")
             shown = self.tasks.get(_embed_key(node) or "", [])
+            facts: list[dict] = []
+            for fact in _embed_facts(node):
+                if fact in self.chips:
+                    facts += [*([{"text": " · "}] if facts else []), *self.chips[fact]]
+            if facts:
+                shown = [{"type": "paragraph", "runs": facts}]
             run = {"text": name, **({"bold": True} if shown else {})}
             named = [{"type": "paragraph", "runs": [run]}] if name else []
             if named or shown:
@@ -711,6 +777,7 @@ class _Parser:
             self.pictures,
             self.tables,
             self.tasks,
+            self.chips,
             self.locale,
         )
         inner.inline = inline or self.inline

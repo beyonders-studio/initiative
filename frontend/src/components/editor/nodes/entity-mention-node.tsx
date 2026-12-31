@@ -6,10 +6,9 @@
  * renders what the thing is called NOW, so a rename reaches every document
  * that mentions it without any of them being edited.
  *
- * It still serializes `text`, and that is deliberate. The export renderers
- * degrade any node carrying `text` to its text, and the search index reads
- * `$.**.text`, so a reference exports and is findable by the name it had when
- * it was written. A PDF cannot poll.
+ * It still serializes `text`, and that is deliberate: the search index reads
+ * `$.**.text`, and an export, which reads the name as it is being made, prints
+ * the saved one for a thing it cannot read.
  */
 
 import {

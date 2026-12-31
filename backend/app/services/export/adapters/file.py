@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, ClassVar
 
@@ -102,13 +103,20 @@ class DocumentWidgets:
     tables: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     #: What each open task embed shows, by its key (``lexical.task_embeds``).
     tasks: dict[str, list[dict]] = field(default_factory=dict)
-    #: The initiatives those tasks, and what the pictures summarize, are in.
+    #: What each chip, link and embed of one thing reads as now, by its
+    #: reference (``lexical.live_refs``).
+    chips: dict[str, list[dict]] = field(default_factory=dict)
+    #: An editor state with each person it mentions named as they are now.
+    named: Callable[[Any], Any] = lambda content: content
+    #: The initiatives those tasks and things, and what the pictures
+    #: summarize, are in.
     reach: set[int] = field(default_factory=set)
 
 
 class DocumentAdapter(ToolExportAdapter):
     """A tool whose text is the editor's: its table widgets written as tables,
-    its other widgets drawn from pictures, its task embeds as their tasks."""
+    its other widgets drawn from pictures, its task embeds as their tasks, its
+    chips, links and mentions as they read now."""
 
     template_id = "document"  # the Lexical PDF template
 
@@ -124,7 +132,11 @@ class DocumentAdapter(ToolExportAdapter):
     ) -> DocumentWidgets:
         if ctx.format == "json":
             return DocumentWidgets()
+        from app.services.export.i18n import et, export_locale
+        from app.services.import_engine.mentions import mention_namer
+
         documents = [doc for entity in entities for doc in self.documents(entity, ctx)]
+        chips, linked = await _chips(session, documents, ctx)
         tasks, reach = await _tasks(session, documents, ctx)
         pictures, summarized = await _may_leave(
             session, documents, await _pictures(session, ctx), ctx
@@ -133,7 +145,13 @@ class DocumentAdapter(ToolExportAdapter):
             pictures=pictures,
             tables=await _tables(session, documents, ctx),
             tasks=tasks,
-            reach=reach | summarized,
+            chips=chips,
+            named=await mention_namer(
+                session,
+                [content for _, content in documents],
+                missing=et("fallback.formerMember", export_locale(ctx.user)),
+            ),
+            reach=reach | summarized | linked,
         )
 
     async def prepared_reach(
@@ -413,6 +431,78 @@ async def _tasks(
     return shown, reach
 
 
+async def _chips(
+    session: AsyncSession, documents: list[tuple[str, dict]], ctx: BuildContext
+) -> tuple[dict[str, list[dict]], set[int]]:
+    """What the chips, links and embeds of one thing in ``documents`` read as
+    for the exporting person, by reference, and the initiatives those things
+    are in. One they cannot open, or whose initiative keeps its content in, is
+    left out, and prints the words it was saved with."""
+    from app.core.smart_chips import SmartChipAspect, SmartChipTone
+    from app.db import reference_targets
+    from app.schemas.tenant.smart_chip import MAX_REFS
+    from app.services import editor_engine
+    from app.services.export.i18n import et, export_locale
+    from app.services.export.lexical import live_refs
+    from app.services.tenant import smart_chips
+
+    asked = {
+        ref: parsed
+        for _, content in documents
+        for ref in live_refs(content)
+        if (parsed := smart_chips.parse_ref(ref))
+    }
+    ids: dict[str, set[int]] = {}
+    for kind, entity_id, _ in asked.values():
+        ids.setdefault(kind, set()).add(entity_id)
+    things = {
+        (kind, entity_id): thing
+        for kind, wanted in ids.items()
+        for entity_id, thing in (
+            await reference_targets.resolve_many(
+                session, kind, sorted(wanted), user_id=ctx.user.id
+            )
+        ).items()
+    }
+    homes = {t.initiative_id for t in things.values() if t.initiative_id is not None}
+    kept_in = {home for home in homes if await keeps_content_in(session, [home])}
+
+    chips: dict[str, list[dict]] = {}
+    facts: list[str] = []
+    for ref, (kind, entity_id, aspect) in asked.items():
+        thing = things.get((kind, entity_id))
+        if thing is None or thing.initiative_id in kept_in:
+            continue
+        if aspect is not None:
+            facts.append(ref)
+        elif thing.title:
+            chips[ref] = [{"text": thing.title}]
+    states = [
+        state
+        for start in range(0, len(facts), MAX_REFS)
+        for state in await smart_chips.read_smart_chips(
+            session, user_id=ctx.user.id, refs=facts[start : start + MAX_REFS]
+        )
+    ]
+    if states:
+        locale = export_locale(ctx.user)
+        written = await editor_engine.smart_chips(
+            [state.model_dump(mode="json") for state in states],
+            locale=locale,
+            zone=str(ctx.now.tzinfo),
+            none=et("noValue", locale),
+        )
+        for state, text in zip(states, written, strict=True):
+            if state.aspect == SmartChipAspect.checklist:
+                # Drawn as the page draws it: a box, and the task's name.
+                done = state.tone == SmartChipTone.good
+                box = {"text": "☑ " if done else "☐ ", "checked": done}
+                chips[state.ref] = [box, {"text": state.title or ""}]
+            else:
+                chips[state.ref] = [{"text": text}]
+    return chips, homes - kept_in
+
+
 async def _known_tags(session: AsyncSession, conditions: list[dict]) -> list[dict]:
     """``conditions`` without the tags deleted since the filter was written,
     which would match nothing, as the page reads them."""
@@ -487,12 +577,13 @@ def document_item(
     stem = export_stem(name, ctx.date)
     widgets = ctx.prepared or DocumentWidgets()
     blocks, assets = blocks_from_editor_state(
-        content,
+        widgets.named(content),
         guild_id=ctx.guild_id,
         theme=theme,
         pictures=widgets.pictures,
         tables=widgets.tables.get(ref),
         tasks=widgets.tasks,
+        chips=widgets.chips,
         locale=export_locale(ctx.user),
     )
     return RenderItem(

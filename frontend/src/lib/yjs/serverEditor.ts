@@ -41,10 +41,12 @@ import {
   type Text as YText,
 } from "yjs";
 
+import type { SmartChipState } from "@/api/generated/initiativeAPI.schemas";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import { readDisplay, readQuery, taskQueryParams } from "@/lib/embeds";
 import { kitRecords } from "@/lib/kitRecords";
 import { TASK_COLUMNS } from "@/lib/layouts/tasks";
+import { chipDate, chipDisplay } from "@/lib/smartChips";
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
 import { createEvaluator, evaluatorWorkbook } from "@/lib/spreadsheet/formula";
 import { startFormulaEngine } from "@/lib/spreadsheet/formula-engine";
@@ -660,6 +662,20 @@ function taskEmbeds(json: string): string {
   );
 }
 
+/** The words the page writes on each smart chip, from its state as the API
+ *  answers it: a date in `locale` on `zone`'s clock, `none` for nothing. */
+function smartChips(json: string): string {
+  const { chips, locale, zone, none } = JSON.parse(json) as {
+    chips: SmartChipState[];
+    locale: string;
+    zone: string;
+    none: string;
+  };
+  return JSON.stringify(
+    chips.map((chip) => chipDisplay("", chip, (iso) => chipDate(iso, locale, zone), none).text)
+  );
+}
+
 (globalThis as { serverEditor?: unknown }).serverEditor = {
   apply,
   bootstrap,
@@ -671,6 +687,7 @@ function taskEmbeds(json: string): string {
   sheetRender,
   sheetValues,
   sheetWrite,
+  smartChips,
   startFormulas,
   taskEmbeds,
   widgetTables,
