@@ -22,9 +22,61 @@ const usePrimitive = () =>
     ? ContextMenuPrimitive
     : DropdownMenuPrimitive) as typeof DropdownMenuPrimitive;
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+/** Opens and closes the menu around it, for a trigger pressed by a finger. */
+const Toggle = React.createContext<(() => void) | null>(null);
 
-const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
+/**
+ * Radix opens a menu as its trigger is pressed. A finger pressing it may be
+ * starting to scroll the row it sits in instead, so a touch or pen opens it
+ * on the click that follows, which the browser leaves out once the press
+ * turns into a scroll. The menu keeps its own open state, so it can be
+ * opened from here whether its owner holds that state or not.
+ */
+const DropdownMenu = ({
+  open: held,
+  defaultOpen = false,
+  onOpenChange,
+  ...props
+}: DropdownMenuPrimitive.DropdownMenuProps) => {
+  const [own, setOwn] = React.useState(defaultOpen);
+  const open = held ?? own;
+  const change = (next: boolean) => {
+    if (held === undefined) setOwn(next);
+    onOpenChange?.(next);
+  };
+  return (
+    <Toggle.Provider value={() => change(!open)}>
+      <DropdownMenuPrimitive.Root open={open} onOpenChange={change} {...props} />
+    </Toggle.Provider>
+  );
+};
+
+const DropdownMenuTrigger = React.forwardRef<
+  React.ElementRef<typeof DropdownMenuPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Trigger>
+>(({ onPointerDown, onClick, ...props }, ref) => {
+  const toggle = React.useContext(Toggle);
+  const byFinger = React.useRef(false);
+  return (
+    <DropdownMenuPrimitive.Trigger
+      ref={ref}
+      onPointerDown={(event) => {
+        onPointerDown?.(event);
+        byFinger.current = event.pointerType === "touch" || event.pointerType === "pen";
+        // Radix skips a press whose default is prevented.
+        if (byFinger.current && toggle) event.preventDefault();
+      }}
+      onClick={(event) => {
+        onClick?.(event);
+        if (!byFinger.current || !toggle || event.defaultPrevented) return;
+        byFinger.current = false;
+        if (!props.disabled) toggle();
+      }}
+      {...props}
+    />
+  );
+});
+DropdownMenuTrigger.displayName = DropdownMenuPrimitive.Trigger.displayName;
 
 const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
 
