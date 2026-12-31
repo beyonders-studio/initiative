@@ -14,7 +14,7 @@ A text document or wiki page saves itself, and other people's changes appear as 
 
 A text document or wiki page has tabs along the top, with each command where Word keeps it. Select the words, then pick from **Home**:
 
-- **Font** and **Font size**, with **Larger text** and **Smaller text** beside them. Pick a size from the list, or type any other at the bottom of it and press ++enter++.
+- **Font** and **Font size**, with **Larger text** and **Smaller text** beside them. The [theme](#give-a-document-a-theme)'s Heading and Body fonts come first in the font menu, and text set in one changes when the theme does. Every font is below the line by its own name, and stays put. Type to search them. For the size, pick a size from the list, or type any other at the bottom of it and press ++enter++.
 - **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
 - **Highlight color** and **Text Color**, each with a bar under it in the color the selected words already have.
 - **Clear Formatting**.
@@ -22,8 +22,8 @@ A text document or wiki page has tabs along the top, with each command where Wor
 - Alignment, and **Line & paragraph spacing**.
 - The styles, each drawn as it will look: **Normal text**, **Title**, **Subtitle**, **Heading 1** to **Heading 6**, **Quote** and **Code block**.
 
-![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-menu.webp#only-light)
-![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-menu.dark.webp#only-dark)
+![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-list.webp#only-light)
+![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-list.dark.webp#only-dark)
 
 The rest of the top row:
 
@@ -177,6 +177,18 @@ A picture or shape that is behind or in front of the text also lines up with wha
 
 Resizing stops at the same edges and middles. Hold ++alt++ to place something freely, or untick **View** › **Snap to objects**.
 
+### Align and space things evenly { #align }
+
+**Align** tidies up several pictures or shapes that are behind or in front of the text, all in one go:
+
+1. Click the first one, then hold ++shift++ and click the others.
+2. On the **Shape** or **Picture** tab, choose **Align**.
+3. Choose an edge or a middle, such as **Line up top edges**. With three or more, **Distribute across** and **Distribute down** make the gaps between them equal, and the two at the ends stay put.
+
+They line up with each other until you choose **Place on the page** in the same menu, and then each goes to the margins or the middle of its page. One on its own always goes to the page. Top, middle and bottom of the page need **View** › **Layout** › **Page layout**.
+
+A group moves as one, and anything locked stays where it is. **Format** has the same buttons under **Align**.
+
 ### Keep your own guides { #guides }
 
 A guide is a line you put on a page for pictures and shapes to snap to. Everybody who opens the document sees it, and it never prints.
@@ -224,7 +236,7 @@ PDF and Word exports keep the order, and Word gets a real Word group. Groups in 
 
 ### Change how one looks
 
-**Format**, the tab beside **Layers**, has the fill, outline, size, place, rotation, shadow and alt text of what's selected. With several selected, the fill, outline and shadow change on all of them, and the buttons at the top line them up with each other.
+**Format**, the tab beside **Layers**, has the fill, outline, size, place, rotation, shadow and alt text of what's selected. With several selected, the fill, outline and shadow change on all of them, and the buttons under **Align** [line them up or space them evenly](#align).
 
 ## Add a drawing
 

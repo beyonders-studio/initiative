@@ -254,8 +254,10 @@ def test_text_keeps_its_color_font_and_size():
         ("font-size: 9999px", ""),
         (
             "font-family: &quot;Times New Roman&quot;, serif",
-            'font-family: "Times New Roman", var(--theme-body);',
+            'font-family: "Times New Roman", Tinos, serif;',
         ),
+        ("font-family: Calibri", "font-family: Calibri, Carlito, sans-serif;"),
+        ("font-family: Aptos", 'font-family: "Aptos", var(--theme-body);'),
         ("background-image: url(https://example.com/a.png)", ""),
         ("color: url(x); font-family: ", ""),
     ):

@@ -1,5 +1,6 @@
 import { Check, ChevronsUpDown, Loader2, type LucideIcon, Plus } from "lucide-react";
 import {
+  Fragment,
   isValidElement,
   type ReactElement,
   type ReactNode,
@@ -25,6 +26,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "./command";
+import { FontSample } from "./font-sample";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 export interface ComboboxItem {
@@ -49,6 +51,8 @@ export interface ComboboxItem {
   /** Heading to list this item under. Ungrouped items come first, then each
    *  group in the order it first appears. */
   group?: string;
+  /** The `font-family` its label is drawn in: a font's name in the font. */
+  font?: string;
 }
 
 export type ComboboxProps = {
@@ -87,6 +91,8 @@ export type ComboboxProps = {
   /** The trigger's edge the popover lines up with: "end" for one at the end
    *  of a row. */
   align?: "start" | "end";
+  /** Draws a line between one group and the next. */
+  separated?: boolean;
   /** Shown in the popover in place of the search and the list while given: a
    *  form that makes a new item, opened from `onCreate`. */
   children?: ReactNode;
@@ -144,6 +150,7 @@ export const Combobox = (props: ComboboxProps) => {
     onCreate,
     trigger,
     align = "start",
+    separated = false,
     children,
     loading = false,
     loadingLabel,
@@ -192,7 +199,7 @@ export const Combobox = (props: ComboboxProps) => {
       if (group) group.push(item);
       else byHeading.set(item.group ?? "", [item]);
     }
-    return [...byHeading];
+    return [...byHeading].filter(([, group]) => group.length > 0);
   }, [items, query, searchedOnServer]);
 
   const chosen = props.multiple ? props.value : props.value == null ? [] : [props.value];
@@ -342,9 +349,10 @@ export const Combobox = (props: ComboboxProps) => {
                       <CommandSeparator />
                     </>
                   ) : null}
-                  {groups.map(([heading, group]) =>
-                    group.length > 0 ? (
-                      <CommandGroup key={heading} heading={heading || undefined}>
+                  {groups.map(([heading, group], index) => (
+                    <Fragment key={heading}>
+                      {separated && index > 0 ? <CommandSeparator alwaysRender /> : null}
+                      <CommandGroup heading={heading || undefined}>
                         {group.map((item) => (
                           <CommandItem
                             key={item.value}
@@ -371,7 +379,7 @@ export const Combobox = (props: ComboboxProps) => {
                               <item.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                             ) : null}
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate">{item.label}</span>
+                              <FontSample family={item.font}>{item.label}</FontSample>
                               {/* Where the row lives. Two things of the same
                                   name are told apart by this line and nothing
                                   else, so it is drawn under the name rather
@@ -390,8 +398,8 @@ export const Combobox = (props: ComboboxProps) => {
                           </CommandItem>
                         ))}
                       </CommandGroup>
-                    ) : null
-                  )}
+                    </Fragment>
+                  ))}
                 </>
               )}
             </CommandList>

@@ -2,6 +2,8 @@ import type { EditorThemeClasses } from "lexical";
 
 import { PRIMARY_TEXT, SECONDARY_TEXT } from "@/ui/lib/theme-colors";
 
+import "@/ui/font-faces";
+
 import "./editor-theme.css";
 
 // The text styles take their fonts and colors from the file's theme. Outside

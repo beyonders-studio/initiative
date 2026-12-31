@@ -104,7 +104,6 @@
   "embedContent": "Embed {{contentName}}",
   "expandCallout": "Expand callout",
   "font": "Font",
-  "fontDefault": "Default ({{font}})",
   "fontSize": "Font size",
   "format": "Format",
   "formatCells": "Format cells",
@@ -513,8 +512,13 @@
     "onPage": {
       "left": "Left of the page",
       "center": "Center of the page",
-      "right": "Right of the page"
+      "right": "Right of the page",
+      "top": "Top of the page",
+      "middle": "Middle of the page",
+      "bottom": "Bottom of the page"
     },
+    "distributeAcross": "Distribute across",
+    "distributeDown": "Distribute down",
     "sizeAndPosition": "Size and position",
     "widthSign": "W",
     "heightSign": "H",

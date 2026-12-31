@@ -34,6 +34,8 @@
 // (fonts/README.md).
 #let stand_ins = (
   "Arial": "Arimo",
+  "Calibri": "Carlito",
+  "Cambria": "Caladea",
   "Courier New": "Cousine",
   "Georgia": "Gelasio",
   "Times New Roman": "Tinos",

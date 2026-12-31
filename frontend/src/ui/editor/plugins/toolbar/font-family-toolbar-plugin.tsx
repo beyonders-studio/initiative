@@ -3,29 +3,23 @@ import { $isRangeSelection, type BaseSelection } from "lexical";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { cellBrandRole } from "@/ui/cell-format";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { useApplyStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
-import { brandRoleOf, DEFAULT_FONT_NAME, FONTS, fontName } from "@/ui/fonts";
-import { BRAND_FONT_ROLES, brandFamily, useBrand } from "@/ui/host";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
-import { themeFamily, useFileTheme } from "@/ui/theme";
+import { FontMenu } from "@/ui/font-menu";
+import { brandRoleOf, DEFAULT_FONT_NAME, fontFamily, fontName } from "@/ui/fonts";
+import { brandFamily } from "@/ui/host";
+import { useFileTheme } from "@/ui/theme";
 
-/** The menu's value for the font text falls back to, which sets none. */
-const DEFAULT = "default";
-
-/** Where text falls back to the Heading font rather than the Body font. */
+/** Where text that names no font is set in the Heading font, not the Body. */
 const HEADINGS = new Set(["title", "h1", "h2", "h3", "h4", "h5", "h6"]);
 
-/**
- * The font the selection is set in, and the fonts it can be set in: the
- * community's first, then the editor's own. In a document they are its
- * theme's, by role, and Default names the theme's font the text falls back
- * to: Heading in a title or heading, Body elsewhere.
- */
+/** The font the selection is set in, and the fonts it can be set in. Text that
+ *  names none is in its theme's: Heading in a title or heading, Body
+ *  elsewhere. */
 export function FontFamilyToolbarPlugin() {
-  const { t } = useTranslation(["editor", "ui"]);
-  const brand = useBrand();
+  const { t } = useTranslation("editor");
   const fileTheme = useFileTheme();
   const { blockType } = useToolbarContext();
   const applyStyle = useApplyStyle();
@@ -39,58 +33,18 @@ export function FontFamilyToolbarPlugin() {
 
   useUpdateToolbarHandler($updateToolbar);
 
-  const role = brandRoleOf(family);
-  const roleFonts = fileTheme
-    ? BRAND_FONT_ROLES.map((each) => ({
-        role: each,
-        name: fileTheme.theme.fonts[each],
-        family: themeFamily(fileTheme, each),
-      }))
-    : brand
-      ? BRAND_FONT_ROLES.map((each) => ({
-          role: each,
-          // A role the community set no font for is the app's own.
-          name: brand.fonts.find((font) => font.role === each)?.name ?? DEFAULT_FONT_NAME,
-          family: brandFamily(each),
-        }))
-      : [];
-  const fallback = fileTheme
-    ? fileTheme.theme.fonts[HEADINGS.has(blockType) ? "heading" : "body"]
-    : DEFAULT_FONT_NAME;
-  const defaultLabel = t("fontDefault", { font: fallback });
+  const role =
+    brandRoleOf(family) ??
+    (!family && fileTheme ? (HEADINGS.has(blockType) ? "heading" : "body") : undefined);
 
   return (
-    <Select
-      value={family || DEFAULT}
-      onValueChange={(value) => applyStyle("font-family", value === DEFAULT ? "" : value)}
-    >
-      <SelectTrigger className="h-8 w-36 gap-1 px-2 shadow-none" aria-label={t("font")}>
-        {/* Named by the font it names first, so text pasted in a font the
-            menu does not offer still says which. A role's font goes by its
-            name, or by its role where the community set none. */}
-        <span className="truncate" style={{ fontFamily: family || undefined }}>
-          {role
-            ? (roleFonts.find((font) => font.role === role)?.name ?? t(`ui:brandRole.${role}`))
-            : family
-              ? fontName(family)
-              : defaultLabel}
-        </span>
-      </SelectTrigger>
-      <SelectContent>
-        {roleFonts.map((font) => (
-          <SelectItem key={font.role} value={brandFamily(font.role)}>
-            <span style={{ fontFamily: font.family }}>
-              {t("ui:roleFont", { role: t(`ui:brandRole.${font.role}`), font: font.name })}
-            </span>
-          </SelectItem>
-        ))}
-        <SelectItem value={DEFAULT}>{defaultLabel}</SelectItem>
-        {FONTS.map((font) => (
-          <SelectItem key={font.name} value={font.family} style={{ fontFamily: font.family }}>
-            {font.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <FontMenu
+      value={role ? `brand:${role}` : fontName(family) || DEFAULT_FONT_NAME}
+      label={t("font")}
+      onChange={(value) => {
+        const picked = cellBrandRole(value);
+        applyStyle("font-family", picked ? brandFamily(picked) : fontFamily(value));
+      }}
+    />
   );
 }

@@ -160,7 +160,7 @@
     "heading": "Heading",
     "body": "Body"
   },
-  "roleFont": "{{role}} ({{font}})",
+  "allFonts": "All fonts",
   "colorPicker": {
     "pick": "Pick a color",
     "brandColor": "{{role}}, {{color}}",

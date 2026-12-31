@@ -18,7 +18,7 @@
 import type { CSSProperties } from "react";
 
 import type { Theme } from "@/api/generated/initiativeAPI.schemas";
-import { fontName, fontOf } from "@/ui/fonts";
+import { fontFamily, fontName } from "@/ui/fonts";
 import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
 import { colorCss, colorHex, isPresetColor } from "@/ui/lib/colors";
 import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
@@ -72,7 +72,7 @@ export interface CellStyle {
   /** Font size in px (the unit of widths and heights too); converted
    *  to and from points on an xlsx round trip. */
   fontSize?: number;
-  /** A font by name: one the app offers (``FONTS``), the community's font
+  /** A font by name: one the app offers (``host.fonts``), the community's font
    *  for a role (``brand:<role>``), or any other a workbook or a paste
    *  brought in, drawn where the device has it. */
   fontFamily?: string;
@@ -252,9 +252,7 @@ export const styleToCss = (style: CellStyle): CSSProperties => {
   if (style.fontSize) css.fontSize = `${style.fontSize}px`;
   if (style.fontFamily) {
     const role = cellBrandRole(style.fontFamily);
-    css.fontFamily = role
-      ? brandFamily(role)
-      : (fontOf(style.fontFamily)?.family ?? `"${style.fontFamily}", sans-serif`);
+    css.fontFamily = role ? brandFamily(role) : fontFamily(style.fontFamily);
   }
   for (const side of BORDER_SIDES) {
     const edge = style.border?.[side];

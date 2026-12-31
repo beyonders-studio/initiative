@@ -6,6 +6,7 @@ import type {
   SearchEntityType,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { CellStyleSpec } from "@/ui/cell-format";
+import type { Font } from "@/ui/fonts";
 import { collator } from "@/ui/lib/intl";
 import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
 import type { Member, MemberId } from "@/ui/member-picker";
@@ -149,6 +150,9 @@ export interface Host {
   /** The cell styles a spreadsheet's and a document table's cells offer, in
    *  the gallery's order. None when unset: a cell keeps no style. */
   cellStyles: readonly CellStyleSpec[];
+  /** The typefaces the font menus offer. None when unset: the menus
+   *  then offer the brand's and the app's own. */
+  fonts: readonly Font[];
   /** The positions of a table column's cells, by their text, in the order
    *  the app's spreadsheet sorts them, empty cells last either way. Text
    *  order when unset. */
@@ -185,6 +189,7 @@ export const host: Host = {
   member: ({ id }) => ({ id, name: `#${id}`, initials: "?" }),
   presets: { colors: [], order: [] },
   cellStyles: [],
+  fonts: [],
   sortCells: (texts, descending) => {
     const { compare } = collator(undefined, { numeric: true });
     const keys = texts.map((text) => text.trim());

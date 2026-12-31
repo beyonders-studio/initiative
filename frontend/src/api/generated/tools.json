@@ -1010,6 +1010,248 @@
       }
     }
   ],
+  "fonts": [
+    {
+      "name": "Abril Fatface",
+      "family": "\"Abril Fatface\", serif"
+    },
+    {
+      "name": "Alfa Slab One",
+      "family": "\"Alfa Slab One\", serif"
+    },
+    {
+      "name": "Anton",
+      "family": "Anton, sans-serif"
+    },
+    {
+      "name": "Arial",
+      "family": "Arial, \"Arimo Variable\", sans-serif"
+    },
+    {
+      "name": "Atkinson Hyperlegible",
+      "family": "\"Atkinson Hyperlegible\", sans-serif"
+    },
+    {
+      "name": "Barlow",
+      "family": "Barlow, sans-serif"
+    },
+    {
+      "name": "Bebas Neue",
+      "family": "\"Bebas Neue\", sans-serif"
+    },
+    {
+      "name": "Bitter",
+      "family": "Bitter, \"Bitter Variable\", serif"
+    },
+    {
+      "name": "Calibri",
+      "family": "Calibri, Carlito, sans-serif"
+    },
+    {
+      "name": "Cambria",
+      "family": "Cambria, Caladea, serif"
+    },
+    {
+      "name": "Caveat",
+      "family": "Caveat, \"Caveat Variable\", cursive"
+    },
+    {
+      "name": "Cinzel",
+      "family": "Cinzel, \"Cinzel Variable\", serif"
+    },
+    {
+      "name": "Comic Neue",
+      "family": "\"Comic Neue\", cursive"
+    },
+    {
+      "name": "Cormorant Garamond",
+      "family": "\"Cormorant Garamond\", \"Cormorant Garamond Variable\", serif"
+    },
+    {
+      "name": "Courier New",
+      "family": "\"Courier New\", Cousine, monospace"
+    },
+    {
+      "name": "Creepster",
+      "family": "Creepster, serif"
+    },
+    {
+      "name": "Crimson Pro",
+      "family": "\"Crimson Pro\", \"Crimson Pro Variable\", serif"
+    },
+    {
+      "name": "Dancing Script",
+      "family": "\"Dancing Script\", \"Dancing Script Variable\", cursive"
+    },
+    {
+      "name": "DM Sans",
+      "family": "\"DM Sans\", \"DM Sans Variable\", sans-serif"
+    },
+    {
+      "name": "EB Garamond",
+      "family": "\"EB Garamond\", \"EB Garamond Variable\", serif"
+    },
+    {
+      "name": "Figtree",
+      "family": "Figtree, \"Figtree Variable\", sans-serif"
+    },
+    {
+      "name": "Fira Code",
+      "family": "\"Fira Code\", \"Fira Code Variable\", monospace"
+    },
+    {
+      "name": "Georgia",
+      "family": "Georgia, \"Gelasio Variable\", serif"
+    },
+    {
+      "name": "IBM Plex Mono",
+      "family": "\"IBM Plex Mono\", monospace"
+    },
+    {
+      "name": "IBM Plex Sans",
+      "family": "\"IBM Plex Sans\", \"IBM Plex Sans Variable\", sans-serif"
+    },
+    {
+      "name": "IM Fell English",
+      "family": "\"IM Fell English\", serif"
+    },
+    {
+      "name": "Inter",
+      "family": "Inter, \"Inter Variable\", sans-serif"
+    },
+    {
+      "name": "JetBrains Mono",
+      "family": "\"JetBrains Mono\", \"JetBrains Mono Variable\", monospace"
+    },
+    {
+      "name": "Lato",
+      "family": "Lato, sans-serif"
+    },
+    {
+      "name": "Lexend",
+      "family": "Lexend, \"Lexend Variable\", sans-serif"
+    },
+    {
+      "name": "Libre Baskerville",
+      "family": "\"Libre Baskerville\", \"Libre Baskerville Variable\", serif"
+    },
+    {
+      "name": "Lobster",
+      "family": "Lobster, cursive"
+    },
+    {
+      "name": "Lora",
+      "family": "Lora, \"Lora Variable\", serif"
+    },
+    {
+      "name": "MedievalSharp",
+      "family": "MedievalSharp, serif"
+    },
+    {
+      "name": "Merriweather",
+      "family": "Merriweather, \"Merriweather Variable\", serif"
+    },
+    {
+      "name": "Montserrat",
+      "family": "Montserrat, \"Montserrat Variable\", sans-serif"
+    },
+    {
+      "name": "Nunito",
+      "family": "Nunito, \"Nunito Variable\", sans-serif"
+    },
+    {
+      "name": "Open Sans",
+      "family": "\"Open Sans\", \"Open Sans Variable\", sans-serif"
+    },
+    {
+      "name": "Oswald",
+      "family": "Oswald, \"Oswald Variable\", sans-serif"
+    },
+    {
+      "name": "Outfit",
+      "family": "Outfit, \"Outfit Variable\", sans-serif"
+    },
+    {
+      "name": "Pacifico",
+      "family": "Pacifico, cursive"
+    },
+    {
+      "name": "Patrick Hand",
+      "family": "\"Patrick Hand\", cursive"
+    },
+    {
+      "name": "Playfair Display",
+      "family": "\"Playfair Display\", \"Playfair Display Variable\", serif"
+    },
+    {
+      "name": "Poppins",
+      "family": "Poppins, sans-serif"
+    },
+    {
+      "name": "Press Start 2P",
+      "family": "\"Press Start 2P\", monospace"
+    },
+    {
+      "name": "PT Sans",
+      "family": "\"PT Sans\", sans-serif"
+    },
+    {
+      "name": "PT Serif",
+      "family": "\"PT Serif\", serif"
+    },
+    {
+      "name": "Quicksand",
+      "family": "Quicksand, \"Quicksand Variable\", sans-serif"
+    },
+    {
+      "name": "Raleway",
+      "family": "Raleway, \"Raleway Variable\", sans-serif"
+    },
+    {
+      "name": "Roboto",
+      "family": "Roboto, \"Roboto Variable\", sans-serif"
+    },
+    {
+      "name": "Roboto Slab",
+      "family": "\"Roboto Slab\", \"Roboto Slab Variable\", serif"
+    },
+    {
+      "name": "Rubik",
+      "family": "Rubik, \"Rubik Variable\", sans-serif"
+    },
+    {
+      "name": "Source Sans 3",
+      "family": "\"Source Sans 3\", \"Source Sans 3 Variable\", sans-serif"
+    },
+    {
+      "name": "Source Serif 4",
+      "family": "\"Source Serif 4\", \"Source Serif 4 Variable\", serif"
+    },
+    {
+      "name": "Special Elite",
+      "family": "\"Special Elite\", monospace"
+    },
+    {
+      "name": "Times New Roman",
+      "family": "\"Times New Roman\", Tinos, serif"
+    },
+    {
+      "name": "Trebuchet MS",
+      "family": "\"Trebuchet MS\", \"Fira Sans\", sans-serif"
+    },
+    {
+      "name": "Uncial Antiqua",
+      "family": "\"Uncial Antiqua\", serif"
+    },
+    {
+      "name": "Verdana",
+      "family": "Verdana, \"DejaVu Sans\", sans-serif"
+    },
+    {
+      "name": "Work Sans",
+      "family": "\"Work Sans\", \"Work Sans Variable\", sans-serif"
+    }
+  ],
   "trigger_word": "[\\w-]+(?:\\.[a-z0-9]+)?",
   "moved_kinds": ["counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"],
   "community_surfaces": {

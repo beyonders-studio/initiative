@@ -11,6 +11,7 @@ import { INSERT_EMBED_COMMAND } from "@lexical/react/LexicalAutoEmbedPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $isDecoratorBlockNode } from "@lexical/react/LexicalDecoratorBlockNode";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import {
   $createHeadingNode,
   $createQuoteNode,
@@ -63,11 +64,17 @@ import {
   UNDO_COMMAND,
 } from "lexical";
 import {
+  AlignCenterHorizontal,
   AlignCenterIcon,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
   AlignHorizontalDistributeCenterIcon,
   AlignJustifyIcon,
   AlignLeftIcon,
   AlignRightIcon,
+  AlignStartHorizontal,
+  AlignStartVertical,
   AlignVerticalDistributeCenterIcon,
   ArrowDownAZIcon,
   ArrowDownIcon,
@@ -111,6 +118,7 @@ import type { ShowModal } from "@/ui/editor/editor-hooks/use-modal";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { WrapIcon } from "@/ui/editor/editor-ui/format-controls";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
+import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
 import { $removeColumns } from "@/ui/editor/extensions/layout-extension";
 import { $selectedList, LIST_SHORTCUT_KEYS } from "@/ui/editor/extensions/list-extension";
 import {
@@ -125,10 +133,13 @@ import {
 } from "@/ui/editor/extensions/table-commands-extension";
 import {
   $arrange,
+  $canAlign,
   $canArrange,
   $canGroup,
+  $distribute,
   $group,
   $isObjectNode,
+  $lineUp,
   $placeOf,
   $selectedObjects,
   $ungroup,
@@ -1058,3 +1069,70 @@ export function $arrangeActions(
 
 /** {@link $arrangeActions}, kept up as what is selected changes. */
 export const useArrangeActions = () => useSelectionActions($arrangeActions);
+
+const EDGE_ICONS = {
+  left: AlignStartVertical,
+  center: AlignCenterVertical,
+  right: AlignEndVertical,
+  top: AlignStartHorizontal,
+  middle: AlignCenterHorizontal,
+  bottom: AlignEndHorizontal,
+};
+
+/** What lines up the selected pictures and shapes and spaces them evenly, one
+ *  that cannot be used on them disabled, and whether that is with each other
+ *  or with the page: one alone, always the page, which has a top and a bottom
+ *  only where the document is `paged`. Null with none selected. */
+export function useAlignActions(paged: boolean): EditorAction[][] | null {
+  const { toPage } = useExtensionDependency(LayersExtension).output;
+  const chosen = useExtensionSignalValue(LayersExtension, "toPage");
+  const $read = useCallback(
+    (editor: LexicalEditor, t: TFunction<"editor">): EditorAction[][] | null => {
+      if (!$selectedObjects().length) return null;
+      const can = $canAlign();
+      const page = chosen || !can.together;
+      const edge = (id: keyof typeof EDGE_ICONS, disabled: boolean): EditorAction => {
+        const Icon = EDGE_ICONS[id];
+        return {
+          id,
+          label: t(`formatPanel.${page ? "onPage" : "edges"}.${id}`),
+          icon: <Icon className="size-4" />,
+          disabled,
+          run: () => editor.update(() => $lineUp(editor, id, page)),
+        };
+      };
+      const noDown = !can.down || (page && !paged);
+      return [
+        [edge("left", !can.across), edge("center", !can.across), edge("right", !can.across)],
+        [edge("top", noDown), edge("middle", noDown), edge("bottom", noDown)],
+        [
+          {
+            id: "distributeAcross",
+            label: t("formatPanel.distributeAcross"),
+            icon: <AlignHorizontalDistributeCenterIcon className="size-4" />,
+            disabled: !can.distribute,
+            run: () => editor.update(() => $distribute(editor, "across")),
+          },
+          {
+            id: "distributeDown",
+            label: t("formatPanel.distributeDown"),
+            icon: <AlignVerticalDistributeCenterIcon className="size-4" />,
+            disabled: !can.distribute,
+            run: () => editor.update(() => $distribute(editor, "down")),
+          },
+        ],
+        [false, true].map((value) => ({
+          id: value ? "toPage" : "toEach",
+          label: t(value ? "formatPanel.onPageLabel" : "formatPanel.lineUp"),
+          active: page === value,
+          disabled: !can.together,
+          run: () => {
+            toPage.value = value;
+          },
+        })),
+      ];
+    },
+    [chosen, toPage, paged]
+  );
+  return useSelectionActions($read);
+}
