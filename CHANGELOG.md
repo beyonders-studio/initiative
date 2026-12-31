@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
 
   ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
+- **Pictures between the lines.** **Text wrapping** has **Top and bottom**, for a picture or shape on its own with text above and below it. Drag it across, or center it in **Format**.
+- **Distance from text.** **Format** sets how much space a picture or shape keeps from the text around it. PDF and Word files keep it, and it comes in from Word.
+
+  ![A sign on a line of its own between two lines of text, with its distances from the text in the Format panel](docs/images/releases/distance-from-text.webp)
 - **Export your community's audit log.** Superadmins pick a start, an end and CSV or JSON Lines under **Community Settings** › **Data**, and get an email with a link when the file is ready. **Server operators:** it needs [a second container](https://docs.initiativepm.app/en/running-a-server/audit-log-export/) that reads your log store, and is off until you set `AUDIT_EXPORT_ENABLED`.
 
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
@@ -28,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
 - **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.
+- **Smart chips print current values.** A PDF, Word or Markdown copy of a document or wiki shows each smart chip, `#` link and embed's chosen details as they are when you export it.
 - **A ruler beside the page.** **View › Ruler** shows one above and one beside each page, in **Page layout** only.
 - **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
 - **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
@@ -37,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Summaries of kept-in content stay in.** A document's export leaves out the picture of a summary whose item is in an initiative with **Keep content in this initiative** on, and prints its title.
 - **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.
 - **Embeds in table cells export.** A video, post, embed or widget in a table cell prints in its cell in a PDF, Word or Markdown copy, a line at a time.
+- **Mentions print.** A PDF, Word or Markdown copy of a document or wiki names the people you `@` mention.
 - **X posts export and import.** A post embedded in a document exports as its link, and posts in pages imported from Confluence show again.
 - **Widgets without a title still print.** Where an export has no picture of one, it prints as **Untitled widget**.
 - **Office links show their file.** A link file to an OneDrive, SharePoint or Office embed address is allowed to show on its page.

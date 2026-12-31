@@ -6,6 +6,10 @@ import {
   AlignEndVertical,
   AlignStartHorizontal,
   AlignStartVertical,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   FlipHorizontal2,
   FlipVertical2,
   LockIcon,
@@ -23,6 +27,8 @@ import { ColorSwatches } from "@/ui/color-picker-popover";
 import { EDGES, type Edge, type ObjectFormat } from "@/ui/editor/layers";
 import {
   DASHES,
+  DISTANCE_LIMIT,
+  DISTANCES,
   dashArray,
   type Format,
   LINE_END_TYPES,
@@ -287,6 +293,12 @@ const WRAP_DRAWINGS: Record<WrapMode, ReactNode> = {
       <path d="M3 4h7M3 8h7M3 12h7M3 16h18M3 20h18" />
     </>
   ),
+  topAndBottom: (
+    <>
+      <path d="M3 3h18M3 21h18" />
+      <rect x="7" y="7" width="10" height="10" rx="1" />
+    </>
+  ),
   behind: (
     <>
       <rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" opacity={0.3} />
@@ -299,6 +311,13 @@ const WRAP_DRAWINGS: Record<WrapMode, ReactNode> = {
       <rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" />
     </>
   ),
+};
+
+const DISTANCE_SIGNS = {
+  distT: <ArrowUp />,
+  distR: <ArrowRight />,
+  distB: <ArrowDown />,
+  distL: <ArrowLeft />,
 };
 
 /** How text wraps around a picture or a shape, drawn as an icon. */
@@ -317,14 +336,14 @@ export const WrapIcon = ({ mode }: { mode: WrapMode }) => (
 );
 
 /** The ways text can wrap around what is selected, the one in force checked;
- *  greyed out, saying why, where it can only be in line. Each is a row, or
- *  with `tiles` a tile under its drawing. */
+ *  greyed out, saying why, where it can only be in line. Listed by name, or
+ *  with `icons` as one row of their drawings. */
 export function WrapChoices({
   actions,
-  tiles = false,
+  icons = false,
 }: {
   actions: readonly EditorAction[];
-  tiles?: boolean;
+  icons?: boolean;
 }) {
   const { t } = useTranslation("editor");
   const id = useId();
@@ -341,7 +360,7 @@ export function WrapChoices({
         aria-label={t("wrap.label")}
         aria-describedby={closed ? id : undefined}
         disabled={closed}
-        className={cn("grid items-stretch justify-stretch", tiles && "grid-cols-3")}
+        className={cn("grid items-stretch justify-stretch", icons && "grid-cols-6")}
         value={actions.find(({ active }) => active)?.id ?? ""}
         onValueChange={(id) => actions.find((action) => action.id === id)?.run()}
       >
@@ -350,14 +369,12 @@ export function WrapChoices({
             key={id}
             value={id}
             size="sm"
-            className={
-              tiles
-                ? "h-auto flex-col gap-1 whitespace-normal border px-1 py-2 text-center text-xs leading-tight [&_svg]:size-6"
-                : "justify-start"
-            }
+            aria-label={icons ? label : undefined}
+            title={icons ? label : undefined}
+            className={icons ? "min-w-0 px-0 [&_svg]:size-5" : "justify-start"}
           >
             {icon}
-            {label}
+            {icons ? null : label}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -515,7 +532,7 @@ export interface Formatted {
   lines: boolean;
   pictures: boolean;
   /** Where one alone behind or in front of the text is. */
-  place: { x: number; y: number } | null;
+  place: { x: number; y?: number } | null;
   /** Several, or a group, all out of the text: they line up together. */
   together: boolean;
   /** Its drawing, small, `shadowed` or not. */
@@ -567,14 +584,30 @@ export function FormatPanel({
     const { wrap } = format;
     if (!wrap || !("x" in wrap)) return;
     const x = Math.round(at.x === undefined ? wrap.x : at.x * unit.px);
-    const y = Math.round(at.y === undefined ? wrap.y : at.y * unit.px);
-    onChange({
-      wrap: {
-        ...wrap,
-        x: Math.min(Math.max(x, 0), 10_000),
-        y: Math.min(Math.max(y, -10_000), 10_000),
-      },
-    });
+    const across = { ...wrap, x: Math.min(Math.max(x, 0), 10_000) };
+    if (!("y" in across)) return onChange({ wrap: across });
+    const y = Math.round(at.y === undefined ? across.y : at.y * unit.px);
+    onChange({ wrap: { ...across, y: Math.min(Math.max(y, -10_000), 10_000) } });
+  };
+  const { wrap } = format;
+  // The sides text is on: at an edge, one side alone.
+  const near =
+    only && wrap && !("y" in wrap) && !wraps.some(({ disabled }) => disabled)
+      ? { ...DISTANCES, ...wrap }
+      : null;
+  const sides =
+    near &&
+    {
+      left: ["distT", "distR", "distB"] as const,
+      right: ["distT", "distB", "distL"] as const,
+      topAndBottom: ["distT", "distB"] as const,
+    }[near.mode];
+  const keepAway = (side: keyof typeof DISTANCES, value: number) => {
+    if (!wrap || "y" in wrap) return;
+    const px = Math.min(Math.round(value * unit.px), DISTANCE_LIMIT);
+    // Beside it, the same whichever edge it goes to.
+    const beside = side === "distL" || side === "distR";
+    onChange({ wrap: { ...wrap, ...(beside ? { distL: px, distR: px } : { [side]: px }) } });
   };
   return (
     <div className="flex flex-col gap-5">
@@ -660,7 +693,26 @@ export function FormatPanel({
         {lines ? <LineEnds format={format} varies={varies} onChange={onChange} /> : null}
       </Section>
       <Section title={t("wrap.label")}>
-        <WrapChoices tiles actions={wraps} />
+        <WrapChoices icons actions={wraps} />
+        {near && sides ? (
+          <fieldset className="grid gap-1">
+            <legend className="mb-1 text-sm">{t("wrap.distance")}</legend>
+            <div className="flex items-center gap-2">
+              {sides.map((side) => (
+                <NumberField
+                  key={side}
+                  label={t(`wrap.${side}`)}
+                  sign={DISTANCE_SIGNS[side]}
+                  value={near[side] / unit.px}
+                  min={0}
+                  step={unit.step}
+                  unit={sign}
+                  onCommit={(value) => keepAway(side, value)}
+                />
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
       </Section>
       {only ? (
         <Section title={t("formatPanel.sizeAndPosition")}>
@@ -704,14 +756,16 @@ export function FormatPanel({
                   unit={sign}
                   onCommit={(x) => put({ x })}
                 />
-                <NumberField
-                  label={t("wrap.fromLine")}
-                  sign={t("formatPanel.lineSign")}
-                  value={place.y / unit.px}
-                  step={unit.step}
-                  unit={sign}
-                  onCommit={(y) => put({ y })}
-                />
+                {place.y === undefined ? null : (
+                  <NumberField
+                    label={t("wrap.fromLine")}
+                    sign={t("formatPanel.lineSign")}
+                    value={place.y / unit.px}
+                    step={unit.step}
+                    unit={sign}
+                    onCommit={(y) => put({ y })}
+                  />
+                )}
               </div>
               <EdgeButtons
                 label={t("formatPanel.onPageLabel")}

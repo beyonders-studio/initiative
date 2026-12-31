@@ -351,11 +351,12 @@ def build_wiki_file_item(
     widgets = ctx.prepared or DocumentWidgets()
     for page, depth in _reading_order([page for page in pages if not page.is_draft]):
         page_blocks, page_assets = blocks_from_editor_state(
-            _page_state(page, depth),
+            widgets.named(_page_state(page, depth)),
             guild_id=ctx.guild_id,
             theme=theme,
             tables=widgets.tables.get(format_ref(SearchEntityType.wiki_page, page.id)),
             tasks=widgets.tasks,
+            chips=widgets.chips,
             locale=export_locale(ctx.user),
         )
         if blocks:

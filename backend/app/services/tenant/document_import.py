@@ -456,7 +456,7 @@ def _part_wrap(group: dict[str, str], name: str, x: float, y: float) -> dict[str
     """How text wraps around a part of the group ``name``, ``x`` and ``y`` px
     from the corner of the group, which text wraps around as ``group`` says. The
     parts of one in the text, or at its edge, are in the text on their own."""
-    if "x" not in group:
+    if "y" not in group:
         return {}
     return group | {
         "x": str(max(0, int(group["x"]) + round(x))),
@@ -1784,7 +1784,7 @@ class _Docx:
     def drawing(self, target: Element, drawing: Element) -> None:
         for frame in drawing:
             wrap = _docx_wrap(frame)
-            height = _int(frame.get("relativeHeight")) if "x" in wrap else None
+            height = _int(frame.get("relativeHeight")) if "y" in wrap else None
             data = frame.find(f"{_A}graphic/{_A}graphicData")
             grouped = data.find(f"{_WPG}wgp") if data is not None else None
             if grouped is not None and not self.aside:
@@ -2110,9 +2110,9 @@ def _docx_level(level: Element, bullets: dict[str, str]) -> _Level:
 
 def _docx_wrap(frame: Element) -> dict[str, str]:
     """How text wraps around a picture Word anchors: at the side it is nearer,
-    or behind or in front of the text, from the text's left edge and the top
-    of its paragraph. Nothing for one in line, or with the text only above and
-    below it."""
+    on a line of its own from the text's left edge, each as far from the text
+    as Word has it, or behind or in front of the text, from its left edge and
+    the top of its paragraph. Nothing for one in line."""
     if frame.tag != f"{_WP}anchor":
         return {}
     extent = frame.find(f"{_WP}extent")
@@ -2122,6 +2122,19 @@ def _docx_wrap(frame: Element) -> dict[str, str]:
         left = _DOCX_TEXT_WIDTH - width
     elif side == "center":
         left = (_DOCX_TEXT_WIDTH - width) / 2
+    across = str(round(_editor_px(max(left, 0))))
+    wrapping = next(
+        (part for part in frame if part.tag.startswith(f"{_WP}wrap")), frame
+    )
+    distances = {
+        f"dist-{side.lower()}": str(
+            min(round(_editor_px(_int(given) / _EMU_PER_TWIP)), 400)
+        )
+        for side in "TRBL"
+        if (given := wrapping.get(f"dist{side}") or frame.get(f"dist{side}"))
+    }
+    if frame.find(f"{_WP}wrapTopAndBottom") is not None:
+        return {"wrap": "topAndBottom", "x": across, **distances}
     if any(
         frame.find(f"{_WP}wrap{kind}") is not None
         for kind in ("Square", "Tight", "Through")
@@ -2129,12 +2142,12 @@ def _docx_wrap(frame: Element) -> dict[str, str]:
         if side == "center":
             return {}
         nearer = "left" if left + width / 2 <= _DOCX_TEXT_WIDTH / 2 else "right"
-        return {"wrap": nearer}
+        return {"wrap": nearer, **distances}
     if frame.find(f"{_WP}wrapNone") is None:
         return {}
     return {
         "wrap": "behind" if frame.get("behindDoc") in ("1", "true") else "front",
-        "x": str(round(_editor_px(max(left, 0)))),
+        "x": across,
         "y": str(round(_editor_px(_docx_offset(frame, "V")[0]))),
     }
 
@@ -2946,7 +2959,7 @@ class _Odt:
             if group is None:
                 self.groups += 1
                 group = self.wrap(frame)
-                group = group | {"group": f"g{self.groups}"} if "x" in group else {}
+                group = group | {"group": f"g{self.groups}"} if "y" in group else {}
                 height = _int(frame.get(f"{_DRAW}z-index"))
             for child in frame:
                 if child.tag.startswith(_DRAW):
@@ -2975,7 +2988,7 @@ class _Odt:
                 shape = None if group == {} else self.shape(frame, box, wrap)
                 if shape is not None:
                     target.append(shape)
-                    if "x" in wrap:
+                    if "y" in wrap:
                         self.layers.append((height, shape))
                 if not words:
                     return
@@ -3003,7 +3016,7 @@ class _Odt:
             round(_editor_px(_twips(frame.get(f"{_SVG}height")))),
             wrap,
         )
-        if "x" in wrap:
+        if "y" in wrap:
             self.layers.append((height, image))
 
     def shape(

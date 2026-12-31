@@ -7,10 +7,9 @@
  * edited — which in a shared document would be a stream of edits from whoever
  * happened to have it open.
  *
- * It still serializes `text`, and that is deliberate: the export renderers
- * degrade any node carrying `text` to its text, and the search index reads
- * `$.**.text`. So a chip exports and is findable by the label it had when it
- * was inserted, while the app shows the live one. A PDF cannot poll.
+ * It still serializes `text`, and that is deliberate: the search index reads
+ * `$.**.text`, and an export, which reads the chip as it is being made, prints
+ * the label for one it cannot read.
  */
 
 import {

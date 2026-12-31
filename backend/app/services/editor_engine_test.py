@@ -616,3 +616,14 @@ async def test_a_task_embed_asks_for_the_tasks_its_page_shows():
             ],
         },
     ]
+
+
+async def test_a_smart_chip_is_written_as_its_page_writes_it():
+    """A date in the reader's language on their clock, and a word of its own
+    for a fact with nothing in it."""
+    due = {"text": "2026-12-04", "tone": "neutral", "date": "2026-12-04T03:00:00Z"}
+    empty = {"text": "", "tone": "muted"}
+    said = {"text": "2 / 5", "tone": "neutral", "number": "2"}
+    assert await editor_engine.smart_chips(
+        [due, empty, said], locale="de", zone="America/New_York", none="Keine"
+    ) == ["3. Dez.", "Keine", "2 / 5"]

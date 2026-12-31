@@ -147,10 +147,17 @@ The same choice is under **Wrap text** on the **Picture** or **Shape** tab, whic
 | **In line with text** | Stops beside it and goes on below it, as it does for a new one |
 | **Wrap text, on the left** | Flows down its right side, with the picture at the left edge |
 | **Wrap text, on the right** | Flows down its left side, with the picture at the right edge |
+| **Top and bottom** | Stops above it and goes on below, with nothing beside it |
 | **Behind text** | Runs over it, as if it weren't there |
 | **In front of text** | Runs under it, so it can hide a few words |
 
-To move one, select it and drag it. In line, it goes where you let go in the text. At an edge, it goes to the start of the paragraph or heading you drop it on, and to the edge on the side you dropped it. Behind or in front, it stays exactly where you drop it, and ++ctrl++ (++cmd++ on a Mac) with an arrow key nudges it a pixel at a time (++shift++ makes that ten). **Format** gives its exact place too, as **X** (from the left of the text) and **Y** (from its line).
+To move one, select it and drag it. In line, it goes where you let go in the text. At an edge, it goes to the start of the paragraph or heading you drop it on, and to the edge on the side you dropped it. With **Top and bottom**, it goes above the paragraph you drop it on, as far across as you let go, or just slides sideways if you keep it between its lines. Behind or in front, it stays exactly where you drop it, and ++ctrl++ (++cmd++ on a Mac) with an arrow key nudges it a pixel at a time (++shift++ makes that ten). **Format** gives its exact place too, as **X** (from the left of the text) and **Y** (from its line). With **Top and bottom**, there's only **X**.
+
+### Give it some breathing room { #distance }
+
+1. Select a picture or shape with text beside, above or below it.
+2. Choose **Format** on the **Picture** or **Shape** tab.
+3. Under **Distance from text**, set how much space to leave on each side the text is on.
 
 ### Line things up on a grid
 
@@ -184,7 +191,7 @@ A guide stays on its page when the text moves to another one. **View** › **Gui
 
 Text wraps only around a picture or shape in a plain paragraph or heading. One in a list, a table, a quote, a callout or a column stays in line, and **Text wrapping** is greyed out there with the reason. On a narrow screen, like a phone, everything sits in line so the words have room, and goes back to its layout on a wider one.
 
-PDF and Word exports keep the layout. Markdown has no way to say it, so there the picture sits where it was in the text.
+PDF and Word exports keep the layout and the distances, and a Word file you bring in keeps its own. Markdown has no way to say it, so there the picture sits where it was in the text.
 
 ## Stack and group pictures and shapes { #layers }
 
@@ -279,7 +286,7 @@ The task checkbox is the one chip you can use. Only people who can edit the task
 Chips work in text documents, wiki pages and posts. They point only at things in the page's own initiative.
 
 !!! note "What other people see"
-    A chip shows what the reader can see. Somebody who can't open the task sees the name it had when the chip went in, and nothing about its state. An exported PDF or Word file shows that name too, since a printed page can't keep itself up to date.
+    A chip shows what the reader can see. Somebody who can't open the task sees the name it had when the chip went in, and nothing about its state. A PDF, Word or Markdown copy shows what you see on the day you export it.
 
 ## Show something in full with an embed { #embeds }
 
@@ -304,7 +311,7 @@ To show tasks matching a filter instead of one thing:
 
 A page that says "Open launch tasks: 7" means it, today and next week. For one thing, **Embed settings** changes **Show as** between **Card** (everything) and **Chosen details** (just the fields you pick).
 
-Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. A PDF, Word or Markdown copy of the page lists the tasks in each open task embed, as you see them when you export it, and only the name of a folded one. A page embedded inside an embedded page shows as its name only, so two pages that embed each other don't go on forever.
+Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. A PDF, Word or Markdown copy of the page lists the tasks in each open task embed and the **Chosen details** of any other, as you see them when you export it. A **Card**, or a folded embed, prints only its name. A page embedded inside an embedded page shows as its name only, so two pages that embed each other don't go on forever.
 
 ## Put a chart or a number in a page { #widgets }
 

@@ -50,7 +50,7 @@ import {
   WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
 import { OverPage } from "@/ui/editor/editor-ui/object-frame";
-import { Resizer } from "@/ui/editor/editor-ui/resizer";
+import { Resizer, useResizing } from "@/ui/editor/editor-ui/resizer";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
 import { $changeFormat, $selectedObjects } from "@/ui/editor/layers";
@@ -180,7 +180,7 @@ export default function ImageComponent({
   const imageRef = useRef<null | HTMLImageElement>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const [isSelected, setSelected] = useLexicalNodeSelection(nodeKey);
-  const [isResizing, setIsResizing] = useState<boolean>(false);
+  const { isResizing, startResizing, endResizing } = useResizing();
   // const { isCollabActive } = useCollaborationContext();
   const [editor] = useLexicalComposerContext();
   const activeEditorRef = useRef<LexicalEditor | null>(null);
@@ -317,16 +317,8 @@ export default function ImageComponent({
   };
 
   const onResizeEnd = (nextWidth: number, nextHeight: number) => {
-    // Delay hiding the resize bars for click case
-    setTimeout(() => {
-      setIsResizing(false);
-    }, 200);
-
+    endResizing();
     onFormat({ width: nextWidth, height: nextHeight });
-  };
-
-  const onResizeStart = () => {
-    setIsResizing(true);
   };
 
   const onFormat: FormatChange = (patch, commit = true) => {
@@ -553,7 +545,7 @@ export default function ImageComponent({
               lockAspect={locked}
               rotation={format.rotation}
               onRotate={(rotation, done) => onFormat({ rotation }, done)}
-              onResizeStart={onResizeStart}
+              onResizeStart={startResizing}
               onResizeEnd={onResizeEnd}
               onDoubleClick={opensFullSize ? openFullSize : undefined}
             >

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import html
 import io
+import itertools
 import json
 import math
 import re
@@ -184,6 +185,7 @@ def blocks_from_editor_state(
     pictures: dict[str, str] | None = None,
     tables: dict[str, dict[str, Any]] | None = None,
     tasks: dict[str, list[dict]] | None = None,
+    chips: dict[str, list[dict]] | None = None,
     locale: str | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
@@ -194,11 +196,14 @@ def blocks_from_editor_state(
     or fonts; without one, those are left out. ``pictures`` holds, by widget
     id, the address of each widget's picture, and ``tables`` each table
     widget as ``editor_engine.widget_tables`` draws it. ``tasks`` holds the
-    blocks each open task embed shows, by its key in ``task_embeds``. An embed
-    or a widget with no name of its own is given one in ``locale``; without
+    blocks each open task embed shows, by its key in ``task_embeds``, and
+    ``chips`` the runs each of its ``live_refs`` reads as now; one without any
+    keeps the words it was saved with. An embed or a widget with no name of its own is given one in ``locale``; without
     one, it has none.
     """
-    parser = _Parser(guild_id, theme, pictures or {}, tables or {}, tasks or {}, locale)
+    parser = _Parser(
+        guild_id, theme, pictures or {}, tables or {}, tasks or {}, chips or {}, locale
+    )
     root = (content or {}).get("root") or {}
     children = root.get("children") or []
     for node in children:
@@ -251,6 +256,48 @@ def _embed_key(node: dict) -> str | None:
 def task_embeds(content: dict) -> list[tuple[str, dict]]:
     """The open embeds of tasks in an editor state, each after its key."""
     return [(key, node) for node in _dicts(content) if (key := _embed_key(node))]
+
+
+def _live_ref(node: dict) -> str | None:
+    """What a smart chip (``task:12:status``), a link to a thing or an embed
+    of one (``task:12``) reads; ``None`` for any other node."""
+    ntype = node.get("type")
+    if ntype == "smart-chip":
+        return _fact_ref(node.get("chipKind"), node)
+    if ntype == "entity-mention" or (
+        ntype == "reference-embed" and not isinstance(node.get("query"), dict)
+    ):
+        return f"{node.get('entityType')}:{node.get('entityId')}"
+    return None
+
+
+def _fact_ref(chip_kind: Any, node: dict) -> str:
+    kind, _, aspect = str(chip_kind).partition(":")
+    return f"{kind}:{node.get('entityId')}:{aspect}"
+
+
+def _embed_facts(node: dict) -> list[str]:
+    """The facts an open embed of one thing shows, as chips' references."""
+    display = node.get("display")
+    if (
+        node.get("type") != "reference-embed"
+        or node.get("collapsed") is True
+        or isinstance(node.get("query"), dict)
+        or not isinstance(display, dict)
+        or display.get("mode") != "fields"
+    ):
+        return []
+    return [_fact_ref(kind, node) for kind in display.get("fields") or []]
+
+
+def live_refs(content: dict) -> list[str]:
+    """Everything an editor state shows by reference, each once."""
+    refs: dict[str, None] = {}
+    for node in _dicts(content):
+        if ref := _live_ref(node):
+            refs[ref] = None
+        refs.update(dict.fromkeys(_embed_facts(node)))
+    return list(refs)
 
 
 def _widget_table(table: dict[str, Any]) -> list[dict]:
@@ -338,6 +385,7 @@ class _Parser:
         pictures: dict[str, str],
         tables: dict[str, dict[str, Any]],
         tasks: dict[str, list[dict]],
+        chips: dict[str, list[dict]],
         locale: str | None,
     ) -> None:
         self.guild_id = guild_id
@@ -345,6 +393,7 @@ class _Parser:
         self.pictures = pictures
         self.tables = tables
         self.tasks = tasks
+        self.chips = chips
         self.locale = locale
         self.colors = theme.colors.model_dump() if theme else {}
         self.fonts = theme.fonts.model_dump() if theme else {}
@@ -387,6 +436,16 @@ class _Parser:
                 continue
             if ntype == "linebreak":
                 runs.append({"text": "\n"})
+                continue
+            if ntype in ("smart-chip", "entity-mention") and (
+                live := self.chips.get(_live_ref(node) or "")
+            ):
+                runs.extend({**run, "link": link} if link else run for run in live)
+                continue
+            if ntype in ("mention", "custom-mention"):
+                # Older documents saved the name with its @.
+                if name := str(node.get("text") or "").removeprefix("@"):
+                    runs.append({"text": f"@{name}"})
                 continue
             if ntype == "status":
                 # A status reads as its word, set apart the way the pill is.
@@ -517,6 +576,7 @@ class _Parser:
         children = [each for each in node.get("children") or [] if not _hidden(each)]
         wrap = _wrap(node) if top else None
         if ntype == "paragraph":
+            start = len(self.blocks)
             self._splitting = _spacing(node).get("spacing", {})
             self._aligning = _align(node)
             runs = self.collect_runs(children, wraps=top)
@@ -534,7 +594,9 @@ class _Parser:
                         **aligning,
                     }
                 )
+            _join(self.blocks[start:], _spacing(node))
         elif ntype == "heading":
+            start = len(self.blocks)
             tag = str(node.get("tag") or "h1")
             level = int(tag[1]) if len(tag) == 2 and tag[1].isdigit() else 1
             self.blocks.append(
@@ -546,6 +608,7 @@ class _Parser:
                     **_align(node),
                 }
             )
+            _join(self.blocks[start:], _spacing(node))
             self.flush_paragraph()
         elif ntype in ("quote", "title", "subtitle"):
             self.blocks.append(
@@ -591,13 +654,21 @@ class _Parser:
                 )
             )
         elif ntype == "reference-embed":
-            # A thing shown in full keeps the panel and the name the page had
-            # for it; an open one of a task filter, the tasks under its name.
+            # A thing shown in full keeps its panel and its name, with the
+            # details chosen for it under it; an open one of a task filter,
+            # the tasks.
             self.flush_paragraph()
-            name = str(node.get("text") or "")
+            live = self.chips.get(_live_ref(node) or "")
+            name = live[0]["text"] if live else str(node.get("text") or "")
             if not name and isinstance(node.get("query"), dict):
                 name = self.unnamed("title.tasks")
             shown = self.tasks.get(_embed_key(node) or "", [])
+            facts: list[dict] = []
+            for fact in _embed_facts(node):
+                if fact in self.chips:
+                    facts += [*([{"text": " · "}] if facts else []), *self.chips[fact]]
+            if facts:
+                shown = [{"type": "paragraph", "runs": facts}]
             run = {"text": name, **({"bold": True} if shown else {})}
             named = [{"type": "paragraph", "runs": [run]}] if name else []
             if named or shown:
@@ -711,6 +782,7 @@ class _Parser:
             self.pictures,
             self.tables,
             self.tasks,
+            self.chips,
             self.locale,
         )
         inner.inline = inline or self.inline
@@ -1036,7 +1108,9 @@ def _whole(value: Any, low: int, high: int) -> bool:
 def _wrap(node: dict) -> dict | None:
     """How text wraps around a picture or a shape, as the editor keeps it
     (node state, ``$``; `format-state.ts`, ``wrap``): ``{"mode": "left"}`` or
-    ``"right"``, at that edge with the text around it; or ``"behind"`` or
+    ``"right"``, at that edge with the text around it, or ``"topAndBottom"``,
+    on a line of its own ``x`` from the column's left edge, each with its
+    distances from the text (:data:`_DISTANCES`); or ``"behind"`` or
     ``"front"`` of the text, whole px ``x`` from the column's left edge and
     ``y`` from the top of its line, with its ``order`` in its stack where it
     has one and the ``group`` it is in, by its id. ``None``, in line, for
@@ -1046,8 +1120,15 @@ def _wrap(node: dict) -> dict | None:
     if not isinstance(wrap, dict):
         return None
     mode, x, y = wrap.get("mode"), wrap.get("x"), wrap.get("y")
-    if mode in ("left", "right"):
-        return {"mode": mode}
+    if mode in ("left", "right") or (mode == "topAndBottom" and _whole(x, 0, 10_000)):
+        return {
+            "mode": mode,
+            **({"x": int(x)} if mode == "topAndBottom" else {}),
+            **{
+                side: int(wrap[side]) if _whole(wrap.get(side), 0, 400) else distance
+                for side, distance in _DISTANCES.items()
+            },
+        }
     if (
         mode in ("behind", "front")
         and _whole(x, 0, 10_000)
@@ -1067,6 +1148,28 @@ def _wrap(node: dict) -> dict | None:
             **({"group": named} if named and isinstance(named, str) else {}),
         }
     return None
+
+
+def _join(blocks: list[dict], own: dict) -> None:
+    """Close the space between a picture or a shape on a line of its own and
+    the words of its paragraph on either side, which are paragraphs of their
+    own in ``blocks``. First or last in the paragraph, it has the space before
+    or after it that the paragraph sets (``own``)."""
+
+    def on_its_line(block: dict) -> bool:
+        return (block.get("wrap") or {}).get("mode") == "topAndBottom"
+
+    def space(block: dict, side: str, value: float) -> None:
+        block["spacing"] = {**(block.get("spacing") or {}), side: value}
+
+    placed = [b for b in blocks if "y" not in (b.get("wrap") or {})]
+    for block, side in zip(placed[:1] + placed[-1:], ("before", "after"), strict=False):
+        if on_its_line(block) and side in own.get("spacing", {}):
+            space(block, side, own["spacing"][side])
+    for above, below in itertools.pairwise(placed):
+        if on_its_line(above) or on_its_line(below):
+            space(above, "after", 0)
+            space(below, "before", 0)
 
 
 def _floats(node: dict) -> bool:
@@ -1381,15 +1484,17 @@ def _emu(px: float) -> int:
     return round(px * _PX_TO_PT * 12_700)
 
 
-#: The space between a picture or a shape at an edge and the text beside and
-#: below it, in px, as the page leaves it.
-_WRAP_GAP = 16
+#: The space between a picture or a shape and the text on each side of it, in
+#: px, until it is set, as the page leaves it (`format-state.ts`,
+#: ``DISTANCES``).
+_DISTANCES = {"distT": 0, "distR": 16, "distB": 16, "distL": 16}
 
 
-def _anchor(inline: Any, wrap: dict, height: int) -> Any:
+def _anchor(inline: Any, wrap: dict, height: int, column: int) -> Any:
     """A Word drawing in line (``wp:inline``) as one out of the line, laid
     out as ``wrap`` says: at the left or right of the column, the text
-    around it, or behind or in front of the text at ``x`` and ``y`` from the
+    around it, on a line of its own at ``x``, kept inside the ``column``'s
+    width, or behind or in front of the text at ``x`` and ``y`` from the
     column and its paragraph. Of two, the one with the greater ``height`` is
     over the other. Its parts keep the order ECMA-376 gives them
     (``CT_Anchor``)."""
@@ -1397,21 +1502,22 @@ def _anchor(inline: Any, wrap: dict, height: int) -> Any:
     from docx.oxml.ns import nsdecls, qn
 
     mode = wrap["mode"]
-    gap = _emu(_WRAP_GAP)
+    # The space over it moves it down from the top of its paragraph, and is
+    # kept free of the text.
+    down = f"<wp:posOffset>{_emu(wrap.get('y', wrap.get('distT')))}</wp:posOffset>"
     if mode in ("left", "right"):
-        dist = {"L": gap if mode == "right" else 0, "R": gap if mode == "left" else 0}
-        dist_b = gap
         across = f"<wp:align>{mode}</wp:align>"
-        down = "<wp:posOffset>0</wp:posOffset>"
         how = '<wp:wrapSquare wrapText="bothSides"/>'
     else:
-        dist, dist_b = {"L": 0, "R": 0}, 0
-        across = f"<wp:posOffset>{_emu(wrap['x'])}</wp:posOffset>"
-        down = f"<wp:posOffset>{_emu(wrap['y'])}</wp:posOffset>"
-        how = "<wp:wrapNone/>"
+        x = _emu(wrap["x"])
+        if "y" not in wrap:
+            # Inside the column, `column` wide, as the page keeps it.
+            x = max(0, min(x, column - int(inline.find(qn("wp:extent")).get("cx"))))
+        across = f"<wp:posOffset>{x}</wp:posOffset>"
+        how = "<wp:wrapNone/>" if "y" in wrap else "<wp:wrapTopAndBottom/>"
+    dist = " ".join(f'{side}="{_emu(wrap.get(side, 0))}"' for side in _DISTANCES)
     anchor = parse_xml(
-        f'<wp:anchor {nsdecls("wp")} distT="0" distB="{dist_b}"'
-        f' distL="{dist["L"]}" distR="{dist["R"]}" simplePos="0"'
+        f'<wp:anchor {nsdecls("wp")} {dist} simplePos="0"'
         f' relativeHeight="{251_658_240 + height}"'
         f' behindDoc="{1 if mode == "behind" else 0}" locked="0" layoutInCell="1"'
         ' allowOverlap="1">'
@@ -2837,7 +2943,7 @@ def render_docx(
         for height, wrap in enumerate(
             sorted(
                 wraps,
-                key=lambda wrap: wrap.get("order", 0) if "x" in wrap else -math.inf,
+                key=lambda wrap: wrap.get("order", 0) if "y" in wrap else -math.inf,
             ),
             start=1,
         )
@@ -2866,13 +2972,39 @@ def render_docx(
                 inline = text_box(inline, added[-1], under._p)
                 added[-1] = body[-2]
         if inline is not None:
-            anchor = _anchor(inline, wrap, heights[id(wrap)])
+            anchor = _anchor(inline, wrap, heights[id(wrap)], int(text_width))
             inline.addprevious(anchor)
             inline.getparent().remove(inline)
             if "group" in wrap:
                 groups.setdefault(wrap["group"], []).append((anchor, wrap))
             at_edge = wrap["mode"] in ("left", "right")
-            if not at_edge or top.get("count"):
+            waits = not at_edge or top.get("count")
+            if wrap["mode"] == "topAndBottom":
+                following = blocks[index + 1] if index + 1 < len(blocks) else {}
+                own = top.get("spacing") or {}
+                spacing = following.get("spacing") or {}
+                # Over the words that go on under it in its paragraph
+                # (`_join`), whose space before goes over them both.
+                waits = (
+                    following.get("runs")
+                    and own.get("after") == 0
+                    and spacing.get("before") == 0
+                )
+                if waits:
+                    following["spacing"] = {
+                        key: value
+                        for key, value in {
+                            **spacing,
+                            "before": own.get("before"),
+                        }.items()
+                        if value is not None
+                    }
+                else:
+                    # Else it keeps its paragraph and its space, the empty line
+                    # there next to nothing.
+                    alone = spaced(Paragraph(added[-1], story), top).paragraph_format
+                    alone.line_spacing = Pt(1)
+            if waits:
                 waiting = added[-1]
             if at_edge:
                 clear_at = index + int(top.get("count") or 0)

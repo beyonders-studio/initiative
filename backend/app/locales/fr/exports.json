@@ -15,6 +15,7 @@
   "round": "tour {{round}}",
   "pageOf": "sur",
   "widgetCapped": "Plus de lignes correspondent qu'un widget n'en charge d'un coup ; voici les {{rows}} premières.",
+  "noValue": "Aucun",
   "status": {
     "current": "Actuel",
     "held": "En attente",

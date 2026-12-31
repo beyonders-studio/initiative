@@ -1600,6 +1600,84 @@ async def test_a_documents_task_embeds_export_as_the_tasks_its_exporter_reads(
     assert "> Listed" in text and "Bake" not in text
 
 
+async def test_a_documents_chips_and_links_export_as_they_read_now(
+    client: AsyncClient, acting_user, session
+):
+    """A chip, a link, an embed's chosen details and a mention are written as
+    the exporting person reads them now, from a file and a whole wiki. One of
+    something they cannot open, or whose initiative keeps its content in, is
+    written with the words it was saved with."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    await enable_all_tools(session, a.initiative)
+    project = await create_project(session, a.initiative, a.user)
+    hidden = await create_project(
+        session, a.initiative, await create_user(session), name="Hidden"
+    )
+    task = await create_task(
+        session, project, title="Bake", priority=TaskPriority.urgent
+    )
+    secret = await create_task(session, hidden, title="Secret")
+
+    def about(task_id: int, saved: str) -> list[dict]:
+        thing = {"entityType": "task", "entityId": task_id, "text": saved}
+        chip = {"type": "smart-chip", **thing}
+        return [
+            {
+                "type": "paragraph",
+                "children": [
+                    {"type": "entity-mention", **thing},
+                    {"type": "text", "text": " is "},
+                    {**chip, "chipKind": "task:priority"},
+                    {"type": "text", "text": " due "},
+                    {**chip, "chipKind": "task:due"},
+                ],
+            },
+            {
+                "type": "reference-embed",
+                **thing,
+                "display": {"mode": "fields", "fields": ["task:priority"]},
+            },
+        ]
+
+    mention = {"type": "mention", "mentionUserId": a.user.id, "text": ""}
+    body = {
+        "root": {
+            "type": "root",
+            "children": [
+                *about(task.id, "Was"),
+                *about(secret.id, "Saved"),
+                {"type": "paragraph", "children": [mention]},
+            ],
+        }
+    }
+    file = await create_file(session, a.initiative, a.user, name="Plan", content=body)
+    wiki = await create_wiki(session, a.initiative, a.user, name="Handbook")
+    await create_wiki_page(session, wiki, a.user, title="Plan", content=body)
+
+    alone = _assert_export(
+        await _export(client, a, "file", ids=[file.id], format="md"), "md"
+    )
+    whole = _zip(await _export(client, a, "wiki", ids=[wiki.id], format="md"))
+    for text in (alone, whole.read(whole.namelist()[0]).decode("utf-8")):
+        assert "Bake is urgent due None" in text
+        assert re.search(r"> \*\*Bake\*\*\n>\n> urgent", text)
+        assert "Saved is Saved due Saved" in text and "> Saved" in text
+        assert "Was" not in text and "Secret" not in text
+        assert re.search(r"^@\S", text, re.MULTILINE)
+
+    # Their things stay in: a file elsewhere keeps the words it was saved with.
+    elsewhere = await create_initiative(session, a.guild, a.user, name="Elsewhere")
+    await enable_all_tools(session, elsewhere)
+    copy = await create_file(session, elsewhere, a.user, name="Copy", content=body)
+    a.initiative.keep_content_in = True
+    session.add(a.initiative)
+    await session.commit()
+    text = _assert_export(
+        await _export(client, a, "file", ids=[copy.id], format="md"), "md"
+    )
+    assert "Was is Was due Was" in text and "Bake" not in text
+
+
 async def test_a_documents_table_widgets_export_as_tables_of_what_its_exporter_reads(
     client: AsyncClient, acting_user, session, monkeypatch
 ):

@@ -29,6 +29,7 @@ import {
   $getFormat,
   $setFormat,
   $setWrap,
+  acrossAt,
   type Format,
   fromColumn,
   ORDER_LIMIT,
@@ -79,11 +80,10 @@ const $collect = (element: ElementNode, found: ObjectNode[]): ObjectNode[] => {
   return found;
 };
 
-/** Where `node` is behind or in front of the text; null in line, at an edge
- *  or where text cannot wrap. */
-export const $placeOf = (node: LexicalNode): Extract<Wrap, { x: number }> | null => {
+/** Where `node` is behind or in front of the text; null in the text or where text cannot wrap. */
+export const $placeOf = (node: LexicalNode): Extract<Wrap, { y: number }> | null => {
   const { wrap } = $getFormat(node);
-  return wrap && "x" in wrap && $canWrap(node) ? wrap : null;
+  return wrap && "y" in wrap && $canWrap(node) ? wrap : null;
 };
 
 const $orderOf = (node: LexicalNode) => $getFormat(node).order;
@@ -329,6 +329,12 @@ export function $wrapAs(
   const all = $topFirst(moving.flatMap((node) => (layered ? $unitOf(node) : [node])));
   const stack = layered ? $layers()[mode] : [];
   for (const node of all) {
+    // The rest of its line is measured from its width, so one shown at the
+    // size it came with keeps that.
+    if (mode === "topAndBottom" && $isImageNode(node) && typeof node.__width !== "number") {
+      const { width } = $objectFormat(editor, node);
+      if (width) $changeFormat(editor, node, { width });
+    }
     $setWrap(editor, node, mode);
     if (!layered && $groupIdOf(node)) $setFormat(node, { group: null });
   }
@@ -457,7 +463,9 @@ export type Edge = (typeof EDGES)[number];
 /** Line up what is selected with each other along `edge`, each group as one;
  *  one group's parts, with each other. One alone lines up with the column. */
 export function $lineUp(editor: LexicalEditor, edge: Edge): void {
-  const selected = $selectedObjects(true).filter($placeOf);
+  const free = $selectedObjects(true);
+  const layers = free.filter($placeOf);
+  const selected = layers.length || free.length > 1 ? layers : free;
   const units = $isOneGroup(selected) ? selected.map((node) => [node]) : $units(selected);
   const root = editor.getRootElement();
   const bounds =
@@ -482,7 +490,17 @@ export function $lineUp(editor: LexicalEditor, edge: Edge): void {
       return own ? { node, left: own.left + to[0] - box.left, top: own.top + to[1] - box.top } : [];
     });
   });
-  $putAt(editor, places);
+  if (layers.length) $putAt(editor, places);
+  else for (const { node, left } of places) $putAcross(editor, node, left);
+}
+
+/** Put one on a line of its own where its left edge is to be on the screen. */
+export function $putAcross(editor: LexicalEditor, node: ObjectNode, left: number): void {
+  const root = editor.getRootElement();
+  const { wrap } = $getFormat(node);
+  if (root && wrap?.mode === "topAndBottom") {
+    $setFormat(node, { wrap: { ...wrap, x: acrossAt(root, left) } });
+  }
 }
 
 /** The column the text runs in, on the screen. */
