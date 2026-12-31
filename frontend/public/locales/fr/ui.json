@@ -160,18 +160,27 @@
     "heading": "Titre",
     "body": "Corps"
   },
+  "themeRole": {
+    "dark1": "Sombre 1",
+    "light1": "Clair 1",
+    "dark2": "Sombre 2",
+    "light2": "Clair 2",
+    "primary": "Accent 1",
+    "secondary": "Accent 2",
+    "accent": "Accent 3",
+    "accent4": "Accent 4",
+    "accent5": "Accent 5",
+    "accent6": "Accent 6",
+    "hyperlink": "Lien",
+    "followed": "Lien visité"
+  },
   "allFonts": "Toutes les polices",
   "colorPicker": {
     "pick": "Choisir une couleur",
     "brandColor": "{{role}}, {{color}}",
     "theme": "Thème",
-    "themeSteps": {
-      "lighter-80": "{{role}}, plus clair 80 %",
-      "lighter-60": "{{role}}, plus clair 60 %",
-      "lighter-40": "{{role}}, plus clair 40 %",
-      "darker-25": "{{role}}, plus sombre 25 %",
-      "darker-50": "{{role}}, plus sombre 50 %"
-    },
+    "lighter": "{{role}}, plus clair {{percent}} %",
+    "darker": "{{role}}, plus sombre {{percent}} %",
     "swatches": "Nuancier",
     "custom": "Personnalisé",
     "colors": "Couleurs",

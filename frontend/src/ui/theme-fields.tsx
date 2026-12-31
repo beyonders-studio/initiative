@@ -6,34 +6,31 @@
 import "@/ui/font-faces";
 
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { FontSample } from "@/ui/font-sample";
-import { type BrandColorRole, host } from "@/ui/host";
+import { host } from "@/ui/host";
 import { Label } from "@/ui/label";
 import { colorHex } from "@/ui/lib/colors";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { FileThemeContext } from "@/ui/theme";
 
-/** One role's color, kept as a hex: a preset picked here is its light value.
+/** One color of a brand or a theme, kept as a hex: a preset picked here is its light value.
  *  The picker offers no file theme's colors, even inside a file: a theme's
  *  own colors are hexes. */
 export const ThemeColorField = ({
   id,
-  role,
+  label,
   value,
   disabled,
   onChange,
 }: {
   id: string;
-  role: BrandColorRole;
+  label: string;
   value: string;
   disabled?: boolean;
   onChange: (hex: string) => void;
 }) => {
-  const { t } = useTranslation("ui");
-  const label = t(`brandRole.${role}`);
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>

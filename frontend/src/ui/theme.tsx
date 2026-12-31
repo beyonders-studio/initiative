@@ -1,6 +1,7 @@
 /**
- * A document's or a spreadsheet's theme: three colors and two fonts under the
- * brand's roles, and a name.
+ * A document's or a spreadsheet's theme: the twelve colors an Office theme
+ * has, the brand's three among them, two fonts under the brand's roles, and a
+ * name.
  *
  * A file on Brand has none of its own and is drawn in the community's brand;
  * any other theme is copied into the file, a built-in one below or one a
@@ -15,14 +16,14 @@ import { type CSSProperties, createContext, type ReactNode, useContext, useMemo 
 import type { Theme } from "@/api/generated/initiativeAPI.schemas";
 import { DEFAULT_FONT_NAME, fontOf } from "@/ui/fonts";
 import {
-  BRAND_COLOR_ROLES,
   type Brand,
   type BrandColorRole,
   type BrandFontRole,
   brandFamily,
+  host,
   useBrand,
 } from "@/ui/host";
-import { THEME_STEPS, themeColor, themeHex } from "@/ui/lib/theme-colors";
+import { themeColor, themeColorsOf, themeHex } from "@/ui/lib/theme-colors";
 
 export type { Theme };
 
@@ -34,33 +35,88 @@ const familyOf = (name: string): string =>
 /**
  * The themes the Design tab offers beside Brand. Picking one copies it into
  * the file, so a file never names one, and the server and the exports never
- * need this list.
+ * need this list. Each accent and link color reads on white paper and on a
+ * dark page alike, at 3:1 or better.
  */
 export const BUILT_IN_THEMES: readonly Theme[] = [
   {
     name: "Classic",
-    colors: { primary: "#1e3a5f", secondary: "#7f1d1d", accent: "#a16207" },
+    colors: {
+      dark1: "#1f1f1f",
+      light1: "#ffffff",
+      dark2: "#1e3a5f",
+      light2: "#f3ede0",
+      primary: "#3a6ea5",
+      secondary: "#b23b3b",
+      accent: "#a16207",
+      accent4: "#4d7c5a",
+      accent5: "#7d5ba6",
+      accent6: "#2f8189",
+      hyperlink: "#2f6fbd",
+      followed: "#8a5a9e",
+    },
     fonts: { heading: "Georgia", body: "Times New Roman" },
   },
   {
     name: "Modern",
-    colors: { primary: "#0e7490", secondary: "#475569", accent: "#f97316" },
+    colors: {
+      dark1: "#0f172a",
+      light1: "#ffffff",
+      dark2: "#164e63",
+      light2: "#e8eff3",
+      primary: "#0e7490",
+      secondary: "#64748b",
+      accent: "#ea580c",
+      accent4: "#7c5cd6",
+      accent5: "#15803d",
+      accent6: "#db2777",
+      hyperlink: "#0284c7",
+      followed: "#8b5cf6",
+    },
     fonts: { heading: "Arial", body: "Arial" },
   },
   {
     name: "Friendly",
-    colors: { primary: "#7c3aed", secondary: "#0d9488", accent: "#f59e0b" },
+    colors: {
+      dark1: "#2b2140",
+      light1: "#ffffff",
+      dark2: "#4c1d95",
+      light2: "#f3edff",
+      primary: "#7c3aed",
+      secondary: "#0d9488",
+      accent: "#d97706",
+      accent4: "#e0487f",
+      accent5: "#2f7de1",
+      accent6: "#4d8f2b",
+      hyperlink: "#6d5ae6",
+      followed: "#c2417c",
+    },
     fonts: { heading: "Trebuchet MS", body: "Verdana" },
   },
   {
     name: "Typewriter",
-    colors: { primary: "#1c1917", secondary: "#57534e", accent: "#b91c1c" },
+    colors: {
+      dark1: "#1c1917",
+      light1: "#ffffff",
+      dark2: "#44403c",
+      light2: "#f0ebe1",
+      primary: "#736b63",
+      secondary: "#8a7a5c",
+      accent: "#c2281f",
+      accent4: "#4f7396",
+      accent5: "#6f7d3c",
+      accent6: "#a66a2c",
+      hyperlink: "#3d6fa8",
+      followed: "#8b5a83",
+    },
     fonts: { heading: "Courier New", body: "Courier New" },
   },
 ];
 
 export const sameColors = (a: Theme, b: Theme): boolean =>
-  BRAND_COLOR_ROLES.every((role) => a.colors[role].toLowerCase() === b.colors[role].toLowerCase());
+  host.themeSlots.every(
+    ({ role }) => a.colors[role].toLowerCase() === b.colors[role].toLowerCase()
+  );
 
 export const sameFonts = (a: Theme, b: Theme): boolean =>
   a.fonts.heading === b.fonts.heading && a.fonts.body === b.fonts.body;
@@ -82,7 +138,7 @@ export const brandTheme = (brand: Brand | null, name: string): Theme | null => {
     brand.fonts.find((each) => each.role === role)?.name ?? DEFAULT_FONT_NAME;
   return {
     name,
-    colors: { primary, secondary, accent },
+    colors: themeColorsOf({ primary, secondary, accent }),
     fonts: { heading: font("heading"), body: font("body") },
   };
 };
@@ -114,9 +170,9 @@ export const useFileTheme = (): FileTheme | null => useContext(FileThemeContext)
  */
 export const themeVariables = ({ theme, brand }: FileTheme): CSSProperties => {
   const variables: Record<string, string> = {};
-  for (const role of BRAND_COLOR_ROLES) {
+  for (const { role, steps } of host.themeSlots) {
     variables[`--theme-${role}`] = theme.colors[role];
-    for (const { step } of THEME_STEPS) {
+    for (const step of Object.keys(steps)) {
       variables[`--theme-${role}-${step}`] = themeHex(themeColor(role, step), theme) ?? "";
     }
   }

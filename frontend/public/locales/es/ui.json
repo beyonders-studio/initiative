@@ -160,18 +160,27 @@
     "heading": "Título",
     "body": "Cuerpo"
   },
+  "themeRole": {
+    "dark1": "Oscuro 1",
+    "light1": "Claro 1",
+    "dark2": "Oscuro 2",
+    "light2": "Claro 2",
+    "primary": "Énfasis 1",
+    "secondary": "Énfasis 2",
+    "accent": "Énfasis 3",
+    "accent4": "Énfasis 4",
+    "accent5": "Énfasis 5",
+    "accent6": "Énfasis 6",
+    "hyperlink": "Enlace",
+    "followed": "Enlace visitado"
+  },
   "allFonts": "Todas las fuentes",
   "colorPicker": {
     "pick": "Elegir un color",
     "brandColor": "{{role}}, {{color}}",
     "theme": "Tema",
-    "themeSteps": {
-      "lighter-80": "{{role}}, más claro 80 %",
-      "lighter-60": "{{role}}, más claro 60 %",
-      "lighter-40": "{{role}}, más claro 40 %",
-      "darker-25": "{{role}}, más oscuro 25 %",
-      "darker-50": "{{role}}, más oscuro 50 %"
-    },
+    "lighter": "{{role}}, más claro {{percent}} %",
+    "darker": "{{role}}, más oscuro {{percent}} %",
     "swatches": "Muestras",
     "custom": "Personalizado",
     "colors": "Colores",

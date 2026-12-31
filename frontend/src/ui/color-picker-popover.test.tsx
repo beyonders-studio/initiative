@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { host, setBrand } from "@/ui/host";
+import { BUILT_IN_THEMES, FileThemeProvider } from "@/ui/theme";
 
 import { ColorPickerPopover } from "./color-picker-popover";
 
@@ -205,5 +206,25 @@ describe("ColorPickerPopover", () => {
 
     expect(onChange).toHaveBeenLastCalledWith("contrast");
     expect(screen.getByRole("radio", { name: "Black and white" })).toHaveFocus();
+  });
+
+  it("lays a file theme out as Office does: ten colors, each over its five steps", async () => {
+    const onChange = vi.fn();
+    render(
+      <FileThemeProvider theme={BUILT_IN_THEMES[0]} brandName="Brand">
+        <ColorPickerPopover value="theme:primary" onChange={onChange} triggerLabel="Fill" />
+      </FileThemeProvider>
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Fill" }));
+    const offered = names("Theme");
+    expect(offered).toHaveLength(60);
+    expect(offered.slice(0, 5)).toEqual(["Light 1", "Dark 1", "Light 2", "Dark 2", "Accent 1"]);
+    screen.getByRole("radio", { name: "Accent 1" }).focus();
+    await user.keyboard("{ArrowDown}");
+
+    expect(onChange).toHaveBeenLastCalledWith("theme:primary-lighter-80");
+    expect(screen.getByRole("radio", { name: "Accent 1, lighter 80%" })).toHaveFocus();
   });
 });

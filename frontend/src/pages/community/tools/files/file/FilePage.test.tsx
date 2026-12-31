@@ -11,6 +11,7 @@ import { getReadFileQueryKey } from "@/api/generated/files/files";
 import { queryClient as appQueryClient } from "@/lib/queryClient";
 import { CollaborationError } from "@/lib/yjs/CollaborationProvider";
 import type { Find } from "@/ui/find-bar";
+import { themeColorsOf } from "@/ui/lib/theme-colors";
 import type { PageMenus } from "@/ui/ribbon";
 
 const collaborating = { value: false };
@@ -353,11 +354,12 @@ describe("losing the connection to a room", () => {
 });
 
 describe("the Design tab", () => {
-  const shared = {
+  // Once the kit has its host, which it hasn't while the tests are listed.
+  const sharedTheme = () => ({
     name: "Shared",
-    colors: { primary: "#112233", secondary: "#445566", accent: "#778899" },
+    colors: themeColorsOf({ primary: "#112233", secondary: "#445566", accent: "#778899" }),
     fonts: { heading: "Georgia", body: "Verdana" },
-  };
+  });
 
   it("puts the document on a built-in theme, copied into it", async () => {
     const user = userEvent.setup();
@@ -373,6 +375,7 @@ describe("the Design tab", () => {
   });
 
   it("offers to keep a theme the reader does not have", async () => {
+    const shared = sharedTheme();
     stored = { ...seed, theme: shared };
     const kept: unknown[] = [];
     server.use(

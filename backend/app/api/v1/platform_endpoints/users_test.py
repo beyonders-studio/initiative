@@ -25,6 +25,7 @@ from app.models.platform.user_dm_settings import DmPolicy
 from app.models.platform.user_passkey import UserPasskey
 from app.models.tenant.batched_notice import BatchedNotice, BatchedNoticeKind
 from app.schemas.platform.user import STATUS_TEXT_MAX_LENGTH
+from app.schemas.tenant.brand import ThemeColors
 from app.services.content_sockets import sockets as content_sockets
 from app.services.marketplace import catalog as marketplace_catalog
 from app.services.marketplace.builtin import load_builtin_manifests
@@ -62,7 +63,9 @@ def _profile_url(user: User) -> str:
 #: A theme as a person keeps it, in the form the server writes it back.
 _THEME = {
     "name": "Ours",
-    "colors": {"primary": "#112233", "secondary": "#445566", "accent": "#778899"},
+    "colors": ThemeColors.model_validate(
+        {"primary": "#112233", "secondary": "#445566", "accent": "#778899"}
+    ).model_dump(),
     "fonts": {"heading": "Georgia", "body": "Verdana"},
 }
 

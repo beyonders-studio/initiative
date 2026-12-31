@@ -41,10 +41,15 @@ from copy import deepcopy
 from typing import Any, cast
 
 from app.core.palette import PRESET_HEX
-from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
+from app.schemas.color import THEME_COLORS, THEME_PREFIX, hex_on_white, theme_hex
 from app.schemas.tenant.brand import Theme
 from app.services import editor_engine
 from app.services.export.markdown import list_start
+from app.services.export.office_theme import (
+    drawing_color,
+    with_theme,
+    word_theme_color,
+)
 from app.services.export.stamp import A4, LETTER, markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant.files_spreadsheet import _normalize_style
@@ -521,8 +526,8 @@ class _Parser:
                 # The font, colors and size the text is set in, which win over
                 # a table cell's defaults: the first family its style names,
                 # which Word draws where it has the font. A theme font is named
-                # by its role. Its colors are kept as hex: Word has no theme to
-                # draw a preset or a theme color in.
+                # by its role. Its colors are kept as hex, a theme color beside
+                # its own name for Word, which has the theme to draw it in.
                 for declaration in str(node.get("style") or "").split(";"):
                     prop, _, value = declaration.partition(":")
                     prop = prop.strip()
@@ -535,9 +540,13 @@ class _Parser:
                     elif prop in _RUN_COLORS and (
                         color := _style_color(value, self.colors)
                     ):
-                        run[_RUN_COLORS[prop]] = color
+                        run |= _colored(
+                            _RUN_COLORS[prop], color, _theme_color_of(value)
+                        )
                     elif prop == "font-size" and (size := _px(value.strip())):
                         run["fontSize"] = size
+                if link and self.theme and "color" not in run:
+                    run |= self.colored("color", "theme:hyperlink")
                 runs.append(run)
                 continue
             # Unknown node: recurse if it has children, else drop.
@@ -718,7 +727,7 @@ class _Parser:
                     "shape": str(node.get("shape") or ""),
                     "width": _shape_side(node.get("width")),
                     "height": _shape_side(node.get("height")),
-                    "fill": self.hex(str(node.get("fill") or "")),
+                    **self.colored("fill", str(node.get("fill") or "")),
                     **self.format(node),
                     **{
                         key: kept.get(key)
@@ -962,9 +971,8 @@ class _Parser:
         state, which a picked cell style's look was copied into. The style's
         name is left out: Word and the PDF have no named cell styles. A header
         cell is bold and grey unless it says otherwise. Its colors are hex as
-        they look on white and its font a name, in the document's theme: Word
-        and the PDF have no theme to draw a preset, a theme color or a role
-        in."""
+        they look on white and its font a name, in the document's theme, a
+        theme color beside its own name (:func:`_colored`)."""
         state = cell.get("$")
         background = cell.get("backgroundColor")
         own = (
@@ -979,12 +987,13 @@ class _Parser:
         )
         style = {key: value for key, value in own.items() if key != "style"}
         for key in ("color", "fill"):
-            if color := self.hex(style.pop(key, None)):
-                style[key] = color
+            colored = self.colored(key, style.pop(key, None))
+            if colored[key]:
+                style |= colored
         border = {
-            side: {**edge, "color": color}
+            side: {**edge, **colored}
             for side, edge in (style.pop("border", None) or {}).items()
-            if (color := self.hex(edge["color"]))
+            if (colored := self.colored("color", edge["color"]))["color"]
         }
         if border:
             style["border"] = border
@@ -998,6 +1007,10 @@ class _Parser:
         """A kept color as hex on white, a theme color in the document's
         theme; ``None`` for none."""
         return theme_hex(color or "", self.colors) or hex_on_white(color)
+
+    def colored(self, key: str, color: str | None) -> dict:
+        """A kept color under ``key``, as :func:`_colored` has it."""
+        return _colored(key, self.hex(color), color)
 
     def format(self, node: dict) -> dict:
         """How a shape or a picture is formatted, as the editor keeps it
@@ -1021,7 +1034,7 @@ class _Parser:
         dash = dash if isinstance(dash, str) and dash in _DASHES else "solid"
         weight = number("outlineWidth", 1.5, lambda value: 0 < value <= 100)
         return {
-            "outline": self.hex(str(state.get("outline") or "")),
+            **self.colored("outline", str(state.get("outline") or "")),
             "outlineWidth": weight,
             "dash": dash,
             "dashes": " ".join(
@@ -1227,14 +1240,29 @@ def _spacing(node: dict) -> dict:
     return {"spacing": spacing} if spacing else {}
 
 
+def _colored(key: str, color: str | None, kept: str | None) -> dict:
+    """A color under ``key`` as hex, which every format draws, and where it is
+    ``kept`` as a theme color, that under ``<key>Theme``, for Word, whose own
+    copy of the theme it then follows."""
+    return {key: color, **({f"{key}Theme": kept} if kept in THEME_COLORS else {})}
+
+
+def _theme_color_of(value: str) -> str | None:
+    """The theme color a text style's variable names, as it is kept."""
+    value = value.strip()
+    if not (value.startswith(THEME_VAR) and value.endswith(")")):
+        return None
+    return THEME_PREFIX + value[len(THEME_VAR) : -1]
+
+
 def _style_color(value: str, colors: dict[str, str]) -> str | None:
     """A text style's color as hex on white, or ``None`` for one that is not a
     color: a preset is its light value, and its soft version a pale tint of
     that (a fifth of it on white); a theme color is its hex in the theme's
     ``colors``; the ``rgb()`` a paste brings is read too."""
     value = value.strip()
-    if value.startswith(THEME_VAR) and value.endswith(")"):
-        return theme_hex(THEME_PREFIX + value[len(THEME_VAR) : -1], colors)
+    if kept := _theme_color_of(value):
+        return theme_hex(kept, colors)
     if value.startswith(PRESET_VAR) and value.endswith(")"):
         name = value[len(PRESET_VAR) : -1]
         if name in PRESET_HEX:
@@ -1592,19 +1620,19 @@ def _group_anchors(anchors: list[Any], wraps: list[dict]) -> None:
         run.getparent().remove(run)
 
 
-def _solid_fill(color: str | None, opacity: float = 1) -> str:
-    """DrawingML's fill in ``color``, as solid as ``opacity``; none without."""
+def _solid_fill(color: str | None, kept: str | None, opacity: float = 1) -> str:
+    """DrawingML's fill in ``color``, or the theme color it is ``kept`` as, as
+    solid as ``opacity``; none without."""
     if not color:
         return "<a:noFill/>"
     alpha = f'<a:alpha val="{round(opacity * 100_000)}"/>' if opacity < 1 else ""
-    return (
-        f'<a:solidFill><a:srgbClr val="{color[1:]}">{alpha}</a:srgbClr></a:solidFill>'
-    )
+    return f"<a:solidFill>{drawing_color(kept, color, alpha)}</a:solidFill>"
 
 
-def _ln(block: dict, color: str | None, namespaces: str = "") -> str:
-    """DrawingML's outline: ``color`` at the block's outline width, dashed as
-    it is, with a line's arrowheads."""
+def _ln(block: dict, paint: str | None, namespaces: str = "") -> str:
+    """DrawingML's outline: in the block's color under ``paint``, none without
+    one, at its outline width, dashed as it is, with a line's arrowheads."""
+    fill = _solid_fill(block.get(paint or ""), block.get(f"{paint}Theme"))
     ends = "".join(
         f'<a:{end} type="{value["type"]}" w="{value["width"]}" len="{value["length"]}"/>'
         for end in ("headEnd", "tailEnd")
@@ -1612,7 +1640,7 @@ def _ln(block: dict, color: str | None, namespaces: str = "") -> str:
     )
     dash = _DASHES[block["dash"]]
     return (
-        f'<a:ln {namespaces} w="{_emu(block["outlineWidth"])}">{_solid_fill(color)}'
+        f'<a:ln {namespaces} w="{_emu(block["outlineWidth"])}">{fill}'
         + (f'<a:prstDash val="{dash}"/>' if dash != "solid" else "")
         + f"{ends}</a:ln>"
     )
@@ -2126,7 +2154,24 @@ _PX_TO_PT = 11 / 16
 _LINK_COLOR = "2563EB"
 
 # The cell's text defaults a run takes where it sets none of its own.
-_TEXT_DEFAULTS = ("bold", "italic", "underline", "strike", "color", "fontSize")
+_TEXT_DEFAULTS = (
+    "bold",
+    "italic",
+    "underline",
+    "strike",
+    "color",
+    "colorTheme",
+    "fontSize",
+)
+
+
+def _over(defaults: dict, run: dict) -> dict:
+    """``run`` with ``defaults`` where it sets none of its own. A color of its
+    own is not the default's theme color."""
+    if "color" in run:
+        defaults = {k: v for k, v in defaults.items() if k != "colorTheme"}
+    return {**defaults, **run}
+
 
 #: Word's styles a theme sets, each with its font's role and its color's;
 #: ``None`` for the text color.
@@ -2276,6 +2321,12 @@ def render_docx(
     body = document.element.body
     numbering = document.part.numbering_part.element
 
+    def in_theme(element: Any, kept: str | None, prefix: str = "theme") -> None:
+        """Have the color ``element`` gives follow the document's theme,
+        where it is ``kept`` as one of the theme's and Word has it."""
+        for name, value in word_theme_color(kept, prefix).items() if theme else ():
+            element.set(qn(f"w:{name}"), value)
+
     def add_runs(paragraph, runs: list[dict], room: Emu = text_width) -> None:
         """``runs`` at the end of ``paragraph``, a picture among them no wider
         than ``room``."""
@@ -2308,12 +2359,14 @@ def render_docx(
                 r.font.name = "Consolas"
             if run.get("color"):
                 r.font.color.rgb = RGBColor.from_string(run["color"][1:].upper())
+                in_theme(r._r.rPr.find(qn("w:color")), run.get("colorTheme"))
             if run.get("highlight"):
                 # Word's own highlight is a handful of named colors; a shade
                 # behind the run is any.
                 shade = OxmlElement("w:shd")
                 shade.set(qn("w:val"), "clear")
                 shade.set(qn("w:fill"), run["highlight"][1:].upper())
+                in_theme(shade, run.get("highlightTheme"), "themeFill")
                 r._r.get_or_add_rPr().append(shade)
             if run.get("link"):
                 # The run moves into a hyperlink to its target, drawn as Word
@@ -2602,7 +2655,7 @@ def render_docx(
             )
         ):
             paragraph = cell.paragraphs[0] if index == 0 else cell.add_paragraph()
-            add_runs(paragraph, [{**defaults, **run} for run in piece], room)
+            add_runs(paragraph, [_over(defaults, run) for run in piece], room)
             spaced(paragraph, {"align": style.get("align"), **own})
         tc_pr = cell._tc.get_or_add_tcPr()
         border = style.get("border") or {}
@@ -2617,6 +2670,7 @@ def render_docx(
                 line.set(qn("w:sz"), str(size))
                 line.set(qn("w:space"), "0")
                 line.set(qn("w:color"), border[side]["color"][1:])
+                in_theme(line, border[side].get("colorTheme"))
                 borders.append(line)
             tc_pr.append(borders)
         if style.get("fill"):
@@ -2624,6 +2678,7 @@ def render_docx(
             shading.set(qn("w:val"), "clear")
             shading.set(qn("w:color"), "auto")
             shading.set(qn("w:fill"), style["fill"][1:])
+            in_theme(shading, style.get("fillTheme"), "themeFill")
             tc_pr.append(shading)
         if style.get("valign") in ("middle", "bottom"):
             cell.vertical_alignment = (
@@ -2754,7 +2809,7 @@ def render_docx(
         for name, value in _turn(block).items():
             properties.find(qn("a:xfrm")).set(name, value)
         if block.get("outline"):
-            properties.append(parse_xml(_ln(block, block["outline"], nsdecls("a"))))
+            properties.append(parse_xml(_ln(block, "outline", nsdecls("a"))))
         if block.get("shadow"):
             properties.append(parse_xml(_shadow(block, nsdecls("a"))))
         if block.get("fillOpacity", 1) < 1:
@@ -2778,7 +2833,8 @@ def render_docx(
         scale = min(1.0, text_width / width)
         cx, cy = int(width * scale), int(Pt(block["height"] * _PX_TO_PT) * scale)
         fill = None if block["open"] else block.get("fill")
-        line = block.get("outline") or (block.get("fill") if block["open"] else None)
+        # An open shape with no outline is a line in its fill's color.
+        line = "fill" if block["open"] and not block.get("outline") else "outline"
         words = [] if block["open"] else block.get("blocks") or []
 
         form = "".join(
@@ -2801,7 +2857,7 @@ def render_docx(
                 "<wps:wsp><wps:cNvSpPr/><wps:spPr>"
                 f"{_xfrm(block, cx, cy)}"
                 f'<a:prstGeom prst="{block["shape"]}"><a:avLst>{form}</a:avLst></a:prstGeom>'
-                f"{_solid_fill(fill, block['fillOpacity'])}{_ln(block, line)}{_shadow(block)}"
+                f"{_solid_fill(fill, block.get('fillTheme'), block['fillOpacity'])}{_ln(block, line)}{_shadow(block)}"
                 "</wps:spPr>"
                 + ("<wps:txbx><w:txbxContent/></wps:txbx>" if words else "")
                 + '<wps:bodyPr anchor="ctr"/></wps:wsp>'
@@ -2817,7 +2873,7 @@ def render_docx(
             content.append(paragraph._p)
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             spaced(paragraph, inner)
-            add_runs(paragraph, [{**look, **each} for each in inner.get("runs") or []])
+            add_runs(paragraph, [_over(look, each) for each in inner.get("runs") or []])
 
     def text_box(inline: Any, picture: Any, caption: Any) -> Any:
         """The ``picture`` and ``caption`` paragraphs in a box in line in their
@@ -3164,11 +3220,14 @@ def _embed_fonts(document: Any, fonts: dict[str, dict[bool, bytes]]) -> None:
 
 
 def _set_theme(document: Any, theme: dict) -> None:
-    """Word's Normal, Title, Subtitle and Heading styles in the theme's fonts
-    and colors (:data:`_THEMED_STYLES`)."""
+    """The document's theme, and Word's Normal, Title, Subtitle and Heading
+    styles in its fonts and colors (:data:`_THEMED_STYLES`)."""
+    from docx.opc.constants import RELATIONSHIP_TYPE
     from docx.oxml.ns import qn
     from docx.shared import RGBColor
 
+    part = document.part.part_related_by(RELATIONSHIP_TYPE.THEME)
+    part._blob = with_theme(part.blob, theme)
     for name, (font_role, color_role) in _THEMED_STYLES.items():
         style = document.styles[name]
         style.font.name = theme["fonts"][font_role]
@@ -3180,7 +3239,9 @@ def _set_theme(document: Any, theme: dict) -> None:
         style.font.color.rgb = (
             RGBColor.from_string(color[1:].upper()) if color else None
         )
-    # The Title's rule is in Word's own theme color, which the theme does not set.
+        for key, value in word_theme_color(f"theme:{color_role}").items():
+            style.element.rPr.find(qn("w:color")).set(qn(f"w:{key}"), value)
+    # The page draws no rule under a Title.
     title = document.styles["Title"].element.pPr
     rule = title.find(qn("w:pBdr")) if title is not None else None
     if rule is not None:

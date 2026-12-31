@@ -27,8 +27,8 @@ Style precedence mirrors the editor's ``resolveCellStyle``: row, then column,
 then the cell's own style, later layers winning per key; the number format is
 the cell's, else its column's. A look that names a cell style
 (``app.core.cell_styles``) is written as a named style of the workbook, as
-Excel keeps its own, with the look itself over it. A theme color is its hex and a theme role its font, in
-the file's theme.
+Excel keeps its own, with the look itself over it. The workbook's theme is
+the file's, and a theme color or font refers to it.
 """
 
 from __future__ import annotations
@@ -44,16 +44,26 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Border, Font, NamedStyle, PatternFill, Side
+from openpyxl.styles import (
+    Alignment,
+    Border,
+    Color,
+    Font,
+    NamedStyle,
+    PatternFill,
+    Side,
+)
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.utils.datetime import from_excel, to_excel
 from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.worksheet.formula import ArrayFormula
 from openpyxl.worksheet.worksheet import Worksheet
+from openpyxl.writer.theme import theme_xml
 
 from app.core.cell_styles import CELL_STYLES, CellStyleSpec
-from app.schemas.color import hex_on_white, theme_hex
+from app.schemas.color import SLOTS_BY_ROLE, hex_on_white
 from app.services import editor_engine
+from app.services.export.office_theme import excel_theme_color, with_theme
 from app.services.export.stamp import stamp_workbook
 from app.services.platform.csv_export import neutralize_cell
 from app.services.sheet_worker import CURRENCY_SYMBOLS
@@ -70,8 +80,7 @@ _DATE_FORMATS = {"iso": "yyyy-mm-dd", "us": "mm/dd/yyyy", "eu": "dd/mm/yyyy"}
 #: Each cell style, by the name a sheet keeps it under.
 _CELL_STYLES = {style.name: style for style in CELL_STYLES}
 #: Excel's id for each of its own cell styles, so Excel takes the style as
-#: its own. The themed ones are of the file's theme rather than of Excel's
-#: accents, so they are the workbook's own styles.
+#: its own.
 _EXCEL_STYLE_IDS = {
     "note": 10,
     "warning-text": 11,
@@ -91,6 +100,8 @@ _EXCEL_STYLE_IDS = {
     "neutral": 28,
     "explanatory-text": 53,
 }
+#: Excel's id for each accent's own style; its 20%, 40% and 60% ones follow it.
+_ACCENT_STYLE_IDS = {f"Accent{n}": 29 + 4 * (n - 1) for n in range(1, 7)}
 
 
 #: Functions Excel's file format names with a ``_xlfn.`` prefix, as newer than
@@ -419,6 +430,9 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
             # every one of them.
             shown = None
     workbook = Workbook()
+    theme = (data or {}).get("theme") or {}
+    if theme:
+        workbook.loaded_theme = with_theme(theme_xml.encode(), theme)
     used_titles: set[str] = set()
     for index, sheet_content in enumerate(sheets):
         name = sheet_content.get("name")
@@ -430,7 +444,7 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
         _render_sheet(
             worksheet,
             sheet_content,
-            (data or {}).get("theme") or {},
+            theme,
             shown[index] if shown else {},
         )
 
@@ -772,7 +786,7 @@ def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
         font_kwargs["underline"] = "single"
     if style.get("strike"):
         font_kwargs["strike"] = True
-    color = _argb(style.get("color"), colors)
+    color = _color(style.get("color"), colors)
     if color:
         font_kwargs["color"] = color
     font_size = style.get("fontSize")
@@ -780,15 +794,18 @@ def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
         font_kwargs["size"] = round(font_size * _PX_TO_POINTS, 1)
     font_name = style.get("fontFamily")
     if isinstance(font_name, str) and font_name.startswith("brand:"):
-        # A theme font is named by its role.
-        font_name = (theme.get("fonts") or {}).get(font_name.removeprefix("brand:"))
+        # A theme font is named by its role, and follows the workbook's theme.
+        role = font_name.removeprefix("brand:")
+        font_name = (theme.get("fonts") or {}).get(role)
+        if font_name:
+            font_kwargs["scheme"] = "major" if role == "heading" else "minor"
     if isinstance(font_name, str):
         font_kwargs["name"] = font_name
     # Over a named style, what the look leaves out is taken off too.
     if font_kwargs or cell_style is not None:
         target.font = Font(**font_kwargs)
 
-    fill = _argb(style.get("fill"), colors)
+    fill = _color(style.get("fill"), colors)
     if fill:
         target.fill = PatternFill(start_color=fill, end_color=fill, fill_type="solid")
     elif cell_style is not None:
@@ -806,7 +823,7 @@ def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
         if isinstance(spec, dict):
             sides[edge] = Side(
                 style=spec.get("style", "thin"),
-                color=_argb(spec.get("color"), colors) or "FF000000",
+                color=_color(spec.get("color"), colors) or "FF000000",
             )
     if sides or cell_style is not None:
         target.border = Border(**sides)
@@ -823,24 +840,27 @@ def _named_style(workbook: Workbook, spec: CellStyleSpec, theme: dict) -> NamedS
     it by, in the theme's values; added the first time a sheet uses it."""
     if spec.group == "themed":
         role, _, share = spec.name.partition("-")
-        name = f"{share}% - {role.title()}" if share else role.title()
+        accent = SLOTS_BY_ROLE[role].office.title()
+        name = f"{share}% - {accent}" if share else accent
+        builtin = _ACCENT_STYLE_IDS[accent] + (int(share) // 20 if share else 0)
     else:
         name = spec.name.replace("-", " ").title()
+        builtin = _EXCEL_STYLE_IDS.get(spec.name)
     if name not in workbook.named_styles:
-        named = NamedStyle(name=name, builtinId=_EXCEL_STYLE_IDS.get(spec.name))
+        named = NamedStyle(name=name, builtinId=builtin)
         _apply_style(named, spec.look, theme)
         workbook.add_named_style(named)
     return workbook._named_styles[name]
 
 
-def _argb(value: Any, colors: dict[str, str]) -> str | None:
-    """A kept color as openpyxl's 8-char ARGB, as it looks on a white sheet
-    (:func:`~app.schemas.color.hex_on_white`), a theme color in the theme's
-    ``colors``; else None. openpyxl raises on any other length, and a renderer
+def _color(value: Any, colors: dict[str, str]) -> Color | str | None:
+    """A kept color for openpyxl: a theme color as the workbook's own, where it
+    has the file's theme (``colors``); any other as an 8-char ARGB, as it looks
+    on a white sheet (:func:`~app.schemas.color.hex_on_white`). openpyxl raises on any other length, and a renderer
     must not 500 over one bad formatting entry — invalid colors are simply
     dropped."""
-    if isinstance(value, str):
-        value = theme_hex(value, colors) or value
+    if colors and (themed := excel_theme_color(value)):
+        return Color(**themed)
     if isinstance(value, str) and len(value) == 4 and value.startswith("#"):
         # A sheet stored before styles were held to #rrggbb may say #rgb.
         value = "#" + "".join(digit * 2 for digit in value[1:])

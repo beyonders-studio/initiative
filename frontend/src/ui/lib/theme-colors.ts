@@ -5,19 +5,41 @@
  * `--theme-<role>-<step>`, which is what draws them.
  */
 
-import type { Theme } from "@/api/generated/initiativeAPI.schemas";
-import { BRAND_COLOR_ROLES, type BrandColorRole } from "@/ui/host";
+import type { ThemeColors } from "@/api/generated/initiativeAPI.schemas";
+import { type BrandColorRole, host } from "@/ui/host";
 
-/** Office's steps of a theme color, lightest first: the share of the way its
- *  lightness moves toward white, or toward black where it is negative. */
-export const THEME_STEPS = [
-  { step: "lighter-80", share: 0.8 },
-  { step: "lighter-60", share: 0.6 },
-  { step: "lighter-40", share: 0.4 },
-  { step: "darker-25", share: -0.25 },
-  { step: "darker-50", share: -0.5 },
-] as const;
-export type ThemeStep = (typeof THEME_STEPS)[number]["step"];
+/** What a theme keeps a color under. */
+export type ThemeRole = keyof ThemeColors;
+
+/** One of a theme's colors (`host.themeSlots`): what it is in the brand, a hex
+ *  or a step of one of the brand's own three, which are `null`; and its
+ *  steps, in the order Office's picker lists them, each the share of the way
+ *  its lightness moves toward white, or toward black where it is negative.
+ *  The link colors have none, and the pickers leave them out. */
+export interface ThemeSlot {
+  role: ThemeRole;
+  brand: string | null;
+  steps: Readonly<Record<string, number>>;
+}
+
+/** The six accents, the first three of them the brand's colors. */
+export const ACCENT_ROLES = [
+  "primary",
+  "secondary",
+  "accent",
+  "accent4",
+  "accent5",
+  "accent6",
+] as const satisfies readonly ThemeRole[];
+/** A theme's other colors, as Customize lists them. */
+export const OTHER_ROLES = [
+  "dark1",
+  "light1",
+  "dark2",
+  "light2",
+  "hyperlink",
+  "followed",
+] as const satisfies readonly ThemeRole[];
 
 /** The classes that set text in a theme's color. A theme is picked with white
  *  paper in mind, so a dark page draws it no darker than it can be read. */
@@ -30,25 +52,28 @@ const PREFIX = "theme:";
 
 /** A theme color as text and cells keep it: `theme:primary`, or a step of it,
  *  `theme:primary-lighter-80`. */
-export const themeColor = (role: BrandColorRole, step?: ThemeStep): string =>
+export const themeColor = (role: ThemeRole, step?: string): string =>
   `${PREFIX}${role}${step ? `-${step}` : ""}`;
 
-const parse = (value: string): { role: BrandColorRole; step?: ThemeStep } | undefined => {
+/** A theme color's role, its step, and the share that moves its lightness. */
+export const parseThemeColor = (
+  value: string
+): { role: ThemeRole; step?: string; share: number } | undefined => {
   if (!value.startsWith(PREFIX)) return undefined;
   const [role, ...rest] = value.slice(PREFIX.length).split("-");
   const step = rest.join("-");
-  if (!BRAND_COLOR_ROLES.includes(role as BrandColorRole)) return undefined;
-  if (step && !THEME_STEPS.some((each) => each.step === step)) return undefined;
-  return { role: role as BrandColorRole, step: (step || undefined) as ThemeStep | undefined };
+  const slot = host.themeSlots.find((each) => each.role === role);
+  if (!slot || (step && !Object.hasOwn(slot.steps, step))) return undefined;
+  return step ? { role: slot.role, step, share: slot.steps[step] } : { role: slot.role, share: 0 };
 };
 
 /** Whether `value` is a theme color. */
 export const isThemeColor = (value: string | null | undefined): boolean =>
-  !!value && parse(value) !== undefined;
+  !!value && parseThemeColor(value) !== undefined;
 
 /** The variable a theme color draws from. */
 export const themeVariable = (value: string): string | undefined => {
-  const color = parse(value);
+  const color = parseThemeColor(value);
   return color && `var(--theme-${color.role}${color.step ? `-${color.step}` : ""})`;
 };
 
@@ -85,12 +110,14 @@ const fromHls = (hue: number, lightness: number, saturation: number): number[] =
 
 /** A theme color as a hex, worked out as Office works out its steps: the
  *  lightness moved toward white or black. */
-export const themeHex = (value: string, theme: Theme): string | undefined => {
-  const color = parse(value);
-  if (!color) return undefined;
-  const base = theme.colors[color.role].toLowerCase();
-  const share = THEME_STEPS.find((each) => each.step === color.step)?.share;
-  if (share === undefined) return base;
+export const themeHex = (
+  value: string,
+  theme: { colors: Partial<ThemeColors> }
+): string | undefined => {
+  const color = parseThemeColor(value);
+  const base = color && theme.colors[color.role]?.toLowerCase();
+  if (!base || !color.share) return base;
+  const { share } = color;
   const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(base.slice(at, at + 2), 16) / 255);
   const [hue, lightness, saturation] = toHls(r, g, b);
   const moved = share > 0 ? lightness + (1 - lightness) * share : lightness * (1 + share);
@@ -102,3 +129,13 @@ export const themeHex = (value: string, theme: Theme): string | undefined => {
     )
     .join("")}`;
 };
+
+/** A whole theme's colors from the brand's three, the rest as the server
+ *  works them out. */
+export const themeColorsOf = (brand: Record<BrandColorRole, string>): ThemeColors =>
+  Object.fromEntries(
+    host.themeSlots.map(({ role, brand: own }) => [
+      role,
+      own === null ? brand[role as BrandColorRole] : (themeHex(own, { colors: brand }) ?? own),
+    ])
+  ) as unknown as ThemeColors;

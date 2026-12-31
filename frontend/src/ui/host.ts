@@ -9,6 +9,7 @@ import type { CellStyleSpec } from "@/ui/cell-format";
 import type { Font } from "@/ui/fonts";
 import { collator } from "@/ui/lib/intl";
 import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
+import type { ThemeSlot } from "@/ui/lib/theme-colors";
 import type { Member, MemberId } from "@/ui/member-picker";
 import type { UserValue } from "@/ui/properties/propertyHelpers";
 import type { ItemRef } from "@/ui/scene/sceneSpec";
@@ -147,6 +148,9 @@ export interface Host {
    *  a picker shows them in. None when unset: the pickers then offer the
    *  brand's colors and custom ones alone. */
   presets: { colors: readonly PresetColor[]; order: readonly string[] };
+  /** A file theme's colors, in the order a picker shows them. None when
+   *  unset: a file's theme then has no colors. */
+  themeSlots: readonly ThemeSlot[];
   /** The cell styles a spreadsheet's and a document table's cells offer, in
    *  the gallery's order. None when unset: a cell keeps no style. */
   cellStyles: readonly CellStyleSpec[];
@@ -188,6 +192,7 @@ export const host: Host = {
   },
   member: ({ id }) => ({ id, name: `#${id}`, initials: "?" }),
   presets: { colors: [], order: [] },
+  themeSlots: [],
   cellStyles: [],
   fonts: [],
   sortCells: (texts, descending) => {

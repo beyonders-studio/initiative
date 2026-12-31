@@ -10168,13 +10168,36 @@ export interface FilePreviewRead {
 
 export type FileReadContent = { [key: string]: unknown };
 
+/**
+ * The twelve colors an Office theme has. ``primary``, ``secondary`` and
+ * ``accent`` are its first three accents. One given with those three alone,
+ * as a theme was before it had twelve, has the rest worked out from them.
+ */
 export interface ThemeColors {
-  /** The primary color. */
+  /** The dark text color. */
+  dark1: string;
+  /** The light background color. */
+  light1: string;
+  /** The second dark color. */
+  dark2: string;
+  /** The second light color. */
+  light2: string;
+  /** The primary color: Accent 1. */
   primary: string;
-  /** The secondary color. */
+  /** The secondary color: Accent 2. */
   secondary: string;
-  /** The accent color. */
+  /** The accent color: Accent 3. */
   accent: string;
+  /** Accent 4. */
+  accent4: string;
+  /** Accent 5. */
+  accent5: string;
+  /** Accent 6. */
+  accent6: string;
+  /** The color of a link. */
+  hyperlink: string;
+  /** The color of a link already followed. */
+  followed: string;
 }
 
 /**
@@ -10188,8 +10211,7 @@ export interface ThemeFonts {
 }
 
 /**
- * A document's or a spreadsheet's colors and fonts, under its name: the
- * brand's roles, each with its value. A file keeps a copy of its own, of a
+ * A document's or a spreadsheet's colors and fonts, under its name. A file keeps a copy of its own, of a
  * built-in theme or of one somebody made; a person keeps the ones they made
  * on their account.
  */
@@ -10302,6 +10324,33 @@ export interface FileRead {
  */
 export type FileUpdateContent = { [key: string]: unknown } | null;
 
+export interface ThemeColorsWrite {
+  /** The dark text color. */
+  dark1?: string;
+  /** The light background color. */
+  light1?: string;
+  /** The second dark color. */
+  dark2?: string;
+  /** The second light color. */
+  light2?: string;
+  /** The primary color: Accent 1. */
+  primary: string;
+  /** The secondary color: Accent 2. */
+  secondary: string;
+  /** The accent color: Accent 3. */
+  accent: string;
+  /** Accent 4. */
+  accent4?: string;
+  /** Accent 5. */
+  accent5?: string;
+  /** Accent 6. */
+  accent6?: string;
+  /** The color of a link. */
+  hyperlink?: string;
+  /** The color of a link already followed. */
+  followed?: string;
+}
+
 /**
  * A theme as somebody sends it, its name held to the rules for a name a
  * person types. What is read back is a ``Theme``, so a theme saved before a
@@ -10313,8 +10362,11 @@ export interface ThemeWrite {
    * @maxLength 64
    */
   name: string;
-  /** Its colors. */
-  colors: ThemeColors;
+  /**
+   * Its colors. Only the first three accents have to be sent: the rest are
+   * worked out from them where they are left out.
+   */
+  colors: ThemeColorsWrite;
   /** Its fonts. */
   fonts: ThemeFonts;
 }

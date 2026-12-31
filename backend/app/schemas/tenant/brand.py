@@ -1,5 +1,6 @@
 """A community's brand: its colors and fonts, each under a design role; and a
-document's or a spreadsheet's theme, which has the same roles.
+document's or a spreadsheet's theme, which has the same roles and the rest of
+an Office theme's colors.
 
 Color pickers and font menus in the community offer them first, and the
 community home sets its name in the Heading font. Text set in a brand font
@@ -9,12 +10,18 @@ the roles are its theme's: the brand's when it has none.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, get_args
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, ConfigDict, Field, model_validator
 
 from app.schemas.base import SanitizedBaseModel, TitleStr
-from app.schemas.color import ColorRole, HexColorStr
+from app.schemas.color import (
+    THEME_PREFIX,
+    THEME_SLOTS,
+    ColorRole,
+    HexColorStr,
+    theme_hex,
+)
 
 BrandFontRole = Literal["heading", "body"]
 
@@ -66,12 +73,59 @@ MAX_THEME_NAME = 64
 
 
 class ThemeColors(SanitizedBaseModel):
+    """The twelve colors an Office theme has. ``primary``, ``secondary`` and
+    ``accent`` are its first three accents. One given with those three alone,
+    as a theme was before it had twelve, has the rest worked out from them."""
+
+    dark1: HexColorStr
+    """The dark text color."""
+    light1: HexColorStr
+    """The light background color."""
+    dark2: HexColorStr
+    """The second dark color."""
+    light2: HexColorStr
+    """The second light color."""
     primary: HexColorStr
-    """The primary color."""
+    """The primary color: Accent 1."""
     secondary: HexColorStr
-    """The secondary color."""
+    """The secondary color: Accent 2."""
     accent: HexColorStr
-    """The accent color."""
+    """The accent color: Accent 3."""
+    accent4: HexColorStr
+    """Accent 4."""
+    accent5: HexColorStr
+    """Accent 5."""
+    accent6: HexColorStr
+    """Accent 6."""
+    hyperlink: HexColorStr
+    """The color of a link."""
+    followed: HexColorStr
+    """The color of a link already followed."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        given = {
+            role: color.strip().lower()
+            for role, color in value.items()
+            if isinstance(color, str)
+        }
+        worked_out = {
+            slot.role: color
+            for slot in THEME_SLOTS
+            if slot.brand and (color := theme_hex(slot.brand, given) or slot.brand)
+            # A step of a color that is missing or no hex stays missing.
+            if not color.startswith(THEME_PREFIX)
+        }
+        return worked_out | value
+
+
+class ThemeColorsWrite(ThemeColors):
+    model_config = ConfigDict(
+        json_schema_extra={"required": list(get_args(ColorRole))},
+    )
 
 
 class ThemeFonts(SanitizedBaseModel):
@@ -84,8 +138,7 @@ class ThemeFonts(SanitizedBaseModel):
 
 
 class Theme(SanitizedBaseModel):
-    """A document's or a spreadsheet's colors and fonts, under its name: the
-    brand's roles, each with its value. A file keeps a copy of its own, of a
+    """A document's or a spreadsheet's colors and fonts, under its name. A file keeps a copy of its own, of a
     built-in theme or of one somebody made; a person keeps the ones they made
     on their account."""
 
@@ -102,6 +155,9 @@ class ThemeWrite(Theme):
     rule changed stays readable."""
 
     name: TitleStr = Field(max_length=MAX_THEME_NAME)
+    colors: ThemeColorsWrite  # ty: ignore[incompatible-mutable-override]
+    """Its colors. Only the first three accents have to be sent: the rest are
+    worked out from them where they are left out."""
 
 
 #: The most themes a person keeps.

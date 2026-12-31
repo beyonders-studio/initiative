@@ -348,7 +348,7 @@ A theme is the document's colors and fonts together, so the newsletter looks lik
 1. Open the **Design** tab.
 2. Point at a theme to see it on the document, and select the one you like.
 
-**Colors** and **Fonts** change half of it at a time, and **Customize…** sets each color yourself. **Save to my themes** keeps the result for your other documents and spreadsheets. **Brand**, the first one, follows your community's own colors.
+**Colors** and **Fonts** change half of it at a time, and **Customize…** sets each color yourself: six accents, and under **More colors** the darks, lights and links. They are the same twelve colors Word, Excel and PowerPoint use, so a theme comes in with a Word or Excel file and goes out with one. **Save to my themes** keeps the result for your other documents and spreadsheets. **Brand**, the first one, follows your community's own colors.
 
 A wiki has one theme for all its pages, so picking one on any page changes the lot.
 

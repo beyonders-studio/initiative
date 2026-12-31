@@ -102,6 +102,7 @@
     "customizeWiki": "Los cambios se aplican a todas las páginas de este wiki en cuanto los haces.",
     "name": "Nombre",
     "colors": "Colores",
+    "moreColors": "Más colores",
     "fonts": "Fuentes",
     "themes": "Temas",
     "wikiThemes": "Temas para todo el wiki",

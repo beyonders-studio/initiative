@@ -234,12 +234,12 @@ export const CellStyleGallery = ({
   for (const spec of host.cellStyles) {
     groups.set(spec.group, [...(groups.get(spec.group) ?? []), spec]);
   }
-  // A themed style is named for its role and tint, as Excel's are:
-  // "primary-20" is "20% - Primary", and "primary" the role's color itself.
+  // A themed style is named for its accent and tint, as Excel's are:
+  // "primary-20" is "20% - Accent 1", and "primary" the accent itself.
   const nameOf = ({ name, group }: CellStyleSpec): string => {
     if (group !== "themed") return t(`cellStyles.names.${name}` as never) as string;
     const [role, percent] = name.split("-");
-    const roleName = t(`brandRole.${role}` as never) as string;
+    const roleName = t(`themeRole.${role}` as never) as string;
     return percent ? t("cellStyles.themed", { percent, role: roleName }) : roleName;
   };
   const tile = (spec: CellStyleSpec) => {

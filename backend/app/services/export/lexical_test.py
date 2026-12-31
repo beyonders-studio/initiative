@@ -1158,6 +1158,55 @@ def test_a_theme_color_reaches_word_as_its_hex_in_the_documents_theme():
     assert shade.get(qn("w:fill")) == tinted[1:].upper()
 
 
+def test_a_word_file_holds_the_theme_and_reads_back_in_it():
+    from app.core.file_types import FileType
+    from app.services.tenant.document_import import read_document
+
+    light = {**_text("Light"), "style": "color: var(--theme-accent4-darker-25);"}
+    filled = {
+        **_cell("Cell"),
+        "backgroundColor": "theme:accent-lighter-80",
+        "$": {
+            "border": {"top": {"style": "thin", "color": "theme:dark2-darker-50"}},
+        },
+    }
+    state = _state(
+        [
+            {"type": "paragraph", "children": [light]},
+            {"type": "table", "children": [_row(filled)]},
+        ]
+    )
+    blocks = blocks_from_editor_state(state, guild_id=GUILD, theme=THEME)[0]
+    out = render_docx(
+        {"title": "", "blocks": blocks, "theme": THEME.model_dump(mode="json")},
+        lambda key: b"",
+    )
+    read = read_document(FileType.docx, out)
+    assert read.theme == THEME
+    for kept in (
+        "color: theme:accent4-darker-25",
+        "background-color: theme:accent-lighter-80",
+        "solid theme:dark2-darker-50",
+    ):
+        assert kept in read.xhtml
+
+    # Word draws the theme color a run names, however old the hex beside it.
+    stale = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(out)) as old, zipfile.ZipFile(stale, "w") as new:
+        for name in old.namelist():
+            part = old.read(name)
+            if name == "word/document.xml":
+                part, changed = re.subn(
+                    rb'(<w:color w:val=")\w+(" w:themeColor="accent4")',
+                    rb"\g<1>000000\2",
+                    part,
+                )
+                assert changed == 1
+            new.writestr(name, part)
+    read = read_document(FileType.docx, stale.getvalue())
+    assert "color: theme:accent4-darker-25" in read.xhtml
+
+
 def test_word_styles_the_title_subtitle_and_headings_from_the_theme():
     import docx
 
@@ -1408,7 +1457,13 @@ def test_a_table_cells_cell_style_reaches_word_in_the_theme():
                 "fontSize": 20,
                 "bold": True,
                 "color": "#ff0000",
-                "border": {"bottom": {"style": "thick", "color": "#1f4e79"}},
+                "border": {
+                    "bottom": {
+                        "style": "thick",
+                        "color": "#1f4e79",
+                        "colorTheme": "theme:primary",
+                    }
+                },
             }
         ]
     ]

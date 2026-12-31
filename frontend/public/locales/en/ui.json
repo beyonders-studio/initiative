@@ -160,18 +160,27 @@
     "heading": "Heading",
     "body": "Body"
   },
+  "themeRole": {
+    "dark1": "Dark 1",
+    "light1": "Light 1",
+    "dark2": "Dark 2",
+    "light2": "Light 2",
+    "primary": "Accent 1",
+    "secondary": "Accent 2",
+    "accent": "Accent 3",
+    "accent4": "Accent 4",
+    "accent5": "Accent 5",
+    "accent6": "Accent 6",
+    "hyperlink": "Link",
+    "followed": "Followed link"
+  },
   "allFonts": "All fonts",
   "colorPicker": {
     "pick": "Pick a color",
     "brandColor": "{{role}}, {{color}}",
     "theme": "Theme",
-    "themeSteps": {
-      "lighter-80": "{{role}}, lighter 80%",
-      "lighter-60": "{{role}}, lighter 60%",
-      "lighter-40": "{{role}}, lighter 40%",
-      "darker-25": "{{role}}, darker 25%",
-      "darker-50": "{{role}}, darker 50%"
-    },
+    "lighter": "{{role}}, lighter {{percent}}%",
+    "darker": "{{role}}, darker {{percent}}%",
     "swatches": "Swatches",
     "custom": "Custom",
     "colors": "Colors",

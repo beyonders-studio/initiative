@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sixty-one fonts to choose from.** Documents, spreadsheets, themes and brands have 54 more, Calibri, Cambria, Century Gothic, Roboto, Open Sans and Merriweather among them. Lines break in the same places on every device, in PDFs and in files you bring in.
 
   ![The font menu open over a document: the theme's Heading and Body fonts, then a list of every font, each name drawn in its font](docs/images/releases/font-list.webp)
+- **Themes with twelve colors.** A theme has the colors Word, Excel and PowerPoint use: six accents, two darks, two lights and two for links. Set them under **Design** › **Customize…**, and pick any of them, lighter or darker, for text and cells.
+
+  ![The text color menu open over a document: the theme's ten colors in a row, each over its lighter and darker steps](docs/images/releases/theme-colors.webp)
+
+  ![Customize the theme: six accents, then under More colors the darks, the lights and the link colors, and the two fonts](docs/images/releases/theme-customize.webp)
+- **Themes travel with Office files.** Convert a Word or Excel file and it keeps its theme; export one and its colors follow the theme when you change it in Office.
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
   ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)
@@ -43,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Built-in themes read on dark pages.** Every accent and link in **Classic**, **Modern**, **Friendly** and **Typewriter** shows on light and dark pages alike. A file already on one keeps the colors it has.
 - **Invite links in one press.** **Generate invite** makes a link for one person, good for seven days. Its limits and initiatives moved to **Advanced invite**.
 - **Units follow your time zone.** Documents and PDFs use inches and US Letter in the United States, and centimeters and A4 elsewhere. Pick **Metric** or **Imperial** under **My Settings** › **Preferences** › **Units** to always use one; if you had **Metric units** on, you keep metric.
 - **Font menu.** Your theme's Heading and Body fonts come first, then every font by name, your brand's too, with a search. **Clear Formatting** replaces **Default**.

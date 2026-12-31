@@ -7,7 +7,7 @@ each exports to, which have rows of the whole community, and the kinds that
 live inside each; the kinds something can wait on; the role keys of the
 built-in tools; what a file of each
 type exports as; the colours a new row's colour is picked from; the named
-colors every color picker offers; the fonts every font menu offers; the
+colors every color picker offers; a file theme's colors; the fonts every font menu offers; the
 pattern of the word after ``#`` that names a kind in running text; the part
 of running a community that adds each tool's community rows; the parts a
 custom role on the member rung may hold; and the parts each kind of item page
@@ -52,6 +52,7 @@ from app.models.platform.guild import (
 )
 from app.models.platform.plugin_kind_code import ADOPTED_KIND_CODES
 from app.models.tenant.initiative import PermissionKey
+from app.schemas.color import THEME_SLOTS
 from app.services.tenant.tool_layouts import DETAIL_PARTS
 
 OUT = REPO_ROOT / "frontend" / "src" / "api" / "generated" / "tools.json"
@@ -94,6 +95,12 @@ def build() -> dict[str, object]:
         # order a picker shows them in.
         "preset_colors": [dataclasses.asdict(preset) for preset in PRESET_COLORS],
         "preset_rainbow": list(PRESET_RAINBOW),
+        # A file theme's colors, in the order a picker shows them, each with
+        # its steps and what it is in the brand.
+        "theme_slots": [
+            {"role": slot.role, "brand": slot.brand, "steps": dict(slot.steps)}
+            for slot in THEME_SLOTS
+        ],
         # The cell styles a spreadsheet offers, in the gallery's order, each
         # with its group and the look it sets.
         "cell_styles": [dataclasses.asdict(style) for style in CELL_STYLES],

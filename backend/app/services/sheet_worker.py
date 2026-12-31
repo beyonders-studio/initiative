@@ -5,7 +5,7 @@ The host loads this module by path and calls :func:`start` with ``<cells>
 openpyxl, python-calamine and defusedxml, for a Numbers file numbers-parser and
 docling, and nothing of Initiative.
 
-A request is ``{"path"}``: an ``.xlsx``/``.xlsm``, ``.xls``, ``.ods`` or
+A request is ``{"path", "theme_slots"}``: an ``.xlsx``/``.xlsm``, ``.xls``, ``.ods`` or
 ``.numbers`` workbook on disk. The answer is ``{"sheets": [...]}``, each sheet in the shape a
 spreadsheet file holds one (``name``, ``hidden``, ``cells`` keyed ``"row:col"``
 from zero, ``cellStyles``, and for an ``.xlsx`` or ``.numbers`` its ``cached`` formula results,
@@ -24,7 +24,10 @@ cell whose formula can't be written so, and every ``.xls`` formula, holds its
 last result. A date is a serial number under a date format, and text that would
 read as a formula, or that Excel marked as typed with a leading apostrophe,
 keeps one. A Numbers sheet is a canvas of tables, and each table is a sheet
-here (:func:`_numbers`). A sheet marked ``"text": true`` holds every cell as the
+here (:func:`_numbers`). An ``.xlsx`` file's theme colors are kept as the slots
+the request names, ``[Office's name, role, {step: share}]`` in the order a
+workbook numbers them, and its theme comes beside the sheets as ``theme`` where
+a cell uses it (:class:`_Theme`). A sheet marked ``"text": true`` holds every cell as the
 text it showed. The process's address space is bounded where the platform allows it;
 a read that runs out of memory is answered as too large, with ``"replace":
 true``, and the worker exits.
@@ -32,6 +35,7 @@ true``, and the worker exits.
 
 from __future__ import annotations
 
+import colorsys
 import re
 import warnings
 import zipfile
@@ -40,7 +44,7 @@ from datetime import date, datetime, time, timedelta
 from itertools import product
 from typing import Any
 
-from defusedxml.ElementTree import iterparse
+from defusedxml.ElementTree import fromstring, iterparse
 from openpyxl import load_workbook
 from openpyxl.cell.read_only import ReadOnlyCell
 from openpyxl.utils.cell import range_boundaries
@@ -406,6 +410,69 @@ def _hex(value: Any) -> str | None:
     return f"#{body}" if all(ch in "0123456789abcdef" for ch in body) else None
 
 
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+class _Theme:
+    """A workbook's theme, and the colors cells take from it."""
+
+    def __init__(self, part: bytes | None, slots: list[Any]) -> None:
+        self.slots = slots
+        self.name = ""
+        self.fonts: dict[str, str] = {}
+        #: Its colors, by Office's names for them.
+        self.colors: dict[str, str] = {}
+        #: Whether a cell is in one of its colors or its heading font.
+        self.used = False
+        if not (part and slots):
+            return
+        root = fromstring(part)
+        self.name = root.get("name") or ""
+        for color in root.iterfind(f".//{_A}clrScheme/*"):
+            given = next(iter(color), None)
+            raw = "" if given is None else given.get("lastClr") or given.get("val")
+            if hexed := _hex(f"FF{raw}"):
+                self.colors[color.tag.removeprefix(_A)] = hexed
+        for role, kind in (("heading", "majorFont"), ("body", "minorFont")):
+            latin = root.find(f".//{_A}{kind}/{_A}latin")
+            self.fonts[role] = "" if latin is None else latin.get("typeface") or ""
+
+    def font(self, font: Any) -> str | None:
+        """The font a cell's names: the theme's, where it is set in one of the
+        theme's two, whatever name is saved beside it."""
+        role = {"major": "heading", "minor": "body"}.get(
+            getattr(font, "scheme", None) or ""
+        )
+        return self.fonts.get(role or "") or getattr(font, "name", None)
+
+    def color(self, color: Any, *, default: str = "") -> str | None:
+        """A cell's color as the grid keeps it: ``theme:<role>`` or a step of
+        it, or its hex; ``None`` for none, for one with no literal color, and
+        for the theme's own color ``default`` names, which is the page's."""
+        if getattr(color, "type", None) != "theme":
+            return _hex(getattr(color, "rgb", None))
+        if not 0 <= color.theme < len(self.slots):
+            return None
+        office, role, steps = self.slots[color.theme]
+        share = color.tint or 0.0
+        # A theme with a color missing is none to keep a color of.
+        whole = all(name in self.colors for name, _, _ in self.slots)
+        if not whole or (office == default and not share):
+            return None
+        step = next((s for s, by in steps.items() if abs(by - share) < 0.01), None)
+        if step or not share:
+            self.used = True
+            return f"theme:{role}-{step}" if step else f"theme:{role}"
+        # Between the steps, it is the color it draws.
+        own = self.colors[office]
+        hue, light, saturation = colorsys.rgb_to_hls(
+            *(int(own[i : i + 2], 16) / 255 for i in (1, 3, 5))
+        )
+        light = light + (1 - light) * share if share > 0 else light * (1 + share)
+        drawn = colorsys.hls_to_rgb(hue, min(max(light, 0), 1), saturation)
+        return "#" + "".join(f"{round(part * 255):02x}" for part in drawn)
+
+
 def _sections(text: str) -> list[str]:
     """A number format's sections, split at the ``;`` outside its quoted
     text, escapes and brackets."""
@@ -509,7 +576,7 @@ def _clock(value: float) -> str:
 
 
 def _look(
-    cell: ReadOnlyCell, default_font: Any
+    cell: ReadOnlyCell, default_font: Any, theme: _Theme
 ) -> tuple[dict[str, Any] | None, str | None, bool]:
     """What a cell's style is to the grid: its entry in ``cellStyles`` (its
     look under ``style``, its number format under ``format``), ``None`` when
@@ -522,7 +589,7 @@ def _look(
     for key in ("bold", "italic", "underline", "strike"):
         if getattr(font, key, None):
             style[key] = True
-    color = _hex(getattr(font.color, "rgb", None))
+    color = theme.color(font.color, default="dk1")
     # Excel writes the default text colour on every cell; carrying it over
     # would pin each one to black and defeat the theme.
     if color and color != "#000000":
@@ -530,12 +597,16 @@ def _look(
     default_size = getattr(default_font, "sz", None) or _DEFAULT_FONT_PT
     if isinstance(font.size, (int, float)) and abs(font.size - default_size) > 0.01:
         style["fontSize"] = round(font.size / _PX_TO_POINTS)
-    if font.name and font.name != getattr(default_font, "name", None):
-        style["fontFamily"] = font.name
+    if font.scheme == "major" and theme.fonts.get("heading"):
+        style["fontFamily"] = "brand:heading"
+        theme.used = True
+    elif (name := theme.font(font)) and name != theme.font(default_font):
+        style["fontFamily"] = name
     fill = cell.fill
     if getattr(fill, "fill_type", None) == "solid":
-        rgb = _hex(getattr(fill.start_color, "rgb", None))
         # White is Excel's "no fill" as often as it is a choice of one.
+        white = theme.colors.get("lt1") == "#ffffff"
+        rgb = theme.color(fill.start_color, default="lt1" if white else "")
         if rgb and rgb != "#ffffff":
             style["fill"] = rgb
     alignment = cell.alignment
@@ -550,7 +621,7 @@ def _look(
             border[edge] = {
                 "style": _LINES.get(side.style, side.style),
                 # A line with no colour of its own is drawn in Excel's black.
-                "color": _hex(getattr(side.color, "rgb", None)) or "#000000",
+                "color": theme.color(side.color) or "#000000",
             }
     if border:
         style["border"] = border
@@ -706,11 +777,15 @@ def _xlsx_sheet(
     return sheet, budget
 
 
-def _xlsx(path: str, budget: int, rows: int, cols: int) -> list[dict[str, Any]]:
+def _xlsx(
+    path: str, budget: int, rows: int, cols: int, slots: list[Any]
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """The workbook's sheets, and its theme where a cell uses it."""
     workbook = load_workbook(path, read_only=True, keep_links=False)
     try:
         default_font = workbook._fonts[0] if workbook._fonts else None
         days_behind = _DAYS_FROM_1904 if workbook.epoch == MAC_EPOCH else 0
+        theme = _Theme(workbook.loaded_theme, slots)
         # Styles belong to the workbook, and most cells share a few of them.
         looks: dict[int, tuple[dict[str, Any] | None, str | None, bool]] = {}
 
@@ -719,14 +794,23 @@ def _xlsx(path: str, budget: int, rows: int, cols: int) -> list[dict[str, Any]]:
                 cell = ReadOnlyCell(
                     workbook.worksheets[0], 1, 1, None, style_id=style_id
                 )
-                looks[style_id] = _look(cell, default_font)
+                looks[style_id] = _look(cell, default_font, theme)
             return looks[style_id]
 
         sheets = []
         for ws in workbook.worksheets:
             sheet, budget = _xlsx_sheet(ws, budget, rows, cols, look, days_behind)
             sheets.append(sheet)
-        return sheets
+        if not theme.used:
+            return sheets, None
+        # A cell in no font of its own is in the workbook's, which may not be
+        # its theme's.
+        body = theme.font(default_font) or theme.fonts["body"]
+        return sheets, {
+            "name": theme.name,
+            "colors": theme.colors,
+            "fonts": {**theme.fonts, "body": body},
+        }
     finally:
         workbook.close()
 
@@ -1178,10 +1262,12 @@ def answer(
     request: dict[str, Any], cells: int, rows: int, cols: int, scan: int
 ) -> dict[str, Any]:
     """The sheets a workbook holds, or why it can't be read."""
-    path = request["path"]
+    path, theme = request["path"], None
     try:
         if path.lower().endswith((".xlsx", ".xlsm")):
-            sheets = _xlsx(path, cells, rows, cols)
+            sheets, theme = _xlsx(
+                path, cells, rows, cols, request.get("theme_slots") or []
+            )
         elif path.lower().endswith(".numbers"):
             sheets = _numbers(path, cells, rows, cols, scan)
         else:
@@ -1192,7 +1278,7 @@ def answer(
         return {"too_large": True, "replace": True}
     except Exception as error:  # every read failure is one answer
         return {"error": str(error) or type(error).__name__}
-    return {"sheets": sheets}
+    return {"sheets": sheets, **({"theme": theme} if theme else {})}
 
 
 def start(arguments: list[str]) -> Callable[[dict[str, Any]], dict[str, Any]]:

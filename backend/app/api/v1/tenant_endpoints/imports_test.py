@@ -14,6 +14,7 @@ from app.db.request_context import SystemGuild
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.comment import said_on
 from app.models.tenant.data_job import DataJob, DataJobStatus
+from app.schemas.tenant.brand import ThemeColors
 from app.schemas.tenant.tag import annotated_tags
 from app.services import data_jobs
 from app.services.guild_sweeps import Scope, each_guild
@@ -3525,11 +3526,13 @@ async def test_a_wiki_zip_imports_back_with_its_settings_and_its_filed_files(
         "accent_color": "#336699",
         "theme": {
             "name": "Ours",
-            "colors": {
-                "primary": "#1e3a5f",
-                "secondary": "#7f1d1d",
-                "accent": "#a16207",
-            },
+            "colors": ThemeColors.model_validate(
+                {
+                    "primary": "#1e3a5f",
+                    "secondary": "#7f1d1d",
+                    "accent": "#a16207",
+                }
+            ).model_dump(),
             "fonts": {"heading": "Georgia", "body": "Georgia"},
         },
     }

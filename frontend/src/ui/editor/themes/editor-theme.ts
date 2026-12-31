@@ -27,7 +27,7 @@ export const editorTheme: EditorThemeClasses = {
   quote: "mt-6 border-l-2 pl-6 italic",
   callout: "EditorTheme__callout",
   excalidraw: "inline-block max-w-full",
-  link: "text-blue-600 hover:underline hover:cursor-pointer",
+  link: "[color:var(--theme-hyperlink,var(--color-blue-600))] hover:underline hover:cursor-pointer",
   list: {
     checklist: "relative",
     listitemChecked:
