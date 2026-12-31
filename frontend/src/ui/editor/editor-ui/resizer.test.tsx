@@ -110,6 +110,15 @@ const drag = (frame: HTMLElement, to: { clientX: number; clientY: number }) => {
 const rect = (left: number, top: number, width: number, height: number) =>
   ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
 
+/** Put the page `root` holds on a sheet with lines 20 px apart. */
+const gridUnder = (root: HTMLElement) => {
+  const page = document.createElement("div");
+  page.dataset.pageSheet = "";
+  page.innerHTML = '<svg data-snap-step="20"></svg>';
+  root.parentElement?.setAttribute("data-pages", "");
+  root.before(page);
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(document, "caretRangeFromPoint");
@@ -168,11 +177,7 @@ describe("moving a picture or a shape", () => {
     const { root, frame, formatOf } = await selectedStar(
       documentOf(paragraph(star({ wrap: { mode: "behind", x: 0, y: 0 } }), text("Over it")))
     );
-    const page = document.createElement("div");
-    page.dataset.pageSheet = "";
-    page.innerHTML = '<svg data-snap-step="20"></svg>';
-    root.parentElement?.setAttribute("data-pages", "");
-    root.before(page);
+    gridUnder(root);
     const to = { clientX: 33, clientY: 48 };
 
     fireEvent.pointerDown(frame, { button: 0, clientX: 0, clientY: 0 });
@@ -186,6 +191,20 @@ describe("moving a picture or a shape", () => {
     await waitFor(() => expect(formatOf()).toMatchObject({ wrap: { x: 33, y: 48 } }));
   });
 
+  it("turned, snaps by the edges it is drawn with", async () => {
+    const { root, frame, drawn, formatOf } = await selectedStar(
+      documentOf(paragraph(star({ rotation: 90, wrap: { mode: "behind", x: 0, y: 0 } }), text("A")))
+    );
+    // Drawn 50 px further right and 50 higher than its own corner.
+    vi.spyOn(drawn, "getBoundingClientRect").mockReturnValue(rect(0, 0, 200, 100));
+    gridUnder(root);
+
+    drag(frame, { clientX: 33, clientY: 92 });
+
+    // Its drawn corner is on 80, 40.
+    await waitFor(() => expect(formatOf()).toMatchObject({ wrap: { x: 30, y: 90 } }));
+  });
+
   it("behind the text, moves by the keyboard, further with Shift", async () => {
     const { root, formatOf } = await selectedStar(
       documentOf(paragraph(star({ wrap: { mode: "behind", x: 10, y: 0 } }), text("Over it")))
@@ -197,6 +216,37 @@ describe("moving a picture or a shape", () => {
     await waitFor(() =>
       expect(formatOf()).toEqual({ altText: "A star", wrap: { mode: "behind", x: 20, y: -1 } })
     );
+  });
+});
+
+describe("resizing a turned shape", () => {
+  it("snaps the edge the side dragged faces, but not with Alt held", async () => {
+    const sized = (star: number, page: number) =>
+      function (this: HTMLElement) {
+        return this.getAttribute("role") === "img" ? star : page;
+      };
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(sized(200, 1000));
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(sized(100, 1000));
+    const turned = {
+      ...star({ rotation: 90, wrap: { mode: "behind", x: 0, y: 0 } }),
+      width: 200,
+      height: 100,
+    };
+    const { root } = await selectedStar(documentOf(paragraph(turned, text("Over it"))));
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(rect(0, 0, 1000, 1000));
+    gridUnder(root);
+    const shape = document.querySelector<HTMLElement>('[role="img"]') as HTMLElement;
+    vi.spyOn(shape, "getBoundingClientRect").mockReturnValue(rect(50, -50, 100, 200));
+    const east = document.querySelector<HTMLElement>("[data-over-page] .cursor-ew-resize");
+
+    // Turned a quarter, its right side is drawn at the bottom, at 150.
+    fireEvent.pointerDown(east as HTMLElement, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, { clientX: 0, clientY: 33, altKey: true });
+    expect(shape.style.width).toBe("233px");
+    // 50 + 220 / 2 is on the line at 160.
+    fireEvent.pointerMove(document, { clientX: 0, clientY: 33 });
+    expect(shape.style.width).toBe("220px");
+    fireEvent.pointerUp(document, { clientX: 0, clientY: 33 });
   });
 });
 

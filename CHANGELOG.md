@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)
 - **Comments come with your files.** Convert a Word, OpenDocument or Pages file, and its comments and replies arrive on their words, with who wrote them and when. The dialog asks which member each name is, and every comment says which file it came from.
-- **Snap pictures to each other.** In a document, a picture or shape you drag lines up with the page, its margins and the others around it, evenly spaced. Turn it off with **View › Snap to objects**, or hold **Alt**.
+- **Snap pictures to each other.** In a document, a picture or shape you drag lines up with the page, its margins and the others around it, evenly spaced, rotated ones included. Turn it off with **View › Snap to objects**, or hold **Alt**.
 - **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
 
   ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
