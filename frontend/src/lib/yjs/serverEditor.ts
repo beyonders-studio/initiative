@@ -42,6 +42,7 @@ import {
 } from "yjs";
 
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
+import { readDisplay, readQuery, taskQueryParams } from "@/lib/embeds";
 import { kitRecords } from "@/lib/kitRecords";
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
 import { createEvaluator, evaluatorWorkbook } from "@/lib/spreadsheet/formula";
@@ -624,6 +625,30 @@ function widgetTables(json: string): string {
   );
 }
 
+/**
+ * Task embeds as the task list is asked for them, for an export: for each
+ * `{query, display}` as its node keeps them, `{mode, columns, initiative_id,
+ * project_id, params}`, or null for one that names no tasks. `days` is where
+ * each day from today starts for the person exporting, which its due window is
+ * counted in.
+ */
+function taskEmbeds(json: string): string {
+  const { embeds, days } = JSON.parse(json) as {
+    embeds: Array<{ query: unknown; display: unknown }>;
+    days: string[];
+  };
+  return JSON.stringify(
+    embeds.map((embed) => {
+      const query = readQuery(embed.query);
+      if (!query) return null;
+      const { mode, columns } = readDisplay(embed.display);
+      const { initiative_id, project_id } = query;
+      const params = taskQueryParams(query, 1, false, (offset) => days[offset]);
+      return { mode, columns, initiative_id, project_id, params };
+    })
+  );
+}
+
 (globalThis as { serverEditor?: unknown }).serverEditor = {
   apply,
   bootstrap,
@@ -636,5 +661,6 @@ function widgetTables(json: string): string {
   sheetValues,
   sheetWrite,
   startFormulas,
+  taskEmbeds,
   widgetTables,
 };

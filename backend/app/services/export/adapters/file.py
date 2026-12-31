@@ -36,9 +36,11 @@ caller's RLS session.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, ClassVar
 
+from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -51,17 +53,23 @@ from app.core.tools import Tool
 from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.file import File
+from app.models.tenant.project import Project
+from app.models.tenant.tag import Tag
 from app.models.tenant.upload import Upload
 from app.schemas.tenant.brand import Theme
+from app.services.export import values
 from app.services.export.adapters._common import (
     BuildContext,
     ToolExportAdapter,
     export_stem,
     storage_key_of,
 )
+from app.services.export.adapters.tasks_table import task_columns
 from app.services.export.contract import RenderItem
 from app.services.export.engine import ExportError
+from app.services.tenant import task_queries
 from app.services.tenant.dashboard_definition import MAX_WIDGETS
+from app.services.tenant.initiatives import keeps_content_in
 
 # The size proxy divisor for file passthroughs: one "row" per MiB, so the
 # inline threshold (rows) doubles as an inline size cap in MiB.
@@ -90,11 +98,15 @@ class DocumentWidgets:
     #: Each table widget as ``editor_engine.widget_tables`` draws it, by the
     #: reference of the document holding it (``file:12``), then widget id.
     tables: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    #: What each open task embed shows, by its key (``lexical.task_embeds``).
+    tasks: dict[str, list[dict]] = field(default_factory=dict)
+    #: The initiatives those tasks are in.
+    reach: set[int] = field(default_factory=set)
 
 
 class DocumentAdapter(ToolExportAdapter):
     """A tool whose text is the editor's: its table widgets written as tables,
-    its other widgets drawn from pictures."""
+    its other widgets drawn from pictures, its task embeds as their tasks."""
 
     template_id = "document"  # the Lexical PDF template
 
@@ -110,14 +122,19 @@ class DocumentAdapter(ToolExportAdapter):
     ) -> DocumentWidgets:
         if ctx.format == "json":
             return DocumentWidgets()
+        documents = [doc for entity in entities for doc in self.documents(entity, ctx)]
+        tasks, reach = await _tasks(session, documents, ctx)
         return DocumentWidgets(
             pictures=await _pictures(session, ctx),
-            tables=await _tables(
-                session,
-                [doc for entity in entities for doc in self.documents(entity, ctx)],
-                ctx,
-            ),
+            tables=await _tables(session, documents, ctx),
+            tasks=tasks,
+            reach=reach,
         )
+
+    async def prepared_reach(
+        self, session: AsyncSession, ctx: BuildContext, /
+    ) -> set[int]:
+        return ctx.prepared.reach
 
     @property
     def prepares(self) -> bool:
@@ -232,6 +249,134 @@ async def _tables(
     return tables
 
 
+async def _tasks(
+    session: AsyncSession, documents: list[tuple[str, dict]], ctx: BuildContext
+) -> tuple[dict[str, list[dict]], set[int]]:
+    """What the open task embeds of ``documents`` show, by embed key, and the
+    initiatives their tasks are in: every task the exporting person's own list
+    would hold, read as the task list's export reads it. An embed whose filter
+    the list refuses, or whose initiative keeps its content in, is left out,
+    and prints its name. Past ``EXPORT_MAX_ROWS`` tasks in all, the export is
+    refused, as one with that many rows of its own is."""
+    from app.services import editor_engine
+    from app.services.export.i18n import et, export_locale
+    from app.services.export.lexical import _widget_table, task_embeds
+    from app.services.export.limits import EXPORT_MAX_ROWS
+
+    embeds = {
+        key: node
+        for _, content in documents
+        for key, node in task_embeds(content).items()
+    }
+    if not embeds:
+        return {}, set()
+    asked = await editor_engine.task_embeds(
+        [
+            {"query": node["query"], "display": node.get("display")}
+            for node in embeds.values()
+        ],
+        now=ctx.now,
+    )
+    locale, tz = export_locale(ctx.user), str(ctx.now.tzinfo)
+    shown: dict[str, list[dict]] = {}
+    reach: set[int] = set()
+    rows = 0
+    for key, embed in zip(embeds, asked, strict=True):
+        if embed is None:
+            continue
+        initiative_id = embed["initiative_id"]
+        if embed["project_id"] is not None:
+            initiative_id = (
+                await session.exec(
+                    select(Project.initiative_id).where(
+                        Project.id == embed["project_id"]
+                    )
+                )
+            ).first()
+        if initiative_id is None or await keeps_content_in(session, [initiative_id]):
+            continue
+        params = embed["params"]
+        selector: dict[str, Any] = {
+            "conditions": json.dumps(await _known_tags(session, params["conditions"])),
+            "sort": params.get("sort"),
+            "tz": tz,
+            "include_archived": params.get("include_archived", False),
+        }
+        try:
+            if embed["mode"] == "count":
+                total = await task_queries.count_tasks_for_export(
+                    session, ctx.user, **selector
+                )
+                runs = [{"text": str(total), "bold": True}]
+                shown[key] = [{"type": "paragraph", "runs": runs}]
+                reach.add(initiative_id)
+                continue
+            tasks = await task_queries.query_task_reads_for_export(
+                session, ctx.user, **selector, max_rows=EXPORT_MAX_ROWS - rows + 1
+            )
+        except HTTPException:
+            continue
+        rows += len(tasks)
+        if rows > EXPORT_MAX_ROWS:
+            raise ExportError(ExportMessages.EXPORT_TOO_LARGE)
+        reach.add(initiative_id)
+        if not tasks:
+            shown[key] = _widget_table({"empty": et("empty.tasks", locale)})
+        elif embed["mode"] == "table":
+            names = embed.get("columns")
+            columns = [
+                column
+                for column in await task_columns(session, names, tasks, locale, tz)
+                if names is None or column.key in names
+            ]
+            shown[key] = _widget_table(
+                {
+                    "columns": [{"label": c.label, "end": False} for c in columns],
+                    "rows": [
+                        [str(cell) for cell in values.cells(columns, task).values()]
+                        for task in tasks
+                    ],
+                }
+            )
+        else:
+            items = [
+                {
+                    "runs": [
+                        {"text": task.title},
+                        {"text": f"  {task.task_status.name}", "color": "#64748b"},
+                    ]
+                }
+                for task in tasks
+            ]
+            shown[key] = [
+                {
+                    "type": "list",
+                    "ordered": False,
+                    "start": 1,
+                    "checklist": False,
+                    "items": items,
+                }
+            ]
+    return shown, reach
+
+
+async def _known_tags(session: AsyncSession, conditions: list[dict]) -> list[dict]:
+    """``conditions`` without the tags deleted since the filter was written,
+    which would match nothing, as the page reads them."""
+    kept = []
+    for condition in conditions:
+        if condition.get("field") == "tag_ids":
+            named = condition["value"]
+            known = set(
+                (await session.exec(select(Tag.id).where(ids_in(Tag.id, named)))).all()
+            )
+            condition = {**condition, "value": [t for t in named if t in known]}
+            if not condition["value"]:
+                continue
+        kept.append(condition)
+    return kept
+
+
 class FileAdapter(DocumentAdapter):
     tool = Tool.file
     # Ordered, so the union the route publishes reads in one stable order.
@@ -294,6 +439,7 @@ def document_item(
         theme=theme,
         pictures=widgets.pictures,
         tables=widgets.tables.get(ref),
+        tasks=widgets.tasks,
     )
     return RenderItem(
         key=stem,

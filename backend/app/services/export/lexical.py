@@ -11,7 +11,8 @@ Degradation contract: any unknown node with ``text`` renders as text (this
 covers mentions, references, hashtags, emojis, keywords — all TextNode
 subclasses); unknown containers recurse into their children; embeds
 (YouTube/Tweet) degrade to a link; a reference embed (``![[ ]]``) to a note
-callout holding its name; a widget to the picture of it the exporting person
+callout holding its name, and an open one of a task filter the tasks it was
+read with under it; a widget to the picture of it the exporting person
 took, the width of the text, or its title; anything else is dropped silently. A new editor node can
 never break an export, it just exports as its text.
 
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import html
 import io
+import json
 import math
 import re
 import zipfile
@@ -176,6 +178,7 @@ def blocks_from_editor_state(
     theme: Theme | None = None,
     pictures: dict[str, str] | None = None,
     tables: dict[str, dict[str, Any]] | None = None,
+    tasks: dict[str, list[dict]] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
@@ -184,9 +187,10 @@ def blocks_from_editor_state(
     ``theme`` is the document's, for text and cells set in one of its colors
     or fonts; without one, those are left out. ``pictures`` holds, by widget
     id, the address of each widget's picture, and ``tables`` each table
-    widget as ``editor_engine.widget_tables`` draws it.
+    widget as ``editor_engine.widget_tables`` draws it. ``tasks`` holds the
+    blocks each open task embed shows, by its key in ``task_embeds``.
     """
-    parser = _Parser(guild_id, theme, pictures or {}, tables or {})
+    parser = _Parser(guild_id, theme, pictures or {}, tables or {}, tasks or {})
     root = (content or {}).get("root") or {}
     children = root.get("children") or []
     for node in children:
@@ -222,6 +226,21 @@ def blocks_from_editor_state(
     return blocks, list(parser.assets.values())
 
 
+def _embed_key(node: dict) -> str | None:
+    """What an open embed of tasks shows, so two alike are read once; ``None``
+    for a folded one or one of a single thing."""
+    if node.get("type") != "reference-embed" or node.get("collapsed") is True:
+        return None
+    if not isinstance(node.get("query"), dict):
+        return None
+    return json.dumps([node["query"], node.get("display")], sort_keys=True)
+
+
+def task_embeds(content: dict) -> dict[str, dict]:
+    """The open embeds of tasks in an editor state, each kind once, by key."""
+    return {key: node for node in _dicts(content) if (key := _embed_key(node))}
+
+
 def _widget_table(table: dict[str, Any]) -> list[dict]:
     """A table widget as a table: its labels a header row, in the look every
     exported table's header has, repeated on each page; its columns sharing the
@@ -254,11 +273,13 @@ class _Parser:
         theme: Theme | None,
         pictures: dict[str, str],
         tables: dict[str, dict[str, Any]],
+        tasks: dict[str, list[dict]],
     ) -> None:
         self.guild_id = guild_id
         self.theme = theme
         self.pictures = pictures
         self.tables = tables
+        self.tasks = tasks
         self.colors = theme.colors.model_dump() if theme else {}
         self.fonts = theme.fonts.model_dump() if theme else {}
         self.blocks: list[dict] = []
@@ -504,14 +525,15 @@ class _Parser:
                 )
             )
         elif ntype == "reference-embed":
-            # A thing shown in full. The export cannot read it live, so it keeps
-            # the panel and the name the page had for it.
+            # A thing shown in full keeps the panel and the name the page had
+            # for it; an open one of a task filter, the tasks under its name.
             self.flush_paragraph()
             name = str(node.get("text") or "")
-            if name:
-                self.blocks.append(
-                    _callout("note", [{"type": "paragraph", "runs": [{"text": name}]}])
-                )
+            shown = self.tasks.get(_embed_key(node) or "", [])
+            run = {"text": name, **({"bold": True} if shown else {})}
+            named = [{"type": "paragraph", "runs": [run]}] if name else []
+            if named or shown:
+                self.blocks.append(_callout("note", [*named, *shown]))
         elif ntype == "layout-container":
             self.flush_paragraph()
             items = [c for c in children if c.get("type") == "layout-item"]
@@ -607,7 +629,9 @@ class _Parser:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits. ``inline`` keeps
         a picture in the line it is in rather than on one of its own."""
-        inner = _Parser(self.guild_id, self.theme, self.pictures, self.tables)
+        inner = _Parser(
+            self.guild_id, self.theme, self.pictures, self.tables, self.tasks
+        )
         inner.inline = inline or self.inline
         inner.assets = self.assets
         inner.walk_children(children)

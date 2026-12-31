@@ -354,6 +354,7 @@ def build_wiki_file_item(
             guild_id=ctx.guild_id,
             theme=theme,
             tables=widgets.tables.get(format_ref(SearchEntityType.wiki_page, page.id)),
+            tasks=widgets.tasks,
         )
         if blocks:
             blocks.append({"type": "pagebreak"})
