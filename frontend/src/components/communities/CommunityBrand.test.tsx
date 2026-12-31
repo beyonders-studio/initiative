@@ -1,6 +1,6 @@
 import { waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
@@ -44,7 +44,11 @@ describe("CommunityBrand", () => {
   });
 
   describe("an uploaded font", () => {
-    const fonts = host.fonts;
+    // Read once the setup has connected the kit, not while tests are collected.
+    let fonts: typeof host.fonts;
+    beforeEach(() => {
+      fonts = host.fonts;
+    });
     afterEach(() => {
       setHost({ fonts });
       vi.unstubAllGlobals();
