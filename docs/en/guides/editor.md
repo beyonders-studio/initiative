@@ -304,7 +304,7 @@ To show tasks matching a filter instead of one thing:
 
 A page that says "Open launch tasks: 7" means it, today and next week. For one thing, **Embed settings** changes **Show as** between **Card** (everything) and **Chosen details** (just the fields you pick).
 
-Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. A PDF, Word or Markdown copy of the page lists the tasks in each open task embed, as you see them when you export it, and only the name of a folded one. An embedded page's own embeds show as names only, so two pages that embed each other don't go on forever.
+Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. A PDF, Word or Markdown copy of the page lists the tasks in each open task embed, as you see them when you export it, and only the name of a folded one. A page embedded inside an embedded page shows as its name only, so two pages that embed each other don't go on forever.
 
 ## Put a chart or a number in a page { #widgets }
 

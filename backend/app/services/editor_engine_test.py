@@ -155,6 +155,14 @@ async def test_a_state_reads_back_as_the_document_it_was_made_from():
     )
 
 
+async def test_a_post_an_earlier_confluence_import_wrote_keeps_its_id():
+    state = await editor_engine.bootstrap(
+        _document({"type": "tweet", "tweetID": "20", "format": "", "version": 1})
+    )
+    (post,) = (await editor_engine.render(state))["root"]["children"]
+    assert post["id"] == "20"
+
+
 async def test_a_room_holds_the_state_as_the_browser_would_send_it():
     room = Doc()
     room.apply_update(await editor_engine.bootstrap(DOCUMENT))

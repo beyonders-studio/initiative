@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.
+- **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
 - **A ruler beside the page.** **View › Ruler** shows one above and one beside each page, in **Page layout** only.
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
 - **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
@@ -31,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.
+- **Embeds in table cells export.** A video, post, embed or widget in a table cell no longer vanishes from a PDF, Word or Markdown copy: it prints in its cell, a line at a time.
+- **X posts export and import.** A post embedded in a document exports as its link, and posts in pages imported from Confluence show again.
+- **Office links show their file.** A link file to an OneDrive, SharePoint or Office embed address is allowed to show on its page.
+- **Widgets without a title still print.** Where an export has no picture of one, it says **Untitled widget** instead of leaving it out.
+- **Summaries of kept-in content stay in.** A document's export leaves out the picture of a summary whose item is in an initiative with **Keep content in this initiative** on, and prints its title.
 - **Columns print without outlines.** A PDF leaves out the dashed lines the editor draws around columns.
 - **Tables stay on the page.** Dragging a column's edge stops at the page's edge, and in a table that fills the page the next column gives up the room.
 - **Find no longer hides Fullscreen.** In a narrow document or sheet, an empty find box closes when you click back into the page, bringing back undo, redo and Fullscreen.

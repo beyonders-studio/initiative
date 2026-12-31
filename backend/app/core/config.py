@@ -86,6 +86,11 @@ CSP_EMBED_FRAME_ORIGINS = [
     "https://airtable.com",
     "https://platform.twitter.com",
     "https://embed.reddit.com",
+    # Office: its viewer, OneDrive's embed links and any SharePoint site.
+    "https://view.officeapps.live.com",
+    "https://1drv.ms",
+    "https://onedrive.live.com",
+    "https://*.sharepoint.com",
 ]
 
 

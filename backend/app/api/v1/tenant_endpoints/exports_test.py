@@ -1486,6 +1486,30 @@ async def test_a_documents_widgets_export_as_the_pictures_its_exporter_took(
     envelope = json.loads(_assert_export(resp, "json"))
     assert envelope["content"] == notes.content
 
+    # A summary of something in an initiative that keeps its content in.
+    elsewhere = await create_initiative(session, a.guild, a.user, name="Elsewhere")
+    await enable_all_tools(session, elsewhere)
+    project = await create_project(session, elsewhere, a.user)
+    task = await create_task(session, project, title="Bake")
+    node = widget("w1", "Overview")
+    node["widget"]["binding"] = {"source": "item", "ref": f"task:{task.id}"}
+    about = await create_file(
+        session,
+        a.initiative,
+        a.user,
+        name="About",
+        content={"root": {"type": "root", "children": [node]}},
+    )
+    for keeps in (False, True):
+        elsewhere.keep_content_in = keeps
+        session.add(elsewhere)
+        await session.commit()
+        resp = await _export(
+            client, a, "file", ids=[about.id], format="docx", filters=filters
+        )
+        drawn = docx.Document(io.BytesIO(resp.content))
+        assert len(drawn.inline_shapes) == (0 if keeps else 1)
+
 
 async def test_a_documents_task_embeds_export_as_the_tasks_its_exporter_reads(
     client: AsyncClient, acting_user, session, monkeypatch
@@ -1528,7 +1552,11 @@ async def test_a_documents_task_embeds_export_as_the_tasks_its_exporter_reads(
             "type": "root",
             "children": [
                 embed("Listed", "list"),
-                embed("Tabled", "table", display={"columns": ["title", "priority"]}),
+                embed(
+                    "Tabled",
+                    "table",
+                    display={"columns": ["title", "priority", "subtasks", "parent"]},
+                ),
                 embed("Counted", "count"),
                 embed("Folded", "list", collapsed=True),
                 embed("Listed again", "list"),
@@ -1546,7 +1574,7 @@ async def test_a_documents_task_embeds_export_as_the_tasks_its_exporter_reads(
     for text in (alone, whole.read(whole.namelist()[0]).decode("utf-8")):
         assert re.search(r"> \*\*Listed\*\*\n>\n> - Bake .+\n> - Ship ", text)
         assert re.search(
-            r"> \*\*Tabled\*\*\n>\n> \| Task \| Priority \|\n> .+\n> \| Bake \| Urgent \|",
+            r"> \*\*Tabled\*\*\n>\n> \| Task \| Priority \| Subtasks \| Part of \|\n> .+\n> \| Bake \| Urgent \|",
             text,
         )
         assert "> **Counted**\n>\n> **2**" in text

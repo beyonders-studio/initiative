@@ -46,9 +46,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.errors import CodedError
 from app.core.file_types import FileType, export_formats, is_stored
 from app.core.messages import ExportMessages
-from app.core.references import format_ref
+from app.core.references import format_ref, parse_ref
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.db.query import ids_in
@@ -101,7 +102,7 @@ class DocumentWidgets:
     tables: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     #: What each open task embed shows, by its key (``lexical.task_embeds``).
     tasks: dict[str, list[dict]] = field(default_factory=dict)
-    #: The initiatives those tasks are in.
+    #: The initiatives those tasks, and what the pictures summarize, are in.
     reach: set[int] = field(default_factory=set)
 
 
@@ -125,11 +126,14 @@ class DocumentAdapter(ToolExportAdapter):
             return DocumentWidgets()
         documents = [doc for entity in entities for doc in self.documents(entity, ctx)]
         tasks, reach = await _tasks(session, documents, ctx)
+        pictures, summarized = await _may_leave(
+            session, documents, await _pictures(session, ctx), ctx
+        )
         return DocumentWidgets(
-            pictures=await _pictures(session, ctx),
+            pictures=pictures,
             tables=await _tables(session, documents, ctx),
             tasks=tasks,
-            reach=reach,
+            reach=reach | summarized,
         )
 
     async def prepared_reach(
@@ -173,6 +177,54 @@ async def _pictures(session: AsyncSession, ctx: BuildContext) -> dict[str, str]:
         for widget_id, name in named.items()
         if name in readable
     }
+
+
+async def _may_leave(
+    session: AsyncSession,
+    documents: list[tuple[str, dict]],
+    pictures: dict[str, str],
+    ctx: BuildContext,
+) -> tuple[dict[str, str], set[int]]:
+    """``pictures`` without those of a summary of something the exporting
+    person cannot read or whose initiative keeps its content in, and the
+    initiatives the rest summarize something of. Any other widget reads its
+    document's own initiative alone."""
+    from app.api import resource_access
+    from app.db.session import require_guild_context
+    from app.db.tool_rows import ToolRow
+    from app.services.tenant.dashboard_definition import ITEM_SOURCE, placed_widgets
+
+    kept = dict(pictures)
+    reach: set[int] = set()
+    for _, content in documents if pictures else ():
+        for widget in placed_widgets(content):
+            widget_id, binding = widget.get("id"), widget.get("binding")
+            if widget_id not in kept or not isinstance(binding, dict):
+                continue
+            ref = binding.get("ref")
+            if binding.get("source") != ITEM_SOURCE or not isinstance(ref, str):
+                continue
+            named = parse_ref(ref)
+            try:
+                row = named and await resource_access.load_kind(
+                    session, *named, ctx.user, require_guild_context(session)
+                )
+            except CodedError, HTTPException:
+                row = None
+            if row is None:
+                del kept[widget_id]
+                continue
+            if isinstance(row, ToolRow):
+                initiative_id = row.tool["initiative_id"]
+            elif hasattr(type(row), "initiative_id"):
+                initiative_id = row.initiative_id
+            else:
+                initiative_id = resource_access.parent_of(row).initiative_id
+            if await keeps_content_in(session, [initiative_id]):
+                del kept[widget_id]
+            elif initiative_id is not None:
+                reach.add(initiative_id)
+    return kept, reach
 
 
 async def _tables(
@@ -441,6 +493,7 @@ def document_item(
         pictures=widgets.pictures,
         tables=widgets.tables.get(ref),
         tasks=widgets.tasks,
+        locale=export_locale(ctx.user),
     )
     return RenderItem(
         key=stem,

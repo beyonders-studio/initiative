@@ -18,6 +18,7 @@ from app.services.export.lexical import (
     page_setup,
     render_docx,
     render_markdown,
+    task_embeds,
     write_dates,
 )
 from app.services.import_engine.confluence_storage import storage_to_lexical
@@ -2183,3 +2184,63 @@ def test_a_footnotes_lines_stay_under_it_in_markdown():
     first, *rest = written.split("[^1]: ")[1].split("\n")
     assert first == "One  " and "    two" in rest and "    b" in rest
     assert all(not line or line.startswith("    ") for line in rest)
+
+
+def test_embeds_and_widgets_in_a_table_cell_print_a_line_at_a_time():
+    """A cell holds no blocks, so each prints in its lines, in a callout too:
+    a link, a name and what is under it, a table's rows, or a picture."""
+    query = {"initiative_id": 1}
+    embed = {"type": "reference-embed", "text": "Open", "query": query}
+    count = {**embed, "text": "", "collapsed": True, "display": {"mode": "count"}}
+    folded = {**embed, "text": "", "collapsed": True}
+    nodes = [
+        {"type": "tweet", "id": "20"},
+        {"type": "callout", "children": [embed]},
+        count,
+        folded,
+        {"type": "widget", "widget": {"id": "t", "type": "table", "title": "Rows"}},
+        {"type": "widget", "widget": {"id": "p", "type": "chart", "title": "Chart"}},
+        {"type": "widget", "widget": {"id": "x", "type": "chart"}},
+    ]
+    cell = {"type": "tablecell", "children": nodes}
+    state = _state([{"type": "table", "children": [_row(cell)]}])
+    items = [{"runs": [{"text": "Bake"}]}, {"runs": [{"text": "Ship"}]}]
+    listed = {"type": "list", "ordered": False, "checklist": False, "items": items}
+    # Folded, a count still counts.
+    (open_key, _), (count_key, _) = task_embeds(state)
+    (table,), assets = blocks_from_editor_state(
+        state,
+        guild_id=7,
+        tables={
+            "t": {
+                "columns": [
+                    {"label": "Task", "end": False},
+                    {"label": "N", "end": True},
+                ],
+                "rows": [["Bake", "2"]],
+            }
+        },
+        pictures={"p": "/uploads/7/chart.png"},
+        tasks={
+            open_key: [listed],
+            count_key: [{"type": "paragraph", "runs": [{"text": "2"}]}],
+        },
+        locale="en",
+    )
+    runs = table["rows"][0][0]
+    assert "".join(run.get("text", "") for run in runs).split("\n") == [
+        "https://x.com/i/status/20",
+        "Open",
+        "• Bake",
+        "• Ship",
+        "Tasks",
+        "2",
+        "Tasks",
+        "Rows",
+        "Task · N",
+        "Bake · 2",
+        "",
+        "Untitled widget",
+    ]
+    assert [run["picture"]["alt"] for run in runs if "picture" in run] == ["Chart"]
+    assert [asset["key"] for asset in assets] == ["chart.png"]

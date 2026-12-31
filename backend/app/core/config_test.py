@@ -380,6 +380,7 @@ def test_csp_billing_origin_only_when_portal_configured():
     # One page of the portal may be framed, its pricing grid; not the portal.
     frames = _directive(on, "frame-src").split()
     assert "https://billing.example.com/portal/embed/pricing" in frames
+    assert "https://*.sharepoint.com" in frames
     assert "https://billing.example.com" not in frames
     assert "billing.example.com" not in _directive(on, "script-src")
 
