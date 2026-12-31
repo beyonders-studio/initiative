@@ -1,0 +1,31 @@
+@font-face {
+  font-family: "TeX Gyre Adventor Unkerned";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./tex-gyre-adventor-unkerned-regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "TeX Gyre Adventor Unkerned";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./tex-gyre-adventor-unkerned-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "TeX Gyre Adventor Unkerned";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./tex-gyre-adventor-unkerned-bold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "TeX Gyre Adventor Unkerned";
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./tex-gyre-adventor-unkerned-bolditalic.woff2") format("woff2");
+}

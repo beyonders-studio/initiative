@@ -36,6 +36,7 @@
   "Arial": "Arimo",
   "Calibri": "Carlito",
   "Cambria": "Caladea",
+  "Century Gothic": "TeX Gyre Adventor Unkerned",
   "Courier New": "Cousine",
   "Georgia": "Gelasio",
   "Times New Roman": "Tinos",

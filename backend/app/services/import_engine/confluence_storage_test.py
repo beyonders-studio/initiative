@@ -257,6 +257,10 @@ def test_text_keeps_its_color_font_and_size():
             'font-family: "Times New Roman", Tinos, serif;',
         ),
         ("font-family: Calibri", "font-family: Calibri, Carlito, sans-serif;"),
+        (
+            "font-family: Century Gothic",
+            'font-family: "Century Gothic", "TeX Gyre Adventor Unkerned", sans-serif;',
+        ),
         ("font-family: Aptos", 'font-family: "Aptos", var(--theme-body);'),
         ("background-image: url(https://example.com/a.png)", ""),
         ("color: url(x); font-family: ", ""),

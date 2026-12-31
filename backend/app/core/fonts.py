@@ -1,15 +1,14 @@
 """The typefaces documents and spreadsheets offer.
 
-Most are open fonts the app ships, Outfit, its own, among them. The rest
-(Arial, Calibri, Cambria, Courier New, Georgia, Times New Roman, Trebuchet MS
-and Verdana) are drawn by the device's own copy where it has one, as Windows,
-macOS and iOS do. Elsewhere an open font the app ships draws each, with the
-same letter widths, so a line breaks in the same place on every device: for Trebuchet MS
-and Verdana, which have no such font, the nearest (a line of Fira Sans or
-DejaVu Sans is within 1% of theirs). PDF exports draw the same ones
-(``app/services/export/fonts/README.md``). The frontend, which ships them
-(``frontend/src/ui/fonts.ts``), reads this from ``tools.json``
-(``scripts/build_tool_records.py``).
+Most are open fonts the app ships, Outfit, its own, among them. The rest (Arial,
+Calibri, Cambria, Century Gothic, Courier New, Georgia, Times New Roman, Trebuchet MS
+and Verdana) are drawn by the device's own copy where it has one, as Windows, macOS and
+iOS do. Elsewhere an open font the app ships draws each, with the same letter widths, so
+a line breaks in the same place on every device: for Trebuchet MS and Verdana, which
+have no such font, the nearest (a line of Fira Sans or DejaVu Sans is within 1% of
+theirs). PDF exports draw the same ones (``app/services/export/fonts/README.md``). The
+frontend, which ships them (``frontend/src/ui/fonts.ts``), reads this from
+``tools.json`` (``scripts/build_tool_records.py``).
 """
 
 from __future__ import annotations
@@ -28,6 +27,7 @@ FONTS: dict[str, str] = {
     "Calibri": "Calibri, Carlito, sans-serif",
     "Cambria": "Cambria, Caladea, serif",
     "Caveat": 'Caveat, "Caveat Variable", cursive',
+    "Century Gothic": '"Century Gothic", "TeX Gyre Adventor Unkerned", sans-serif',
     "Cinzel": 'Cinzel, "Cinzel Variable", serif',
     "Comic Neue": '"Comic Neue", cursive',
     "Cormorant Garamond": '"Cormorant Garamond", "Cormorant Garamond Variable", serif',

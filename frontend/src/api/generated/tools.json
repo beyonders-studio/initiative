@@ -1077,6 +1077,10 @@
       "family": "Caveat, \"Caveat Variable\", cursive"
     },
     {
+      "name": "Century Gothic",
+      "family": "\"Century Gothic\", \"TeX Gyre Adventor Unkerned\", sans-serif"
+    },
+    {
       "name": "Cinzel",
       "family": "Cinzel, \"Cinzel Variable\", serif"
     },

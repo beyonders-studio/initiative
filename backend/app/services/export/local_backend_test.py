@@ -858,6 +858,7 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
                                 {"text": "Humanist", "font": "Trebuchet MS"},
                                 {"text": "Office", "font": "Calibri"},
                                 {"text": "Bookish", "font": "Cambria"},
+                                {"text": "Geometric", "font": "Century Gothic"},
                                 {"text": "Offered", "font": "Lora"},
                             ],
                         },
@@ -899,6 +900,7 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
         "FiraSans",
         "Carlito",
         "Caladea",
+        "TeXGyreAdventorUnkerned",
         "Lora",
     } <= families
 

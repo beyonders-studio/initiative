@@ -62,6 +62,14 @@
       "packageLicence": { "package": "@fontsource/tinos", "file": "LICENSE" }
     },
     {
+      "name": "TeX Gyre Adventor Unkerned",
+      "shippedBy": "the app (Century Gothic where a device lacks it)",
+      "licence": "GUST-Font-License",
+      "source": "https://ctan.org/pkg/tex-gyre",
+      "files": ["(^|/)tex-gyre-adventor-unkerned-[^/]*\\.woff2?$"],
+      "licenceFile": "../src/ui/font-files/LICENSE-tex-gyre-adventor-unkerned.txt"
+    },
+    {
       "name": "DejaVu Sans",
       "shippedBy": "@fontsource/dejavu-sans (Verdana where a device lacks it)",
       "licence": "Bitstream-Vera",
