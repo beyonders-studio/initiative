@@ -594,9 +594,8 @@ def search_sources(tools: ToolSet) -> dict[str, SearchSource]:
             table: replace(source, **TEXT_OVERRIDES.get(source.entity_type, {}))
             for table, source in derived
         },
-        # Guild-level vocabulary, in no tool: no initiative, no sharing gate.
-        # Reaching the query at all means being in the guild, which is the
-        # whole gate for a tag.
+        # In no tool, so no sharing gate: an entry is read by whoever reads its
+        # tag (``initiative_rls._unstamped_leg``).
         "tags": SearchSource(SearchEntityType.tag.value, title="name"),
         # Found by name and reached as its own row is; which of them a reader
         # is shown is ``services.tenant.folders.visible_ids``'s to say.

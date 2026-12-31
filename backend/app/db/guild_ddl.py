@@ -1832,9 +1832,7 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
                 f" OR {_plugin_search_read(tools)})"
             )
         elif table == "tag_uses":
-            # Read by the tags' read policy, which a plug-in reads with the
-            # tags' scope: a tag on something reads as on nothing where its
-            # uses are hidden.
+            # Read beside the tags, with their scope.
             predicates["SELECT"] = (
                 f"({_IID} IS NULL OR pg_trigger_depth() > 0"
                 f" OR {plugin_scope('tags', False, IN_POLICY)})"
@@ -2365,11 +2363,9 @@ _TAGS_SECTION = """\
 --
 -- tags_seen: RESTRICTIVE on SELECT. A tag is read by whoever reaches its
 --   place (the community: every member; an initiative: whoever reaches it),
---   where it is on something they can read or on nothing yet; the system
---   engine, the community's admin and a live content grant read every one.
---   "On something they can read" is one EXISTS into tag_values, whose own
---   policy reads the thing, looked for first in the reader's own
---   initiatives (tag_values.initiative_id); "on nothing" is tag_uses.
+--   whatever it is on; the system engine, the community's admin and a live
+--   content grant read every one. A guest's rows are narrower
+--   (app.db.guest_access).
 -- tags_placed: RESTRICTIVE on INSERT/UPDATE/DELETE: a tag is written in a
 --   place the writer reaches at write level.
 -- tr_tags_reshape: an UPDATE by anybody but whoever sets the tag's place up
@@ -2380,8 +2376,7 @@ _TAGS_SECTION = """\
 --   a tag asks the same of its new place. Trashing is an update, so it asks
 --   it too. A policy cannot compare the old row with the new one.
 -- tag_uses: how many things each tag is on, kept by statement triggers on
---   tag_values and written by them alone; read by everyone, since the policy
---   that reads it is the tags' own.
+--   tag_values and written by them alone; read by everyone.
 -- tr_tag_values_initiative: each tag on a thing carries the thing's
 --   initiative, as entity_initiative reads it.
 -- tag_values_set_up: PERMISSIVE on DELETE, beside the thing's own: whoever
@@ -2395,16 +2390,7 @@ def _tags_seen() -> str:
         f"(tags.initiative_id IS NULL OR initiative_access(tags.initiative_id,"
         f" {gucs.USER_ID}, false, {STANDING}))"
     )
-    mine = (
-        f"(v.initiative_id IS NULL OR ({IN_POLICY.this_guild}"
-        f" AND (v.initiative_id = ANY ({IN_POLICY.field('member_initiatives')})"
-        f" OR v.initiative_id = ANY ({IN_POLICY.guest_items}))))"
-    )
-    return (
-        f"({IN_POLICY.reaches_everything} OR ({reaches}"
-        " AND (NOT EXISTS (SELECT 1 FROM tag_uses u WHERE u.tag_id = tags.id)"
-        f" OR EXISTS (SELECT 1 FROM tag_values v WHERE v.tag_id = tags.id AND {mine}))))"
-    )
+    return f"({IN_POLICY.reaches_everything} OR {reaches})"
 
 
 _TAG_PLACED = (

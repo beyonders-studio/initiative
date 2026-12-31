@@ -121,10 +121,12 @@ async def test_guild_vocabulary_answers_to_no_sharing(
     session: AsyncSession, acting_user: ActingUser, reading_as
 ) -> None:
     """A tag carries no sharing identity, so the sharing gate has nothing to
-    decide and must not filter it out."""
-    a = await acting_user(guild_role=CommunityRole.admin)
+    decide and must not filter it out; an initiative's tag is found by those
+    who reach the initiative alone."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     await create_tag(session, a.guild, name="urgent")
+    await create_tag(session, a.guild, name="internal", initiative=a.initiative)
 
     reader = await reading_as(b.user.id, a.guild.id)
     rows = await reader.exec(

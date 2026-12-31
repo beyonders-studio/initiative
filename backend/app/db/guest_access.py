@@ -221,6 +221,17 @@ def guest_rows(tools: ToolSet) -> dict[str, str]:
         # that thing, and not where it is kept.
         "folders": f"folders.initiative_id = ANY ({_MEMBER_OF})",
         "folder_items": f"folder_items.initiative_id = ANY ({_MEMBER_OF})",
+        # The tags of the initiatives they are in. Of the community's, and of an
+        # initiative they reach only through items, those on something they can
+        # read and those on nothing.
+        "tags": (
+            f"(tags.initiative_id = ANY ({_MEMBER_OF})"
+            " OR NOT EXISTS (SELECT 1 FROM tag_uses u WHERE u.tag_id = tags.id)"
+            " OR EXISTS (SELECT 1 FROM tag_values v WHERE v.tag_id = tags.id"
+            " AND (v.initiative_id IS NULL"
+            f" OR v.initiative_id = ANY ({_MEMBER_OF})"
+            f" OR v.initiative_id = ANY ({_P.guest_items}))))"
+        ),
         # The layouts of the initiatives they are in, and those of an item shared
         # with them: its own, and its tool's shared page in that initiative.
         "tool_layouts": (

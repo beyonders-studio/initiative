@@ -303,11 +303,8 @@ TABLE_READ_NODES = 120
 #: (``app.db.initiative_rls._entity_readable``), and reads its definition
 #: twice, each with that table's own policies: 741 on 2026-12-03, 471 on
 #: 2026-12-04; 474 on 2026-12-07, with the three sub-selects of the AI leg
-#: (``Legs.ai_reaches``) in the initiative tables it reads. A tag's read asks
-#: whether one thing the reader can read carries it, an ``EXISTS`` into
-#: ``tag_values`` with that table's own policies (``guild_ddl._tags_seen``):
-#: 130 on 2026-12-24.
-TABLE_READ_NODES_OVER = {"property_values": 475, "tags": 130}
+#: (``Legs.ai_reaches``) in the initiative tables it reads.
+TABLE_READ_NODES_OVER = {"property_values": 475}
 
 #: Plan nodes one read of the edge table plans: 20 while every end was a
 #: function call; 40 on 2026-12-17, once an end that is a task, an event or a

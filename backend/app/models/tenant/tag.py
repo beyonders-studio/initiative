@@ -143,7 +143,7 @@ class TagValue(TypedValues, table=True):
     explicitly (the purge, a move out of the tag's initiative). The value is
     in the typed column the tag's type keeps it in, as a field's is; a tag
     with no type is ``value_boolean = true``. ``initiative_id`` is the
-    thing's initiative, kept with the row so that whether a reader sees any
+    thing's initiative, kept with the row so that whether a guest sees any
     thing a tag is on is asked of their own initiatives first.
     """
 
@@ -232,7 +232,7 @@ class TagValue(TypedValues, table=True):
 class TagUse(SQLModel, table=True):
     """How many things a tag is on, kept by the triggers on ``tag_values``
     and written by them alone (``guild_ddl._TAGS_SECTION``). A tag on nothing
-    has no row, and is read by whoever reaches its place."""
+    has no row."""
 
     __tablename__ = "tag_uses"
 
