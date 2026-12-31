@@ -31,7 +31,7 @@ test("wiki-design", async ({ page }) => {
   await page.getByRole("tab", { name: "Design", exact: true }).click();
 
   // In a theme of the wiki's own, and back for the next run.
-  const theme = page.getByRole("button", { name: "Typewriter", exact: true });
+  const theme = page.getByRole("button", { name: "Dispatch", exact: true });
   await theme.click();
   await expect(theme).toHaveAttribute("aria-pressed", "true");
   await shoot(page, "wiki-design");

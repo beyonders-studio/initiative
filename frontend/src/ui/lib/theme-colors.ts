@@ -47,6 +47,9 @@ export const PRIMARY_TEXT =
   "[color:var(--theme-primary)] dark:[color:oklch(from_var(--theme-primary)_max(l,0.7)_c_h)]";
 export const SECONDARY_TEXT =
   "[color:var(--theme-secondary)] dark:[color:oklch(from_var(--theme-secondary)_max(l,0.7)_c_h)]";
+/** The same for a link, blue where no theme is set. */
+export const LINK_TEXT =
+  "[color:var(--theme-hyperlink,var(--color-blue-600))] dark:[color:oklch(from_var(--theme-hyperlink,var(--color-blue-600))_max(l,0.7)_c_h)]";
 
 const PREFIX = "theme:";
 

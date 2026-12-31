@@ -86,10 +86,17 @@
     "brand": "Brand",
     "custom": "Custom",
     "builtIn": {
-      "classic": "Classic",
-      "modern": "Modern",
-      "friendly": "Friendly",
-      "typewriter": "Typewriter"
+      "scholar": "Scholar",
+      "beacon": "Beacon",
+      "carnival": "Carnival",
+      "dispatch": "Dispatch",
+      "common": "Common",
+      "ledger": "Ledger",
+      "chronicle": "Chronicle",
+      "masquerade": "Masquerade",
+      "grove": "Grove",
+      "inkwell": "Inkwell",
+      "grimoire": "Grimoire"
     },
     "saveToMine": "Save to my themes",
     "saved": "{{name}} is in your themes",

@@ -86,10 +86,17 @@
     "brand": "Marke",
     "custom": "Eigenes Design",
     "builtIn": {
-      "classic": "Klassisch",
-      "modern": "Modern",
-      "friendly": "Freundlich",
-      "typewriter": "Schreibmaschine"
+      "scholar": "Gelehrter",
+      "beacon": "Leuchtfeuer",
+      "carnival": "Karneval",
+      "dispatch": "Depesche",
+      "common": "Allgemein",
+      "ledger": "Hauptbuch",
+      "chronicle": "Chronik",
+      "masquerade": "Maskenball",
+      "grove": "Hain",
+      "inkwell": "Tintenfass",
+      "grimoire": "Grimoire"
     },
     "saveToMine": "In meinen Designs speichern",
     "saved": "{{name}} ist jetzt in deinen Designs",

@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![The text color menu open over a document: the theme's ten colors in a row, each over its lighter and darker steps](docs/images/releases/theme-colors.webp)
 
   ![Customize the theme: six accents, then under More colors the darks, the lights and the link colors, and the two fonts](docs/images/releases/theme-customize.webp)
+- **Seven more built-in themes.** Common (close to Word and Excel's own colors), Ledger, Chronicle, Masquerade, Grove, Inkwell and Grimoire.
+
+  ![The Design tab's themes, each drawn in its own colors and fonts](docs/images/releases/theme-gallery.webp)
 - **Themes travel with Office files.** Convert a Word or Excel file and it keeps its theme; export one and its colors follow the theme when you change it in Office.
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
@@ -49,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Built-in themes read on dark pages.** Every accent and link in **Classic**, **Modern**, **Friendly** and **Typewriter** shows on light and dark pages alike. A file already on one keeps the colors it has.
+- **Built-in themes read on dark pages.** Every accent and link in the built-in themes shows on light and dark pages alike, and links in documents are lighter on dark ones. **Classic**, **Modern**, **Friendly** and **Typewriter** are now **Scholar**, **Beacon**, **Carnival** and **Dispatch**. A file already on one keeps its name and colors.
 - **Invite links in one press.** **Generate invite** makes a link for one person, good for seven days. Its limits and initiatives moved to **Advanced invite**.
 - **Units follow your time zone.** Documents and PDFs use inches and US Letter in the United States, and centimeters and A4 elsewhere. Pick **Metric** or **Imperial** under **My Settings** › **Preferences** › **Units** to always use one; if you had **Metric units** on, you keep metric.
 - **Font menu.** Your theme's Heading and Body fonts come first, then every font by name, your brand's too, with a search. **Clear Formatting** replaces **Default**.
