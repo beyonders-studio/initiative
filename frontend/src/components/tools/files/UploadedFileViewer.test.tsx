@@ -384,6 +384,61 @@ describe("UploadedFileViewer print", () => {
     logged.mockRestore();
   });
 
+  it("offers Print for a Markdown version only once that version is read", async () => {
+    mockVersions = [2, 1].map((id) =>
+      buildVersion({
+        id,
+        version_number: id,
+        is_current: id === 2,
+        file_type: FileType.md,
+        file_content_type: "text/markdown",
+        original_filename: "notes.md",
+      })
+    );
+    const answers: Record<string, (response: Response) => void> = {};
+    const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(
+      (url) =>
+        new Promise((resolve) => {
+          answers[String(url)] = resolve;
+        })
+    );
+    const viewer = (versionId: number) => (
+      <UploadedFileViewer
+        fileId={5}
+        communityId={7}
+        initiativeId={3}
+        fileUrl="/uploads/notes.md"
+        contentType="text/markdown"
+        originalFilename="notes.md"
+        fileType={FileType.md}
+        versionId={versionId}
+      />
+    );
+    const button = () => screen.queryByRole("button", { name: "Print" });
+
+    const { rerender } = renderWithProviders(viewer(2));
+    expect(button()).not.toBeInTheDocument();
+    rerender(viewer(1));
+    // The version left behind answers last, and isn't taken for this one.
+    answers["/dl/5/v/1?inline=1"](new Response("older words"));
+    expect(await screen.findByText("older words")).toBeInTheDocument();
+    answers["/dl/5/v/2?inline=1"](new Response("newer words"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByText("older words")).toBeInTheDocument();
+    expect(button()).toBeInTheDocument();
+
+    // Going back shows nothing of the older one while it is read, nor an error's
+    // body once that fails.
+    rerender(viewer(2));
+    expect(screen.queryByText("older words")).not.toBeInTheDocument();
+    expect(button()).not.toBeInTheDocument();
+    answers["/dl/5/v/2?inline=1"](new Response("not found", { status: 404 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(screen.queryByText("not found")).not.toBeInTheDocument();
+    expect(button()).not.toBeInTheDocument();
+    fetched.mockRestore();
+  });
+
   it("offers nothing for a file the page can't draw, or where nothing prints", () => {
     const { unmount } = showing(FileType.zip, "application/zip", "all.zip");
     expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();

@@ -205,7 +205,11 @@ export const UploadedFileViewer = ({
   const uploadVersion = useUploadFileVersion();
 
   // Markdown viewer state
-  const [markdownContent, setMarkdownContent] = useState<string | null>(null);
+  // What was read, beside where from: another version's text is never shown, or
+  // printed, as this one's. Null text is a file that couldn't be read.
+  const [markdownRead, setMarkdownRead] = useState<{ url: string; text: string | null } | null>(
+    null
+  );
   const [showRendered, setShowRendered] = useState(true);
   const markdownRef = useRef<HTMLDivElement>(null);
 
@@ -252,11 +256,17 @@ export const UploadedFileViewer = ({
   // Fetch markdown content for rendering
   useEffect(() => {
     if (!isMarkdown || !inlineUrl) return;
-    fetch(inlineUrl, { credentials: "include" })
-      .then((res) => res.text())
-      .then(setMarkdownContent)
-      .catch(() => setMarkdownContent(""));
+    let left = false;
+    readText(inlineUrl)
+      .catch(() => null)
+      .then((text) => {
+        if (!left) setMarkdownRead({ url: inlineUrl, text });
+      });
+    return () => {
+      left = true;
+    };
   }, [isMarkdown, inlineUrl]);
+  const markdownShown = markdownRead?.url === inlineUrl ? markdownRead : null;
 
   // Office files can't be rendered in-browser without external services
   const isWord =
@@ -316,7 +326,7 @@ export const UploadedFileViewer = ({
       return async () => printMessage(`${HTML_POLICY}${await readText(inlineUrl)}`, name);
     }
     if (isImage) return () => printPicture(inlineUrl, name);
-    if (isMarkdown && markdownContent !== null) {
+    if (isMarkdown && markdownShown?.text != null) {
       return async () => {
         if (markdownRef.current) await printElement(markdownRef.current, name);
       };
@@ -670,17 +680,21 @@ export const UploadedFileViewer = ({
               </Button>
             </div>
             <div className="overflow-auto p-6" style={{ height: "70vh", minHeight: 500 }}>
-              {markdownContent === null ? (
+              {markdownShown === null ? (
                 <div className="flex h-full items-center justify-center">
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                 </div>
+              ) : markdownShown.text === null ? (
+                <p className="text-muted-foreground text-sm" role="alert">
+                  {t("error")}
+                </p>
               ) : (
                 <div ref={markdownRef}>
                   {showRendered ? (
-                    <Markdown content={markdownContent} />
+                    <Markdown content={markdownShown.text} />
                   ) : (
                     <pre className="whitespace-pre-wrap font-mono text-muted-foreground text-sm">
-                      {markdownContent}
+                      {markdownShown.text}
                     </pre>
                   )}
                 </div>
