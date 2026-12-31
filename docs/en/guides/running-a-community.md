@@ -41,7 +41,7 @@ Which tabs you see depends on what you hold:
 | Tab | What's in it | Who sees it |
 |---|---|---|
 | **Usage** | Storage, members and guests against the community's limits. | Superadmins |
-| **Community** | Name, description, location, pictures and the directory listing. | Admins |
+| **Community** | Name, description, location, units, pictures and the directory listing. | Admins |
 | **Users** | Invite links and the member list. | Admins |
 | **Roles** | [Custom roles](#custom-roles). | Admins |
 | **Guests** | Guest invites and the guests here now. Only where the server allows guests. See [Guests](../sharing/guests.md). | Admins |
@@ -112,6 +112,15 @@ The location shows on your front page and on your community's card, exactly as t
 
 ??? techspec "Where the suggestions come from"
     The places are [GeoNames](https://www.geonames.org/) data (every town of a thousand people or more) that ships with the app, so typing a place sends nothing anywhere. Suggestions start from the place already picked, or else from the city your device's time zone is named after. A picked place saves its country and coordinates, and **Near me** measures the distance between those.
+
+## Choose the community's units
+
+If half your members measure in inches and the other half in centimeters, **Units** settles it. Admins can set it, and so can anyone whose custom role includes **Profile**.
+
+1. Open Community settings and select **Community**.
+2. Under **Units**, pick **Metric** or **Imperial**.
+
+Everyone in the community then gets the same rulers, sizes and default paper (A4 for metric, US Letter for imperial) in its documents and PDFs, whatever their own preference says. A document with paper of its own keeps it. **Auto**, where every community starts, leaves it to each member's own **Units** [preference](../account/profile-and-preferences.md#preferences).
 
 ## List your community in the directory { #listing-your-community-admins }
 

@@ -27,6 +27,7 @@ from app.models.platform.guild import (
     CommunityJoinPolicy,
     CommunityRole,
     CommunityStatus,
+    CommunityUnits,
 )
 from app.models.platform.plugin_install import PluginInstallStatus, PluginState
 from app.schemas.base import RawTextStr, RichTextStr, SanitizedBaseModel, TitleStr
@@ -243,6 +244,9 @@ class CommunityRead(CommunityBase):
     has_adult_content: bool | None = None
     """Whether it holds content for adults only; ``null`` until somebody answers, which
     listing it requires."""
+    units: CommunityUnits = CommunityUnits.auto
+    """What lengths and paper are measured in here: ``metric`` or ``imperial`` for
+    everybody, or ``auto`` for each member's own ``metric_units``."""
     banner: CommunityBannerRead = CommunityBannerRead()
     """The community's banner, at full size. Every community has one."""
     location: CommunityLocation | None = None
@@ -417,6 +421,9 @@ class CommunityUpdate(SanitizedBaseModel):
     """The whole location, replaced. ``null`` clears it."""
     has_adult_content: bool | None = None
     """Whether it holds content for adults only. ``null`` puts it back to unanswered."""
+    units: CommunityUnits | None = None
+    """What lengths and paper are measured in here, over each member's own preference;
+    ``auto`` leaves it to them. ``null`` changes nothing."""
     # NOTE: deliberately no cap/status/tier fields here. Those are
     # operator/billing enforcement inputs (the platform Guilds tab or the
     # verified billing path) — a guild's own admins must never set them, and

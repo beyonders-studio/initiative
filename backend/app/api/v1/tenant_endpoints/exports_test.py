@@ -1391,6 +1391,15 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
         resp = await _export(client, a, "file", ids=[plain.id], format="pdf")
         (page,) = PdfReader(io.BytesIO(resp.content)).pages
         assert (round(page.mediabox.width), round(page.mediabox.height)) == paper
+    # The community's own units come before the exporter's, metric as they are
+    # now; back on auto, theirs count again.
+    for units, paper in (("imperial", (612, 792)), ("auto", (595, 842))):
+        a.guild.units = units
+        session.add(a.guild)
+        await session.commit()
+        resp = await _export(client, a, "file", ids=[plain.id], format="pdf")
+        (page,) = PdfReader(io.BytesIO(resp.content)).pages
+        assert (round(page.mediabox.width), round(page.mediabox.height)) == paper
 
     tag = await create_tag(session, a.guild, name="worldbuilding")
     await assign_tag(session, files["lexical"], tag)

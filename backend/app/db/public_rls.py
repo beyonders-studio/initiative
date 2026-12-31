@@ -1703,7 +1703,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             # 0138 revoked INSERT and UPDATE at the table level. UPDATE survives as
             # column grants on the identity columns a community's admin edits (name,
             # description, banner, categories, join_policy, has_adult_content,
-            # location, updated_at — 0138, 0196, 0200, 0456, 0602).
+            # location, units, updated_at — 0138, 0196, 0200, 0456, 0602, 0684).
             # guild_select_routed narrows SELECT to the routed community (0360). 0357
             # took DELETE back: creating, deleting and purging a community run on the
             # system engine.
@@ -1715,7 +1715,8 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             app_superadmin=None,
             # No TABLE grant: a column-scoped SELECT on (id, status), which the
             # install standing statement reads for the routed community alone
-            # (install_reads_its_guild; migration 20260924_0379). Column grants live in
+            # (install_reads_its_guild; migration 20260924_0379), and on units,
+            # for the paper of its exports (0684). Column grants live in
             # pg_attribute, not relacl, so they are asserted separately
             # (install_standing_test).
             plugin_install_base=None,

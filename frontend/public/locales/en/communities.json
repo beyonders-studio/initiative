@@ -726,6 +726,15 @@
     "searchPlaceholder": "Filter members"
   },
   "unreadHere": "Unread activity",
+  "units": {
+    "label": "Units",
+    "description": "What documents and PDFs measure in for everyone here. Auto follows each member's own preference.",
+    "options": {
+      "auto": "Auto",
+      "metric": "Metric (centimeters, A4)",
+      "imperial": "Imperial (inches, US Letter)"
+    }
+  },
   "location": {
     "ariaLabel": "Location: {{location}}",
     "title": "Location",

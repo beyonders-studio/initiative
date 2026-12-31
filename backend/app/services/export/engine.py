@@ -189,7 +189,7 @@ async def start_export(
     always_job = getattr(adapter, "always_job", False)
     if not always_job and row_count <= export_limits.EXPORT_INLINE_MAX_ROWS:
         from app.services.export.branding import apply_brand
-        from app.services.export.stamp import stamp_export
+        from app.services.export.stamp import measures_in_metric, stamp_export
 
         request = await adapter.build(
             session, user=user, guild_id=guild_id, params=params, format=format
@@ -197,7 +197,9 @@ async def start_export(
         request = await apply_brand(request, session)
         request = replace(
             stamp_export(
-                request, await name_here(session, user), metric=user.metric_units
+                request,
+                await name_here(session, user),
+                metric=await measures_in_metric(session, user, guild_id),
             ),
             user_id=user.id,
         )

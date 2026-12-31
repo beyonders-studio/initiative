@@ -1,5 +1,5 @@
 """A community's location: set by its admin, read by its members and the
-directory.
+directory. And its units, set and read the same way.
 
 ``PATCH /api/v1/communities/{guild_id}`` replaces the whole location; omitting
 it leaves it alone and ``null`` clears it.
@@ -122,6 +122,31 @@ async def test_an_admin_sets_replaces_and_clears_the_location(
     await session.refresh(guild)
     assert guild.location is None
     assert cleared.json()["location"] is None
+
+
+async def test_an_admin_sets_the_units_every_member_reads(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A community starts on auto. Only its admin changes that, to one of the
+    three, and its members read what it says."""
+    guild = await create_guild(session)
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=guild)
+    member = await acting_user(guild_role=CommunityRole.member, guild=guild)
+
+    async def read() -> str:
+        response = await client.get("/api/v1/communities", headers=member.headers)
+        [entry] = [i for i in response.json()["items"] if i["id"] == guild.id]
+        return entry["units"]
+
+    assert await read() == "auto"
+    for actor, units, status in (
+        (member, "metric", 403),
+        (admin, "furlongs", 422),
+        (admin, "metric", 200),
+    ):
+        response = await _patch(client, guild.id, actor.headers, {"units": units})
+        assert response.status_code == status, response.text
+    assert await read() == "metric"
 
 
 async def _listed_at(session: AsyncSession, name: str, location: dict | None):

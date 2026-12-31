@@ -182,6 +182,18 @@ class CommunityJoinPolicy(str, Enum):
     open = "open"
 
 
+class CommunityUnits(str, Enum):
+    """What lengths and paper are measured in, for everybody in a community.
+
+    ``auto`` leaves each member their own preference (``User.metric_units``);
+    the other two override it there.
+    """
+
+    auto = "auto"
+    metric = "metric"
+    imperial = "imperial"
+
+
 class CommunityCategory(str, Enum):
     """A subject a community can file itself under in the community directory.
 
@@ -284,6 +296,9 @@ class Guild(SQLModel, table=True):
             "join_policy IN ('private', 'request', 'open')",
             name="ck_guilds_join_policy",
         ),
+        CheckConstraint(
+            "units IN ('auto', 'metric', 'imperial')", name="ck_guilds_units"
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -370,6 +385,13 @@ class Guild(SQLModel, table=True):
     # because ``IS FALSE`` is false for NULL too.
     has_adult_content: bool | None = Field(
         default=None, sa_column=Column(Boolean, nullable=True)
+    )
+    # See ``CommunityUnits``.
+    units: str = Field(
+        default=CommunityUnits.auto.value,
+        sa_column=Column(
+            String(16), nullable=False, server_default=CommunityUnits.auto.value
+        ),
     )
 
     @hybrid_property

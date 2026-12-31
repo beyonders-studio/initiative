@@ -622,8 +622,8 @@ async def apply_guild_sections(
 async def _apply_settings(
     session: AsyncSession, payload: dict[str, Any], *, user: User, guild_id: int
 ) -> int:
-    """The community's description, banner, location, trash retention and
-    brand, held to what its settings page would accept, written on the seat's
+    """The community's description, banner, location, units, trash retention
+    and brand, held to what its settings page would accept, written on the seat's
     settings standing and handed back after."""
     from app.api.deps import establish_guild_access
     from app.schemas.platform.guild import CommunityUpdate
@@ -633,7 +633,7 @@ async def _apply_settings(
 
     wanted = {
         key: payload[key]
-        for key in ("description", "banner", "location", "retention_days")
+        for key in ("description", "banner", "location", "units", "retention_days")
         if key in payload
     }
     try:
@@ -662,6 +662,7 @@ async def _apply_settings(
                 else None
             ),
             location_provided="location" in given,
+            units=update_in.units,
         )
         brand = _restored_brand(payload.get("brand"), guild_id=guild_id)
         if brand is not None and await rules.community_value(
