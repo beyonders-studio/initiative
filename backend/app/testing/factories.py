@@ -48,6 +48,7 @@ from app.core.tool_set import BUILTIN_TOOLS
 from app.core.tools import CHILD_KINDS, Tool
 from app.db.plugin_tools import tool_set
 from app.models.platform.access_grant import AccessGrant
+from app.models.platform.audit_export import AuditExport, AuditExportFormat
 from app.models.platform.auth_provider import AuthProvider, AuthProviderKind
 from app.models.platform.billing import Pool
 from app.models.platform.federated_identity import FederatedIdentity
@@ -2537,6 +2538,27 @@ async def create_pool(
     await session.commit()
     await session.refresh(pool)
     return pool
+
+
+async def create_audit_export(
+    session: AsyncSession, guild: Guild, requester: User, **overrides: Any
+) -> AuditExport:
+    """Ask for the last two days of a community's audit log, waiting to be
+    answered unless ``status`` says otherwise."""
+    now = datetime.now(UTC)
+    export = AuditExport(
+        **{
+            "guild_id": guild.id,
+            "requested_by_id": requester.id,
+            "starts_at": now - timedelta(days=2),
+            "ends_at": now,
+            "format": AuditExportFormat.jsonl.value,
+            **overrides,
+        }
+    )
+    session.add(export)
+    await session.commit()
+    return export
 
 
 async def create_export_job(

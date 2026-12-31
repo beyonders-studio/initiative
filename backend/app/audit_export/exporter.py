@@ -187,6 +187,9 @@ class Exporter:
         )
         # The others hear of it before the link goes out.
         await self._tell_the_others(request, people)
+        # Written before the link goes out: nothing after a sent link may fail
+        # and take the file with it.
+        await self.database.finish(export_id, "ready", now=now, expires_at=expires_at)
         await self._send(
             seat.address,
             "ready",
@@ -195,7 +198,6 @@ class Exporter:
             community=people.community,
             expires=say(expires_at),
         )
-        await self.database.finish(export_id, "ready", now=now, expires_at=expires_at)
         self._audit_end(request, "ready", entries=count)
 
     async def _write(self, request: Request, people: People) -> int:
@@ -282,12 +284,11 @@ class Exporter:
     async def run(self) -> None:
         """Answer requests until cancelled."""
         noted = datetime.min.replace(tzinfo=UTC)
-        interrupted = True
         while True:
             try:
-                if interrupted:
-                    await self.database.release_interrupted()
-                    interrupted = False
+                # Requests are answered one at a time, so one still running here
+                # was cut short, by a restart or by the database going away.
+                await self.database.release_interrupted()
                 if datetime.now(UTC) - noted >= SEATS_EVERY:
                     await self.take_note()
                     noted = datetime.now(UTC)

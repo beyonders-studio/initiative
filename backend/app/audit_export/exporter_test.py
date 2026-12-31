@@ -1,5 +1,6 @@
 """A request answered end to end: the checks, the file, the emails, the page."""
 
+import asyncio
 import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -31,6 +32,7 @@ from app.core.rules import SetBy
 from app.models.platform.audit_export import AuditExport
 from app.models.platform.guild import CommunityRole
 from app.services.platform import rules
+from app.testing import create_audit_export
 from app.testing.audit import emitted
 
 NOW = datetime.now(UTC)
@@ -219,15 +221,9 @@ async def made(engine, session, acting_user, tmp_path, monkeypatch):
         exporter = Exporter(settings, Database(own, key), Record(tmp_path), client)
 
         async def ask(format: str = "jsonl", ends_at: datetime = ENDED) -> UUID:
-            export = AuditExport(
-                guild_id=seat.guild.id,
-                requested_by_id=seat.user.id,
-                starts_at=NOW - timedelta(days=2),
-                ends_at=ends_at,
-                format=format,
+            export = await create_audit_export(
+                session, seat.guild, seat.user, ends_at=ends_at, format=format
             )
-            session.add(export)
-            await session.commit()
             return export.id
 
         exporter.ask, exporter.log, exporter.sent = ask, log, sent
@@ -346,6 +342,35 @@ async def test_a_broken_store_leaves_no_file(made, session):
     assert await _status(session, export) == "failed"
     assert [kind for _, kind, _ in made.sent] == ["failed"]
     assert not list(made.settings.directory.glob(f"{export}*"))
+
+
+@pytest.mark.parametrize("lost", ["failed", "ready"])
+async def test_the_database_going_away_leaves_nothing_stuck(
+    made, session, monkeypatch, lost
+):
+    """An outcome that could not be written down: the request is answered on the
+    next round, and no link has gone out to a file that is deleted."""
+    made.log.broken = lost == "failed"
+    export = await made.ask()
+    finish = made.database.finish
+
+    async def gone(*_, **__):
+        raise ConnectionError("the database went away")
+
+    async def round_over(_seconds):
+        if made.database.finish is not gone:
+            raise asyncio.CancelledError
+        assert not [kind for _, kind, _ in made.sent if kind == "ready"]
+        made.log.broken = False
+        monkeypatch.setattr(made.database, "finish", finish)
+
+    monkeypatch.setattr(made.database, "finish", gone)
+    monkeypatch.setattr(exporter_module.asyncio, "sleep", round_over)
+    with pytest.raises(asyncio.CancelledError):
+        await made.run()
+    assert await _status(session, export) == "ready"
+    assert [kind for _, kind, _ in made.sent][-1] == "ready"
+    assert made.path(str(export)).exists()
 
 
 @pytest.mark.parametrize("why", ["too new", "not in the plan", "not a superadmin"])
