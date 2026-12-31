@@ -72,7 +72,7 @@ export interface CellStyle {
   /** Font size in px (the unit of widths and heights too); converted
    *  to and from points on an xlsx round trip. */
   fontSize?: number;
-  /** A font by name: one the app offers (``FONTS``), the community's font
+  /** A font by name: one the app offers (``host.fonts``), the community's font
    *  for a role (``brand:<role>``), or any other a workbook or a paste
    *  brought in, drawn where the device has it. */
   fontFamily?: string;
