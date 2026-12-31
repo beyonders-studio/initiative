@@ -5,7 +5,8 @@
  * A suggestion is state on what it marks rather than a node of its own, so
  * the text it marks stays the text it is: a run of words carries `suggestion`
  * (an insertion, a deletion or a change of format), and a block carries it for
- * the break before it (a new paragraph, or one taken away). Yjs carries node
+ * the break before it (a new paragraph, or one taken away), and, apart, for a
+ * change of how it looks (`block-look.ts`). Yjs carries node
  * state as it carries text, so a suggestion travels and is saved as any edit
  * is.
  *
@@ -13,6 +14,7 @@
  * editor update, as Lexical's own do.
  */
 
+import { $isDecoratorBlockNode } from "@lexical/react/LexicalDecoratorBlockNode";
 import { getCSSFromStyleObject, getStyleObjectFromCSS } from "@lexical/selection";
 import { $dfs, $findMatchingParent } from "@lexical/utils";
 import {
@@ -40,6 +42,21 @@ import {
 } from "lexical";
 
 import { $insertParagraphWithSpacing } from "@/ui/editor/extensions/paragraph-spacing-extension";
+
+import {
+  $lookOf,
+  $putBackLooks,
+  $restyleOf,
+  $setRestyle,
+  $textBlocks,
+  type BlockLook,
+  LOOK_KEYS,
+  type LookChanges,
+  type LookKey,
+  lookBefore,
+  lookChanges,
+  type Restyle,
+} from "./block-look";
 
 /** What a suggestion does to what it marks. */
 export type SuggestionKind =
@@ -131,8 +148,22 @@ const $mark = (node: LexicalNode, suggestion: Suggestion | null) => {
   if (!same($suggestionOf(node), suggestion)) $setState(node, suggestionState, suggestion);
 };
 
-/** Takes the suggestion off a node, leaving it as it reads. */
-export const $clearSuggestion = (node: LexicalNode) => $mark(node, null);
+/** Takes the suggestions off a node, leaving it as it reads. */
+export const $clearSuggestion = (node: LexicalNode) => {
+  $mark(node, null);
+  $setRestyle(node, null);
+};
+
+/** The ids of the suggestions on a node: a block can carry one of its break
+ *  and one of its look. */
+export const $suggestionIdsOf = (node: LexicalNode): string[] =>
+  [$suggestionOf(node)?.id, $restyleOf(node)?.id].filter((id) => id !== undefined);
+
+/** Takes a block's marks to the node that takes its place. */
+const $carryMarks = (from: ElementNode, to: ElementNode) => {
+  $mark(to, $suggestionOf(from));
+  $setRestyle(to, $restyleOf(from));
+};
 
 /** The formats a suggestion may change. */
 export const SUGGESTED_FORMATS = [
@@ -545,16 +576,21 @@ function $putBack(node: LexicalNode, { was, wasStyle }: Pick<Suggestion, "was" |
 }
 
 /**
- * Makes a suggestion of what `edit` changes in how the selected words look:
- * their formats, font, size, color and highlight. Your own suggested words
- * take it outright. Returns false for a collapsed caret, where it changes
- * what is typed next, as it always does.
+ * Makes a suggestion of what `edit` changes in how the selection looks: its
+ * words' formats, font, size, color and highlight, and its paragraphs' text
+ * style, alignment, indent, spacing and lists. What you are suggesting
+ * already takes it outright. At a caret no words are selected, and what `edit`
+ * does to what is typed next stays.
  */
-export function $suggestFormatting(by: number, edit: (words: TextNode[]) => void): boolean {
+export function $suggestFormatting(by: number, edit: (words: TextNode[]) => void): void {
   const selection = $getSelection();
-  if (selection === null || selection.isCollapsed()) return false;
   // Cells picked in a table are taken whole.
-  const nodes = $isRangeSelection(selection) ? selection.extract() : selection.getNodes();
+  const nodes =
+    selection === null || selection.isCollapsed()
+      ? []
+      : $isRangeSelection(selection)
+        ? selection.extract()
+        : selection.getNodes();
   const texts = nodes.filter($isTextNode).map((node) => ({
     key: node.getKey(),
     was: node.getFormat(),
@@ -562,10 +598,25 @@ export function $suggestFormatting(by: number, edit: (words: TextNode[]) => void
   }));
   // What a blank paragraph is typed in is changed too, and holds no words to
   // carry a suggestion: it stays as it is.
-  const blocks = nodes.filter($isElementNode).map((node) => [node, node.getTextStyle()] as const);
+  const typed = nodes.filter($isElementNode).map((node) => [node, node.getTextStyle()] as const);
+  const pictures = $dfs().flatMap(({ node }) =>
+    $isDecoratorBlockNode(node) ? [[node, node.getLatest().__format] as const] : []
+  );
+  const blocks = $textBlocks().map((node) => ({
+    node,
+    look: $lookOf(node),
+    restyle: $restyleOf(node),
+    brk: $suggestionOf(node),
+  }));
   edit(nodes.filter($isWords));
-  for (const [block, style] of blocks) {
-    if (block.getLatest().getTextStyle() !== style) block.setTextStyle(style);
+  for (const [block, style] of typed) {
+    if (block.isAttached() && block.getLatest().getTextStyle() !== style) {
+      block.setTextStyle(style);
+    }
+  }
+  // An alignment also moves a picture, which carries no suggestion.
+  for (const [picture, align] of pictures) {
+    if (picture.getLatest().__format !== align) picture.setFormat(align);
   }
   const suggestion = fresh("format", by);
   for (const { key, was: format, css } of texts) {
@@ -599,21 +650,64 @@ export function $suggestFormatting(by: number, edit: (words: TextNode[]) => void
         : null
     );
   }
-  return true;
+  $suggestLooks(blocks, suggestion);
+}
+
+/** Marks each of `blocks` that now looks otherwise as restyled by
+ *  `suggestion`, whatever node it is by now. */
+function $suggestLooks(
+  blocks: ReadonlyArray<{
+    node: ElementNode;
+    look: BlockLook;
+    restyle: Restyle | null;
+    brk: Suggestion | null;
+  }>,
+  suggestion: Suggestion
+) {
+  const after = $textBlocks();
+  // Formatting keeps every paragraph there was. Anything else is not that.
+  if (after.length !== blocks.length) return;
+  const { by } = suggestion;
+  const kept = new Map<NodeKey, LookChanges>();
+  blocks.forEach(({ node, look, restyle, brk }, index) => {
+    const block = after[index];
+    const now = $lookOf(block);
+    if (!block.is(node)) {
+      $mark(block, brk);
+      $setRestyle(block, restyle);
+    }
+    const changes = lookChanges(look, now);
+    if (Object.keys(changes).length === 0) return;
+    // Somebody else's change of look stays theirs, and code takes none.
+    if (look.type === "code" || now.type === "code" || (restyle !== null && restyle.by !== by)) {
+      kept.set(block.getKey(), { ...changes, language: look.language });
+      return;
+    }
+    // A paragraph you are suggesting takes it outright.
+    if (brk?.kind === "split" && brk.by === by) return;
+    const was = lookChanges(restyle ? lookBefore(look, restyle.was) : look, now);
+    const { id, at } = restyle ?? suggestion;
+    $setRestyle(block, Object.keys(was).length > 0 ? { id, by, at, was } : null);
+  });
+  $putBackLooks(kept, $carryMarks);
 }
 
 /** One of {@link SUGGESTED_FORMATS} over the selection, suggested: off where
- *  all of it has it, on otherwise. */
-export const $suggestFormat = (by: number, format: TextFormatType): boolean =>
+ *  all of it has it, on otherwise. Returns false for a collapsed caret, where
+ *  it changes what is typed next, as it always does. */
+export function $suggestFormat(by: number, format: TextFormatType): boolean {
+  if ($getSelection()?.isCollapsed() !== false) return false;
   $suggestFormatting(by, (words) => {
     const on = !words.every((node) => node.hasFormat(format));
     for (const node of words) if (node.hasFormat(format) !== on) node.toggleFormat(format);
   });
+  return true;
+}
 
 /**
  * Accepts or rejects one suggestion, or every one. Accepting keeps an
- * insertion's words and a format, takes a deletion's words away and joins a
- * join's paragraphs; rejecting does the opposite of each.
+ * insertion's words, a format and a look, takes a deletion's words away and
+ * joins a join's paragraphs; rejecting does the opposite of each.
  */
 export function $settle(accept: boolean, id?: string): void {
   const marks: Array<[LexicalNode, Suggestion]> = [];
@@ -650,7 +744,20 @@ export function $settle(accept: boolean, id?: string): void {
     $mark(block, null);
     if ((suggestion.kind === "join") === accept) $mergeIntoPrevious(block);
   }
+  const looks = new Map<NodeKey, LookChanges>();
+  for (const { node } of $dfs()) {
+    const restyle = $restyleOf(node);
+    if (restyle === null || (id !== undefined && restyle.id !== id)) continue;
+    $setRestyle(node, null);
+    if (!accept) looks.set(node.getKey(), restyle.was);
+  }
+  $putBackLooks(looks, $carryMarks);
 }
+
+/** One thing about a paragraph a suggestion changes, null where it is not set. */
+export type LookChange = {
+  [K in LookKey]: { key: K; was: BlockLook[K] | null; now: BlockLook[K] | null };
+}[LookKey];
 
 /** One suggestion as its card shows it. */
 export interface SuggestionSummary {
@@ -665,6 +772,8 @@ export interface SuggestionSummary {
   formatsOff: SuggestedFormat[];
   /** The styles it sets, empty for one it takes off. */
   styles: Partial<Record<SuggestedStyle, string>>;
+  /** What it changes in how paragraphs look: what each was, and is. */
+  looks: LookChange[];
   /** Whether it adds a paragraph break, or takes one away. */
   splits: boolean;
   joins: boolean;
@@ -675,26 +784,41 @@ export interface SuggestionSummary {
 /** Every suggestion in the document, in the order they first appear. */
 export function $listSuggestions(): SuggestionSummary[] {
   const found = new Map<string, SuggestionSummary>();
-  for (const { node } of $dfs()) {
-    const suggestion = $suggestionOf(node);
-    if (suggestion === null) continue;
-    let summary = found.get(suggestion.id);
+  const summaryOf = ({ id, by, at }: Pick<Suggestion, "id" | "by" | "at">, node: LexicalNode) => {
+    let summary = found.get(id);
     if (summary === undefined) {
       summary = {
-        id: suggestion.id,
-        by: suggestion.by,
-        at: suggestion.at,
+        id,
+        by,
+        at,
         inserted: "",
         deleted: "",
         formatsOn: [],
         formatsOff: [],
         styles: {},
+        looks: [],
         splits: false,
         joins: false,
         key: node.getKey(),
       };
-      found.set(suggestion.id, summary);
+      found.set(id, summary);
     }
+    return summary;
+  };
+  for (const { node } of $dfs()) {
+    const restyle = $restyleOf(node);
+    if (restyle !== null && $isElementNode(node)) {
+      const { looks } = summaryOf(restyle, node);
+      const now = $lookOf(node);
+      for (const key of LOOK_KEYS) {
+        const was = restyle.was[key];
+        if (was === undefined || looks.some((each) => each.key === key)) continue;
+        looks.push({ key, was, now: now[key] ?? null } as LookChange);
+      }
+    }
+    const suggestion = $suggestionOf(node);
+    if (suggestion === null) continue;
+    const summary = summaryOf(suggestion, node);
     const words = $isLineBreakNode(node) ? "\n" : $isTextNode(node) ? node.getTextContent() : "";
     if (suggestion.kind === "insert") summary.inserted += words;
     else if (suggestion.kind === "delete") summary.deleted += words;
@@ -718,7 +842,7 @@ export function $listSuggestions(): SuggestionSummary[] {
 }
 
 /** The suggestion at the caret: the one marking the words it is in or
- *  beside, or the break of the block it is in. */
+ *  beside, or the break or the look of the block it is in. */
 export function $suggestionAtSelection(): string | null {
   const selection = $getSelection();
   if (!$isRangeSelection(selection)) return null;
@@ -728,7 +852,7 @@ export function $suggestionAtSelection(): string | null {
   const here =
     $suggestionOf(point.getNode()) ??
     (before ? $suggestionOf(before) : null) ??
-    (block ? $suggestionOf(block) : null);
+    (block ? ($suggestionOf(block) ?? $restyleOf(block)) : null);
   return here?.id ?? null;
 }
 

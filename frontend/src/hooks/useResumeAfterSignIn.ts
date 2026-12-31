@@ -6,6 +6,10 @@ import { useCommunities } from "@/hooks/useCommunities";
 import { communityIdFromPath, isBillingForwardPath } from "@/lib/communityUrl";
 import { returnPath } from "@/lib/returnPath";
 
+/** Pages the audit log's exporter serves under this address, which the router
+ *  doesn't have. */
+const AUDIT_EXPORT_PATH = "/audit-exports/";
+
 /** Takes somebody who has just signed in to the page they were headed for. */
 export type ResumeAfterSignIn = (next: string | null | undefined) => Promise<void>;
 
@@ -55,6 +59,10 @@ export const useResumeAfterSignIn = (): ResumeAfterSignIn => {
   return useCallback(
     async (next) => {
       const returnTo = returnPath(next) ?? "/";
+      if (returnTo.startsWith(AUDIT_EXPORT_PATH)) {
+        window.location.replace(returnTo);
+        return;
+      }
       const wanted = communityIdFromPath(returnTo);
       if (wanted === null) {
         router.navigate({ to: returnTo, replace: true });

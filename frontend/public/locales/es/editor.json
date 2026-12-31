@@ -428,6 +428,9 @@
       "color": "Color de texto predeterminado",
       "background-color": "Sin resaltado"
     },
+    "style": "Estilo: {{style}}",
+    "changed": "{{what}}: {{value}}",
+    "default": "Predeterminado",
     "newParagraph": "Párrafo nuevo",
     "joinParagraphs": "Unir párrafos",
     "margin": "Sugerencias"

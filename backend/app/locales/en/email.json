@@ -677,5 +677,34 @@
       "title": "Sent to you",
       "body": "<strong>{{sender}}</strong> sent you something you can ask to open: “{{note}}”"
     }
+  },
+  "auditExport": {
+    "ready": {
+      "subject": "Your audit log export is ready",
+      "body": "The audit log export for {{community}} is ready. Sign in as yourself to download it. The link works until {{expires}} UTC.",
+      "button": "Open the export"
+    },
+    "failed": {
+      "subject": "Your audit log export didn't finish",
+      "body": "The audit log export for {{community}} couldn't be made. Ask for it again from the community's settings."
+    },
+    "refused": {
+      "subject": "Your audit log export wasn't made",
+      "body": "The audit log export for {{community}} wasn't made. Your role as a superadmin and your email address both have to be at least 3 days old, and the community's plan has to include the export."
+    },
+    "made": {
+      "subject": "Somebody exported {{community}}'s audit log",
+      "body": "{{who}} exported the audit log of {{community}}, from {{starts}} to {{ends}} UTC. If you didn't expect this, check who your community's superadmins are."
+    },
+    "page": {
+      "title": "Audit log export",
+      "ready": "The audit log of {{community}}. You can download it until {{expires}} UTC.",
+      "download": "Download",
+      "signIn": "Sign in as the person who asked for this export to download it.",
+      "signInButton": "Sign in",
+      "refused": "This export belongs to another account, or you're no longer a superadmin of the community. Its link still works for the person who asked for it.",
+      "gone": "This export is no longer available. You can ask for a new one from your community's settings.",
+      "home": "Open Initiative"
+    }
   }
 }

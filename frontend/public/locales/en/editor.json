@@ -428,6 +428,9 @@
       "color": "Default text color",
       "background-color": "No highlight"
     },
+    "style": "Style: {{style}}",
+    "changed": "{{what}}: {{value}}",
+    "default": "Default",
     "newParagraph": "New paragraph",
     "joinParagraphs": "Join paragraphs",
     "margin": "Suggestions"

@@ -57,6 +57,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Served by the audit log's exporter, not by this app: its page and its
+  // files are never kept here, where the app's scripts could read them.
+  if (requestPath.startsWith("/audit-exports/")) {
+    return;
+  }
+
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {

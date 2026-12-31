@@ -57,6 +57,18 @@ describe("resuming after sign-in", () => {
     expect(mocks.refreshCommunities).not.toHaveBeenCalled();
   });
 
+  it("loads an audit log export's page, which the router doesn't have", async () => {
+    const replace = vi.fn();
+    vi.stubGlobal("location", { ...window.location, replace });
+    const { result } = renderHook(() => useResumeAfterSignIn());
+
+    await act(() => result.current("/audit-exports/abc?key=k"));
+    vi.unstubAllGlobals();
+
+    expect(replace).toHaveBeenCalledWith("/audit-exports/abc?key=k");
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
   it("starts at home with no page to return to, or anything that is not a path in this app", async () => {
     const { result } = renderHook(() => useResumeAfterSignIn());
 

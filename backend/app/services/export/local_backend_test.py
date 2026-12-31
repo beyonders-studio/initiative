@@ -966,7 +966,13 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
                             "type": "table",
                             "rows": [
                                 [[{"text": "HEADCELL"}], [{"text": "PLAIN"}]],
-                                [[{"text": "STYLED"}], [{"text": "WIDE"}]],
+                                [
+                                    [{"text": "STYLED"}],
+                                    [
+                                        {"text": "☑ ", "checked": True},
+                                        {"text": "WIDE"},
+                                    ],
+                                ],
                             ],
                             "styles": [
                                 [{"bold": True, "fill": "#f2f3f5"}, {}],

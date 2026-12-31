@@ -1,12 +1,10 @@
-import base64
 import hashlib as _hashlib
 import hmac as _hmac
 
 from cryptography.fernet import Fernet
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from app.core.config import settings
+from app.core.key_derivation import derive_fernet_key
 
 # Each logical secret type gets its own HKDF salt so a compromised key
 # for one field cannot decrypt another.  Never change an existing salt
@@ -114,17 +112,6 @@ def _resolve_secret_key(secret_key: str | None) -> str:
     return secret_key if secret_key is not None else settings.SECRET_KEY
 
 
-def _derive_fernet_key(salt: bytes, secret_key: str) -> bytes:
-    hkdf = HKDF(
-        algorithm=hashes.SHA256(),
-        length=32,
-        salt=salt,
-        info=b"fernet-key",
-    )
-    raw = hkdf.derive(secret_key.encode())
-    return base64.urlsafe_b64encode(raw)
-
-
 # Cached per (secret_key, salt): rotation derives Fernets for two distinct keys, so
 # the cache key must include the secret or the second key would collide with the first.
 _fernets: dict[tuple[str, bytes], Fernet] = {}
@@ -133,7 +120,7 @@ _fernets: dict[tuple[str, bytes], Fernet] = {}
 def _get_fernet(salt: bytes, secret_key: str) -> Fernet:
     cache_key = (secret_key, salt)
     if cache_key not in _fernets:
-        _fernets[cache_key] = Fernet(_derive_fernet_key(salt, secret_key))
+        _fernets[cache_key] = Fernet(derive_fernet_key(salt, secret_key))
     return _fernets[cache_key]
 
 

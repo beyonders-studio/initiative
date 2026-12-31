@@ -105,6 +105,11 @@ _DASH_PATTERNS = {"solid": (), "dash": (4, 3), "dot": (1, 3), "dash-dot": (4, 3,
 #: softly blurred (`format-state.ts`).
 _SHADOW = {"x": 3, "y": 3, "blur": 4, "opacity": 0.4}
 
+#: How far apart the items of a list in a table cell are, and how much further
+#: in each nested list is, in px, as the editor draws a list.
+_ITEM_SPACING = 8
+_ITEM_INDENT = 32
+
 _CALLOUT_COLORS = {
     "info": "#2563eb",
     "note": "#64748b",
@@ -264,6 +269,32 @@ def _widget_table(table: dict[str, Any]) -> list[dict]:
         "auto_fit": "window",
     }
     return [drawn, *([{"type": "paragraph", "runs": [{"text": note}]}] if note else [])]
+
+
+def _list_lines(block: dict, depth: int = 0) -> Iterator[tuple[dict, list[dict]]]:
+    """A list in a table cell as paragraphs, one for each item, a nested
+    list's further in: each its own format, and its marker and its runs. A
+    checklist's marker says so (``checked``), for the PDF to draw its box."""
+    for index, item in enumerate(block["items"]):
+        if block["checklist"]:
+            done = item["checked"]
+            marker = {"text": "☑ " if done else "☐ ", "checked": done}
+        elif block["ordered"]:
+            marker = {"text": f"{block['start'] + index}. "}
+        else:
+            marker = {"text": f"{block.get('bullet', {}).get('symbol', '•')} "}
+        spacing = dict(item.get("spacing") or {})
+        if index or depth:
+            spacing.setdefault("before", _ITEM_SPACING)
+        if depth:
+            spacing["left"] = spacing.get("left", 0) + depth * _ITEM_INDENT
+        own = {
+            **({"spacing": spacing} if spacing else {}),
+            **({"align": item["align"]} if "align" in item else {}),
+        }
+        yield own, [marker, *item["runs"]]
+        for nested in item.get("children") or []:
+            yield from _list_lines(nested, depth + 1)
 
 
 class _Parser:
@@ -638,7 +669,7 @@ class _Parser:
         inner.flush_paragraph()
         return inner.blocks
 
-    def list_block(self, node: dict) -> dict:
+    def list_block(self, node: dict, *, cell: bool = False) -> dict:
         list_type = node.get("listType")  # "bullet" | "number" | "check"
         items: list[dict] = []
         for child in node.get("children") or []:
@@ -655,18 +686,18 @@ class _Parser:
                 # without a marker under the item before it: it is that
                 # item's.
                 items[-1].setdefault("children", []).extend(
-                    self.list_block(n) for n in nested
+                    self.list_block(n, cell=cell) for n in nested
                 )
                 continue
             item: dict[str, Any] = {
-                "runs": self.collect_runs(inline),
+                "runs": self.collect_runs(inline, cell=cell),
                 **_spacing(child),
                 **_align(child),
             }
             if list_type == "check":
                 item["checked"] = bool(child.get("checked"))
             if nested:
-                item["children"] = [self.list_block(n) for n in nested]
+                item["children"] = [self.list_block(n, cell=cell) for n in nested]
             items.append(item)
         block: dict[str, Any] = {
             "type": "list",
@@ -728,15 +759,13 @@ class _Parser:
                 # words are part of its paragraph.
                 cell_paragraphs: list[dict] = [{}]
                 for para in cell.get("children") or []:
-                    own = {**_spacing(para), **_align(para)}
-                    if cell_runs:
-                        cell_runs.append({"text": "\n", "paragraph": True})
-                        cell_paragraphs.append(own)
-                    else:
-                        cell_paragraphs[0] = own
-                    cell_runs.extend(
-                        self.collect_runs(para.get("children") or [], cell=True)
-                    )
+                    for own, runs in self.cell_lines(para):
+                        if cell_runs:
+                            cell_runs.append({"text": "\n", "paragraph": True})
+                            cell_paragraphs.append(own)
+                        else:
+                            cell_paragraphs[0] = own
+                        cell_runs.extend(runs)
                 cells.append(cell_runs)
                 row_paragraphs.append(cell_paragraphs)
                 row_spans.append(
@@ -786,6 +815,17 @@ class _Parser:
         if fit in ("contents", "window"):
             block["auto_fit"] = fit
         return block
+
+    def cell_lines(self, node: dict) -> Iterator[tuple[dict, list[dict]]]:
+        """A block in a table cell as paragraphs, each its own format and its
+        runs: a list is one for each item, after the item's marker."""
+        if node.get("type") == "list":
+            yield from _list_lines(self.list_block(node, cell=True))
+        else:
+            yield (
+                {**_spacing(node), **_align(node)},
+                self.collect_runs(node.get("children") or [], cell=True),
+            )
 
     def cell_style(self, cell: dict, *, header: bool) -> dict:
         """A table cell's format, as the spreadsheet's ``CellStyle``: its fill

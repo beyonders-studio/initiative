@@ -10,7 +10,11 @@ import { $getNearestNodeFromDOMNode, registerEventListener } from "lexical";
 import { type PointerEvent, type ReactPortal, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { $columnWidths, $setColumnWidth } from "@/ui/editor/extensions/table-commands-extension";
+import {
+  $columnWidths,
+  $setColumnWidth,
+  columnDragLimits,
+} from "@/ui/editor/extensions/table-commands-extension";
 import { rowHeight } from "@/ui/editor/page-flow";
 import { cn } from "@/ui/lib/utils";
 
@@ -26,6 +30,14 @@ interface Edge {
   left: number;
   top: number;
   length: number;
+}
+
+/** A drag under way, in px of the screen: how far it has gone, and may go. */
+interface Drag {
+  from: number;
+  by: number;
+  least: number;
+  most: number;
 }
 
 const sameEdge = (a: Edge | null, b: Edge | null) =>
@@ -50,7 +62,7 @@ export function TableResizePlugin({
 }): ReactPortal | null {
   const [editor] = useLexicalComposerContext();
   const [edge, setEdge] = useState<Edge | null>(null);
-  const [drag, setDrag] = useState<{ from: number; by: number } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
 
   useEffect(() => {
     if (!anchorElem) return;
@@ -90,20 +102,40 @@ export function TableResizePlugin({
   const column = edge.axis === "column";
   const at = (event: PointerEvent) => (column ? event.clientX : event.clientY);
 
+  // Dragged in px of the screen, and kept in px of the page.
+  const zoom = () => calculateZoomLevel(edge.cell, true);
+
+  const $dragged = () => {
+    const cell = $getNearestNodeFromDOMNode(edge.cell);
+    const rect = $isTableCellNode(cell) ? $getTableCellNodeRect(cell) : null;
+    if (!$isTableCellNode(cell) || !rect) return null;
+    const table = $getTableNodeFromLexicalNodeOrThrow(cell);
+    const index = rect.columnIndex + rect.colSpan - 1;
+    const widths = $columnWidths(editor, table);
+    const page = edge.cell.closest("table")?.parentElement?.clientWidth ?? 0;
+    return { table, rect, index, widths, ...columnDragLimits(widths, index, page) };
+  };
+
+  const limits = () =>
+    editor.read(() => {
+      const found = column ? $dragged() : null;
+      if (!found) return { least: -Infinity, most: Infinity };
+      return { least: found.least * zoom(), most: found.most * zoom() };
+    });
+
   const resize = (dragged: number) =>
     editor.update(() => {
-      // Dragged in px of the screen, and kept in px of the page.
-      const by = dragged / calculateZoomLevel(edge.cell, true);
-      const cell = $getNearestNodeFromDOMNode(edge.cell);
-      const rect = $isTableCellNode(cell) ? $getTableCellNodeRect(cell) : null;
-      if (!$isTableCellNode(cell) || !rect) return;
-      const table = $getTableNodeFromLexicalNodeOrThrow(cell);
+      const by = dragged / zoom();
+      const found = $dragged();
+      if (!found) return;
+      const { table, rect, index, widths, room } = found;
       if (column) {
         // A table first resized is measured as it is drawn, so only the
-        // dragged column moves.
-        const index = rect.columnIndex + rect.colSpan - 1;
-        const width = $columnWidths(editor, table)[index] ?? 0;
-        $setColumnWidth(editor, table, index, index, width + by);
+        // dragged column moves, and the next one gives what the page lacks.
+        $setColumnWidth(editor, table, index, index, widths[index] + by);
+        if (by > room && index + 1 < widths.length) {
+          $setColumnWidth(editor, table, index + 1, index + 1, widths[index + 1] - (by - room));
+        }
       } else {
         const row = table.getChildAtIndex(rect.rowIndex + rect.rowSpan - 1);
         if (!$isTableRowNode(row)) return;
@@ -130,10 +162,12 @@ export function TableResizePlugin({
       onPointerDown={(event) => {
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        setDrag({ from: at(event), by: 0 });
+        setDrag({ from: at(event), by: 0, ...limits() });
       }}
       onPointerMove={(event) => {
-        if (drag) setDrag({ ...drag, by: at(event) - drag.from });
+        if (!drag) return;
+        const by = Math.min(drag.most, Math.max(drag.least, at(event) - drag.from));
+        setDrag({ ...drag, by });
       }}
       onPointerUp={() => {
         if (drag?.by) resize(drag.by);

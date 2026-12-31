@@ -60,7 +60,7 @@ import {
   holdsSuggestions,
   type SerializedNode,
   settled,
-  suggestionIn,
+  unitsIn,
 } from "@/ui/editor/suggestions/settled";
 import { $importMarkdown } from "@/ui/editor/transformers/markdown-list-transformer";
 import { setHost } from "@/ui/host";
@@ -286,8 +286,8 @@ function unchangedPairs(was: string[], next: string[]): Array<[number, number]> 
  * `standing`: `next` was written by somebody who read the document as it
  * stands (`render`), so each child is matched as it stands, at every depth.
  * One the write leaves alone keeps the suggestions in it, and one it changes
- * takes the words as written. A block suggested as broken off the one
- * before is matched with it, as the two stand as one.
+ * takes the words as written. Blocks that stand as something else only
+ * together (`unitsIn`) are matched together, with all that they stand as.
  */
 function $reconcileChildren(
   parent: ElementNode,
@@ -296,26 +296,35 @@ function $reconcileChildren(
   standing: boolean
 ) {
   const asItStands = standing && was.some((node) => holdsSuggestions(node as SerializedNode));
-  const units: number[][] = [];
-  was.forEach((node, index) => {
-    if (asItStands && units.length > 0 && suggestionIn(node as SerializedNode)?.kind === "split") {
-      units[units.length - 1].push(index);
-    } else units.push([index]);
-  });
-  const standingKey = (nodes: Serialized[]) =>
-    keyOf(settled({ type: "root", children: nodes } as SerializedNode) as Serialized);
-  const wasKeys = units.map((unit) =>
-    asItStands ? standingKey(unit.map((index) => was[index])) : keyOf(was[unit[0]])
+  const units = asItStands ? unitsIn(was as SerializedNode[]) : was.map((_, index) => [index]);
+  const standingKeys = (nodes: Serialized[]) =>
+    (settled({ type: "root", children: nodes } as SerializedNode).children ?? []).map((node) =>
+      keyOf(node as Serialized)
+    );
+  /** What each unit stands as, a key a block. */
+  const stands = units.map((unit) =>
+    asItStands ? standingKeys(unit.map((index) => was[index])) : [keyOf(was[unit[0]])]
   );
-  const nextKeys = next.map((node) => (asItStands ? standingKey([node]) : keyOf(node)));
+  const nextKeys = next.map((node) => (asItStands ? standingKeys([node]).join("\n") : keyOf(node)));
+  /** The units whose every block is in `next`, side by side, with where. */
+  const matched: Array<[number, number]> = [];
+  const place = new Map(unchangedPairs(stands.flat(), nextKeys));
+  let at = 0;
+  stands.forEach((keys, unit) => {
+    const start = place.get(at);
+    if (start !== undefined && keys.every((_, k) => place.get(at + k) === start + k)) {
+      matched.push([unit, start]);
+    }
+    at += keys.length;
+  });
   // A write that brings suggestions of its own is what the child reads as.
-  const kept = (unit: number[], item: number) =>
+  const kept = (unit: number[], items: Serialized[]) =>
     !asItStands ||
-    !holdsSuggestions(next[item] as SerializedNode) ||
-    (unit.length === 1 && keyOf(was[unit[0]]) === keyOf(next[item]));
+    !items.some((item) => holdsSuggestions(item as SerializedNode)) ||
+    (unit.length === 1 && items.length === 1 && keyOf(was[unit[0]]) === keyOf(items[0]));
   const nodes = parent.getChildren();
   let previous: LexicalNode | null = null;
-  const place = (node: LexicalNode) => {
+  const put = (node: LexicalNode) => {
     if (previous) previous.insertAfter(node);
     else {
       const first = parent.getFirstChild();
@@ -328,7 +337,7 @@ function $reconcileChildren(
   // one Lexical removes once empty, as it does a list.
   const replace = (unitsGone: number[][], items: Serialized[]) => {
     for (const unit of unitsGone) for (const index of unit) nodes[index].remove(true);
-    for (const node of items) place($parseSerializedNode(node));
+    for (const node of items) put($parseSerializedNode(node));
   };
   const settle = (fromWas: number, toWas: number, fromNext: number, toNext: number) => {
     const between = units.slice(fromWas, toWas);
@@ -342,13 +351,14 @@ function $reconcileChildren(
   };
   let i = 0;
   let j = 0;
-  for (const [keptWas, keptNext] of unchangedPairs(wasKeys, nextKeys)) {
+  for (const [keptWas, keptNext] of matched) {
     settle(i, keptWas, j, keptNext);
     const unit = units[keptWas];
-    if (kept(unit, keptNext)) previous = nodes[unit[unit.length - 1]];
-    else replace([unit], [next[keptNext]]);
+    const items = next.slice(keptNext, keptNext + stands[keptWas].length);
+    if (kept(unit, items)) previous = nodes[unit[unit.length - 1]];
+    else replace([unit], items);
     i = keptWas + 1;
-    j = keptNext + 1;
+    j = keptNext + items.length;
   }
   settle(i, units.length, j, next.length);
 }

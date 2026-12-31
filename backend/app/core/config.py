@@ -1,5 +1,3 @@
-import hashlib
-import hmac
 import json
 import logging
 import re
@@ -23,6 +21,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 from starlette.requests import Request
+
+from app.core.key_derivation import derive_database_password
 
 # App identity/shape — deliberately constants, not settings: the SPA, the
 # docs-CSP route, and the OpenAPI export all assume this prefix, so making it
@@ -351,19 +351,8 @@ DATABASE_LOGINS: tuple[tuple[str, str], ...] = (
     ("DATABASE_URL_APP", "app_user"),
     ("DATABASE_URL_ADMIN", "app_admin"),
     ("DATABASE_URL_BACKUP", "app_backup"),
+    ("DATABASE_URL_AUDIT_EXPORT", "app_audit_exporter"),
 )
-
-
-def derive_database_password(secret_key: str, role: str) -> str:
-    """The password a derived login is given: one per role, from SECRET_KEY.
-
-    The bootstrap sets it on every start, so it follows SECRET_KEY through a
-    rotation without anything else to change.
-    """
-    return hmac.new(
-        secret_key.encode(), b"database-login:" + role.encode(), hashlib.sha256
-    ).hexdigest()
-
 
 #: This checkout's root, the directory above backend/.
 CHECKOUT = Path(__file__).resolve().parents[3]
@@ -418,6 +407,12 @@ class Settings(BaseSettings):
     # writes none. With named logins it is optional, and without it there is no
     # daily dump.
     DATABASE_URL_BACKUP: str = ""
+    # The login the audit log's exporter runs as (app_audit_exporter), so the
+    # bootstrap can give it its password. The app never connects as it.
+    DATABASE_URL_AUDIT_EXPORT: str = ""
+    # Whether this deployment runs the exporter (app.audit_export). Off, no
+    # community is offered an export of its audit log.
+    AUDIT_EXPORT_ENABLED: bool = False
     # The database owner, used once at startup to apply the prerequisites the
     # logins above cannot create for themselves: the logins themselves,
     # and the guild-search match operator (see app.db.bootstrap). The
@@ -616,7 +611,11 @@ class Settings(BaseSettings):
         if has_plugin:
             self._check_query_login()
             return self
-        for stray in ("DATABASE_URL_BOOTSTRAP", "DATABASE_URL_BACKUP"):
+        for stray in (
+            "DATABASE_URL_BOOTSTRAP",
+            "DATABASE_URL_BACKUP",
+            "DATABASE_URL_AUDIT_EXPORT",
+        ):
             if getattr(self, stray):
                 raise ValueError(
                     f"{stray} is set without DATABASE_URL_APP and "

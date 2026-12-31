@@ -2201,6 +2201,71 @@ export interface AttachmentUploadResponse {
   size: number;
 }
 
+export type AuditExportFormat = (typeof AuditExportFormat)[keyof typeof AuditExportFormat];
+
+export const AuditExportFormat = {
+  csv: "csv",
+  jsonl: "jsonl",
+} as const;
+
+/**
+ * The entries to export, and as what.
+ */
+export interface AuditExportCreate {
+  /** The earliest entry to include. */
+  starts_at: string;
+  /** Entries before this time are included. */
+  ends_at: string;
+  /** `csv` for one row per entry, `jsonl` for one JSON object per line. */
+  format?: AuditExportFormat;
+}
+
+export type AuditExportStatus = (typeof AuditExportStatus)[keyof typeof AuditExportStatus];
+
+export const AuditExportStatus = {
+  pending: "pending",
+  running: "running",
+  ready: "ready",
+  failed: "failed",
+  refused: "refused",
+  expired: "expired",
+} as const;
+
+/**
+ * One export somebody asked for.
+ */
+export interface AuditExportRead {
+  /** Its id. */
+  id: string;
+  /** The superadmin who asked, and the only one who can download it. */
+  requested_by_id: number;
+  starts_at: string;
+  ends_at: string;
+  format: AuditExportFormat;
+  /**
+   * How it is going. A `ready` one has been emailed to whoever asked; a
+   * `refused` one asked with a role or an address that was too new.
+   */
+  status: AuditExportStatus;
+  /** When it was made. */
+  created_at: string;
+  finished_at?: string | null;
+  /** When its file is deleted. */
+  expires_at?: string | null;
+}
+
+/**
+ * Whether a community can export its audit log, and how its last one went.
+ */
+export interface AuditExportState {
+  /** Whether this server exports audit logs at all. */
+  offered: boolean;
+  /** Whether the community's plan includes it. */
+  included: boolean;
+  /** The export asked for most recently. */
+  latest?: AuditExportRead | null;
+}
+
 /**
  * A new operator-global login provider. Complete rows only — the login
  * flow refuses config-incomplete providers, so the CRUD does too.

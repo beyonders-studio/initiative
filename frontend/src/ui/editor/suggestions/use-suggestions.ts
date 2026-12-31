@@ -10,7 +10,7 @@ import {
   $listSuggestions,
   $selectMarked,
   $settle,
-  $suggestionOf,
+  $suggestionIdsOf,
   type SuggestionSummary,
 } from "./suggestion";
 import {
@@ -108,7 +108,9 @@ export function useSuggestions() {
     output.chosen.value = id;
     if (id !== null) {
       editor.update(() =>
-        $selectMarked((node) => $suggestionOf(node)?.id === id || $commentsOf(node).includes(id))
+        $selectMarked(
+          (node) => $suggestionIdsOf(node).includes(id) || $commentsOf(node).includes(id)
+        )
       );
     }
   };

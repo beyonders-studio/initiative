@@ -428,6 +428,9 @@
       "color": "Standardtextfarbe",
       "background-color": "Keine Hervorhebung"
     },
+    "style": "Formatvorlage: {{style}}",
+    "changed": "{{what}}: {{value}}",
+    "default": "Standard",
     "newParagraph": "Neuer Absatz",
     "joinParagraphs": "Absätze verbinden",
     "margin": "Vorschläge"
