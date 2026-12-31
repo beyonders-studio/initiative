@@ -283,9 +283,14 @@
         "24": "24-hour (13:30)"
       }
     },
-    "metricUnits": {
-      "label": "Metric units",
-      "description": "Centimeters and A4 paper in documents, in place of inches and US Letter. A community can set its own."
+    "units": {
+      "label": "Units",
+      "description": "Metric is centimeters and A4 paper, imperial is inches and US Letter. Auto goes by your time zone. A community can set its own.",
+      "options": {
+        "auto": "Auto",
+        "metric": "Metric",
+        "imperial": "Imperial"
+      }
     },
     "recentTabsLimit": "Recent items in tab bar",
     "recentTabsLimitDescription": "How many recently-opened items to keep in the header tab bar (1–100).",

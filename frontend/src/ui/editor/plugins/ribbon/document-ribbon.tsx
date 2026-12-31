@@ -433,7 +433,10 @@ export function DocumentRibbon({
   const laidOut = editing && !view.source;
   const inTable = useEditorValue(editor, () => $selectedTable() !== null);
   const find = useFindReplace();
-  const focusText = () => activeEditor.focus();
+  // Lexical focuses the page by putting the caret in it, which a selected
+  // picture, shape or embed has none of.
+  const focusText = () =>
+    activeEditor.focus(() => activeEditor.getRootElement()?.focus({ preventScroll: true }));
   useTrackBlockType();
   useLinkShortcut(setIsLinkEditMode, laidOut);
 
@@ -448,7 +451,7 @@ export function DocumentRibbon({
   const layout = useLayoutGroups(view);
   const review = useReviewGroups();
   const table = useTableGroups();
-  const object = useObjectTab();
+  const object = useObjectTab(view.layout === "page");
   const headerFooter = useHeaderFooterGroups(headers);
 
   // Ctrl+F, and Word's Ctrl+H. A Mac's Ctrl+H deletes backwards, and its

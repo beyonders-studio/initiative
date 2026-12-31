@@ -267,6 +267,6 @@ export function useLayoutGroups(view: PageView): RibbonGroup[] {
   return [
     group("pageSetup", <PageSetupGroup view={view} />),
     group("paragraph", <ParagraphGroup />),
-    group("arrange", <Arrange />),
+    group("arrange", <Arrange paged={view.layout === "page"} />),
   ];
 }

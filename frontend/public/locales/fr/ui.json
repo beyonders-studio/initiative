@@ -160,7 +160,7 @@
     "heading": "Titre",
     "body": "Corps"
   },
-  "roleFont": "{{role}} ({{font}})",
+  "allFonts": "Toutes les polices",
   "colorPicker": {
     "pick": "Choisir une couleur",
     "brandColor": "{{role}}, {{color}}",

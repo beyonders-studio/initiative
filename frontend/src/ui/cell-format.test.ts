@@ -113,7 +113,7 @@ describe("styleToCss", () => {
     expect(styleToCss({ fontFamily: "Georgia" })).toEqual({
       fontFamily: 'Georgia, "Gelasio Variable", serif',
     });
-    expect(styleToCss({ fontFamily: "Calibri" })).toEqual({ fontFamily: '"Calibri", sans-serif' });
+    expect(styleToCss({ fontFamily: "Aptos" })).toEqual({ fontFamily: '"Aptos", sans-serif' });
   });
 
   it("draws a brand role in the community's font for it", () => {

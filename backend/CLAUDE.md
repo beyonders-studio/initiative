@@ -90,7 +90,7 @@ test until one of these catches it. Keep the core cheap: it runs on every pull
 request.
 
 **The nightly run** (`.github/workflows/nightly.yml`) varies what the gates
-hold fixed: Postgres 16 and 18, `TZ=Pacific/Auckland` for both suites and a
+hold fixed: Postgres 18 and 19, `TZ=Pacific/Auckland` for both suites and a
 German locale for the backend's (the frontend tests pin English in
 `vitest.config.ts`, because the app formats in the browser's locale), and a
 shuffled order (`pytest --shuffle=SEED`, the seed in the

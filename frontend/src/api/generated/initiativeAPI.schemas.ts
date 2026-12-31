@@ -14646,6 +14646,18 @@ export interface OperatorUserDeleteRequest {
   action: OperatorUserDeleteRequestAction;
 }
 
+/**
+ * What the account chose; ``auto`` goes by its ``timezone``.
+ */
+export type OperatorUserReadUnits =
+  (typeof OperatorUserReadUnits)[keyof typeof OperatorUserReadUnits];
+
+export const OperatorUserReadUnits = {
+  auto: "auto",
+  metric: "metric",
+  imperial: "imperial",
+} as const;
+
 export interface UserInitiativeRole {
   /** The initiative it is in. */
   initiative_id: number;
@@ -14752,7 +14764,12 @@ export interface OperatorUserRead {
   week_starts_on: number;
   /** ``system`` to follow the browser, ``12`` or ``24``. */
   time_format: string;
-  /** Centimeters and A4 paper, rather than inches and US Letter. */
+  /** What the account chose; ``auto`` goes by its ``timezone``. */
+  units: OperatorUserReadUnits;
+  /**
+   * What ``units`` comes to: centimeters and A4 paper, rather than inches and US
+   * Letter.
+   */
   metric_units: boolean;
   recent_tabs_limit: number;
   count_toward_engagement_ranking: boolean;
@@ -19577,6 +19594,17 @@ export interface UserProfile {
   joined_at: string;
 }
 
+/**
+ * What the account chose; ``auto`` goes by its ``timezone``.
+ */
+export type UserReadUnits = (typeof UserReadUnits)[keyof typeof UserReadUnits];
+
+export const UserReadUnits = {
+  auto: "auto",
+  metric: "metric",
+  imperial: "imperial",
+} as const;
+
 export interface UserRead {
   /** Its id. */
   id: number;
@@ -19631,7 +19659,12 @@ export interface UserRead {
   week_starts_on: number;
   /** ``system`` to follow the browser, ``12`` or ``24``. */
   time_format: string;
-  /** Centimeters and A4 paper, rather than inches and US Letter. */
+  /** What the account chose; ``auto`` goes by its ``timezone``. */
+  units: UserReadUnits;
+  /**
+   * What ``units`` comes to: centimeters and A4 paper, rather than inches and US
+   * Letter.
+   */
   metric_units: boolean;
   recent_tabs_limit: number;
   count_toward_engagement_ranking: boolean;
@@ -19686,6 +19719,16 @@ export interface UserRead {
   readonly capabilities: readonly Capability[];
 }
 
+export type UserSelfUpdateUnits =
+  | (typeof UserSelfUpdateUnits)[keyof typeof UserSelfUpdateUnits]
+  | null;
+
+export const UserSelfUpdateUnits = {
+  auto: "auto",
+  metric: "metric",
+  imperial: "imperial",
+} as const;
+
 export interface UserSelfUpdate {
   /**
    * The new password. Needs a recent proof that it is them, and is
@@ -19701,7 +19744,7 @@ export interface UserSelfUpdate {
   profile_decorations?: ProfileDecorationsInput | null;
   week_starts_on?: number | null;
   time_format?: string | null;
-  metric_units?: boolean | null;
+  units?: UserSelfUpdateUnits;
   recent_tabs_limit?: number | null;
   count_toward_engagement_ranking?: boolean | null;
   timezone?: string | null;

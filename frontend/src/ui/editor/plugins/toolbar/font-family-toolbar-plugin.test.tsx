@@ -57,13 +57,22 @@ describe("the font menu", () => {
     const font = screen.getByRole("combobox", { name: "Font" });
     await user.click(font);
     // A role the community set no font for is offered in the app's own.
-    expect(screen.getByRole("option", { name: "Body (Outfit)" })).toBeInTheDocument();
-    await user.click(screen.getByRole("option", { name: /Playfair Display/ }));
+    expect(screen.getByRole("option", { name: "OutfitBody" })).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "Playfair DisplayHeading" }));
 
     await waitFor(() =>
       expect(JSON.stringify(saved.at(-1))).toContain("font-family: var(--brand-heading)")
     );
     expect(font).toHaveTextContent("Playfair Display");
+
+    // Picked by its own name, found by the search, it is the font and no role.
+    await user.click(font);
+    await user.type(screen.getByPlaceholderText("Search"), "playf");
+    expect(screen.queryByRole("option", { name: "Georgia" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "Playfair Display" }));
+    await waitFor(() =>
+      expect(JSON.stringify(saved.at(-1))).toContain('font-family: \\"Playfair Display\\"')
+    );
   });
 
   it("offers a document's theme fonts and names the one text falls back to", async () => {
@@ -75,9 +84,9 @@ describe("the font menu", () => {
     ));
 
     const font = await screen.findByRole("combobox", { name: "Font" });
-    expect(font).toHaveTextContent("Default (Times New Roman)");
+    expect(font).toHaveTextContent("Times New Roman");
     await userEvent.setup().click(font);
-    expect(screen.getByRole("option", { name: "Heading (Georgia)" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Body (Times New Roman)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "GeorgiaHeading" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Times New RomanBody" })).toBeInTheDocument();
   });
 });

@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Comment on words.** People who can edit a document or wiki page select words and pick **Insert** › **Comment**. The conversation sits beside the words in the margin until someone resolves it, and **Review** › **Resolved comments** brings it back.
 - **A Review tab.** In a document or wiki page, **Review** steps through suggestions and comments with **Next** and **Previous**, and **Accept** or **Reject** moves you on to the next suggestion. **Accept all** and **Reject all** are there too.
+- **Sixty fonts to choose from.** Documents, spreadsheets, themes and brands have 53 more, Calibri, Cambria, Roboto, Open Sans and Merriweather among them. Lines break in the same places on every device, in PDFs and in files you bring in.
+
+  ![The font menu open over a document: the theme's Heading and Body fonts, then a list of every font, each name drawn in its font](docs/images/releases/font-list.webp)
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
   ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)
@@ -19,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
 
   ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
+- **Align and distribute.** Select pictures or shapes in a document and choose **Align** on their tab to line them up with each other or the page, or to make the gaps between three or more equal.
+
+  ![Three cards in a row, evenly spaced with their tops level, under an open Align menu](docs/images/releases/align-and-distribute.webp)
 - **Pictures between the lines.** **Text wrapping** has **Top and bottom**, for a picture or shape on its own with text above and below it. Drag it across, or center it in **Format**.
 - **Distance from text.** **Format** sets how much space a picture or shape keeps from the text around it. PDF and Word files keep it, and it comes in from Word.
 
@@ -32,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Units follow your time zone.** Documents and PDFs use inches and US Letter in the United States, and centimeters and A4 elsewhere. Pick **Metric** or **Imperial** under **My Settings** › **Preferences** › **Units** to always use one; if you had **Metric units** on, you keep metric.
+- **Font menu.** Your theme's Heading and Body fonts come first, then every font by name, your brand's too, with a search. **Clear Formatting** replaces **Default**.
 - **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
 - **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.
@@ -39,9 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rulers for documents.** **View › Ruler** shows one above the text in **Page layout** and **Web layout**, and one beside each page in **Page layout**.
 - **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
 - **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
+- **PostgreSQL 17, 18 and 19.** **Server operators:** Initiative is now tested on these three, and PostgreSQL 16 is no longer supported. If you run 16, move to 17 or newer.
 
 ### Fixed
 
+- **Daily backups on PostgreSQL 19.** The Docker image's daily database backup no longer fails with a version mismatch.
 - **Toolbars scroll under a finger.** On a phone, swiping a document's toolbar sideways no longer opens the menu your finger started on; a tap still opens it.
 - **Summaries of kept-in content stay in.** A document's export leaves out the picture of a summary whose item is in an initiative with **Keep content in this initiative** on, and prints its title.
 - **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.
@@ -52,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Office links show their file.** A link file to an OneDrive, SharePoint or Office embed address is allowed to show on its page.
 - **Deep lists keep their width.** On a phone, bullets several levels deep in a document or wiki page keep room for their text.
 - **Tables stay on the page.** Dragging a column's edge stops at the page's edge, and in a table that fills the page the next column gives up the room.
+- **Shortcuts work after a menu.** With a picture or shape selected in a document, **Ctrl+Z** and other shortcuts work right after you choose something from a toolbar menu.
 - **Find no longer hides Fullscreen.** In a narrow document or sheet, an empty find box closes when you click back into the page, bringing back undo, redo and Fullscreen.
 - **Layers and Format stay docked.** On a mid-sized screen, the panel stays beside your document.
 - **Wide shapes fit the text.** A shape wider than the text shrinks to fit, as a picture does, beside **Layers** and **Format** and on a phone.

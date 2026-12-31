@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => laterForUpdates(page));
 
 const NAME = "Session 1 Recap: Into the Mists";
 
-test("font-menu", async ({ page }) => {
+test("font-list", async ({ page }) => {
   // Its writer, in their own session recap.
   await signInAs(page, "user1@example.com");
   const listed = await send(page, "GET", "/c/1/files?page_size=100");
@@ -35,22 +35,23 @@ test("font-menu", async ({ page }) => {
   const setFont = async (name: string) => {
     await paragraph.click({ clickCount: 3 });
     await font.click();
-    await page.getByRole("option", { name }).click();
+    await page.getByRole("option", { name, exact: true }).click();
   };
   await setFont("Georgia");
   await expect(paragraph.locator("span").first()).toHaveCSS("font-family", /^Georgia/);
 
   await paragraph.click();
   await font.click();
-  await expect(page.getByRole("option", { name: "Georgia" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Georgia", exact: true })).toBeVisible();
   await shoot(
     page,
-    "font-menu",
+    "font-list",
     text.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' rounded-lg ')][1]")
   );
 
   // Back as it was, for the next run and the other shots.
   await page.keyboard.press("Escape");
-  await setFont("Default");
+  await paragraph.click({ clickCount: 3 });
+  await page.getByRole("button", { name: "Clear Formatting" }).click();
   await expect(paragraph.locator("span").first()).not.toHaveCSS("font-family", /^Georgia/);
 });

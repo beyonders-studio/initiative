@@ -160,7 +160,7 @@
     "heading": "Überschrift",
     "body": "Fließtext"
   },
-  "roleFont": "{{role}} ({{font}})",
+  "allFonts": "Alle Schriftarten",
   "colorPicker": {
     "pick": "Farbe auswählen",
     "brandColor": "{{role}}, {{color}}",
