@@ -35,11 +35,11 @@ const renderPanel = (
   about: Partial<Formatted>,
   {
     onChange = () => undefined,
-    onLineUp = () => undefined,
+    align = [],
     wraps = [],
   }: {
     onChange?: FormatChange;
-    onLineUp?: (edge: string) => void;
+    align?: EditorAction[][];
     wraps?: EditorAction[];
   }
 ) =>
@@ -54,13 +54,12 @@ const renderPanel = (
         lines: false,
         pictures: false,
         place: null,
-        together: false,
         sample: () => null,
         ...about,
       }}
       wraps={wraps}
       arrange={[]}
-      onLineUp={onLineUp}
+      align={align}
       onChange={onChange}
     />
   );
@@ -98,25 +97,30 @@ describe("the Format panel", () => {
     );
   });
 
-  it("places one behind the text, and lines several up instead", async () => {
+  it("places one behind the text, and offers only what lines up what is selected", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const onLineUp = vi.fn();
+    const run = vi.fn();
+    const act = (id: string, disabled = false) => ({ id, label: id, disabled, run: () => run(id) });
+    const align = [[act("left")], [act("top", true)], [act("across", true)], [act("toPage", true)]];
     const wrap = { mode: "behind" as const, x: 96, y: -4 };
     const place = { ...OBJECT, wrap };
-    const { unmount } = renderPanel({ format: place, place: wrap }, { onChange, onLineUp });
+    const { unmount } = renderPanel({ format: place, place: wrap }, { onChange, align });
 
     const fromLine = screen.getByRole("spinbutton", { name: "From the line" });
     await user.clear(fromLine);
     await user.type(fromLine, "-20000{Enter}");
     expect(onChange.mock.calls).toEqual([[{ wrap: { ...wrap, y: -10_000 } }]]);
-    await user.click(screen.getByRole("button", { name: "Center of the page" }));
+    await user.click(screen.getByRole("button", { name: "left" }));
+    expect(screen.queryByRole("button", { name: "top" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "toPage" })).toBeNull();
     unmount();
 
-    renderPanel({ count: 2, together: true }, { onLineUp });
+    renderPanel({ count: 2 }, { align: [[], [act("top")], [], [act("toPage")]] });
     expect(screen.queryByRole("spinbutton", { name: "Width" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Line up top edges" }));
-    expect(onLineUp.mock.calls).toEqual([["center"], ["top"]]);
+    await user.click(screen.getByRole("button", { name: "top" }));
+    await user.click(screen.getByRole("radio", { name: "toPage" }));
+    expect(run.mock.calls).toEqual([["left"], ["top"], ["toPage"]]);
   });
 
   it("sets how far the text is, on the sides it is on", async () => {

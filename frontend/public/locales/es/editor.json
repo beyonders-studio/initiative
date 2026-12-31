@@ -512,8 +512,13 @@
     "onPage": {
       "left": "A la izquierda de la página",
       "center": "En el centro de la página",
-      "right": "A la derecha de la página"
+      "right": "A la derecha de la página",
+      "top": "Arriba en la página",
+      "middle": "A media altura de la página",
+      "bottom": "Abajo en la página"
     },
+    "distributeAcross": "Distribuir horizontalmente",
+    "distributeDown": "Distribuir verticalmente",
     "sizeAndPosition": "Tamaño y posición",
     "widthSign": "An",
     "heightSign": "Al",

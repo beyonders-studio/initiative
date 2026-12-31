@@ -448,7 +448,7 @@ export function DocumentRibbon({
   const layout = useLayoutGroups(view);
   const review = useReviewGroups();
   const table = useTableGroups();
-  const object = useObjectTab();
+  const object = useObjectTab(view.layout === "page");
   const headerFooter = useHeaderFooterGroups(headers);
 
   // Ctrl+F, and Word's Ctrl+H. A Mac's Ctrl+H deletes backwards, and its

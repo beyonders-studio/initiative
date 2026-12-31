@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
 
   ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
+- **Align and distribute.** Select pictures or shapes in a document and choose **Align** on their tab to line them up with each other or the page, or to make the gaps between three or more equal.
+
+  ![Three cards in a row, evenly spaced with their tops level, under an open Align menu](docs/images/releases/align-and-distribute.webp)
 - **Pictures between the lines.** **Text wrapping** has **Top and bottom**, for a picture or shape on its own with text above and below it. Drag it across, or center it in **Format**.
 - **Distance from text.** **Format** sets how much space a picture or shape keeps from the text around it. PDF and Word files keep it, and it comes in from Word.
 

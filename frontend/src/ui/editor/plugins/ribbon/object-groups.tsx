@@ -2,11 +2,11 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { PaintBucket } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { Fragment, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorTrigger } from "@/ui/cell-format-controls";
-import { DropdownMenuLabel } from "@/ui/dropdown-menu";
+import { DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import { EDIT_PICTURE_COMMAND } from "@/ui/editor/editor-ui/format-controls";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
@@ -23,6 +23,7 @@ import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   type ARRANGE_ACTIONS,
   type EditorAction,
+  useAlignActions,
   useArrangeActions,
   useWrapActions,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
@@ -87,6 +88,26 @@ const WrapMenu = () => {
   );
 };
 
+/** Word's Align: along an edge or a middle, or evenly spaced. */
+const AlignMenu = ({ paged }: { paged: boolean }) => {
+  const { t } = useTranslation("editor");
+  const align = useAlignActions(paged);
+  return (
+    <RibbonMenu
+      icon={<RibbonIcon name="align" />}
+      label={t("align")}
+      disabled={!align?.flat().some(({ disabled }) => !disabled)}
+    >
+      {align?.map((choices, index) => (
+        <Fragment key={choices[0].id}>
+          {index ? <DropdownMenuSeparator /> : null}
+          <RibbonChoices choices={choices} />
+        </Fragment>
+      ))}
+    </RibbonMenu>
+  );
+};
+
 /** Opens a tab of the panel beside the page, or closes it from the one it is
  *  on. */
 const PanelButton = ({ tab }: { tab: Exclude<ObjectPanel, "altText"> }) => {
@@ -107,7 +128,7 @@ const PanelButton = ({ tab }: { tab: Exclude<ObjectPanel, "altText"> }) => {
 };
 
 /** What puts pictures and shapes over, under and beside each other. */
-export const Arrange = () => {
+export const Arrange = ({ paged }: { paged: boolean }) => {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const actions = useArrangeActions();
@@ -134,6 +155,7 @@ export const Arrange = () => {
       <WrapMenu />
       {menu("forward", "front")}
       {menu("backward", "back")}
+      <AlignMenu paged={paged} />
       <RibbonButton
         icon={<RibbonIcon name={grouped ? "ungroup" : "group"} />}
         label={group.label}
@@ -234,7 +256,7 @@ const SizeFields = () => {
 
 /** The tab for what is selected: a picture's or a shape's own commands, its
  *  place among the others, its size and the Format panel. Null with none. */
-export function useObjectTab(): { label: string; groups: RibbonGroup[] } | null {
+export function useObjectTab(paged: boolean): { label: string; groups: RibbonGroup[] } | null {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const canEdit = useExtensionDependency(ImagesExtension).config.useUpload() !== null;
@@ -256,7 +278,7 @@ export function useObjectTab(): { label: string; groups: RibbonGroup[] } | null 
       ...(kind === "picture" && canEdit
         ? [{ id: "picture", label, node: <PictureCommands /> }]
         : []),
-      { id: "arrange", label: t("ribbon.arrange"), node: <Arrange /> },
+      { id: "arrange", label: t("ribbon.arrange"), node: <Arrange paged={paged} /> },
       { id: "size", label: t("formatPanel.size"), node: <SizeFields /> },
       { id: "options", label: t("ribbon.options"), node: <PanelButton tab="format" /> },
     ],

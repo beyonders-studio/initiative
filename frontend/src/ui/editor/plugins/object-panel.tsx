@@ -23,10 +23,8 @@ import {
   $isObjectNode,
   $isOneGroup,
   $layers,
-  $lineUp,
   $moveLayers,
   $objectFormat,
-  $placeOf,
   $selectedObjects,
   $selectObjects,
   $units,
@@ -37,7 +35,11 @@ import {
 } from "@/ui/editor/layers";
 import { $canWrap, $getFormat, $setFormat, shadowCss } from "@/ui/editor/nodes/format-state";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
-import { useArrangeActions, useWrapActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import {
+  useAlignActions,
+  useArrangeActions,
+  useWrapActions,
+} from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { type LayerItem, type LayerSide, LayersList } from "@/ui/layers-list";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
@@ -268,13 +270,14 @@ const LayersTab = ({ paged }: { paged: boolean }) => {
   );
 };
 
-const FormatTab = ({ altTextFocused }: { altTextFocused: boolean }) => {
+const FormatTab = ({ altTextFocused, paged }: { altTextFocused: boolean; paged: boolean }) => {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const { preview } = useExtensionDependency(LayersExtension).output;
   const previewed = useExtensionSignalValue(LayersExtension, "preview");
   const wraps = useWrapActions();
   const arrange = useArrangeActions();
+  const align = useAlignActions(paged);
   const about = useEditorValue(editor, () => {
     const nodes = $selectedObjects(true);
     const [first] = nodes;
@@ -297,7 +300,6 @@ const FormatTab = ({ altTextFocused }: { altTextFocused: boolean }) => {
       lines: presets.some(isLinePresetShape),
       pictures: presets.length < nodes.length,
       place: nodes.length === 1 && wrap && "x" in wrap && $canWrap(first) ? wrap : null,
-      together: nodes.length > 1 && nodes.every($placeOf),
     };
   });
   const locked = useEditorValue(editor, () => $selectedObjects().length > 0) && !about;
@@ -354,11 +356,11 @@ const FormatTab = ({ altTextFocused }: { altTextFocused: boolean }) => {
         sample: (shadowed) => <Drawing look={about.look} size={40} shadowed={shadowed} />,
       }}
       wraps={wraps ?? []}
+      align={align ?? []}
       arrange={(arrange ?? []).filter(
         ({ id, disabled }) => !disabled && (id === "group" || id === "ungroup")
       )}
       altTextFocused={altTextFocused}
-      onLineUp={(edge) => editor.update(() => $lineUp(editor, edge))}
       onChange={onChange}
     />
   );
@@ -445,7 +447,7 @@ export function ObjectPanel({
         <LayersTab paged={paged} />
       </TabsContent>
       <TabsContent value="format" className="mt-0 min-h-0 flex-1 overflow-y-auto p-3">
-        <FormatTab altTextFocused={open === "altText"} />
+        <FormatTab paged={paged} altTextFocused={open === "altText"} />
       </TabsContent>
     </Tabs>
   );

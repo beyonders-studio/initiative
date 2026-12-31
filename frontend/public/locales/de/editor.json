@@ -512,8 +512,13 @@
     "onPage": {
       "left": "Links auf der Seite",
       "center": "In der Mitte der Seite",
-      "right": "Rechts auf der Seite"
+      "right": "Rechts auf der Seite",
+      "top": "Oben auf der Seite",
+      "middle": "In der senkrechten Mitte der Seite",
+      "bottom": "Unten auf der Seite"
     },
+    "distributeAcross": "Waagerecht verteilen",
+    "distributeDown": "Senkrecht verteilen",
     "sizeAndPosition": "Größe und Position",
     "widthSign": "B",
     "heightSign": "H",
