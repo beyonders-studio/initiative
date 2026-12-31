@@ -86,6 +86,8 @@ test("new file", async ({ page }) => {
   await page.getByRole("button", { name: "New file" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New file" });
   await dialog.getByLabel("Title").fill("Spring price list");
+  await dialog.getByRole("button", { name: "Advanced options" }).click();
+  await expect(dialog.getByText("Attached", { exact: true })).toBeVisible();
   await page.locator(":focus").blur();
   await shootHelp(page, "files/new-file", dialog);
 });
