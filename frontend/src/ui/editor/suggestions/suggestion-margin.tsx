@@ -28,7 +28,7 @@ import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
 import { brandRoleOf, fontName } from "@/ui/fonts";
-import { listFormat } from "@/ui/lib/intl";
+import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { atLeast, useRegionWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
 import { RelativeTime } from "@/ui/relative-time";
@@ -107,6 +107,8 @@ function useDescribe() {
     listFormat(i18n.language).format(
       list.map((format) => t(format === "code" ? "suggestions.code" : format).toLowerCase())
     );
+  const number = (value: number) =>
+    numberFormat(i18n.resolvedLanguage ?? i18n.language).format(value);
   const fontOf = (family: string) => {
     const role = brandRoleOf(family);
     return role ? t(`ui:brandRole.${role}`) : fontName(family);
@@ -114,7 +116,8 @@ function useDescribe() {
   const styled = (style: SuggestedStyle, value: string): ReactNode => {
     if (value === "") return t(`suggestions.styleOff.${style}`);
     if (style === "font-family") return t("suggestions.font", { font: fontOf(value) });
-    if (style === "font-size") return t("suggestions.size", { size: Number.parseFloat(value) });
+    if (style === "font-size")
+      return t("suggestions.size", { size: number(Number.parseFloat(value)) });
     return (
       <span className="inline-flex items-center gap-1.5">
         {t(`suggestions.styleOn.${style}`)}
@@ -129,7 +132,7 @@ function useDescribe() {
   const blockNames = useBlockTypeToBlockName();
   /** What a paragraph is changed to. */
   const looked = (look: LookChange): string => {
-    const changed = (what: string, value?: string | number | null) =>
+    const changed = (what: string, value?: string | null) =>
       t("suggestions.changed", { what, value: value ?? t("suggestions.default") });
     switch (look.key) {
       case "type":
@@ -143,7 +146,7 @@ function useDescribe() {
       case "lineSpacing":
       case "spaceBefore":
       case "spaceAfter":
-        return changed(t(`spacing.${look.key}`), look.now);
+        return changed(t(`spacing.${look.key}`), look.now == null ? null : number(look.now));
       case "numberFormat":
         return changed(t("numberFormats.label"), look.now && t(`numberFormats.${look.now}`));
       case "bullet":
@@ -152,7 +155,7 @@ function useDescribe() {
           typeof look.now === "object" && look.now ? t("picture") : look.now
         );
       case "start":
-        return changed(t("listStart.title"), look.now ?? 1);
+        return changed(t("listStart.title"), String(look.now ?? 1));
     }
   };
   /** A kind of list says all there is to say of the list it is in. */
