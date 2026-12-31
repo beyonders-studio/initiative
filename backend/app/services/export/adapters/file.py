@@ -37,6 +37,7 @@ caller's RLS session.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, ClassVar
 
@@ -263,11 +264,9 @@ async def _tasks(
     from app.services.export.lexical import _widget_table, task_embeds
     from app.services.export.limits import EXPORT_MAX_ROWS
 
-    embeds = {
-        key: node
-        for _, content in documents
-        for key, node in task_embeds(content).items()
-    }
+    placed = [each for _, content in documents for each in task_embeds(content)]
+    # Embeds alike are read once, and each prints its rows.
+    embeds, times = dict(placed), Counter(key for key, _ in placed)
     if not embeds:
         return {}, set()
     asked = await editor_engine.task_embeds(
@@ -309,25 +308,27 @@ async def _tasks(
                 )
                 runs = [{"text": str(total), "bold": True}]
                 shown[key] = [{"type": "paragraph", "runs": runs}]
-                reach.add(initiative_id)
+                if total:
+                    reach.add(initiative_id)
                 continue
             tasks = await task_queries.query_task_reads_for_export(
                 session, ctx.user, **selector, max_rows=EXPORT_MAX_ROWS - rows + 1
             )
         except HTTPException:
             continue
-        rows += len(tasks)
+        rows += len(tasks) * times[key]
         if rows > EXPORT_MAX_ROWS:
             raise ExportError(ExportMessages.EXPORT_TOO_LARGE)
-        reach.add(initiative_id)
         if not tasks:
             shown[key] = _widget_table({"empty": et("empty.tasks", locale)})
-        elif embed["mode"] == "table":
-            names = embed.get("columns")
+            continue
+        reach.add(initiative_id)
+        if embed["mode"] == "table":
+            names = embed["columns"]
             columns = [
                 column
                 for column in await task_columns(session, names, tasks, locale, tz)
-                if names is None or column.key in names
+                if column.key in names
             ]
             shown[key] = _widget_table(
                 {

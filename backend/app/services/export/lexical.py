@@ -236,9 +236,9 @@ def _embed_key(node: dict) -> str | None:
     return json.dumps([node["query"], node.get("display")], sort_keys=True)
 
 
-def task_embeds(content: dict) -> dict[str, dict]:
-    """The open embeds of tasks in an editor state, each kind once, by key."""
-    return {key: node for node in _dicts(content) if (key := _embed_key(node))}
+def task_embeds(content: dict) -> list[tuple[str, dict]]:
+    """The open embeds of tasks in an editor state, each after its key."""
+    return [(key, node) for node in _dicts(content) if (key := _embed_key(node))]
 
 
 def _widget_table(table: dict[str, Any]) -> list[dict]:

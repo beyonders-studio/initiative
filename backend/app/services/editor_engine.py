@@ -218,9 +218,9 @@ async def task_embeds(
 ) -> list[dict[str, Any] | None]:
     """What document embeds of tasks ask the task list for, as the page reads
     them: for each ``{"query", "display"}`` as its node keeps them,
-    ``{"mode", "initiative_id", "project_id", "params"}``, with the
-    ``"columns"`` a table chose, or ``None`` for one that names no tasks. Due
-    windows count from ``now``, on its zone's days."""
+    ``{"mode", "columns", "initiative_id", "project_id", "params"}``, or
+    ``None`` for one that names no tasks. Due windows count from ``now``, on
+    its zone's days."""
     days = [
         datetime.combine(now.date() + timedelta(days=day), time.min, now.tzinfo)
         .astimezone(UTC)

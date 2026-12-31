@@ -44,6 +44,7 @@ import {
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import { readDisplay, readQuery, taskQueryParams } from "@/lib/embeds";
 import { kitRecords } from "@/lib/kitRecords";
+import { TASK_COLUMNS } from "@/lib/layouts/tasks";
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
 import { createEvaluator, evaluatorWorkbook } from "@/lib/spreadsheet/formula";
 import { startFormulaEngine } from "@/lib/spreadsheet/formula-engine";
@@ -641,7 +642,7 @@ function taskEmbeds(json: string): string {
     embeds.map((embed) => {
       const query = readQuery(embed.query);
       if (!query) return null;
-      const { mode, columns } = readDisplay(embed.display);
+      const { mode, columns = TASK_COLUMNS } = readDisplay(embed.display);
       const { initiative_id, project_id } = query;
       const params = taskQueryParams(query, 1, false, (offset) => days[offset]);
       return { mode, columns, initiative_id, project_id, params };

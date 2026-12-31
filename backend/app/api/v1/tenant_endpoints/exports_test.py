@@ -1531,6 +1531,7 @@ async def test_a_documents_task_embeds_export_as_the_tasks_its_exporter_reads(
                 embed("Tabled", "table", display={"columns": ["title", "priority"]}),
                 embed("Counted", "count"),
                 embed("Folded", "list", collapsed=True),
+                embed("Listed again", "list"),
             ],
         }
     }
@@ -1553,7 +1554,8 @@ async def test_a_documents_task_embeds_export_as_the_tasks_its_exporter_reads(
         assert "Later" not in text and "Secret" not in text
 
     with monkeypatch.context() as patched:
-        patched.setattr(export_limits, "EXPORT_MAX_ROWS", 3)
+        # Two rows each for two lists alike and a table.
+        patched.setattr(export_limits, "EXPORT_MAX_ROWS", 5)
         resp = await _export(client, a, "file", ids=[file.id], format="md")
     assert resp.status_code == 400
 
