@@ -2261,7 +2261,8 @@ def test_chips_links_and_embeds_print_what_they_read_as_now():
         "text": "Was",
         "display": {"mode": "fields", "fields": ["task:status", "task:due"]},
     }
-    words = [chip, link, gone, {"type": "mention", "text": "Ada"}]
+    people = [{"type": t, "text": "Ada"} for t in ("mention", "custom-mention")]
+    words = [chip, link, gone, *people]
     linked = {"type": "link", "url": "https://x.test", "children": [chip]}
     state = _state(
         [
@@ -2291,13 +2292,14 @@ def test_chips_links_and_embeds_print_what_they_read_as_now():
     (line, opened, folded, table), _ = blocks_from_editor_state(
         state, guild_id=1, chips=chips
     )
-    assert [run["text"] for run in line["runs"][:4]] == [
+    assert [run["text"] for run in line["runs"][:5]] == [
         "Done",
         "Bake",
         "Old name",
         "@Ada",
+        "@Ada",
     ]
-    assert line["runs"][4:] == [*done, {"text": "Done", "link": "https://x.test"}]
+    assert line["runs"][5:] == [*done, {"text": "Done", "link": "https://x.test"}]
 
     def said(block: dict) -> list[str]:
         return ["".join(run["text"] for run in b["runs"]) for b in block["blocks"]]

@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.
-- **Smart chips and links print up to date.** A PDF, Word or Markdown copy of a document or wiki shows each smart chip, `#` link and embed's chosen details as they are when you export it.
+- **Smart chips print current values.** A PDF, Word or Markdown copy of a document or wiki shows each smart chip, `#` link and embed's chosen details as they are when you export it.
 - **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
 - **A ruler beside the page.** **View › Ruler** shows one above and one beside each page, in **Page layout** only.
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Mentions print.** People you `@` mention no longer vanish from a PDF, Word or Markdown copy of a document or wiki.
+- **Mentions print.** A PDF, Word or Markdown copy of a document or wiki names the people you `@` mention.
 - **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.
 - **Embeds in table cells export.** A video, post, embed or widget in a table cell no longer vanishes from a PDF, Word or Markdown copy: it prints in its cell, a line at a time.
 - **X posts export and import.** A post embedded in a document exports as its link, and posts in pages imported from Confluence show again.

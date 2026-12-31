@@ -441,7 +441,7 @@ class _Parser:
             ):
                 runs.extend({**run, "link": link} if link else run for run in live)
                 continue
-            if ntype == "mention":
+            if ntype in ("mention", "custom-mention"):
                 # Older documents saved the name with its @.
                 if name := str(node.get("text") or "").removeprefix("@"):
                     runs.append({"text": f"@{name}"})
