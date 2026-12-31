@@ -12,6 +12,15 @@ those fonts, or a theme naming one, in its stand-in (`stand_ins` in
 `templates/_common.typ`). Each is licensed under the SIL Open Font License 1.1
 (see `OFL-<name>.txt`), from https://github.com/google/fonts (`ofl/<name>/`).
 
+**TeX Gyre Adventor Unkerned** — Century Gothic's stand-in: TeX Gyre Adventor
+2.501 (https://ctan.org/pkg/tex-gyre) cut with fontTools' subsetter to its
+encoded glyphs and the `ccmp`, `locl`, `mark` and `mkmk` features. Its letters
+and digits have Century Gothic's widths, but Century Gothic has no kerning or
+ligatures, and with them a line is up to 2% shorter. A few signs (`+ = < > /`)
+and bold brackets are wider. It is renamed because the GUST Font License asks
+that of a changed font (see `LICENSE-TeXGyreAdventorUnkerned.txt`). The web app
+ships the same cuts as WOFF2 (`frontend/src/ui/font-files/`).
+
 **DejaVu Sans and Fira Sans** — the nearest open fonts to Verdana and Trebuchet
 MS, which have none with the same letter widths: a line set in DejaVu Sans is
 99% of Verdana's width (Arimo's is 86%), one in Fira Sans 99.6% of Trebuchet
