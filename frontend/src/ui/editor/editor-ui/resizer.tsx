@@ -255,9 +255,13 @@ export function Resizer({
       };
       /** The size it is to be, an edge of it on what it meets: the one the
        *  side dragged faces, or, by a corner, whichever meets something. */
-      const snapped = (asked: number) => {
-        // Dragged past its other side, a box has no edges to measure.
-        const size = Math.max(asked, minSize);
+      const snapped = (size: number) => {
+        // As small as it goes, nothing holds it larger; and dragged past its
+        // other side, a box has no edges to measure.
+        if (size < minSize) {
+          showMarks([]);
+          return minSize;
+        }
         // Past the column's side it is put back, and its edges with it.
         const wide = sized(size)[0] * zoom;
         const room =
