@@ -7003,7 +7003,7 @@ export interface CommunityProviderConnectionUpdate {
 /**
  * What lengths and paper are measured in, for everybody in a community.
  *
- * ``auto`` leaves each member their own preference (``users.metric_units``);
+ * ``auto`` leaves each member their own preference (``User.metric_units``);
  * the other two override it there.
  */
 export type CommunityUnits = (typeof CommunityUnits)[keyof typeof CommunityUnits];
