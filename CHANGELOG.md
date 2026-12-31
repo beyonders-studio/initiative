@@ -32,9 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Export your community's audit log.** Superadmins pick a start, an end and CSV or JSON Lines under **Community Settings** › **Data**, and get an email with a link when the file is ready. **Server operators:** it needs [a second container](https://docs.initiativepm.app/en/running-a-server/audit-log-export/) that reads your log store, and is off until you set `AUDIT_EXPORT_ENABLED`.
 
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
+- **Advanced invites.** **Advanced invite**, beside **Generate invite**, takes you through who an invite is for, the initiatives they join with a role in each, and its limits. Paste in email addresses and each gets its own link, which works only for an account with that address.
 
 ### Changed
 
+- **Generate invite** makes a link for one person, good for seven days. Its limits and initiatives moved to **Advanced invite**.
 - **Units follow your time zone.** Documents and PDFs use inches and US Letter in the United States, and centimeters and A4 elsewhere. Pick **Metric** or **Imperial** under **My Settings** › **Preferences** › **Units** to always use one; if you had **Metric units** on, you keep metric.
 - **Font menu.** Your theme's Heading and Body fonts come first, then every font by name, your brand's too, with a search. **Clear Formatting** replaces **Default**.
 - **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.

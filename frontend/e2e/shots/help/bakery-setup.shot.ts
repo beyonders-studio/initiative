@@ -104,8 +104,9 @@ test("invite", async ({ page }) => {
   const { community } = await openBakery(page);
   await page.goto(community);
   await page.getByRole("button", { name: "Invite members" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Community invites" });
-  await dialog.getByLabel("Max uses").fill("4");
+  await page.getByRole("button", { name: "Advanced invite" }).click();
+  const dialog = page.getByRole("dialog", { name: "Advanced invite" });
+  await dialog.getByRole("button", { name: "Next" }).click();
   await dialog.getByRole("combobox").click();
   await page.getByRole("option", { name: "Wholesale" }).click();
   await page.keyboard.press("Escape");

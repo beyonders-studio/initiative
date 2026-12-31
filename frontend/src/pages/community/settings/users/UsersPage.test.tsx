@@ -296,7 +296,7 @@ describe("UsersPage invites", () => {
     expect(deleteInvite).toHaveBeenCalledWith(community.id, 7);
   });
 
-  it("names the initiatives an invite joins, with a role, and says where each leads", async () => {
+  it("makes an invite for each address, joining the initiatives picked with a role", async () => {
     const user = userEvent.setup();
     state.invites = [
       {
@@ -313,24 +313,51 @@ describe("UsersPage invites", () => {
       },
     ];
     const community = setup({});
-    createInvite.mockResolvedValue({ id: 9, code: "staff-code" });
+    createInvite.mockReset();
+    createInvite
+      .mockResolvedValueOnce({ id: 9, code: "ada-code" })
+      .mockRejectedValueOnce(new Error("no"))
+      .mockResolvedValueOnce({ id: 10, code: "sam-code" });
 
     expect(await screen.findByText("Joins Front desk as Member")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Advanced invite" }));
+    await user.click(screen.getByRole("radio", { name: "Only these email addresses" }));
+    const addresses = screen.getByLabelText("Email addresses");
+    await user.type(addresses, "ada@example.com, sam");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Not an email address: sam")).toBeInTheDocument();
+    await user.type(addresses, "@example.com");
+    await user.click(screen.getByRole("button", { name: "Next" }));
 
     await user.click(screen.getByLabelText("Initiatives they join"));
     await user.click(await screen.findByRole("option", { name: "Front desk" }));
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("combobox", { name: "Role in Front desk" }));
     await user.click(await screen.findByRole("option", { name: "Shift lead" }));
-    await user.click(screen.getByRole("button", { name: "Generate invite" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Generate 2 invites" }));
 
-    await waitFor(() =>
-      expect(createInvite).toHaveBeenCalledWith(community.id, {
+    // The second was refused: the wizard stays, to make only that one.
+    await user.click(await screen.findByRole("button", { name: "Generate invite" }));
+
+    expect(await screen.findByText(/\/invite\/sam-code$/)).toBeInTheDocument();
+    expect(screen.getByText(/\/invite\/ada-code$/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const invited = (email: string) => [
+      community.id,
+      {
         max_uses: 1,
         expires_at: expect.any(String),
         grants: [{ initiative_id: 3, role_id: 41 }],
-      })
-    );
+        invitee_email: email,
+      },
+    ];
+    expect(createInvite.mock.calls).toEqual([
+      invited("ada@example.com"),
+      invited("sam@example.com"),
+      invited("sam@example.com"),
+    ]);
   });
 
   it("leaves guest invites to the Guests tab", async () => {
