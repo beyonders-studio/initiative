@@ -1,7 +1,7 @@
 import { buildEditorFromExtensions } from "@lexical/extension";
 import { ListExtension } from "@lexical/list";
-import { RichTextExtension } from "@lexical/rich-text";
-import { $patchStyleText } from "@lexical/selection";
+import { $createHeadingNode, RichTextExtension } from "@lexical/rich-text";
+import { $patchStyleText, $setBlocksType } from "@lexical/selection";
 import {
   $createParagraphNode,
   $createTextNode,
@@ -240,6 +240,48 @@ describe("suggesting", () => {
       expect($text(0).getStyle()).toBe("color: red;");
       expect(($getRoot().getChildAtIndex(1) as ElementNode).getTextStyle()).toBe("color: red;");
     });
+  });
+
+  it("suggests how paragraphs look at a caret, keeping what they had", () => {
+    const editor = makeEditor("The cat", "Sat");
+    const suggest = (by: number, edit: (block: ElementNode) => void) =>
+      update(editor, () => {
+        $text(0).select(2, 2);
+        $suggestFormatting(by, () => edit($getRoot().getFirstChild() as ElementNode));
+      });
+    const looks = () => editor.getEditorState().read($listSuggestions);
+    const format = () =>
+      editor
+        .getEditorState()
+        .read(() => ($getRoot().getFirstChild() as ElementNode).getFormatType());
+
+    suggest(ME, (block) => block.setFormat("center"));
+    suggest(ME, () => $setBlocksType($getSelection(), () => $createHeadingNode("h2")));
+    expect(looks()).toMatchObject([
+      {
+        by: ME,
+        looks: [
+          { key: "type", was: "paragraph", now: "h2" },
+          { key: "align", was: null, now: "center" },
+        ],
+      },
+    ]);
+    // It is one person's, and nobody else's edit changes it.
+    suggest(THEM, (block) => block.setFormat("right"));
+    expect(format()).toBe("center");
+    // Changed back by hand, that part is no longer suggested.
+    suggest(ME, (block) => block.setFormat("left"));
+    expect(looks()[0].looks).toEqual([{ key: "type", was: "paragraph", now: "h2" }]);
+    // An alignment set outright since outlives rejecting the heading.
+    update(editor, () => {
+      ($getRoot().getFirstChild() as ElementNode).setFormat("justify");
+    });
+    update(editor, () => $settle(false));
+    expect(looks()).toEqual([]);
+    expect(format()).toBe("justify");
+    expect(editor.getEditorState().read(() => $getRoot().getFirstChild()?.getType())).toBe(
+      "paragraph"
+    );
   });
 
   it("leaves the look of words somebody else is changing alone", () => {

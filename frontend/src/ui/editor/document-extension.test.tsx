@@ -15,12 +15,7 @@ import { describe, expect, it } from "vitest";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 
 import { documentExtension } from "./document-extension";
-import {
-  $setBullet,
-  $setNumberFormat,
-  type Bullet,
-  parseBullet,
-} from "./extensions/list-extension";
+import { $setBullet, $setNumberFormat, type Bullet, parseBullet } from "./nodes/list-markers";
 
 function Grab({ take }: { take: (editor: LexicalEditor) => void }): null {
   const [editor] = useLexicalComposerContext();

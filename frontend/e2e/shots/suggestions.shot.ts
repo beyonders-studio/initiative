@@ -35,7 +35,7 @@ test("suggestions", async ({ page }) => {
   await switcher.click();
   await page.getByRole("menuitemradio", { name: /^Suggesting/ }).click();
   await expect(mode("Suggesting")).toBeVisible();
-  await page.getByRole("tab", { name: "Review" }).click();
+  await page.getByRole("tab", { name: "Review", exact: true }).click();
   const rejectAll = page.getByRole("button", { name: "Reject all" });
   if (await rejectAll.isEnabled()) await rejectAll.click();
   await expect(rejectAll).toBeDisabled();
@@ -58,14 +58,26 @@ test("suggestions", async ({ page }) => {
   // Neither picked, so both cards sit level with their words.
   await text.locator("p").nth(1).click();
   await expect(page.locator("[data-suggestion-card] textarea")).toHaveCount(0);
-  await shoot(
-    page,
-    "suggestions",
-    text.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' rounded-lg ')][1]")
+  const editor = text.locator(
+    "xpath=ancestor::div[contains(concat(' ', @class, ' '), ' rounded-lg ')][1]"
   );
+  await shoot(page, "suggestions", editor);
+
+  // The same paragraphs, one centered and one made a list.
+  await rejectAll.click();
+  await expect(cards).toHaveCount(0);
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
+  await text.locator("p").first().click();
+  await page.getByRole("button", { name: "Center Align" }).first().click();
+  await text.locator("p").nth(1).click();
+  await page.getByRole("button", { name: "Bulleted list" }).first().click();
+  await expect(cards).toHaveCount(2);
+  await shoot(page, "suggest-formatting", editor);
 
   // Back to Editing, for the next run and the other shots.
+  await page.getByRole("tab", { name: "Review", exact: true }).click();
   await rejectAll.click();
+  await expect(cards).toHaveCount(0);
   await switcher.click();
   await page.getByRole("menuitemradio", { name: /^Editing/ }).click();
   await expect(mode("Editing")).toBeVisible();

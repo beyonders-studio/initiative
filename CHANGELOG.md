@@ -9,12 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Comment on words.** People who can edit a document or wiki page select words and pick **Insert** › **Comment**. The conversation sits beside the words in the margin until someone resolves it, and **View** › **Resolved comments** brings it back.
+- **Comment on words.** People who can edit a document or wiki page select words and pick **Insert** › **Comment**. The conversation sits beside the words in the margin until someone resolves it, and **Review** › **Resolved comments** brings it back.
+- **A Review tab.** In a document or wiki page, **Review** steps through suggestions and comments with **Next** and **Previous**, and **Accept** or **Reject** moves you on to the next suggestion. **Accept all** and **Reject all** are there too.
 - **Snap pictures to each other.** In a document, a picture or shape you drag lines up with the page, its margins and the others around it, evenly spaced. Turn it off with **View › Snap to objects**, or hold **Alt**.
 - **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
 
   ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
-- **Suggest fonts, sizes and colors.** While **Suggesting**, changing words' font, size, color, highlight, subscript, superscript or inline code makes a suggestion, and its card shows what changed.
+- **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
+
+  ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)
 - **Comments come with your files.** Convert a Word, OpenDocument or Pages file, and its comments and replies arrive on their words, with who wrote them and when.
 
 ### Changed

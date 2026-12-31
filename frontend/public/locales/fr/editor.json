@@ -428,6 +428,9 @@
       "color": "Couleur du texte par défaut",
       "background-color": "Sans surlignage"
     },
+    "style": "Style : {{style}}",
+    "changed": "{{what}} : {{value}}",
+    "default": "Par défaut",
     "newParagraph": "Nouveau paragraphe",
     "joinParagraphs": "Joindre les paragraphes",
     "margin": "Suggestions"
