@@ -2,8 +2,8 @@
 :mod:`worker_host`.
 
 The host loads this module by path and calls :func:`start` with ``<answer
-bytes> <address space bytes>``; this imports the standard library and oxmsg and
-nothing of Initiative.
+bytes> <address space bytes>``; this imports the standard library, lxml and oxmsg
+and nothing of Initiative.
 
 A request is ``{"path", "type"}``: a file on disk, and its type. The answer is
 ``{"html", "subject", "sender", "to", "cc", "sent_at", "attachments"}``: a page
@@ -27,11 +27,12 @@ from datetime import UTC
 from email import message_from_bytes, policy
 from email.header import decode_header, make_header
 from email.message import EmailMessage
-from html import escape, unescape
+from html import escape
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
+from lxml.html import HTMLParser, document_fromstring, tostring
 from oxmsg import Message
 
 #: The page may load only what is written into it. The frame holds it to this
@@ -39,19 +40,20 @@ from oxmsg import Message
 _HEAD = (
     '<!doctype html><meta charset="utf-8">'
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
-    "img-src data:; font-src data:; style-src 'unsafe-inline' data:\">"
-    "<style>a,area{pointer-events:none!important}"
-    "body{background:#fff;color:#000;font-family:sans-serif}</style>"
+    "img-src data:; font-src data:; style-src 'unsafe-inline'\">"
+    "<style>body{background:#fff;color:#000;font-family:sans-serif}</style>"
 )
-_ADDRESS = re.compile(
-    r"""\b(src|href|background)(\s*=\s*)(["'])(.*?)\3""", re.IGNORECASE | re.DOTALL
-)
+#: What names a picture. ``srcset`` names its other sizes, which would be
+#: chosen over the one written in, so it goes.
+_ADDRESSES = frozenset({"src", "background", "href", "xlink:href"})
+#: What goes somewhere when it is chosen, by mouse or keyboard.
+_LINKS = frozenset({"a", "area"})
+#: What sends the page elsewhere, or gives a link its address back.
+_DROPPED = frozenset({"base", "meta", "script", "set", "animate"})
 _CSS_ADDRESS = re.compile(r"""url\(\s*(["']?)(.*?)\1\s*\)""", re.IGNORECASE | re.DOTALL)
-#: A picture's other sizes, which would be chosen over the one written in.
-_SRCSET = re.compile(r"\bsrcset(\s*=)", re.IGNORECASE)
 
 #: What is written into the page; a file may name any type for a part.
-_SHOWN = re.compile(r"(?:image|font)/[\w.+-]+|text/css")
+_SHOWN = re.compile(r"(?:image|font)/[\w.+-]+")
 
 #: What a file carries, by its address: its media type and its bytes.
 _Parts = dict[str, tuple[str, bytes]]
@@ -69,42 +71,68 @@ def _text(data: bytes, charset: str | None) -> str:
 
 
 def _page(html: str, parts: _Parts, base: str, limit: int) -> str:
-    """``html`` with the ``parts`` it names written into it."""
+    """``html`` with the ``parts`` it names written into it, and nothing in it
+    that leads out of it."""
     left = limit - len(html)
     if left < 0:
         raise _TooLarge
+    if not html.strip():
+        return _HEAD
+    page = document_fromstring(
+        html.encode("utf-8", "replace"),
+        parser=HTMLParser(encoding="utf-8", huge_tree=True),
+    )
+    for element in page.iter("base"):
+        base = urljoin(base, element.get("href", ""))
+        break
 
-    def written(address: str, near: str, *, sheets: bool = True) -> str | None:
+    def part(address: str, near: str) -> tuple[str, bytes]:
+        return parts.get(address) or parts.get(urljoin(near, address)) or ("", b"")
+
+    def written(address: str, near: str) -> str | None:
         nonlocal left
-        address = unescape(address).strip(" \t\r\n\"'")
-        here = urljoin(near, address)
-        media, data = parts.get(address) or parts.get(here) or ("", b"")
-        if not _SHOWN.fullmatch(media):
-            return None
-        if media == "text/css":
-            # The pictures and fonts it names; a sheet it names is not followed.
-            if not sheets:
-                return None
-            data = _CSS_ADDRESS.sub(
-                lambda m: css(m, here, sheets=False), _text(data, None)
-            ).encode()
+        media, data = part(address, near)
         size = len(data) * 4 // 3 + 64
-        if size > left:
+        if not _SHOWN.fullmatch(media) or size > left:
             return None
         left -= size
         return f"data:{media};base64,{base64.b64encode(data).decode()}"
 
-    def css(m: re.Match[str], near: str, *, sheets: bool = True) -> str:
-        found = written(m[2], near, sheets=sheets)
-        return f"url({found})" if found else m[0]
+    def css(text: str, near: str) -> str:
+        def address(m: re.Match[str]) -> str:
+            found = written(m[2], near)
+            return f"url({found})" if found else m[0]
 
-    def attribute(m: re.Match[str]) -> str:
-        found = written(m[4], base)
-        return f"{m[1]}{m[2]}{m[3]}{found}{m[3]}" if found else m[0]
+        # Nothing in a sheet may end the element it is written in.
+        return _CSS_ADDRESS.sub(address, text).replace("</", "<\\/")
 
-    html = _SRCSET.sub(r"data-srcset\1", html)
-    html = _ADDRESS.sub(attribute, html)
-    return _HEAD + _CSS_ADDRESS.sub(lambda m: css(m, base), html)
+    for element in list(page.iter()):
+        if not isinstance(element.tag, str):
+            continue
+        if element.tag in _DROPPED:
+            element.drop_tree()
+            continue
+        if element.tag == "link":
+            address = element.get("href", "").strip()
+            media, data = part(address, base)
+            if media != "text/css" or len(data) > left:
+                element.drop_tree()
+                continue
+            left -= len(data)
+            element.tag = "style"
+            element.attrib.clear()
+            element.text = css(_text(data, None), urljoin(base, address))
+            continue
+        if element.tag == "style":
+            element.text = css(element.text or "", base)
+        for name, value in list(element.attrib.items()):
+            if name == "style":
+                element.set(name, css(value, base))
+            elif name == "srcset" or name.endswith("href") and element.tag in _LINKS:
+                del element.attrib[name]
+            elif name in _ADDRESSES and (found := written(value.strip(), base)):
+                element.set(name, found)
+    return _HEAD + tostring(page, encoding="unicode", method="html")
 
 
 def _plain(text: str) -> str:
@@ -145,7 +173,6 @@ def _mime(data: bytes, limit: int, *, email: bool) -> dict[str, Any]:
     page = {"html": _page(html, parts, base, limit)}
     if not email:
         return page
-    named = unescape(html)
     return page | {
         "subject": _header(message, "subject"),
         "sender": _header(message, "from"),
@@ -157,7 +184,7 @@ def _mime(data: bytes, limit: int, *, email: bool) -> dict[str, Any]:
             part.get_filename() or part.get_content_type()
             for part in message.iter_attachments()
             if (part.is_attachment() or part.get_filename())
-            and ((shown := _content_id(part)) is None or shown not in named)
+            and ((shown := _content_id(part)) is None or shown not in html)
         ],
     }
 
@@ -199,7 +226,7 @@ def _outlook(data: bytes, limit: int) -> dict[str, Any]:
     for attachment in message.attachments:
         # PidTagAttachContentId, by which the text names a picture in it.
         content_id = attachment.properties.str_prop_value(0x3712)
-        if html and content_id and f"cid:{content_id}" in unescape(html):
+        if html and content_id and f"cid:{content_id}" in html:
             parts[f"cid:{content_id}"] = (
                 attachment.mime_type or "",
                 attachment.file_bytes or b"",

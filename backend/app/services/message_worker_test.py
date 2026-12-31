@@ -65,7 +65,7 @@ def test_a_plain_email_shows_its_markup_as_words(tmp_path) -> None:
 
 def test_a_saved_page_shows_with_the_parts_it_names(tmp_path) -> None:
     html = b'<link href="/a.css"><img srcset="big.png 2x" src="p.png">'
-    css = b"@import url(/a.css); body{background:url('p.png')}"
+    css = b"@import url(/a.css); /*<b>x</b></style>*/ body{background:url('p.png')}"
     parts = [
         ("https://example.com/a.css", "text/css", css),
         ("https://example.com/p.png", "image/png", _PNG),
@@ -90,7 +90,10 @@ def test_a_saved_page_shows_with_the_parts_it_names(tmp_path) -> None:
         }
     )
     page = _read(tmp_path, "webarchive", archive)["html"]
-    assert 'href="data:text/css;base64,' in page
+    # Its sheet stands where it was named, with the picture the sheet names.
+    assert "<link" not in page
+    assert "body{background:url(data:image/png;base64," in page
+    assert "<b>x<\\/b><\\/style>" in page
     assert ' src="data:image/png;base64,' in page
     assert " srcset=" not in page
     assert '<img src="x.png">' in page
@@ -106,6 +109,20 @@ def test_a_saved_page_shows_with_the_parts_it_names(tmp_path) -> None:
     read = _read(tmp_path, "mhtml", saved)
     assert ' src="data:image/png;base64,AAAA"' in read["html"]
     assert set(read) == {"html"}
+
+
+def test_nothing_in_a_page_leads_out_of_it(tmp_path) -> None:
+    html = (
+        "<base href=https://example.com/><meta http-equiv=refresh content=0>"
+        "<a HREF=https://example.com/1>one</a><map><area href='/2'></map>"
+        "<svg><a xlink:href='/3'><set attributeName=href to=/4 /></a></svg>"
+        "<script>go()</script>"
+    )
+    data = b"From: a@b.c\r\nContent-Type: text/html\r\n\r\n" + html.encode()
+    shown = _read(tmp_path, "eml", data)["html"].removeprefix(message_worker._HEAD)
+    assert "one" in shown
+    for gone in ("example.com", "/2", "/3", "/4", "refresh", "script"):
+        assert gone not in shown
 
 
 def test_a_file_too_large_or_not_what_it_says_is_not_shown(tmp_path) -> None:

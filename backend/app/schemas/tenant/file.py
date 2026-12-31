@@ -10,7 +10,7 @@ from typing import (
 
 from pydantic import ConfigDict, Field, computed_field
 
-from app.core.file_types import FileKind, FileType, spec_of
+from app.core.file_types import FileKind, FileType, spec_of, type_of_media
 from app.core.identity_boundary import UPLOAD_PATH
 from app.schemas.base import LexicalState, RawTextStr, SanitizedBaseModel
 from app.schemas.platform.user import UserPublic
@@ -239,6 +239,12 @@ class FileVersionRead(CreatedByRead):
     """``null`` for a version a plug-in acting as its community uploaded."""
     is_current: bool = False
     """Whether it is the file's current version."""
+
+    @computed_field
+    @property
+    def file_type(self) -> FileType:
+        """Its own format, which an older version may not share with the file."""
+        return type_of_media(self.file_content_type)
 
 
 def smart_link_url(file: Any) -> str | None:

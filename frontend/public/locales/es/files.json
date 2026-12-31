@@ -338,7 +338,7 @@
     "to": "Para",
     "cc": "Cc",
     "sent": "Enviado",
-    "attachmentsInDownload": "Descarga el archivo para abrirlos.",
+    "attachmentsInDownload": "Descarga el correo para abrir los archivos adjuntos.",
     "nothingLoaded": "Los enlaces y scripts están desactivados y las imágenes de internet no se cargan.",
     "openNewTab": "Abrir en nueva pestaña",
     "download": "Descargar",

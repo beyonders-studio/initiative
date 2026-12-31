@@ -1,10 +1,9 @@
-import { Paperclip } from "lucide-react";
+import { Loader2, Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useFilePreview } from "@/hooks/useFiles";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { formatDateTime } from "@/ui/lib/formatDate";
-import { StatusMessage } from "@/ui/status-message";
 
 /** What a saved email or web page shows. The page is whatever the file says,
  *  so its frame runs no scripts, and the page itself names what it may load:
@@ -28,7 +27,17 @@ export const MessagePreview = ({
       </p>
     );
   }
-  if (!data) return <StatusMessage />;
+  if (!data) {
+    return (
+      <p
+        role="status"
+        className="flex items-center justify-center gap-2 p-6 text-muted-foreground text-sm"
+      >
+        <Loader2 className="h-4 w-4 animate-spin" />
+        {t("viewer.loading")}
+      </p>
+    );
+  }
 
   const facts = [
     [t("viewer.from"), data.sender],

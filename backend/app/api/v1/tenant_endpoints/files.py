@@ -714,12 +714,14 @@ async def upload_file_version(
         )
     # A new version keeps the kind of the one it replaces: a picture stays a
     # picture, though a PNG may become a JPEG. One uploaded before its format had
-    # a type takes the kind its name says now.
+    # a type was kept as what its bytes read as, and takes the kind its name
+    # says now.
     kinds = {spec_of(file.file_type).kind}
     current = file.current_version
-    named_type = type_of_name(current.original_filename) if current else None
-    if named_type is not None:
-        kinds.add(spec_of(named_type).kind)
+    if current and (named_type := type_of_name(current.original_filename)):
+        named = spec_of(named_type)
+        if current.file_content_type in named.media_types + named.containers:
+            kinds.add(named.kind)
     stored = await _store_file(
         session,
         guild_context,

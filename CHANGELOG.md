@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
   ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)
+- **Read saved emails and web pages.** Upload a `.eml`, `.emlx`, `.msg`, `.mht` or `.webarchive` file and it shows on its page, an email with who sent it, when, and what was attached. Scripts and pictures from the internet stay off.
+
+  ![A saved email open on its page: its subject, who it is from and to, when it was sent and an attached menu, above its text and picture](docs/images/releases/saved-email.webp)
 - **Comments come with your files.** Convert a Word, OpenDocument or Pages file, and its comments and replies arrive on their words, with who wrote them and when. The dialog asks which member each name is, and every comment says which file it came from.
 - **Snap pictures to each other.** In a document, a picture or shape you drag lines up with the page, its margins and the others around it, evenly spaced, rotated ones included. Turn it off with **View › Snap to objects**, or hold **Alt**.
 - **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
@@ -29,11 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Distance from text.** **Format** sets how much space a picture or shape keeps from the text around it. PDF and Word files keep it, and it comes in from Word.
 
   ![A sign on a line of its own between two lines of text, with its distances from the text in the Format panel](docs/images/releases/distance-from-text.webp)
+- **Email and Web page file types.** **Filter by type** has both. Mailboxes (`.mbox`, `.pst`) are **Email**, to download, and HTML files move from **Text** to **Web page**.
 - **Export your community's audit log.** Superadmins pick a start, an end and CSV or JSON Lines under **Community Settings** › **Data**, and get an email with a link when the file is ready. **Server operators:** it needs [a second container](https://docs.initiativepm.app/en/running-a-server/audit-log-export/) that reads your log store, and is off until you set `AUDIT_EXPORT_ENABLED`.
 
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
-- **Read saved emails and web pages.** Upload a `.eml`, `.emlx`, `.msg`, `.mht` or `.webarchive` file and it shows on its page, an email with who sent it, when, and what was attached. Scripts and pictures from the internet stay off.
-- **Email and Web page file types.** **Filter by type** has both. Mailboxes (`.mbox`, `.pst`) are **Email**, to download, and HTML files move from **Text** to **Web page**.
 
 ### Changed
 

@@ -10355,6 +10355,8 @@ export interface FileVersionRead {
   created_at: string;
   /** Whether it is the file's current version. */
   is_current: boolean;
+  /** Its own format, which an older version may not share with the file. */
+  readonly file_type: FileType;
 }
 
 /**

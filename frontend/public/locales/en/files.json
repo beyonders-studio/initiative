@@ -338,7 +338,7 @@
     "to": "To",
     "cc": "Cc",
     "sent": "Sent",
-    "attachmentsInDownload": "Download the file to open them.",
+    "attachmentsInDownload": "Download the email to open attachments.",
     "nothingLoaded": "Links and scripts are off, and pictures from the internet aren't loaded.",
     "openNewTab": "Open in new tab",
     "download": "Download",

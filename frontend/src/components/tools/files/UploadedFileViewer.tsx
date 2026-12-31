@@ -506,7 +506,7 @@ export const UploadedFileViewer = ({
               )}
             </div>
           </div>
-        ) : PREVIEWED.has(fileType) && selectedVersion ? (
+        ) : selectedVersion && PREVIEWED.has(selectedVersion.file_type) ? (
           <MessagePreview
             fileId={fileId}
             versionId={selectedVersion.id}
