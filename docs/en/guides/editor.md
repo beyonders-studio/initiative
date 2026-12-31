@@ -407,7 +407,7 @@ Everything in **View** is for your eyes only, except clearing a page's [guides](
 | Choose | To see |
 |---|---|
 | **Layout** | The document on its pages, text across the whole window (**Web layout**), a narrow column for reading (**Read mode**), or its [Markdown source](#see-a-page-as-markdown) |
-| **Ruler** | Rulers above and beside each page, in **Page layout** |
+| **Ruler** | A ruler above the text, in **Page layout** and **Web layout**, and one beside each page in **Page layout** |
 | **Page grid** | Evenly spaced lines over each page, in **Page layout**. [Pictures and shapes line up with them](#line-things-up-on-a-grid). |
 | **Guides** | The [guides](#guides) people put on the pages |
 | **Snap to objects** | Pictures and shapes [line up with each other](#line-up) as you drag them |

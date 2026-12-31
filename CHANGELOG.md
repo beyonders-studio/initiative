@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
 - **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.
 - **Smart chips print current values.** A PDF, Word or Markdown copy of a document or wiki shows each smart chip, `#` link and embed's chosen details as they are when you export it.
-- **A ruler beside the page.** **View › Ruler** shows one above and one beside each page, in **Page layout** only.
+- **Rulers for documents.** **View › Ruler** shows one above the text in **Page layout** and **Web layout**, and one beside each page in **Page layout**.
 - **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
 - **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
 

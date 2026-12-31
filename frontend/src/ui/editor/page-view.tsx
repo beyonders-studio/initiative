@@ -541,6 +541,11 @@ export function PageSheet({
 
 const RULER_HEIGHT = 20;
 
+/** Whether the text can have a ruler over it: on a page, or across the width
+ *  there is, where there is the width for one. */
+export const takesRuler = ({ layout, source, narrow }: PageView) =>
+  layout !== "read" && !source && !narrow;
+
 /** Where the sheet is across the ruler, as it is scrolled and resized. */
 const usePlace = (sheet: HTMLElement | null, ruler: HTMLElement | null) => {
   const [place, setPlace] = useState({ left: 0, width: 0 });
@@ -554,8 +559,9 @@ const usePlace = (sheet: HTMLElement | null, ruler: HTMLElement | null) => {
       );
     };
     const observer = new ResizeObserver(measure);
-    for (const element of [sheet, ruler]) observer.observe(element);
     const { parentElement } = sheet;
+    // What it is centered in moves it without changing its size.
+    for (const element of [sheet, ruler, parentElement]) if (element) observer.observe(element);
     parentElement?.addEventListener("scroll", measure);
     return () => {
       observer.disconnect();
@@ -626,8 +632,8 @@ function RulerMarks({
   );
 }
 
-/** Word's ruler, over the page. A guide across the page is pulled out of it,
- *  and one down the page out of the ruler beside each page (`PageSheet`). */
+/** Word's ruler, over the text. On a page, a guide across it is pulled out of
+ *  this one, and one down it out of the ruler beside each page (`PageSheet`). */
 export function Ruler({
   view,
   sheet,
@@ -639,22 +645,22 @@ export function Ruler({
 }) {
   const [ruler, setRuler] = useState<HTMLElement | null>(null);
   const { left, width } = usePlace(sheet, ruler);
-  const { margins, scale } = view;
+  const { layout, margins, scale } = view;
+  const onPage = layout === "page";
+  // A guide is kept by its page.
+  const pulls = onPage && headers.enabled;
   return (
     <div
       ref={setRuler}
       aria-hidden
-      className={cn(
-        "h-5 touch-none overflow-hidden border-t",
-        headers.enabled && "cursor-row-resize"
-      )}
-      onPointerDown={(event) => headers.enabled && pullGuide(event, "horz", sheet, view, headers)}
+      className={cn("h-5 overflow-hidden border-t", pulls && "cursor-row-resize touch-none")}
+      onPointerDown={(event) => pulls && pullGuide(event, "horz", sheet, view, headers)}
     >
       <div className="relative" style={{ left }}>
         <RulerMarks
           length={width}
-          start={margins.left * PX_PER_TWIP * scale}
-          end={width - margins.right * PX_PER_TWIP * scale}
+          start={onPage ? margins.left * PX_PER_TWIP * scale : 0}
+          end={onPage ? width - margins.right * PX_PER_TWIP * scale : width}
           scale={scale}
         />
       </div>

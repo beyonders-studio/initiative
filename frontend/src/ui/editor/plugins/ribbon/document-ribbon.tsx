@@ -35,7 +35,7 @@ import { $getPageSetup, $setGuides } from "@/ui/editor/extensions/page-setup-ext
 import { $selectedTable } from "@/ui/editor/extensions/table-commands-extension";
 import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
 import { useGridSpacings } from "@/ui/editor/page-grid";
-import { PAGE_LAYOUTS, type PageView, Ruler, ZOOM_LIMITS } from "@/ui/editor/page-view";
+import { PAGE_LAYOUTS, type PageView, Ruler, takesRuler, ZOOM_LIMITS } from "@/ui/editor/page-view";
 import { type ReadImport, useImportFile } from "@/ui/editor/plugins/actions/import-export-plugin";
 import { toggleMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { SUPPORT_SPEECH_RECOGNITION } from "@/ui/editor/plugins/actions/speech-to-text-plugin";
@@ -255,7 +255,7 @@ const ViewEntries = ({
     <>
       <LayoutSubmenu view={view} toggleSource={toggleSource} />
       <DropdownMenuSeparator />
-      {view.narrow || view.layout !== "page" ? null : (
+      {takesRuler(view) ? (
         <DropdownMenuCheckboxItem
           checked={view.ruler}
           onCheckedChange={(ruler) => view.show({ ruler })}
@@ -263,7 +263,7 @@ const ViewEntries = ({
           <RulerIcon className="size-4" />
           {t("view.ruler")}
         </DropdownMenuCheckboxItem>
-      )}
+      ) : null}
       {view.layout === "page" ? (
         <>
           <GridSubmenu view={view} />
@@ -598,7 +598,7 @@ export function DocumentRibbon({
         }
       />
       {writing ? <ReplaceBar find={find} onLeave={focusText} /> : null}
-      {view.ruler && !view.narrow && view.layout === "page" ? (
+      {view.ruler && takesRuler(view) ? (
         <Ruler view={view} sheet={sheet} headers={headers} />
       ) : null}
     </>
