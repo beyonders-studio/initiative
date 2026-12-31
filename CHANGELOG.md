@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Tags don't disappear.** Everyone in a community sees its tags, and everyone in an initiative sees that initiative's, even when what a tag is on is private or in the trash. A required tag is asked of every member, where a hidden one was skipped.
+- **An initiative's tags stay in it.** Search no longer shows an initiative's tags to people outside it.
 - **Daily backups on PostgreSQL 19.** The Docker image's daily database backup no longer fails with a version mismatch.
 - **Toolbars scroll under a finger.** On a phone, swiping a document's toolbar sideways no longer opens the menu your finger started on; a tap still opens it.
 - **Summaries of kept-in content stay in.** A document's export leaves out the picture of a summary whose item is in an initiative with **Keep content in this initiative** on, and prints its title.
@@ -159,8 +161,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Tags don't disappear.** Everyone in a community sees its tags, and everyone in an initiative sees that initiative's, even when what a tag is on is private or in the trash. A required tag is asked of every member, where a hidden one was skipped.
-- **An initiative's tags stay in it.** Search no longer shows an initiative's tags to people outside it.
 - **Jira fields arrive as properties.** A Jira project's fields come in as the new project's own **Properties**, not as fields of the whole initiative.
 - **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
 - **Invite links from the apps open.** An invite link made in the desktop or mobile app starts with your server's address, where it started with `capacitor://` and opened nothing.
