@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import { ActorKind, FileType, type FileVersionRead } from "@/api/generated/initiativeAPI.schemas";
+import type { PlanPerson } from "@/components/imports/ImportPeopleStep";
 
 // Avoid pulling in the real react-pdf (pdf.js worker) during tests.
 vi.mock("react-pdf", () => ({
@@ -33,11 +34,13 @@ vi.mock("@/lib/videoFrame", () => ({
   },
 }));
 let mockVersions: FileVersionRead[] = [];
+let mockPeople: PlanPerson[] = [];
 
 vi.mock("@/hooks/useFiles", () => ({
   useFileVersions: () => ({ data: mockVersions }),
   usePutVideoThumbnail: () => ({ mutate: putThumbnail }),
   useConvertFile: () => ({ mutate: convertMutate, isPending: false }),
+  useFileConversion: () => ({ data: { people: mockPeople }, isFetching: false }),
   useUploadFileVersion: () => ({ mutateAsync: vi.fn() }),
 }));
 
@@ -63,6 +66,7 @@ const renderViewer = (props: Partial<Parameters<typeof UploadedFileViewer>[0]> =
     <UploadedFileViewer
       fileId={5}
       communityId={7}
+      initiativeId={3}
       fileUrl="/uploads/doc.pdf"
       contentType="application/pdf"
       originalFilename="doc.pdf"
@@ -219,6 +223,7 @@ describe("UploadedFileViewer cards", () => {
 describe("UploadedFileViewer convert to edit", () => {
   beforeEach(() => {
     mockVersions = [];
+    mockPeople = [];
     convertMutate.mockReset();
   });
 
@@ -236,7 +241,33 @@ describe("UploadedFileViewer convert to edit", () => {
     expect(await screen.findByText(/its rows and columns as one sheet/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Convert" }));
 
-    expect(convertMutate).toHaveBeenCalledWith(5);
+    expect(convertMutate).toHaveBeenCalledWith({ fileId: 5, people: {} });
+    expect(screen.queryByText("Who wrote its comments?")).not.toBeInTheDocument();
+  });
+
+  it("asks who a document's comments are by, afresh each time, and sends who was suggested", async () => {
+    mockPeople = [
+      { handle: "Ann", comment_count: 2, suggested_user_id: 9 },
+      { handle: "Bo", comment_count: 1, suggested_user_id: null },
+    ];
+    renderViewer({
+      contentType: "application/octet-stream",
+      originalFilename: "minutes.docx",
+      fileType: FileType.docx,
+      convertsTo: FileType.lexical,
+      canEdit: true,
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(await screen.findByText("Who wrote its comments?")).toBeInTheDocument();
+    expect(screen.getByText("Bo")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("combobox", { name: "Who Ann is here" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Clear" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Convert" }));
+
+    expect(convertMutate).toHaveBeenCalledWith({ fileId: 5, people: { Ann: 9 } });
   });
 
   it("offers nothing to somebody who can only read the file", () => {

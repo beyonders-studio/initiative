@@ -1065,10 +1065,16 @@ def set_config_holders() -> tuple[str, ...]:
     """Who holds ``set_config``: the logins (``pg_dump`` calls it as it
     connects), the shared floors but the query surface's, and the billing
     role, which inherits none."""
-    return (
-        *(role.name for role in every_login()),
-        *sorted(role_name(role) for role in SHARED_ROLES - NO_SET_CONFIG_ROLES),
-        role_name("initiative_billing"),
+    # The exporter's role is a login and a shared one, and is named once: its
+    # callers count these against the catalog.
+    return tuple(
+        dict.fromkeys(
+            (
+                *(role.name for role in every_login()),
+                *sorted(role_name(role) for role in SHARED_ROLES - NO_SET_CONFIG_ROLES),
+                role_name("initiative_billing"),
+            )
+        )
     )
 
 

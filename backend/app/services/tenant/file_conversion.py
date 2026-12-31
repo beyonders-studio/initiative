@@ -24,7 +24,8 @@ import asyncio
 import io
 import json
 import zipfile
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -39,10 +40,18 @@ from app.core.editor_nodes import nodes_in
 from app.core.file_types import FileType, spec_of
 from app.core.messages import FileMessages
 from app.core.tools import Tool
-from app.models.tenant.comment import QUOTE_LENGTH
+from app.core.user_display import display_name, handle_of
+from app.db import gucs
+from app.db.query import ids_in
+from app.db.session import raise_flag
+from app.models.platform.user_profile_view import MemberProfile
+from app.models.tenant.comment import IMPORTED_FROM_LENGTH, QUOTE_LENGTH
 from app.models.tenant.file import File, FileVersion
+from app.models.tenant.initiative import InitiativeMember
+from app.schemas.tenant.import_job import BackupPlanPerson
 from app.services import editor_engine, storage_config
 from app.services.import_engine.comments import ImportedComment, write_comments
+from app.services.import_engine.common import handle_key
 from app.services.import_engine.confluence_storage import storage_to_lexical
 from app.services.import_engine.engine import read_payload
 from app.services.tenant import (
@@ -59,6 +68,9 @@ from app.services.tenant.files import normalize_file_content
 #: The largest uploaded file converted: the largest a single upload of one is.
 MAX_CONVERT_BYTES = attachments.MAX_FILE_SIZE
 
+#: The types read by :mod:`document_import`, which bring their comments.
+_WITH_COMMENTS = (FileType.docx, FileType.odt, FileType.pages)
+
 
 @dataclass(frozen=True)
 class _Picture:
@@ -73,26 +85,11 @@ def _refuse(code: int, detail: str) -> HTTPException:
     return HTTPException(status_code=code, detail=detail)
 
 
-async def convert(
-    session: AsyncSession, guild_id: int, file: File, user_id: int
-) -> tuple[list[FileVersion], list[str]]:
-    """Make ``file`` the type it converts to, from its current version, and
-    delete its versions. Returns the deleted versions and the URLs of the
-    pictures it stored. Its comments are written by ``user_id``, under the names
-    the file gives. The caller commits, then releases the versions' files
-    (:func:`file_versions.release_files`); if the commit fails, it takes the
-    pictures back (:func:`file_versions.discard_orphans`)."""
-    # One conversion at a time, read fresh once it holds the lock, so two
-    # cannot both read the version the first one deletes.
-    await session.exec(
-        select(File)
-        .where(File.id == file.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    spec = spec_of(file.file_type)
-    version = file.current_version
-    if spec.converts_to is None or version is None:
+async def _uploaded(guild_id: int, file: File) -> tuple[FileType, FileVersion, bytes]:
+    """The type ``file`` converts to, the version it does from, and what that holds. Refused where the
+    file doesn't convert, or can't be read."""
+    target, version = spec_of(file.file_type).converts_to, file.current_version
+    if target is None or version is None:
         raise _refuse(status.HTTP_400_BAD_REQUEST, FileMessages.NOT_CONVERTIBLE)
     if (version.file_size or 0) > MAX_CONVERT_BYTES:
         raise _refuse(
@@ -105,10 +102,97 @@ async def convert(
 
     if file.file_type in (FileType.pages, FileType.numbers) and _locked(data):
         raise _refuse(status.HTTP_400_BAD_REQUEST, FileMessages.PASSWORD_PROTECTED)
+    return target, version, data
 
+
+async def comment_people(
+    session: AsyncSession, guild_id: int, file: File
+) -> list[BackupPlanPerson]:
+    """Everybody whose comments converting ``file`` would bring, by the name the
+    file gives them, most comments first. A name that is exactly one member of
+    the initiative's suggests that member, for a person to confirm."""
+    if file.file_type not in _WITH_COMMENTS:
+        return []
+    _, _, data = await _uploaded(guild_id, file)
+    read = await asyncio.to_thread(document_import.read_document, file.file_type, data)
+    names: dict[str, str] = {}
+    counts: Counter[str] = Counter()
+    for conversation in read.comments:
+        for said in conversation.said:
+            if said.author:
+                names.setdefault(handle_key(said.author), said.author)
+                counts[handle_key(said.author)] += 1
+    if not names:
+        return []
+    known: dict[str, set[int]] = {}
+    for member in await session.exec(
+        select(MemberProfile)
+        .join(InitiativeMember, InitiativeMember.user_id == MemberProfile.id)
+        .where(InitiativeMember.initiative_id == file.initiative_id)
+    ):
+        for name in (display_name(member), handle_of(member)):
+            if handle_key(name) in names:
+                known.setdefault(handle_key(name), set()).add(member.id)
+    return [
+        BackupPlanPerson(
+            handle=names[key],
+            comment_count=count,
+            suggested_user_id=next(iter(known[key]))
+            if len(known.get(key, ())) == 1
+            else None,
+        )
+        for key, count in counts.most_common()
+    ]
+
+
+async def _matched(
+    session: AsyncSession, file: File, people: Mapping[str, int]
+) -> dict[str, int]:
+    """``people`` who are members of the file's initiative now, by the name the
+    file gives each."""
+    if not people:
+        return {}
+    members = set(
+        await session.exec(
+            select(InitiativeMember.user_id).where(
+                InitiativeMember.initiative_id == file.initiative_id,
+                ids_in(InitiativeMember.user_id, set(people.values())),
+            )
+        )
+    )
+    return {
+        handle_key(name): user_id
+        for name, user_id in people.items()
+        if user_id in members
+    }
+
+
+async def convert(
+    session: AsyncSession,
+    guild_id: int,
+    file: File,
+    user_id: int,
+    people: Mapping[str, int],
+) -> tuple[list[FileVersion], list[str]]:
+    """Make ``file`` the type it converts to, from its current version, and
+    delete its versions. Returns the deleted versions and the URLs of the
+    pictures it stored. Its comments are by the member ``people`` says each name
+    is, and otherwise written by ``user_id`` under the name the file gives. The
+    caller commits, then releases the versions' files
+    (:func:`file_versions.release_files`); if the commit fails, it takes the
+    pictures back (:func:`file_versions.discard_orphans`)."""
+    # One conversion at a time, read fresh once it holds the lock, so two
+    # cannot both read the version the first one deletes.
+    await session.exec(
+        select(File)
+        .where(File.id == file.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    target, version, data = await _uploaded(guild_id, file)
     stem = Path(version.original_filename or file.name).stem or file.name
     content, pictures, comments = await _content(
-        spec.converts_to, file.file_type, data, stem, guild_id
+        target, file.file_type, data, stem, guild_id
     )
     if len(json.dumps(content)) > DOCUMENT_MAX_REQUEST_BYTES:
         raise _refuse(
@@ -143,7 +227,7 @@ async def convert(
         await session.flush()
         for gone in versions:
             await session.delete(gone)
-        file.file_type = spec.converts_to
+        file.file_type = target
         file.content = content
         file.yjs_state = None
         if comments:
@@ -155,6 +239,8 @@ async def convert(
             file.content = await body_states.saved_content(
                 body_states.LEXICAL, file.yjs_state, content
             )
+            # A comment keeps the author it was matched to, as an import's does.
+            await raise_flag(session, gucs.IMPORTING)
             await write_comments(
                 session,
                 subject_type=Tool.file.value,
@@ -163,9 +249,10 @@ async def convert(
                     comments, content, version.original_filename or file.name
                 ),
                 context=None,
-                member_handles={},
+                member_handles=await _matched(session, file, people),
                 importer_id=user_id,
             )
+            await raise_flag(session, gucs.IMPORTING, False)
         file.updated_at = datetime.now(UTC)
         session.add(file)
     except BaseException:
@@ -211,7 +298,7 @@ async def _content(
             [],
             [],
         )
-    if source in (FileType.docx, FileType.odt, FileType.pages):
+    if source in _WITH_COMMENTS:
         content, pictures, comments = await asyncio.to_thread(
             _document, source, data, guild_id
         )
@@ -317,7 +404,9 @@ def _imported(
             first = index == 0
             yield ImportedComment(
                 body=said.body,
+                author_handle=said.author or None,
                 author_name=said.author or filename,
+                imported_from=filename[:IMPORTED_FROM_LENGTH],
                 created_at=said.at,
                 external_ref=mark if first else None,
                 reply_to_ref=None if first else mark,

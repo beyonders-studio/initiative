@@ -2212,8 +2212,11 @@ export const AuditExportFormat = {
  * The entries to export, and as what.
  */
 export interface AuditExportCreate {
+  /** The earliest entry to include. */
   starts_at: string;
+  /** Entries before this time are included. */
   ends_at: string;
+  /** `csv` for one row per entry, `jsonl` for one JSON object per line. */
   format?: AuditExportFormat;
 }
 
@@ -2234,14 +2237,20 @@ export const AuditExportStatus = {
 export interface AuditExportRead {
   /** Its id. */
   id: string;
+  /** The superadmin who asked, and the only one who can download it. */
   requested_by_id: number;
   starts_at: string;
   ends_at: string;
   format: AuditExportFormat;
+  /**
+   * How it is going. A `ready` one has been emailed to whoever asked; a
+   * `refused` one asked with a role or an address that was too new.
+   */
   status: AuditExportStatus;
   /** When it was made. */
   created_at: string;
   finished_at?: string | null;
+  /** When its file is deleted. */
   expires_at?: string | null;
 }
 
@@ -2249,8 +2258,11 @@ export interface AuditExportRead {
  * Whether a community can export its audit log, and how its last one went.
  */
 export interface AuditExportState {
+  /** Whether this server exports audit logs at all. */
   offered: boolean;
+  /** Whether the community's plan includes it. */
   included: boolean;
+  /** The export asked for most recently. */
   latest?: AuditExportRead | null;
 }
 
@@ -2409,6 +2421,27 @@ export interface BackupEstimate {
    * it, such an export is refused.
    */
   delivery_available?: boolean;
+}
+
+/**
+ * One name an archive or a file quotes, and our best guess at who that is
+ * here.
+ *
+ * ``suggested_user_id`` is filled only by an **exact** match: an archive's
+ * handle against the community's members, or the name on a file's comments
+ * against the display names and handles of its initiative's members, where
+ * it is one member's alone. Anything looser is left empty on purpose: a
+ * display name that looks similar is how one person's words end up under
+ * another person's face, and the wizard is asking precisely so that nobody
+ * has to guess.
+ */
+export interface BackupPlanPerson {
+  handle: string;
+  /** Its name. */
+  name?: string | null;
+  /** How many comments it has. */
+  comment_count?: number;
+  suggested_user_id?: number | null;
 }
 
 /**
@@ -4758,6 +4791,11 @@ export interface CommentRead {
    * for one written here.
    */
   imported_author_name: string | null;
+  /**
+   * The file it came from, by its name, for one a converted document brought;
+   * ``null`` for any other.
+   */
+  imported_from: string | null;
   /** The reactions to it, grouped by emoji. */
   reactions: ReactionGroup[];
   /** Whether the reader may delete this comment, which only its author can. */
@@ -9909,6 +9947,34 @@ export interface FieldCatalogResponse {
    * group (``property:<id>``).
    */
   groupings?: GroupingDescription[];
+}
+
+/**
+ * What converting an uploaded file asks first.
+ */
+export interface FileConversionRead {
+  /**
+   * Who said the comments it would bring, by the name the file gives each,
+   * with the member of the initiative it suggests that is.
+   */
+  people: BackupPlanPerson[];
+}
+
+/**
+ * The member of the file's initiative each name on its comments is. A name
+ * left out stays as the file has it.
+ */
+export type FileConvertPeople = { [key: string]: number };
+
+/**
+ * How to convert an uploaded file.
+ */
+export interface FileConvert {
+  /**
+   * The member of the file's initiative each name on its comments is. A name
+   * left out stays as the file has it.
+   */
+  people?: FileConvertPeople;
 }
 
 /**

@@ -29,6 +29,7 @@ export function buildComment(overrides: Partial<CommentRead> = {}): CommentRead 
     created_at: "2026-01-15T00:00:00.000Z",
     updated_at: null,
     imported_author_name: null,
+    imported_from: null,
     author: {
       id: 1,
       username: "comment-author",

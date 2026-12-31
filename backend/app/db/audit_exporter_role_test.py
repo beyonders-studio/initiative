@@ -7,6 +7,8 @@ from sqlalchemy.exc import DBAPIError
 from app.models.platform.audit_export import AuditExport
 from app.models.platform.guild import CommunityRole
 
+pytestmark = pytest.mark.always
+
 READS = {
     "audit_exports": set(AuditExport.__table__.columns.keys()),
     "guild_memberships": {"guild_id", "user_id", "role"},
