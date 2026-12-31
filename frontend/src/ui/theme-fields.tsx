@@ -7,8 +7,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
-import { DEFAULT_FONT_NAME, FONTS } from "@/ui/fonts";
-import type { BrandColorRole } from "@/ui/host";
+import { DEFAULT_FONT_NAME } from "@/ui/fonts";
+import { type BrandColorRole, host } from "@/ui/host";
 import { Label } from "@/ui/label";
 import { colorHex } from "@/ui/lib/colors";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
@@ -74,7 +74,7 @@ export const FontSelect = ({
     <SelectContent>
       {children}
       <SelectItem value={DEFAULT_FONT_NAME}>{DEFAULT_FONT_NAME}</SelectItem>
-      {FONTS.map((offered) => (
+      {host.fonts.map((offered) => (
         <SelectItem key={offered.name} value={offered.name} style={{ fontFamily: offered.family }}>
           {offered.name}
         </SelectItem>

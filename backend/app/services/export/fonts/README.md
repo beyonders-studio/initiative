@@ -7,7 +7,7 @@ the app's look. Licensed under the SIL Open Font License 1.1 (see
 
 **Arimo, Tinos, Cousine, Gelasio, Carlito and Caladea** — the open fonts the
 editor draws where a device lacks Arial, Times New Roman, Courier New, Georgia,
-Calibri and Cambria, with the same letter widths (`frontend/src/ui/fonts.ts`). A PDF draws text set in one of
+Calibri and Cambria, with the same letter widths (`app/core/fonts.py`). A PDF draws text set in one of
 those fonts, or a theme naming one, in its stand-in (`stand_ins` in
 `templates/_common.typ`). Each is licensed under the SIL Open Font License 1.1
 (see `OFL-<name>.txt`), from https://github.com/google/fonts (`ofl/<name>/`).

@@ -1010,6 +1010,40 @@
       }
     }
   ],
+  "fonts": [
+    {
+      "name": "Arial",
+      "family": "Arial, \"Arimo Variable\", sans-serif"
+    },
+    {
+      "name": "Calibri",
+      "family": "Calibri, Carlito, sans-serif"
+    },
+    {
+      "name": "Cambria",
+      "family": "Cambria, Caladea, serif"
+    },
+    {
+      "name": "Courier New",
+      "family": "\"Courier New\", Cousine, monospace"
+    },
+    {
+      "name": "Georgia",
+      "family": "Georgia, \"Gelasio Variable\", serif"
+    },
+    {
+      "name": "Times New Roman",
+      "family": "\"Times New Roman\", Tinos, serif"
+    },
+    {
+      "name": "Trebuchet MS",
+      "family": "\"Trebuchet MS\", \"Fira Sans\", sans-serif"
+    },
+    {
+      "name": "Verdana",
+      "family": "Verdana, \"DejaVu Sans\", sans-serif"
+    }
+  ],
   "trigger_word": "[\\w-]+(?:\\.[a-z0-9]+)?",
   "moved_kinds": ["counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"],
   "community_surfaces": {

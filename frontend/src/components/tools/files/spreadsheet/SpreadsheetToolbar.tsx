@@ -37,8 +37,8 @@ import {
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { type Find, ReplaceBar } from "@/ui/find-bar";
 import { FontSizePicker } from "@/ui/font-size-picker";
-import { DEFAULT_FONT_NAME, FONTS, fontOf } from "@/ui/fonts";
-import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+import { DEFAULT_FONT_NAME, fontOf } from "@/ui/fonts";
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
 import {
   type PageMenus,
   Ribbon,
@@ -325,7 +325,7 @@ export const SpreadsheetToolbar = ({
               </SelectItem>
             ))}
           <SelectItem value="default">{fontDefault}</SelectItem>
-          {FONTS.map((font) => (
+          {host.fonts.map((font) => (
             <SelectItem key={font.name} value={font.name} style={{ fontFamily: font.family }}>
               {font.name}
             </SelectItem>

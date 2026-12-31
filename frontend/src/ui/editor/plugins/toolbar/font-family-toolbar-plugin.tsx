@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { useApplyStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
-import { brandRoleOf, DEFAULT_FONT_NAME, FONTS, fontName } from "@/ui/fonts";
-import { BRAND_FONT_ROLES, brandFamily, useBrand } from "@/ui/host";
+import { brandRoleOf, DEFAULT_FONT_NAME, fontName } from "@/ui/fonts";
+import { BRAND_FONT_ROLES, brandFamily, host, useBrand } from "@/ui/host";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 import { themeFamily, useFileTheme } from "@/ui/theme";
 
@@ -85,7 +85,7 @@ export function FontFamilyToolbarPlugin() {
           </SelectItem>
         ))}
         <SelectItem value={DEFAULT}>{defaultLabel}</SelectItem>
-        {FONTS.map((font) => (
+        {host.fonts.map((font) => (
           <SelectItem key={font.name} value={font.family} style={{ fontFamily: font.family }}>
             {font.name}
           </SelectItem>

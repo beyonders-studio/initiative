@@ -28,6 +28,7 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
+from app.core.fonts import FONTS
 from app.core.search import SearchEntityType
 from app.schemas.color import preset_like
 from app.schemas.tenant.brand import is_font_name
@@ -1662,8 +1663,8 @@ def _text_style(element: _Element, *, filled: bool) -> dict[str, str]:
         )
     font = css.get("font-family", "").split(",")[0].strip().strip("\"'")
     if is_font_name(font) and not font.startswith("var("):
-        # Where a device lacks the font, the document's own.
-        style["font-family"] = f'"{font}", var(--theme-body)'
+        # Where a device lacks the font, its stand-in, or else the document's own.
+        style["font-family"] = FONTS.get(font, f'"{font}", var(--theme-body)')
     size = _px(css.get("font-size", ""))
     if size is not None and 1 <= size <= 400:
         style["font-size"] = f"{round(size, 2):g}px"
