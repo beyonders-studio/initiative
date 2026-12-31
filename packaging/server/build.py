@@ -98,7 +98,7 @@ def native_target(kind: str) -> str:
     )
     distro = release.get("ID", "").strip('"')
     version = release.get("VERSION_ID", "").strip('"')
-    expected = ("debian", "13", "3.13") if kind == "deb" else ("alpine", "3.24", "3.14")
+    expected = ("debian", "13", "3.13") if kind == "deb" else ("alpine", "3.25", "3.14")
     if distro != expected[0] or not (
         version == expected[1] or version.startswith(expected[1] + ".")
     ):
@@ -313,7 +313,7 @@ def apk_package(
         'pkgdesc="Initiative native server and web application"\n'
         'url="https://github.com/beyonders-studio/initiative"\narch="x86_64 aarch64"\n'
         'license="AGPL-3.0-only"\n'
-        'depends="python3>=3.14 python3<3.15 openrc libmagic gcompat libgcc libstdc++ ca-certificates postgresql18-client"\n'
+        'depends="python3>=3.14 python3<3.15 openrc libmagic gcompat libgcc libstdc++ ca-certificates postgresql19-client"\n'
         'options="!check !strip !tracedeps !py3compile"\n'
         f'install="{hooks}"\nsource="payload.tar.gz"\n'
         f'sha512sums="{checksum}  payload.tar.gz"\n'
@@ -328,7 +328,7 @@ def apk_package(
     command = ["abuild", "-d", "-m", "-P", str(work / "packages")]
     if os.geteuid() == 0:
         command.append("-F")
-    # Alpine 3.24's default "all" also creates a repository index, which
+    # Alpine 3.25's default "all" also creates a repository index, which
     # requires installing the signing key into the builder's global trust.
     # Run its normal packaging phases explicitly: rootpkg still validates,
     # assembles and signs the standalone APK; no repository is published here.

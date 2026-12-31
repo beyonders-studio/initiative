@@ -166,11 +166,11 @@ jobs:
           - format: apk
             arch: amd64
             runner: ubuntu-24.04
-            image: alpine:3.24
+            image: alpine:3.25
           - format: apk
             arch: arm64
             runner: ubuntu-24.04-arm
-            image: alpine:3.24
+            image: alpine:3.25
     name: Server ${{ matrix.format }} (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
