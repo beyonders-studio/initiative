@@ -108,7 +108,5 @@ def test_an_entry_names_members_and_not_staff():
 
 def test_the_exporter_loads_without_the_apps_settings():
     """It is given no ``SECRET_KEY``, so nothing it imports may ask for one."""
-    code = (
-        "import sys, app.audit_export.lines;sys.exit('app.core.config' in sys.modules)"
-    )
+    code = "import sys, app.audit_export.__main__, app.audit_export.server;sys.exit('app.core.config' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0

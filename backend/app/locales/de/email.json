@@ -677,5 +677,34 @@
       "title": "Für dich",
       "body": "<strong>{{sender}}</strong> hat dir etwas geschickt, um dessen Zugriff du bitten kannst: „{{note}}“"
     }
+  },
+  "auditExport": {
+    "ready": {
+      "subject": "Dein Export des Audit-Protokolls ist fertig",
+      "body": "Der Export des Audit-Protokolls für {{community}} ist fertig. Melde dich mit deinem eigenen Konto an, um ihn herunterzuladen. Der Link funktioniert bis {{expires}} UTC.",
+      "button": "Export öffnen"
+    },
+    "failed": {
+      "subject": "Dein Export des Audit-Protokolls wurde nicht fertig",
+      "body": "Der Export des Audit-Protokolls für {{community}} konnte nicht erstellt werden. Fordere ihn in den Einstellungen der Community erneut an."
+    },
+    "refused": {
+      "subject": "Dein Export des Audit-Protokolls wurde nicht erstellt",
+      "body": "Der Export des Audit-Protokolls für {{community}} wurde nicht erstellt. Deine Rolle als Superadmin und deine E-Mail-Adresse müssen beide mindestens 3 Tage alt sein, und der Tarif der Community muss den Export enthalten."
+    },
+    "made": {
+      "subject": "Das Audit-Protokoll von {{community}} wurde exportiert",
+      "body": "{{who}} hat das Audit-Protokoll von {{community}} exportiert, von {{starts}} bis {{ends}} UTC. Wenn du das nicht erwartet hast, prüfe, wer die Superadmins deiner Community sind."
+    },
+    "page": {
+      "title": "Export des Audit-Protokolls",
+      "ready": "Das Audit-Protokoll von {{community}}. Du kannst es bis {{expires}} UTC herunterladen.",
+      "download": "Herunterladen",
+      "signIn": "Melde dich als die Person an, die diesen Export angefordert hat, um ihn herunterzuladen.",
+      "signInButton": "Anmelden",
+      "refused": "Dieser Export gehört zu einem anderen Konto, oder du bist kein Superadmin der Community mehr. Der Link funktioniert weiterhin für die Person, die ihn angefordert hat.",
+      "gone": "Dieser Export ist nicht mehr verfügbar. Du kannst in den Einstellungen deiner Community einen neuen anfordern.",
+      "home": "Initiative öffnen"
+    }
   }
 }
