@@ -27,6 +27,8 @@ import { Button } from "@/ui/button";
 import { Combobox } from "@/ui/combobox";
 import { parseTimeFormat, TIME_FORMAT_PREFERENCES } from "@/ui/host";
 import { Input } from "@/ui/input";
+import { Label } from "@/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
@@ -47,6 +49,8 @@ const THEME_CHOICES = [
   { value: "light", icon: Sun, labelKey: "nav:themeLight" },
   { value: "dark", icon: Moon, labelKey: "nav:themeDark" },
 ] as const;
+
+const UNITS_CHOICES = ["auto", "metric", "imperial"] as const;
 
 const RECENT_TABS_LIMIT_MIN = 1;
 const RECENT_TABS_LIMIT_MAX = 100;
@@ -69,7 +73,7 @@ const LANGUAGE_OPTIONS = [
 const prefsOf = (user: UserRead) => ({
   week_starts_on: user.week_starts_on ?? 0,
   time_format: parseTimeFormat(user.time_format),
-  metric_units: user.metric_units,
+  units: user.units,
   recent_tabs_limit: user.recent_tabs_limit ?? RECENT_TABS_LIMIT_DEFAULT,
   color_theme: user.color_theme ?? "kobold",
   locale: user.locale ?? "en",
@@ -161,6 +165,8 @@ export const InterfacePage = ({ user, acceptUser }: UserSettingsInterfacePagePro
         ...Object.fromEntries(
           Object.keys(variables).map((key) => [key, saved[key as keyof UserRead]])
         ),
+        // Worked out from the units and the time zone, so either can change it.
+        metric_units: saved.metric_units,
       });
       dropPrefs(variables);
     },
@@ -315,15 +321,25 @@ export const InterfacePage = ({ user, acceptUser }: UserSettingsInterfacePagePro
         </SettingsRow>
 
         <SettingsRow
-          label={t("interface.metricUnits.label")}
-          description={t("interface.metricUnits.description")}
-        >
-          <Switch
-            checked={prefs.metric_units}
-            onCheckedChange={(next) => savePrefs({ metric_units: next })}
-            disabled={pending}
-          />
-        </SettingsRow>
+          label={t("interface.units.label")}
+          description={t("interface.units.description")}
+          action={
+            <RadioGroup
+              value={prefs.units}
+              onValueChange={(next) => savePrefs({ units: next as InterfacePrefs["units"] })}
+              disabled={pending}
+              aria-label={t("interface.units.label")}
+              className="flex flex-wrap gap-4"
+            >
+              {UNITS_CHOICES.map((value) => (
+                <div key={value} className="flex items-center gap-2">
+                  <RadioGroupItem id={`units-${value}`} value={value} />
+                  <Label htmlFor={`units-${value}`}>{t(`interface.units.options.${value}`)}</Label>
+                </div>
+              ))}
+            </RadioGroup>
+          }
+        />
       </SettingsSection>
 
       <SettingsSection

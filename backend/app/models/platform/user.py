@@ -19,6 +19,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Enum as SQLEnum
 from sqlmodel import Field, Relationship, SQLModel
 
+from app.core.user_input_validators import zone_is_metric
+
 if TYPE_CHECKING:  # pragma: no cover
     from app.models.platform.guild import GuildMembership
 
@@ -305,12 +307,21 @@ class User(SQLModel, table=True):
         default="system",
         sa_column=Column(String(16), nullable=False, server_default="system"),
     )
-    #: Measurements read in centimeters and new pages are A4, rather than
-    #: inches and US Letter.
-    metric_units: bool = Field(
-        default=False,
-        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    #: ``metric``, ``imperial``, or ``auto`` to go by ``timezone``. Read the
+    #: answer from ``metric_units``.
+    units: str = Field(
+        default="auto",
+        sa_column=Column(String(16), nullable=False, server_default="auto"),
     )
+
+    @property
+    def metric_units(self) -> bool:
+        """Whether this person reads centimeters and A4 rather than inches and
+        US Letter. What they chose holds wherever they are."""
+        if self.units == "auto":
+            return zone_is_metric(self.timezone)
+        return self.units == "metric"
+
     # How many recently-opened items the header tabs bar keeps and shows for
     # this user, across all entity types and guilds. Drives both the display
     # count and how many each guild keeps (app.services.tenant.personal_items).

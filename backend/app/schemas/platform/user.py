@@ -658,6 +658,9 @@ class AccountTimeOutRead(SanitizedBaseModel):
     """The account's most recent appeal, which it follows on this screen."""
 
 
+Units = Literal["auto", "metric", "imperial"]
+
+
 class UserRead(SanitizedBaseModel):
     model_config = ConfigDict(
         from_attributes=True, json_schema_serialization_defaults_required=True
@@ -701,8 +704,11 @@ class UserRead(SanitizedBaseModel):
     week_starts_on: int = 0
     time_format: str = "system"
     """``system`` to follow the browser, ``12`` or ``24``."""
+    units: Units = "auto"
+    """What the account chose; ``auto`` goes by its ``timezone``."""
     metric_units: bool = False
-    """Centimeters and A4 paper, rather than inches and US Letter."""
+    """What ``units`` comes to: centimeters and A4 paper, rather than inches and US
+    Letter."""
     recent_tabs_limit: int = 20
     count_toward_engagement_ranking: bool = True
     timezone: str = "UTC"
@@ -883,7 +889,7 @@ class UserSelfUpdate(SanitizedBaseModel):
     """Everything they wear, replaced as a whole."""
     week_starts_on: int | None = None
     time_format: str | None = None
-    metric_units: bool | None = None
+    units: Units | None = None
     recent_tabs_limit: int | None = Field(default=None, ge=1, le=100)
     count_toward_engagement_ranking: bool | None = None
     timezone: str | None = None
