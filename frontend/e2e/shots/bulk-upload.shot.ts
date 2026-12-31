@@ -59,6 +59,7 @@ test("bulk upload", async ({ page }) => {
   await (await chooser).setFiles(handouts());
   await expect(dialog.getByText("5 files", { exact: true })).toBeVisible();
 
+  await dialog.getByRole("button", { name: "Advanced options" }).click();
   await dialog.getByRole("combobox", { name: "Thing" }).click();
   await page.keyboard.type("Barovia Arc");
   await page
