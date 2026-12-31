@@ -162,7 +162,7 @@ async def test_an_account_reads_and_changes_its_own_settings(
 
     preferences = [
         ("time_format", "system", ("12", "system", "24")),
-        ("metric_units", False, (True, False)),
+        ("units", "auto", ("metric", "imperial", "auto")),
         (
             "task_completion_visual_feedback",
             "none",
@@ -197,9 +197,18 @@ async def test_an_account_reads_and_changes_its_own_settings(
         )
         assert response.json()[field] == values[-1], field
 
+    # A choice of units holds in any zone, and ``auto`` goes by the zone.
+    for zone, by_zone in (("Europe/Berlin", True), ("America/New_York", False)):
+        for units, metric in (("metric", True), ("imperial", False), ("auto", by_zone)):
+            response = await client.patch(
+                "/api/v1/me", headers=a.headers, json={"timezone": zone, "units": units}
+            )
+            assert response.json()["metric_units"] is metric, (zone, units)
+
     for payload, accepted, in_detail in (
         ({"timezone": "Invalid/Timezone"}, (400,), "timezone"),
         ({"week_starts_on": 7}, (400, 422), None),
+        ({"units": "cubits"}, (422,), None),
         # A clock convention the app has no name for never reaches the column.
         ({"time_format": "48"}, (400,), "user_invalid_time_format"),
         (

@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.
+- **Units follow your time zone.** Documents and PDFs use inches and US Letter in the United States, and centimeters and A4 elsewhere. Pick **Metric** or **Imperial** under **My Settings** › **Preferences** › **Units** to always use one; if you had **Metric units** on, you keep metric.
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
 - **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.
 - **Smart chips print current values.** A PDF, Word or Markdown copy of a document or wiki shows each smart chip, `#` link and embed's chosen details as they are when you export it.

@@ -1386,10 +1386,8 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
     _assert_export(resp, "md", present=("no images here",))
     # With no paper of its own it is on US Letter, or on A4 for somebody who
     # measures in metric.
-    for metric, paper in ((False, (612, 792)), (True, (595, 842))):
-        await client.patch(
-            "/api/v1/me", headers=a.headers, json={"metric_units": metric}
-        )
+    for units, paper in (("imperial", (612, 792)), ("metric", (595, 842))):
+        await client.patch("/api/v1/me", headers=a.headers, json={"units": units})
         resp = await _export(client, a, "file", ids=[plain.id], format="pdf")
         (page,) = PdfReader(io.BytesIO(resp.content)).pages
         assert (round(page.mediabox.width), round(page.mediabox.height)) == paper

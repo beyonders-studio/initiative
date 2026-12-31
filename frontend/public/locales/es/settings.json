@@ -283,9 +283,14 @@
         "24": "24 horas (13:30)"
       }
     },
-    "metricUnits": {
-      "label": "Unidades métricas",
-      "description": "Centímetros y papel A4 en los documentos, en lugar de pulgadas y carta."
+    "units": {
+      "label": "Unidades",
+      "description": "Métrico son centímetros y papel A4; imperial, pulgadas y papel carta. Automático depende de tu zona horaria.",
+      "options": {
+        "auto": "Automático",
+        "metric": "Métrico",
+        "imperial": "Imperial"
+      }
     },
     "recentTabsLimit": "Elementos recientes en la barra de pestañas",
     "recentTabsLimitDescription": "Cuántos elementos abiertos recientemente mantener en la barra de pestañas del encabezado (1–100).",
