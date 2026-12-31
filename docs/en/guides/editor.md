@@ -286,7 +286,7 @@ The task checkbox is the one chip you can use. Only people who can edit the task
 Chips work in text documents, wiki pages and posts. They point only at things in the page's own initiative.
 
 !!! note "What other people see"
-    A chip shows what the reader can see. Somebody who can't open the task sees the name it had when the chip went in, and nothing about its state. An exported PDF or Word file shows that name too, since a printed page can't keep itself up to date.
+    A chip shows what the reader can see. Somebody who can't open the task sees the name it had when the chip went in, and nothing about its state. A PDF, Word or Markdown copy shows what you see on the day you export it.
 
 ## Show something in full with an embed { #embeds }
 
@@ -311,7 +311,7 @@ To show tasks matching a filter instead of one thing:
 
 A page that says "Open launch tasks: 7" means it, today and next week. For one thing, **Embed settings** changes **Show as** between **Card** (everything) and **Chosen details** (just the fields you pick).
 
-Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. A PDF, Word or Markdown copy of the page lists the tasks in each open task embed, as you see them when you export it, and only the name of a folded one. A page embedded inside an embedded page shows as its name only, so two pages that embed each other don't go on forever.
+Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. A PDF, Word or Markdown copy of the page lists the tasks in each open task embed and the **Chosen details** of any other, as you see them when you export it. A **Card**, or a folded embed, prints only its name. A page embedded inside an embedded page shows as its name only, so two pages that embed each other don't go on forever.
 
 ## Put a chart or a number in a page { #widgets }
 

@@ -13,12 +13,11 @@ import { communityPath } from "@/lib/communityUrl";
 import { chipReachHref } from "@/lib/contacts";
 import { entityRefTypeFor } from "@/lib/entityResolver";
 import { entityIcon } from "@/lib/searchResults";
-import { chipAspect, chipDisplay, chipEntityType, chipRef } from "@/lib/smartChips";
+import { chipAspect, chipDate, chipDisplay, chipEntityType, chipRef } from "@/lib/smartChips";
 import { entityRefRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/ui/hover-card";
 import { colorCss, colorTint } from "@/ui/lib/colors";
-import { dateTimeFormat } from "@/ui/lib/intl";
 import { cn } from "@/ui/lib/utils";
 
 interface SmartChipProps {
@@ -63,8 +62,7 @@ function ReadingChip({ chipKind, entityId, fallback }: SmartChipProps) {
   const display = chipDisplay(
     fallback,
     state,
-    (iso) =>
-      dateTimeFormat(i18n.language, { month: "short", day: "numeric" }).format(new Date(iso)),
+    (iso) => chipDate(iso, i18n.language),
     t("smartChips.none")
   );
 

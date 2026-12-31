@@ -1,7 +1,7 @@
 import { calculateZoomLevel } from "@lexical/utils";
 import { $getNodeByKey, type LexicalEditor, type NodeKey } from "lexical";
 import type * as React from "react";
-import { type JSX, type ReactNode, useRef } from "react";
+import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { MoveSurface, OverPage } from "@/ui/editor/editor-ui/object-frame";
 import { $snapsFor } from "@/ui/editor/layers";
@@ -18,6 +18,25 @@ const Direction = {
   south: 1 << 1,
   west: 1 << 2,
 };
+
+/** Whether a picture or a shape is being resized. It stays so a moment past
+ *  the end, so the click that ends the drag does not land on what is shown
+ *  again then. */
+export function useResizing() {
+  const [isResizing, setIsResizing] = useState(false);
+  const ending = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(ending.current), []);
+  return {
+    isResizing,
+    startResizing: () => {
+      clearTimeout(ending.current);
+      setIsResizing(true);
+    },
+    endResizing: () => {
+      ending.current = setTimeout(() => setIsResizing(false), 200);
+    },
+  };
+}
 
 /** The eight handles that resize what `elementRef` holds while it is
  *  selected: a corner keeps its proportions, a side moves one edge, or keeps
