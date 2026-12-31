@@ -56,11 +56,13 @@ export function CommunityBrand({ communityId }: { communityId: number }) {
           response = await fetch(resolveUploadUrl(url) ?? url);
         }
         if (!response.ok) return;
-        const face = new FontFace(name, await response.arrayBuffer());
-        await face.load();
+        const data = await response.arrayBuffer();
+        // Under its own name too, which text picked from the font list is set in.
+        const loaded = [new FontFace(name, data), new FontFace(font.name, data)];
+        await Promise.all(loaded.map((face) => face.load()));
         if (left) return;
-        document.fonts.add(face);
-        faces.push(face);
+        for (const face of loaded) document.fonts.add(face);
+        faces.push(...loaded);
         family = `"${name}", ${APP_FONT}`;
       } else {
         // The menu's fonts, with the look-alikes it bundles for devices

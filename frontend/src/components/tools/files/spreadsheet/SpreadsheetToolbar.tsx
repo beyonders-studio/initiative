@@ -25,7 +25,6 @@ import {
   type BorderPreset,
   borderAfterPreset,
   type CellStyle,
-  cellBrandRole,
   presetDraws,
 } from "@/ui/cell-format";
 import {
@@ -36,9 +35,9 @@ import {
 } from "@/ui/cell-format-controls";
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { type Find, ReplaceBar } from "@/ui/find-bar";
+import { FontMenu } from "@/ui/font-menu";
 import { FontSizePicker } from "@/ui/font-size-picker";
-import { DEFAULT_FONT_NAME, fontOf } from "@/ui/fonts";
-import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
+import { DEFAULT_FONT_NAME } from "@/ui/fonts";
 import {
   type PageMenus,
   Ribbon,
@@ -51,7 +50,7 @@ import {
 } from "@/ui/ribbon";
 import { RibbonIcon } from "@/ui/ribbon-icons";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
-import { themeVariables, useFileTheme } from "@/ui/theme";
+import { useFileTheme } from "@/ui/theme";
 
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 
@@ -284,58 +283,15 @@ export const SpreadsheetToolbar = ({
     }
   };
 
-  const cellFont = focusStyle.fontFamily;
-  const cellRole = cellFont ? cellBrandRole(cellFont) : undefined;
-  // A cell that names no font is set in the theme's Body font.
-  const fontDefault = t("files:spreadsheet.format.fontDefault", {
-    font: fileTheme?.theme.fonts.body ?? DEFAULT_FONT_NAME,
-  });
-  // The theme's fonts go by their role and their name: "Heading (Georgia)".
-  const roleFont = (role: BrandFontRole): string =>
-    fileTheme
-      ? t("ui:roleFont", { role: t(`ui:brandRole.${role}`), font: fileTheme.theme.fonts[role] })
-      : t(`ui:brandRole.${role}`);
-
   const fontControls = (
     <>
-      <Select
-        value={cellFont ?? "default"}
-        onValueChange={(v) => applyStyle({ fontFamily: v === "default" ? undefined : v })}
+      {/* A cell that names no font is set in the theme's Body font. */}
+      <FontMenu
+        value={focusStyle.fontFamily ?? (fileTheme ? "brand:body" : DEFAULT_FONT_NAME)}
+        label={t("files:spreadsheet.format.font")}
+        onChange={(fontFamily) => applyStyle({ fontFamily })}
         disabled={readOnly}
-      >
-        <SelectTrigger
-          className="h-8 w-36 shadow-none"
-          aria-label={t("files:spreadsheet.format.font")}
-        >
-          <span className="truncate">
-            {cellRole ? roleFont(cellRole) : (cellFont ?? fontDefault)}
-          </span>
-        </SelectTrigger>
-        {/* The menu opens over the page, so it sets the theme to draw its
-            fonts in. */}
-        <SelectContent style={fileTheme ? themeVariables(fileTheme) : undefined}>
-          {fileTheme &&
-            BRAND_FONT_ROLES.map((role) => (
-              <SelectItem
-                key={role}
-                value={`brand:${role}`}
-                style={{ fontFamily: brandFamily(role) }}
-              >
-                {roleFont(role)}
-              </SelectItem>
-            ))}
-          <SelectItem value="default">{fontDefault}</SelectItem>
-          {host.fonts.map((font) => (
-            <SelectItem key={font.name} value={font.name} style={{ fontFamily: font.family }}>
-              {font.name}
-            </SelectItem>
-          ))}
-          {/* A font a workbook brought in that the menu does not offer. */}
-          {cellFont && !cellRole && !fontOf(cellFont) ? (
-            <SelectItem value={cellFont}>{cellFont}</SelectItem>
-          ) : null}
-        </SelectContent>
-      </Select>
+      />
       <FontSizePicker
         bordered
         value={focusStyle.fontSize ?? 14}

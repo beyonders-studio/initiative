@@ -104,7 +104,6 @@
   "embedContent": "Intégrer {{contentName}}",
   "expandCallout": "Déplier l'encadré",
   "font": "Police",
-  "fontDefault": "Par défaut ({{font}})",
   "fontSize": "Taille de police",
   "format": "Format",
   "formatCells": "Mettre en forme les cellules",

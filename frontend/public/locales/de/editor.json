@@ -104,7 +104,6 @@
   "embedContent": "{{contentName}} einbetten",
   "expandCallout": "Hinweisbox aufklappen",
   "font": "Schriftart",
-  "fontDefault": "Standard ({{font}})",
   "fontSize": "Schriftgröße",
   "format": "Format",
   "formatCells": "Zellen formatieren",

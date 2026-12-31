@@ -55,5 +55,8 @@ export const fontOf = (family: string): Font | undefined => {
   return host.fonts.find((font) => font.name === name);
 };
 
+/** The `font-family` that draws a font by its name. */
+export const fontFamily = (name: string): string => fontOf(name)?.family ?? `"${name}", sans-serif`;
+
 export const brandRoleOf = (family: string): BrandFontRole | undefined =>
   BRAND_FONT_ROLES.find((role) => brandFamily(role) === family);

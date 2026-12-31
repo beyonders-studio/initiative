@@ -160,7 +160,7 @@
     "heading": "Título",
     "body": "Cuerpo"
   },
-  "roleFont": "{{role}} ({{font}})",
+  "allFonts": "Todas las fuentes",
   "colorPicker": {
     "pick": "Elegir un color",
     "brandColor": "{{role}}, {{color}}",

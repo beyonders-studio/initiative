@@ -150,8 +150,8 @@ export interface Host {
   /** The cell styles a spreadsheet's and a document table's cells offer, in
    *  the gallery's order. None when unset: a cell keeps no style. */
   cellStyles: readonly CellStyleSpec[];
-  /** The typefaces the font menus offer besides the app's own, in order.
-   *  None when unset: the menus then offer the brand's and the app's. */
+  /** The typefaces the font menus offer. None when unset: the menus
+   *  then offer the brand's and the app's own. */
   fonts: readonly Font[];
   /** The positions of a table column's cells, by their text, in the order
    *  the app's spreadsheet sorts them, empty cells last either way. Text

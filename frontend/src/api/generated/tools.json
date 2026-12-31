@@ -1032,6 +1032,10 @@
       "family": "Georgia, \"Gelasio Variable\", serif"
     },
     {
+      "name": "Outfit",
+      "family": "Outfit, \"Outfit Variable\", sans-serif"
+    },
+    {
       "name": "Times New Roman",
       "family": "\"Times New Roman\", Tinos, serif"
     },

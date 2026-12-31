@@ -104,7 +104,6 @@
   "embedContent": "Embed {{contentName}}",
   "expandCallout": "Expand callout",
   "font": "Font",
-  "fontDefault": "Default ({{font}})",
   "fontSize": "Font size",
   "format": "Format",
   "formatCells": "Format cells",
