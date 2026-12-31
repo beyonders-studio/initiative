@@ -239,6 +239,8 @@ export function Resizer({
       }
       element.style.width = `${width}px`;
       element.style.height = `${height}px`;
+      // What is kept free beside it follows its width.
+      element.closest<HTMLElement>("[data-wrap]")?.style.setProperty("--wrap-width", `${width}px`);
       positioning.currentHeight = height;
       positioning.currentWidth = width;
     }

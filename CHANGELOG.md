@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
 
   ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
+- **Pictures between the lines.** **Text wrapping** has **Top and bottom**, for a picture or shape on its own with text above and below it. Drag it across, or center it in **Format**.
+- **Distance from text.** **Format** sets how much space a picture or shape keeps from the text around it. PDF and Word files keep it, and it comes in from Word.
+
+  ![A sign on a line of its own between two lines of text, with its distances from the text in the Format panel](docs/images/releases/distance-from-text.webp)
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
   ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)

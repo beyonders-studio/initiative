@@ -119,6 +119,34 @@ describe("the Format panel", () => {
     expect(onLineUp.mock.calls).toEqual([["center"], ["top"]]);
   });
 
+  it("sets how far the text is, on the sides it is on", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const set = async (name: string, value: string) => {
+      const box = screen.getByRole("spinbutton", { name });
+      await user.clear(box);
+      await user.type(box, `${value}{Enter}`);
+    };
+    const left = { mode: "left" as const, distB: 4 };
+    const { unmount } = renderPanel({ format: { ...OBJECT, wrap: left } }, { onChange });
+    expect(screen.queryByRole("spinbutton", { name: "To its left" })).toBeNull();
+    await set("To its right", "0.5");
+    await set("Above it", "90");
+    unmount();
+
+    const own = { mode: "topAndBottom" as const, x: 10 };
+    renderPanel({ format: { ...OBJECT, wrap: own }, place: own }, { onChange });
+    expect(screen.queryByRole("spinbutton", { name: "To its right" })).toBeNull();
+    expect(screen.queryByRole("spinbutton", { name: "From the line" })).toBeNull();
+    await set("From the left", "0");
+
+    expect(onChange.mock.calls).toEqual([
+      [{ wrap: { ...left, distL: 52, distR: 52 } }],
+      [{ wrap: { ...left, distT: 400 } }],
+      [{ wrap: { ...own, x: 0 } }],
+    ]);
+  });
+
   it("sets what several have different, to the first's too", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

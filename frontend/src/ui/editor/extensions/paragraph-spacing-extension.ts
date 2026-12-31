@@ -174,8 +174,11 @@ export function drawSpacingOn(dom: HTMLElement, spacing: Spacing) {
     dom.tagName === "LI" ? parseFloat(getComputedStyle(dom)[`margin${side}`]) || 0 : 0;
   if (spacing.indentLeft !== undefined)
     css["margin-left"] = `${margin("Left") + spacing.indentLeft}px`;
-  if (spacing.indentRight !== undefined)
+  if (spacing.indentRight !== undefined) {
     css["margin-right"] = `${margin("Right") + spacing.indentRight}px`;
+    // For what is placed from the column's edge in it (`editor-theme.css`).
+    css["--indent-right"] = `${spacing.indentRight}px`;
+  }
   for (const [property, value] of Object.entries(css)) dom.style.setProperty(property, value);
   // A taller line sets its words lower in it, by half what it grew.
   const lineAfter = boxed ? parseFloat(getComputedStyle(dom).lineHeight) : 0;

@@ -869,17 +869,18 @@
   }
 }
 
-// A picture or a shape at the left or right edge, at the top of the text,
-// 16px from the text beside it and below it, and `held`, the blocks it holds,
+// A picture or a shape at the left or right edge, at the top of the text, its
+// distances from the text beside it and below it, and `held`, the blocks it holds,
 // flowing beside it and on below it, as the page wraps them. Laid out by the
 // package meander, kept under packages/; never hyphenated, which would make
 // meander load another package to break the words.
 #let wrap_around(b, held, theme: (:), offset: 0) = {
   import "@preview/meander:0.4.6"
-  let object = render_block(b, theme: theme, offset: offset)
-  let beyond = 16 * px
+  let object = pad(top: b.wrap.distT * px, render_block(b, theme: theme, offset: offset))
+  let beyond = b.wrap.distB * px
   let side = if b.wrap.mode == "left" { left } else { right }
-  let beside = if side == left { (right: beyond) } else { (left: beyond) }
+  let between = (if side == left { b.wrap.distR } else { b.wrap.distL }) * px
+  let beside = if side == left { (right: between) } else { (left: between) }
   v(gap, weak: true)
   layout(region => {
     let (width, height: tall) = measure(object, width: region.width)
@@ -888,16 +889,16 @@
     // below it do from the end of a line.
     let line = 28 * px
     let words = held.map(inner => render_block(inner, theme: theme, offset: offset)).join()
-    if measure(words, width: region.width - width - beyond).height > height + beyond {
+    if measure(words, width: region.width - width - between).height > height + beyond {
       height = calc.ceil((height + beyond) / line) * line - beyond
     }
-    // Room for it and the gap under it, on the next page where this one has
+    // Room for it and the space under it, on the next page where this one has
     // too little left; it starts at the top of that room.
     block(width: 100%, height: height + beyond, breakable: false, above: gap, below: 0pt)
     v(-(height + beyond))
     meander.reflow({
       import meander: container, content, contour, opt, placed
-      // What goes on below starts at the gap under it, as on the page.
+      // What goes on below starts at the space under it, as on the page.
       opt.placement.spacing(above: 0pt, below: 0pt)
       placed(top + side, boundary: contour.margin(..beside, bottom: height + beyond - tall), object)
       container(height: height + beyond)
@@ -917,6 +918,19 @@
     })
   })
 }
+
+// A picture or a shape on a line of its own, `x` from the column's left edge,
+// with its distances from the text over and under it.
+#let on_its_line(b, theme: (:), offset: 0) = block(
+  ..outside(b, above: gap, below: 0pt),
+  width: 100%,
+  breakable: false,
+  layout(region => {
+    let object = render_block(b, theme: theme, offset: offset)
+    let spare = calc.max(0pt, region.width - measure(object, width: region.width).width)
+    pad(left: calc.min(b.wrap.x * px, spare), top: pads(b).top + b.wrap.distT * px, bottom: pads(b).bottom + b.wrap.distB * px, object)
+  }),
+)
 
 // A footnote's words, under its `number`, which their first line starts with.
 #let render_note(number, blocks, theme: (:)) = {
@@ -998,6 +1012,10 @@
       markers = none
       count = calc.min(b.at("count", default: 0), blocks.len() - i - 1)
       wrap_around(b, blocks.slice(i + 1, i + 1 + count), theme: theme, offset: offset)
+    } else if wrap.mode == "topAndBottom" {
+      markers
+      markers = none
+      on_its_line(b, theme: theme, offset: offset)
     } else {
       let body = render_block(b, theme: theme, offset: offset)
       markers += [#metadata((front: wrap.mode == "front", x: wrap.x, y: wrap.y, order: wrap.at("order", default: 0), body: body)) <layer>]

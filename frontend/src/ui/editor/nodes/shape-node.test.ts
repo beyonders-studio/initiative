@@ -132,8 +132,11 @@ describe("a shape in a document", () => {
       x: 0,
       y: -10_000,
     });
+    const own = { mode: "topAndBottom", x: 40, distT: 8, distB: 0 };
+    expect(wrapOf({ ...own, distL: 401, distR: 1.5, y: 3 })).toEqual(own);
     for (const unusable of [
       "left",
+      { mode: "topAndBottom" },
       { mode: "around" },
       { mode: "behind", x: 5 },
       { mode: "behind", x: 1.5, y: 0 },
@@ -156,11 +159,18 @@ describe("a shape in a document", () => {
     expect(own?.style.getPropertyValue("--wrap-width")).toBe("120px");
 
     editor.update(
-      () => $setFormat($getRoot().getFirstDescendant() as LexicalNode, { wrap: { mode: "left" } }),
+      () =>
+        $setFormat($getRoot().getFirstDescendant() as LexicalNode, {
+          wrap: { mode: "left", distR: 30 },
+        }),
       { discrete: true }
     );
     expect(own?.dataset.wrap).toBe("left");
     expect(own?.style.getPropertyValue("--wrap-x")).toBe("");
+    // Its distances from the text, or what each is until it is set.
+    expect(
+      ["T", "R", "B", "L"].map((side) => own?.style.getPropertyValue(`--wrap-dist${side}`))
+    ).toEqual(["0px", "30px", "16px", "16px"]);
 
     editor.update(
       () => $setFormat($getRoot().getFirstDescendant() as LexicalNode, { wrap: null }),
