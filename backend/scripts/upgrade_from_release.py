@@ -1052,6 +1052,23 @@ def _seed(backend: Path, python: str, env: dict[str, str]) -> None:
     _run([python, str(SEED)], cwd=backend, env=env)
 
 
+def seed_release(tag: str, env: dict[str, str]) -> None:
+    """Seed under ``tag``'s own code: the seed is written against the release's
+    test factories, which its image does not ship."""
+    with tempfile.TemporaryDirectory(prefix="upgrade-from-release-") as scratch:
+        checkout = Path(scratch) / "release"
+        venv = f"{scratch}/venv"
+        # The release's own environment, for uv and the seed alike, in
+        # place of the one ``uv run`` started this script in.
+        release_env = {**env, "UV_PROJECT_ENVIRONMENT": venv, "VIRTUAL_ENV": venv}
+        _run(["git", "worktree", "add", "--detach", str(checkout), tag], cwd=REPO)
+        try:
+            _run(["uv", "sync", "--frozen"], cwd=checkout / "backend", env=release_env)
+            _seed(checkout / "backend", f"{venv}/bin/python", release_env)
+        finally:
+            _run(["git", "worktree", "remove", "--force", str(checkout)], cwd=REPO)
+
+
 def _fail(title: str, lines: list[str]) -> None:
     print(f"::error::{title}")
     for line in lines:
@@ -1157,33 +1174,7 @@ def main() -> None:
             before_billing if index == 0 else upgraded_env,
         )
         if index == 0:
-            # The seed is written against the release's own test factories,
-            # which its image does not ship.
-            with tempfile.TemporaryDirectory(prefix="upgrade-from-release-") as scratch:
-                checkout = Path(scratch) / "release"
-                venv = f"{scratch}/venv"
-                # The release's own environment, for uv and the seed alike, in
-                # place of the one ``uv run`` started this script in.
-                release_env = {
-                    **before_billing,
-                    "UV_PROJECT_ENVIRONMENT": venv,
-                    "VIRTUAL_ENV": venv,
-                }
-                _run(
-                    ["git", "worktree", "add", "--detach", str(checkout), tag], cwd=REPO
-                )
-                try:
-                    _run(
-                        ["uv", "sync", "--frozen"],
-                        cwd=checkout / "backend",
-                        env=release_env,
-                    )
-                    _seed(checkout / "backend", f"{venv}/bin/python", release_env)
-                finally:
-                    _run(
-                        ["git", "worktree", "remove", "--force", str(checkout)],
-                        cwd=REPO,
-                    )
+            seed_release(tag, before_billing)
             if billing:
                 # Billing takes the deployment's plans over: this boot renders
                 # public.billing_managed() true, and each later boot migrates

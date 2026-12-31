@@ -1,7 +1,7 @@
 name: Nightly
 
-# What the gates don't vary, on dev every night: the Postgres versions newer
-# than the gates' 17, a timezone ahead of UTC for both suites, a non-English
+# What the gates don't vary, on dev every night: the Postgres versions beside
+# the gates' 18, a timezone ahead of UTC for both suites, a non-English
 # locale for the backend's, tests in a random order, the quarantined tests,
 # what a community costs the database, and the browser journeys. A failed night
 # opens an issue labelled nightly; the next good night closes it.
@@ -43,12 +43,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Postgres 18
-            postgres: "18"
+          - name: Postgres 17
+            postgres: "17"
           - name: Postgres 19
             postgres: "19"
           - name: Auckland, German, shuffled
-            postgres: "17"
+            postgres: "18"
             tz: Pacific/Auckland
             lang: de_DE.UTF-8
             shuffle: true
@@ -113,7 +113,7 @@ jobs:
       - name: Run the quarantined tests
         # Their failures are expected and only reported; a quarantine older
         # than two weeks fails the night.
-        if: ${{ !cancelled() && matrix.postgres == '17' }}
+        if: ${{ !cancelled() && matrix.postgres == '18' }}
         run: |
           cd backend
           status=0
@@ -124,9 +124,9 @@ jobs:
           [[ $status == 0 || $status == 1 || $status == 5 ]]
 
       - name: Hold the performance budgets
-        # Memory differs between major versions; the budgets are 17's, the
+        # Memory differs between major versions; the budgets are 18's, the
         # version the example deployment ships.
-        if: ${{ !cancelled() && matrix.postgres == '17' }}
+        if: ${{ !cancelled() && matrix.postgres == '18' }}
         run: |
           cd backend
           set -o pipefail
@@ -178,9 +178,14 @@ jobs:
     if: ${{ github.event_name != 'schedule' || github.repository == 'beyonders-studio/initiative' }}
     uses: ./.github/workflows/journeys.yml
 
+  postgres-upgrade:
+    name: Postgres Upgrade
+    if: ${{ github.event_name != 'schedule' || github.repository == 'beyonders-studio/initiative' }}
+    uses: ./.github/workflows/postgres-upgrade.yml
+
   report:
     name: Report
-    needs: [backend, frontend, journeys]
+    needs: [backend, frontend, journeys, postgres-upgrade]
     # Only upstream's night on dev, scheduled or started by hand. Keep the
     # repository guard here too: !cancelled() can run after skipped needs.
     if: >-

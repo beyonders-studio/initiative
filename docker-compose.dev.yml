@@ -2,9 +2,11 @@
 # configurations start (scripts/dev-ports.sh picks this file). A root
 # docker-compose.yml, which is gitignored, takes its place when a checkout has
 # one. For running Initiative itself, see docker-compose.example.yml.
+# A volume PostgreSQL 17 wrote stops this one starting: `down -v` drops it, and
+# the next launch migrates and seeds a new one.
 services:
   db:
-    image: postgres:17
+    image: postgres:18
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-initiative}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-initiative}
@@ -13,7 +15,7 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
       interval: 2s

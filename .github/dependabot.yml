@@ -83,7 +83,9 @@ updates:
   # Container base-image digests. Language-version changes stay deliberate;
   # Dependabot moves the immutable digest behind the readable current tag.
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/"
+      - "/packaging/postgres-upgrade"
     schedule:
       interval: "weekly"
       day: "monday"

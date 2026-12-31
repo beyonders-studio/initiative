@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
 - **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
 - **PostgreSQL 17, 18 and 19.** **Server operators:** Initiative is now tested on these three, and PostgreSQL 16 is no longer supported. If you run 16, move to 17 or newer.
+- **PostgreSQL upgrades itself in Docker.** **Server operators:** the example compose file now runs PostgreSQL 18. Take the new file and run `docker compose up -d`: it copies your database to `./backups`, then upgrades it. Keep your current file to stay on 17. See [Upgrading PostgreSQL](https://docs.initiativepm.app/en/running-a-server/backups-and-updates/#upgrading-postgresql).
 - **Alpine package needs Alpine 3.25.** **Server operators:** the native Alpine package is now built for Alpine 3.25, and its daily backup covers PostgreSQL 19. On 3.24, upgrade Alpine before you install it.
 
 ### Fixed
