@@ -474,15 +474,13 @@ function $toAlign() {
 }
 
 /** Which ways what is selected can be lined up. */
-export function $canAlign(editor: LexicalEditor) {
+export function $canAlign() {
   const { layers, parts } = $toAlign();
   return {
     /** With each other, and not with the page alone. */
     together: parts.length > 1,
     across: parts.length > 0,
     down: layers.length > 0,
-    /** There are pages to have a top and a bottom. */
-    paged: sheetsOf(editor.getRootElement()).length > 0,
     distribute: parts.length > 2,
   };
 }

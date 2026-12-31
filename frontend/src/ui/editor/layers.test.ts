@@ -184,11 +184,10 @@ describe("layers", () => {
       run(() => $selectObjects($all(names).map((node) => node.getKey())));
 
     select("abcde");
-    expect(editor.read(() => $canAlign(editor))).toEqual({
+    expect(editor.read(() => $canAlign())).toEqual({
       together: true,
       across: true,
       down: true,
-      paged: false,
       distribute: true,
     });
     // 450 wide, 190 of it filled: 130 between each.

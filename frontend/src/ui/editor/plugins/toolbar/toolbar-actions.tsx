@@ -1081,14 +1081,15 @@ const EDGE_ICONS = {
 
 /** What lines up the selected pictures and shapes and spaces them evenly, one
  *  that cannot be used on them disabled, and whether that is with each other
- *  or with the page: one alone, always the page. Null with none selected. */
-export function useAlignActions(): EditorAction[][] | null {
+ *  or with the page: one alone, always the page, which has a top and a bottom
+ *  only where the document is `paged`. Null with none selected. */
+export function useAlignActions(paged: boolean): EditorAction[][] | null {
   const { toPage } = useExtensionDependency(LayersExtension).output;
   const chosen = useExtensionSignalValue(LayersExtension, "toPage");
   const $read = useCallback(
     (editor: LexicalEditor, t: TFunction<"editor">): EditorAction[][] | null => {
       if (!$selectedObjects().length) return null;
-      const can = $canAlign(editor);
+      const can = $canAlign();
       const page = chosen || !can.together;
       const edge = (id: keyof typeof EDGE_ICONS, disabled: boolean): EditorAction => {
         const Icon = EDGE_ICONS[id];
@@ -1100,7 +1101,7 @@ export function useAlignActions(): EditorAction[][] | null {
           run: () => editor.update(() => $lineUp(editor, id, page)),
         };
       };
-      const noDown = !can.down || (page && !can.paged);
+      const noDown = !can.down || (page && !paged);
       return [
         [edge("left", !can.across), edge("center", !can.across), edge("right", !can.across)],
         [edge("top", noDown), edge("middle", noDown), edge("bottom", noDown)],
@@ -1131,7 +1132,7 @@ export function useAlignActions(): EditorAction[][] | null {
         })),
       ];
     },
-    [chosen, toPage]
+    [chosen, toPage, paged]
   );
   return useSelectionActions($read);
 }

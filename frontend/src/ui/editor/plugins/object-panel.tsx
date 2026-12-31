@@ -270,14 +270,14 @@ const LayersTab = ({ paged }: { paged: boolean }) => {
   );
 };
 
-const FormatTab = ({ altTextFocused }: { altTextFocused: boolean }) => {
+const FormatTab = ({ altTextFocused, paged }: { altTextFocused: boolean; paged: boolean }) => {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const { preview } = useExtensionDependency(LayersExtension).output;
   const previewed = useExtensionSignalValue(LayersExtension, "preview");
   const wraps = useWrapActions();
   const arrange = useArrangeActions();
-  const align = useAlignActions();
+  const align = useAlignActions(paged);
   const about = useEditorValue(editor, () => {
     const nodes = $selectedObjects(true);
     const [first] = nodes;
@@ -447,7 +447,7 @@ export function ObjectPanel({
         <LayersTab paged={paged} />
       </TabsContent>
       <TabsContent value="format" className="mt-0 min-h-0 flex-1 overflow-y-auto p-3">
-        <FormatTab altTextFocused={open === "altText"} />
+        <FormatTab paged={paged} altTextFocused={open === "altText"} />
       </TabsContent>
     </Tabs>
   );

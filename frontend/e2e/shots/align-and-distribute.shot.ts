@@ -67,7 +67,7 @@ test("align-and-distribute", async ({ page }) => {
     `/c/1/files?initiative_id=${strahd.id}&page_size=100`
   );
   for (const { id, name } of files.items) {
-    if (name.startsWith(NAME)) await api(page, "DELETE", `/c/1/files/${id}`);
+    if (name === NAME) await api(page, "DELETE", `/c/1/files/${id}`);
   }
   const file = await api<{ id: number }>(page, "POST", "/c/1/files", {
     name: NAME,
