@@ -653,7 +653,7 @@ export function Ruler({
     <div
       ref={setRuler}
       aria-hidden
-      className={cn("h-5 touch-none overflow-hidden border-t", pulls && "cursor-row-resize")}
+      className={cn("h-5 overflow-hidden border-t", pulls && "cursor-row-resize touch-none")}
       onPointerDown={(event) => pulls && pullGuide(event, "horz", sheet, view, headers)}
     >
       <div className="relative" style={{ left }}>
