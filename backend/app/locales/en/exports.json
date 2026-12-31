@@ -15,6 +15,7 @@
   "round": "round {{round}}",
   "pageOf": "of",
   "widgetCapped": "More rows match than a widget reads at once, so this shows the first {{rows}}.",
+  "noValue": "None",
   "status": {
     "current": "Current",
     "held": "Held",

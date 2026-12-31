@@ -15,6 +15,7 @@ from app.services.export.lexical import (
     blocks_from_editor_state,
     draw_shapes,
     editor_markdown,
+    live_refs,
     page_setup,
     render_docx,
     render_markdown,
@@ -1875,7 +1876,7 @@ def test_text_wraps_only_around_a_top_level_picture_or_shape():
     blocks, _assets = blocks_from_editor_state(WRAPPED, guild_id=GUILD)
 
     assert [(b["type"], b.get("wrap"), b.get("count")) for b in blocks] == [
-        ("image", {"mode": "left"}, 3),
+        ("image", {"mode": "left", **lexical._DISTANCES}, 3),
         ("paragraph", None, None),
         ("heading", None, None),
         ("paragraph", None, None),
@@ -1948,6 +1949,79 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     ]
     assert breaks == [("more", "textWrapping", "all")]
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
+
+
+def test_a_picture_on_its_own_line_goes_to_word_and_back():
+    """Among its words, which go on under it, and the last of its paragraph,
+    each as far from the text as it was set."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    among = {"mode": "topAndBottom", "x": 48, "distT": 8, "distB": 24}
+    # Past the column's right edge, it is at it.
+    last = {"mode": "topAndBottom", "x": 9000}
+    state = _state(
+        [
+            {
+                "type": "paragraph",
+                "$": {"spaceBefore": 4, "spaceAfter": 6},
+                "children": [
+                    _text("over"),
+                    _wrapped("a", among),
+                    _text("under"),
+                    _wrapped("b", last),
+                ],
+            },
+            {
+                "type": "paragraph",
+                "$": {"spaceBefore": 30, "spaceAfter": 40},
+                "children": [_wrapped("c", among)],
+            },
+            {"type": "paragraph", "children": [_text("next")]},
+        ]
+    )
+    blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
+    # The paragraph's space is around it all, and none between its pieces.
+    assert [(b["type"], b.get("spacing")) for b in blocks] == [
+        ("paragraph", {"before": 4, "after": 0}),
+        ("image", {"before": 0, "after": 0}),
+        ("paragraph", {"before": 0, "after": 0}),
+        ("image", {"before": 0, "after": 6}),
+        ("image", {"before": 30, "after": 40}),
+        ("paragraph", None),
+    ]
+
+    out = render_docx(
+        {"title": "", "blocks": blocks, "assets": assets}, lambda _: picture.getvalue()
+    )
+    body = docx.Document(io.BytesIO(out)).element.body
+    held = [
+        "".join(t.text for t in p.iter(qn("w:t")))
+        for p in body.iter(qn("w:p"))
+        if p.find(f".//{qn('wp:wrapTopAndBottom')}") is not None
+    ]
+    # With no words under it in its paragraph, it keeps that, and its space.
+    assert held == ["under", "", ""]
+    alone = [p for p in docx.Document(io.BytesIO(out)).paragraphs if not p.text]
+    assert [
+        (round(f.space_before.pt / 11 * 16), round(f.space_after.pt / 11 * 16))
+        for f in (p.paragraph_format for p in alone)
+    ] == [(0, 6), (30, 40)]
+    assert {p.paragraph_format.line_spacing.pt for p in alone} == {1}
+
+    read = read_document(FileType.docx, out).xhtml
+    tags = re.findall(r"<ac:image [^>]*>", read)
+    assert [
+        {key: int(value) for key, value in re.findall(r'data-(x|dist-.)="(\d+)"', tag)}
+        for tag in tags
+    ] == [
+        {"x": 48, "dist-t": 8, "dist-r": 16, "dist-b": 24, "dist-l": 16},
+        {"x": 588, "dist-t": 0, "dist-r": 16, "dist-b": 16, "dist-l": 16},
+        {"x": 48, "dist-t": 8, "dist-r": 16, "dist-b": 24, "dist-l": 16},
+    ]
 
 
 def test_layers_keep_their_order_and_groups_and_hidden_ones_are_left_out(monkeypatch):
@@ -2244,3 +2318,66 @@ def test_embeds_and_widgets_in_a_table_cell_print_a_line_at_a_time():
     ]
     assert [run["picture"]["alt"] for run in runs if "picture" in run] == ["Chart"]
     assert [asset["key"] for asset in assets] == ["chart.png"]
+
+
+def test_chips_links_and_embeds_print_what_they_read_as_now():
+    """Each prints the runs it is given, a link's and a table cell's too, and
+    the words it was saved with where it is given none. An open embed lists its
+    chosen details, a folded one its name alone. A mention keeps its @."""
+    chip = {"type": "smart-chip", "chipKind": "task:status", "entityId": 1}
+    box = {**chip, "chipKind": "task:checklist"}
+    link = {"type": "entity-mention", "entityType": "task", "entityId": 1}
+    gone = {**link, "entityId": 2, "text": "Old name"}
+    embed = {
+        **link,
+        "type": "reference-embed",
+        "text": "Was",
+        "display": {"mode": "fields", "fields": ["task:status", "task:due"]},
+    }
+    people = [{"type": t, "text": "Ada"} for t in ("mention", "custom-mention")]
+    words = [chip, link, gone, *people]
+    linked = {"type": "link", "url": "https://x.test", "children": [chip]}
+    state = _state(
+        [
+            {"type": "paragraph", "children": [*words, box, linked]},
+            embed,
+            {**embed, "collapsed": True},
+            {
+                "type": "table",
+                "children": [_row({"type": "tablecell", "children": [embed]})],
+            },
+        ]
+    )
+    assert live_refs(state) == [
+        "task:1:status",
+        "task:1",
+        "task:2",
+        "task:1:checklist",
+        "task:1:due",
+    ]
+    done = [{"text": "☑ ", "checked": True}, {"text": "Bake"}]
+    chips = {
+        "task:1": [{"text": "Bake"}],
+        "task:1:status": [{"text": "Done"}],
+        "task:1:due": [{"text": "Dec 3"}],
+        "task:1:checklist": done,
+    }
+    (line, opened, folded, table), _ = blocks_from_editor_state(
+        state, guild_id=1, chips=chips
+    )
+    assert [run["text"] for run in line["runs"][:5]] == [
+        "Done",
+        "Bake",
+        "Old name",
+        "@Ada",
+        "@Ada",
+    ]
+    assert line["runs"][5:] == [*done, {"text": "Done", "link": "https://x.test"}]
+
+    def said(block: dict) -> list[str]:
+        return ["".join(run["text"] for run in b["runs"]) for b in block["blocks"]]
+
+    assert said(opened) == ["Bake", "Done · Dec 3"]
+    assert said(folded) == ["Bake"]
+    cell = "".join(run["text"] for run in table["rows"][0][0])
+    assert cell == "Bake\nDone · Dec 3"

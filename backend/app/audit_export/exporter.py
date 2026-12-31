@@ -23,6 +23,7 @@ from app.audit_export.database import Database, People, Request
 from app.audit_export.lines import entry, readable
 from app.audit_export.record import Record, Seat, StoredFile, digest
 from app.core.audit_events import SCHEMA_VERSION, SERVICE, AuditEventType
+from app.services.platform.csv_export import neutralize_cell
 
 logger = logging.getLogger(__name__)
 
@@ -92,11 +93,12 @@ def audit(
 
 class _Csv:
     def __init__(self, out: TextIO) -> None:
-        self._writer = csv.DictWriter(out, FIELDS)
-        self._writer.writeheader()
+        self._writer = csv.writer(out)
+        self._writer.writerow(FIELDS)
 
     def write(self, row: Mapping[str, Any]) -> None:
-        self._writer.writerow({**row, "detail": json.dumps(row["detail"])})
+        cells = {**row, "detail": json.dumps(row["detail"])}
+        self._writer.writerow(neutralize_cell(cells[name]) for name in FIELDS)
 
 
 class _JsonLines:

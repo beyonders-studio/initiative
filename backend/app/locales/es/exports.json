@@ -15,6 +15,7 @@
   "round": "ronda {{round}}",
   "pageOf": "de",
   "widgetCapped": "Coinciden más filas de las que un widget carga de una vez; se muestran las primeras {{rows}}.",
+  "noValue": "Ninguno",
   "status": {
     "current": "Actual",
     "held": "En espera",

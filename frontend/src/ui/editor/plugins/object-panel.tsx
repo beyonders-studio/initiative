@@ -281,6 +281,7 @@ const FormatTab = ({ altTextFocused }: { altTextFocused: boolean }) => {
     if (!first) return null;
     const formats = nodes.map((node) => $objectFormat(editor, node));
     const [format] = formats;
+    const { wrap } = format;
     const said = Object.keys(format) as (keyof ObjectFormat)[];
     const presets = nodes.filter($isShapeNode).map((node) => presetOf(node.__shape));
     return {
@@ -295,7 +296,7 @@ const FormatTab = ({ altTextFocused }: { altTextFocused: boolean }) => {
       filled: presets.some((preset) => !isOpenPresetShape(preset)),
       lines: presets.some(isLinePresetShape),
       pictures: presets.length < nodes.length,
-      place: nodes.length === 1 ? $placeOf(first) : null,
+      place: nodes.length === 1 && wrap && "x" in wrap && $canWrap(first) ? wrap : null,
       together: nodes.length > 1 && nodes.every($placeOf),
     };
   });

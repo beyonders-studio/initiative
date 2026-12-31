@@ -34,6 +34,9 @@ A request is one of:
   answer drawn as the page draws it, its cells as text.
 - ``{"op": "task_embeds", "embeds": [...], "days": [...]}``, answered
   ``{"embeds": [...]}``: what each task embed asks the task list for.
+- ``{"op": "smart_chips", "chips": [...], "locale": <language tag>, "zone":
+  <IANA zone>, "none": <text>}``, answered ``{"chips": [...]}``: the words the
+  page writes on each smart chip.
 
 ``bootstrap``, ``render`` and ``apply`` with ``"sheet": true`` do the same for
 a spreadsheet: its Yjs state and its saved content (``render`` answers
@@ -164,6 +167,20 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                     engine.call(
                         "serverEditor.taskEmbeds",
                         json.dumps({key: request[key] for key in ("embeds", "days")}),
+                    )
+                )
+            }
+        if request["op"] == "smart_chips":
+            return {
+                "chips": json.loads(
+                    engine.call(
+                        "serverEditor.smartChips",
+                        json.dumps(
+                            {
+                                key: request[key]
+                                for key in ("chips", "locale", "zone", "none")
+                            }
+                        ),
                     )
                 )
             }

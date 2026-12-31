@@ -1,6 +1,8 @@
 """A request answered end to end: the checks, the file, the emails, the page."""
 
 import asyncio
+import csv
+import io
 import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -326,6 +328,14 @@ async def test_the_person_who_asked_gets_the_file_and_nobody_else(made, session,
         assert not made.path(export_id).exists()
         assert (await browser.get(page)).status_code == 404
     assert await _status(session, export) == "expired"
+
+
+def test_a_csv_cell_opens_as_text():
+    out = io.StringIO()
+    row = dict.fromkeys(exporter_module.FIELDS, 7) | {"actor": "=1+1", "detail": {}}
+    exporter_module._Csv(out).write(row)
+    (read,) = csv.DictReader(io.StringIO(out.getvalue()))
+    assert (read["actor"], read["actor_id"], read["detail"]) == ("'=1+1", "7", "{}")
 
 
 async def test_one_that_ends_now_waits_for_its_last_lines(made, session):

@@ -11,41 +11,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Comment on words.** People who can edit a document or wiki page select words and pick **Insert** › **Comment**. The conversation sits beside the words in the margin until someone resolves it, and **Review** › **Resolved comments** brings it back.
 - **A Review tab.** In a document or wiki page, **Review** steps through suggestions and comments with **Next** and **Previous**, and **Accept** or **Reject** moves you on to the next suggestion. **Accept all** and **Reject all** are there too.
-- **Snap pictures to each other.** In a document, a picture or shape you drag lines up with the page, its margins and the others around it, evenly spaced. Turn it off with **View › Snap to objects**, or hold **Alt**.
-- **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
-
-  ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
   ![A document being suggested in: one paragraph centered and one made a list, each with a bar at its edge and a card saying what changed](docs/images/releases/suggest-formatting.webp)
 - **Comments come with your files.** Convert a Word, OpenDocument or Pages file, and its comments and replies arrive on their words, with who wrote them and when. The dialog asks which member each name is, and every comment says which file it came from.
+- **Snap pictures to each other.** In a document, a picture or shape you drag lines up with the page, its margins and the others around it, evenly spaced. Turn it off with **View › Snap to objects**, or hold **Alt**.
+- **Guides on the page.** In **Page layout**, drag a line out of either ruler for pictures and shapes to snap to. Everybody who opens the document sees it.
+
+  ![A document page with rulers above and beside it, and three cards lined up on a guide across the page and one down it](docs/images/releases/page-guides.webp)
+- **Pictures between the lines.** **Text wrapping** has **Top and bottom**, for a picture or shape on its own with text above and below it. Drag it across, or center it in **Format**.
+- **Distance from text.** **Format** sets how much space a picture or shape keeps from the text around it. PDF and Word files keep it, and it comes in from Word.
+
+  ![A sign on a line of its own between two lines of text, with its distances from the text in the Format panel](docs/images/releases/distance-from-text.webp)
 - **Export your community's audit log.** Superadmins pick a start, an end and CSV or JSON Lines under **Community Settings** › **Data**, and get an email with a link when the file is ready. **Server operators:** it needs [a second container](https://docs.initiativepm.app/en/running-a-server/audit-log-export/) that reads your log store, and is off until you set `AUDIT_EXPORT_ENABLED`.
 
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
 
 ### Changed
 
-- **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.
-- **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
-- **A ruler beside the page.** **View › Ruler** shows one above and one beside each page, in **Page layout** only.
-- **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
-- **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
 - **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.
+- **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
+- **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.
+- **Smart chips print current values.** A PDF, Word or Markdown copy of a document or wiki shows each smart chip, `#` link and embed's chosen details as they are when you export it.
+- **A ruler beside the page.** **View › Ruler** shows one above and one beside each page, in **Page layout** only.
+- **Task exports have Subtasks and Part of.** Exported task tables hold both columns when your view shows them.
+- **Audit lines say when a grant was break glass.** Every line about an access grant, its ending included, carries `break_glass`.
 
 ### Fixed
 
 - **Toolbars scroll under a finger.** On a phone, swiping a document's toolbar sideways no longer opens the menu your finger started on; a tap still opens it.
-- **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.
-- **Embeds in table cells export.** A video, post, embed or widget in a table cell no longer vanishes from a PDF, Word or Markdown copy: it prints in its cell, a line at a time.
-- **X posts export and import.** A post embedded in a document exports as its link, and posts in pages imported from Confluence show again.
-- **Office links show their file.** A link file to an OneDrive, SharePoint or Office embed address is allowed to show on its page.
-- **Widgets without a title still print.** Where an export has no picture of one, it says **Untitled widget** instead of leaving it out.
 - **Summaries of kept-in content stay in.** A document's export leaves out the picture of a summary whose item is in an initiative with **Keep content in this initiative** on, and prints its title.
-- **Columns print without outlines.** A PDF leaves out the dashed lines the editor draws around columns.
+- **Lists in table cells export whole.** In PDF, Word and Markdown, a list in a table keeps its checkboxes, bullets and numbers, and in PDF and Word each item keeps its own line.
+- **Embeds in table cells export.** A video, post, embed or widget in a table cell prints in its cell in a PDF, Word or Markdown copy, a line at a time.
+- **Mentions print.** A PDF, Word or Markdown copy of a document or wiki names the people you `@` mention.
+- **X posts export and import.** A post embedded in a document exports as its link, and posts in pages imported from Confluence show again.
+- **Widgets without a title still print.** Where an export has no picture of one, it prints as **Untitled widget**.
+- **Office links show their file.** A link file to an OneDrive, SharePoint or Office embed address is allowed to show on its page.
+- **Deep lists keep their width.** On a phone, bullets several levels deep in a document or wiki page keep room for their text.
 - **Tables stay on the page.** Dragging a column's edge stops at the page's edge, and in a table that fills the page the next column gives up the room.
 - **Find no longer hides Fullscreen.** In a narrow document or sheet, an empty find box closes when you click back into the page, bringing back undo, redo and Fullscreen.
-- **Wide shapes fit the text.** A shape wider than the text shrinks to fit, as a picture does, beside **Layers** and **Format** and on a phone.
 - **Layers and Format stay docked.** On a mid-sized screen, the panel stays beside your document.
+- **Wide shapes fit the text.** A shape wider than the text shrinks to fit, as a picture does, beside **Layers** and **Format** and on a phone.
+- **Columns print without outlines.** A PDF leaves out the dashed lines the editor draws around columns.
 - **Previewing a theme keeps the page still.** Pointing at themes in a document's **Design** tab no longer makes the page jump up and down.
 
 ## [0.86.1] - 2026-12-29

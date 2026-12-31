@@ -37,7 +37,7 @@ import {
   OutlinePopover,
   WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
-import { Resizer } from "@/ui/editor/editor-ui/resizer";
+import { Resizer, useResizing } from "@/ui/editor/editor-ui/resizer";
 import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
 import { drawSpacing } from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { $changeFormat, $selectedObjects } from "@/ui/editor/layers";
@@ -102,7 +102,7 @@ export default function ShapeComponent({
   const fileTheme = useFileTheme();
   const [isSelected, setSelected] = useLexicalNodeSelection(nodeKey);
   const [writing, setWriting] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
+  const { isResizing, startResizing, endResizing } = useResizing();
   const [picking, setPicking] = useState(false);
   // What a drag, or the panel, shows before it is let go and kept.
   const [dragged, setPreview] = useState<Partial<Format> | null>(null);
@@ -337,12 +337,10 @@ export default function ShapeComponent({
           onResizeStart={() => {
             const shape = shapeRef.current;
             drawnAtStart.current = shape ? [shape.offsetWidth, shape.offsetHeight] : null;
-            setIsResizing(true);
+            startResizing();
           }}
           onResizeEnd={(nextWidth, nextHeight) => {
-            // Hidden a moment longer, so the click that ends the drag does
-            // not land on the shape.
-            setTimeout(() => setIsResizing(false), 200);
+            endResizing();
             // The drag is in the size it is drawn at, which is smaller where
             // the column is narrower than it: what it keeps is its own size,
             // changed in the same proportion. Let go of where it was taken,

@@ -54,7 +54,7 @@ overrides:
   # dompurify comes in through both mermaids.
   # Caret rather than a bare floor -- '>=' let js-yaml 5.x through into a tool
   # asking for 4.x when this was first tried.
-  js-yaml@<4.3.2: ^4.3.2
+  js-yaml@<4.3.3: ^4.3.3
   # The browser MCP server (.mcp.json) runs the Playwright @playwright/test
   # installs, so the two always want the same Chromium, whichever moves.
   '@playwright/mcp>playwright': $@playwright/test

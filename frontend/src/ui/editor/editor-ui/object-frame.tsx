@@ -38,6 +38,7 @@ import {
   $objectFormat,
   $placeOf,
   $press,
+  $putAcross,
   $putAt,
   $selectedObjects,
   $snapsFor,
@@ -202,10 +203,11 @@ const swallowClick = () => {
  * selects as a press on the page does. Dragged, it moves them, drawn on this
  * screen only until it is let go, then moved in one step to undo, keeping all
  * they hold: one in line goes where the caret is under the pointer; one at an
- * edge, to the start of the paragraph or heading there, on that side of the
- * column; and what is behind or in front of the text, where it was dropped,
- * snapping to the page, what else is on it and its grid (`snapBox`) unless
- * Alt is held. A peer changing any of them meanwhile ends the drag.
+ * edge or on a line of its own, to the start of the paragraph or heading
+ * there, on that side of the column or as far across it as it was dropped;
+ * and what is behind or in front of the text, where it was dropped. What has
+ * a place across the column snaps to the page, what else is on it and its
+ * grid (`snapBox`) unless Alt is held. A peer changing any of them meanwhile ends the drag.
  */
 export function MoveSurface({
   editor,
@@ -225,18 +227,20 @@ export function MoveSurface({
   const onDown = (down: PointerEvent) => {
     const root = editor.getRootElement();
     if (down.button !== 0 || !editor.isEditable() || !root) return;
-    const { moving, edge, starts } = editor.read(() => {
+    const { moving, edge, across, starts } = editor.read(() => {
       const free = $selectedObjects(true);
       const [first] = free;
       const layers = free.filter($placeOf);
       const picked = layers.length ? layers : free.length === 1 ? free : [];
       return {
         moving: picked.map((node) => node.getKey()),
-        /** In the text, and whether at one of its edges. */
+        /** In the text, and whether at the start of a paragraph there. */
         edge:
           layers.length || !first
             ? null
-            : ["left", "right"].includes($getFormat(first).wrap?.mode ?? ""),
+            : ["left", "right", "topAndBottom"].includes($getFormat(first).wrap?.mode ?? ""),
+        /** On a line of its own, it goes across the column with the pointer. */
+        across: !layers.length && first && $getFormat(first).wrap?.mode === "topAndBottom",
         starts: picked,
       };
     });
@@ -246,7 +250,7 @@ export function MoveSurface({
     if (!from) return;
     // The pointer moves in px of the screen, and they in px of the page.
     const zoom = calculateZoomLevel(root, true);
-    const snaps = edge === null ? editor.read(() => $snapsFor(editor, moving)) : null;
+    const snaps = edge === null || across ? editor.read(() => $snapsFor(editor, moving)) : null;
     let moved = false;
     /** How far they go with the pointer, or to what they snap to. */
     const by = (move: globalThis.PointerEvent): [number, number] => {
@@ -256,8 +260,8 @@ export function MoveSurface({
         width: from.width,
         height: from.height,
       });
-      showMarks(marks);
-      return [left - from.left, top - from.top];
+      showMarks(across ? marks.filter(({ width }) => width === 0) : marks);
+      return [left - from.left, across ? move.clientY - down.clientY : top - from.top];
     };
     const sideAt = (x: number) => {
       const column = root.getBoundingClientRect();
@@ -269,7 +273,7 @@ export function MoveSurface({
         const box = blockAt(root, move.clientY)?.getBoundingClientRect();
         return (
           box && {
-            left: box[sideAt(move.clientX)],
+            left: box[across ? "left" : sideAt(move.clientX)],
             top: box.top,
             height: Math.min(box.height, 24),
           }
@@ -319,10 +323,15 @@ export function MoveSurface({
           const block = blockAt(root, y);
           const target = block && $getNearestNodeFromDOMNode(block);
           if (!$isElementNode(target)) return;
+          const box = across ? boxOf(editor, node.getKey()) : null;
           const first = target.getFirstChild();
+          // Dragged only across, it stays between the lines it is between.
+          const stays = box && y >= box.top && y <= box.bottom;
           if (!first) target.append(node);
-          else if (!first.is(node)) first.insertBefore(node);
-          $setFormat(node, { wrap: { mode: sideAt(x) } });
+          else if (!stays && !first.is(node)) first.insertBefore(node);
+          const { wrap } = $getFormat(node);
+          if (box) $putAcross(editor, node, box.left + dx);
+          else if (wrap && !("x" in wrap)) $setFormat(node, { wrap: { ...wrap, mode: sideAt(x) } });
         } else {
           const range = caretAt(x, y);
           if (!range || !$moveInLine(node, range)) return;

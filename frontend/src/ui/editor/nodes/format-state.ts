@@ -77,23 +77,44 @@ const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
 /** How text treats a picture or a shape, as its menus list them. */
-export const WRAP_MODES = ["inline", "left", "right", "behind", "front"] as const;
+export const WRAP_MODES = ["inline", "left", "right", "topAndBottom", "behind", "front"] as const;
 export type WrapMode = (typeof WRAP_MODES)[number];
 
-/** Beside the text at the left or right edge, the text flowing around it; or
- *  behind or in front of the text, `x` px from the column's left edge and `y`
- *  px from the top of the line that holds it. In line keeps nothing. */
-export type Wrap = { mode: "left" | "right" } | { mode: "behind" | "front"; x: number; y: number };
+/** The space kept between it and the text on each side, in px, by the names
+ *  Word's files have for them, and what each is until it is set. */
+export const DISTANCES = { distT: 0, distR: 16, distB: 16, distL: 16 };
+export type Distances = Partial<typeof DISTANCES>;
+/** The most space kept on a side, as a paragraph's most. */
+export const DISTANCE_LIMIT = 400;
+
+/** Beside the text at the left or right edge, the text flowing around it; on
+ *  a line of its own, `x` px from the column's left edge; or behind or in
+ *  front of the text, `x` px from there and `y` px from the top of the line
+ *  that holds it. In line keeps nothing. */
+export type Wrap =
+  | ({ mode: "left" | "right" } & Distances)
+  | ({ mode: "topAndBottom"; x: number } & Distances)
+  | { mode: "behind" | "front"; x: number; y: number };
 
 const whole = (value: unknown, low: number, high: number): value is number =>
   Number.isInteger(value) && (value as number) >= low && (value as number) <= high;
+
+const readDistances = (value: object | null): Distances =>
+  Object.fromEntries(
+    Object.keys(DISTANCES)
+      .map((side) => [side, (value as Record<string, unknown> | null)?.[side]])
+      .filter(([, distance]) => whole(distance, 0, DISTANCE_LIMIT))
+  );
 
 /** One value, so one person's layout never meets another's position. The
  *  exports read it again (`lexical.py`, `_wrap`). */
 const readWrap = (value: unknown): Wrap | null => {
   if (typeof value !== "object" || value === null) return null;
   const { mode, x, y } = value as Record<string, unknown>;
-  if (mode === "left" || mode === "right") return { mode };
+  if (mode === "left" || mode === "right") return { mode, ...readDistances(value) };
+  if (mode === "topAndBottom") {
+    return whole(x, 0, 10_000) ? { mode, x, ...readDistances(value) } : null;
+  }
   return (mode === "behind" || mode === "front") && whole(x, 0, 10_000) && whole(y, -10_000, 10_000)
     ? { mode, x, y }
     : null;
@@ -208,27 +229,32 @@ export const fromColumn = (root: HTMLElement, x: number): number =>
   root.clientLeft -
   Number.parseFloat(getComputedStyle(root).paddingLeft);
 
-/** Lay `node` out as `mode`, where it is now: going behind or in front of the
- *  text keeps its left edge and its line. */
+/** The `x` that puts something's left edge at `left` on the screen. */
+export const acrossAt = (root: HTMLElement, left: number): number =>
+  Math.min(Math.max(Math.round(fromColumn(root, left)), 0), 10_000);
+
+/** Lay `node` out as `mode`, where it is now: one with a place across the
+ *  column keeps its left edge, and at an edge or on a line of its own, its
+ *  distances from the text. */
 export function $setWrap(editor: LexicalEditor, node: LexicalNode, mode: WrapMode): void {
   const now = $getFormat(node).wrap;
   let wrap: Wrap | null = null;
   if (mode === "left" || mode === "right") {
-    wrap = { mode };
+    wrap = { mode, ...readDistances(now) };
   } else if (mode !== "inline") {
     const own = editor.getElementByKey(node.getKey());
     const root = editor.getRootElement();
-    const x = own && root ? Math.round(fromColumn(root, own.getBoundingClientRect().left)) : 0;
-    wrap =
-      now && "x" in now ? { ...now, mode } : { mode, x: Math.min(Math.max(x, 0), 10_000), y: 0 };
+    const x = own && root ? acrossAt(root, own.getBoundingClientRect().left) : 0;
+    if (mode === "topAndBottom") wrap = { mode, x, ...readDistances(now) };
+    else wrap = now && "y" in now ? { ...now, mode } : { mode, x, y: 0 };
   }
   $setFormat(node, { wrap });
 }
 
 /** Mark a picture's or a shape's own element with how text wraps around it
  *  and its place among the layers, for the page's CSS (`editor-theme.css`):
- *  one behind or in front of the text where it was put, kept inside the
- *  column by its `width`. */
+ *  one with a place across the column where it was put, kept inside the
+ *  column by its `width`, and any other its distances from the text. */
 export function drawPlace(
   dom: HTMLElement,
   { wrap, order, hidden, locked }: Format,
@@ -241,11 +267,15 @@ export function drawPlace(
   const at = wrap && "x" in wrap ? wrap : null;
   const set = (name: string, px: number | undefined) =>
     px === undefined ? dom.style.removeProperty(name) : dom.style.setProperty(name, `${px}px`);
-  if (at && order) dom.style.setProperty("--order", String(order));
+  if (at && "y" in at && order) dom.style.setProperty("--order", String(order));
   else dom.style.removeProperty("--order");
   set("--wrap-x", at?.x);
-  set("--wrap-y", at?.y);
+  set("--wrap-y", at && "y" in at ? at.y : undefined);
   set("--wrap-width", at ? width : undefined);
+  const distances = wrap && !("y" in wrap) ? { ...DISTANCES, ...wrap } : null;
+  for (const side of ["distT", "distR", "distB", "distL"] as const) {
+    set(`--wrap-${side}`, distances?.[side]);
+  }
 }
 
 /** The CSS filter that draws the shadow, where there is one. */

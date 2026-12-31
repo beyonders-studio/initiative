@@ -886,12 +886,13 @@ def test_a_word_column_break_ends_a_column_wherever_it_is() -> None:
 
 
 def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
-    """At the side it is nearer, or behind or in front of the text; in line
-    where the text is only above and below it, or it is in the middle."""
+    """At the side it is nearer, on a line of its own, or behind or in front of
+    the text, as far from it as Word has it; in line where text is on both
+    sides."""
 
     def anchor(across: str, wrap: str, *, relative: str = "column") -> str:
         return (
-            '<wp:anchor behindDoc="1"><wp:positionH relativeFrom="'
+            '<wp:anchor behindDoc="1" distT="0" distB="139700"><wp:positionH relativeFrom="'
             f'{relative}">{across}</wp:positionH><wp:positionV relativeFrom="paragraph">'
             "<wp:posOffset>-139700</wp:posOffset></wp:positionV>"
             f'<wp:extent cx="914400" cy="914400"/><wp:{wrap}/></wp:anchor>'
@@ -901,13 +902,22 @@ def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
         return f"<wp:posOffset>{emu}</wp:posOffset>"
 
     behind = {"wrap": "behind", "x": "16", "y": "-16"}
+    near = {"dist-t": "0", "dist-b": "16"}
     namespace = document_import._WP.strip("{}")
     for xml, wrap in (
-        (anchor("<wp:align>right</wp:align>", "wrapSquare"), {"wrap": "right"}),
-        (anchor(offset(0), "wrapTight"), {"wrap": "left"}),
-        (anchor(offset(4_000_000), "wrapThrough"), {"wrap": "right"}),
+        (anchor("<wp:align>right</wp:align>", "wrapSquare"), {"wrap": "right"} | near),
+        (anchor(offset(0), "wrapTight"), {"wrap": "left"} | near),
+        (anchor(offset(4_000_000), "wrapThrough"), {"wrap": "right"} | near),
         (anchor("<wp:align>center</wp:align>", "wrapSquare"), {}),
-        (anchor(offset(0), "wrapTopAndBottom"), {}),
+        (
+            anchor(offset(139_700), "wrapTopAndBottom"),
+            {"wrap": "topAndBottom", "x": "16"} | near,
+        ),
+        # What the wrapping says is over what the anchor does.
+        (
+            anchor(offset(0), 'wrapSquare distB="0" distR="69850"'),
+            {"wrap": "left", "dist-t": "0", "dist-b": "0", "dist-r": "8"},
+        ),
         (anchor(offset(139_700), "wrapNone"), behind),
         (anchor(offset(1_054_100), "wrapNone", relative="page"), behind),
         ("<wp:inline/>", {}),
