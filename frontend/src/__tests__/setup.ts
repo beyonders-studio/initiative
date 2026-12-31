@@ -222,15 +222,10 @@ if (!("PointerEvent" in window)) {
   (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent =
     MouseEvent as unknown as typeof MouseEvent;
 }
-if (!HTMLElement.prototype.hasPointerCapture) {
-  HTMLElement.prototype.hasPointerCapture = () => false;
-}
-if (!HTMLElement.prototype.releasePointerCapture) {
-  HTMLElement.prototype.releasePointerCapture = () => {};
-}
-if (!HTMLElement.prototype.setPointerCapture) {
-  HTMLElement.prototype.setPointerCapture = () => {};
-}
+// jsdom's own setPointerCapture refuses the pointers fireEvent makes up.
+HTMLElement.prototype.hasPointerCapture = () => false;
+HTMLElement.prototype.releasePointerCapture = () => {};
+HTMLElement.prototype.setPointerCapture = () => {};
 if (!HTMLElement.prototype.scrollIntoView) {
   HTMLElement.prototype.scrollIntoView = () => {};
 }
