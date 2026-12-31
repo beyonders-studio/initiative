@@ -388,10 +388,12 @@ _SNAPSHOT = {
         "AND c.relkind IN ('r', 'p', 'v', 'm', 'f') "
         "AND a.attnum > 0 AND NOT a.attisdropped"
     ),
+    # PostgreSQL 18 names each NOT NULL, and a rename leaves the name as it was.
+    # Whether a column takes nulls is compared under "column".
     "constraint": (
         "SELECT c.relname || '.' || k.conname, pg_get_constraintdef(k.oid) "
         "FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid "
-        "WHERE c.relnamespace = $1::regnamespace"
+        "WHERE c.relnamespace = $1::regnamespace AND k.contype <> 'n'"
     ),
     "index": ("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = $1::text"),
     "trigger": (

@@ -169,14 +169,8 @@ async def _state() -> tuple[int, dict[str, int], dict[str, dict[str, str]]]:
     finally:
         await conn.close()
     shapes = await _schemas(SERVER)
-    # PostgreSQL 18 began listing each NOT NULL as a constraint. Every column's
-    # own record says whether it is one, on every version.
     shapes = {
-        name: {
-            key: _respelled(value)
-            for key, value in shape.items()
-            if not (key.startswith("constraint ") and value.startswith("['NOT NULL "))
-        }
+        name: {key: _respelled(value) for key, value in shape.items()}
         for name, shape in shapes.items()
     }
     return major, await _row_counts(SERVER), shapes
