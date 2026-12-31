@@ -48,8 +48,7 @@ const Icons = ({ actions }: { actions: readonly EditorAction[] }) =>
     />
   ));
 
-/** `suggesting` leaves out clearing, which takes paragraphs' formatting too. */
-const FontGroup = ({ suggesting = false }: { suggesting?: boolean }) => {
+const FontGroup = () => {
   const { t } = useTranslation("editor");
   const clearFormatting = useClearFormatting();
   return (
@@ -63,14 +62,12 @@ const FontGroup = ({ suggesting = false }: { suggesting?: boolean }) => {
         <Icons actions={useSubSuperActions()} />
         <FontColorToolbarPlugin highlight />
         <FontColorToolbarPlugin />
-        {suggesting ? null : (
-          <RibbonButton
-            look="icon"
-            icon={<EraserIcon />}
-            label={t("clearFormatting")}
-            onClick={clearFormatting}
-          />
-        )}
+        <RibbonButton
+          look="icon"
+          icon={<EraserIcon />}
+          label={t("clearFormatting")}
+          onClick={clearFormatting}
+        />
       </RibbonRow>
     </RibbonRows>
   );
@@ -129,9 +126,12 @@ const LOOKS: Record<string, [className: string, CSSProperties]> = {
   code: ["rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs", {}],
 } satisfies Record<(typeof BLOCK_FORMAT_ORDER)[number], [string, CSSProperties]>;
 
-const StylesGroup = () => {
+/** `suggesting` leaves out the code block, which a suggestion is never in. */
+const StylesGroup = ({ suggesting = false }: { suggesting?: boolean }) => {
   const { t } = useTranslation("editor");
-  const styles = useBlockFormatActions(BLOCK_FORMAT_ORDER);
+  const styles = useBlockFormatActions(BLOCK_FORMAT_ORDER).filter(
+    ({ id }) => !suggesting || id !== "code"
+  );
   return (
     <RibbonGallery
       label={t("textStyle")}
@@ -156,8 +156,8 @@ const StylesGroup = () => {
   );
 };
 
-/** Home: how words and paragraphs look. While suggesting, only what a
- *  suggestion carries; in a code block, the language it is written in.
+/** Home: how words and paragraphs look; in a code block, the language it is
+ *  written in, or nothing while suggesting, which leaves code alone.
  *  `pictures` is where the host keeps pictures, for a list's bullet. */
 export function useHomeGroups(
   suggesting: boolean,
@@ -170,13 +170,13 @@ export function useHomeGroups(
     label: t(`ribbon.${id}`),
     node,
   });
-  if (suggesting) return [group("font", <FontGroup suggesting />)];
   if (blockType === "code") {
+    if (suggesting) return [];
     return [group("code", <CodeLanguageToolbarPlugin />), group("styles", <StylesGroup />)];
   }
   return [
     group("font", <FontGroup />),
     group("paragraph", <ParagraphGroup pictures={pictures} />),
-    group("styles", <StylesGroup />),
+    group("styles", <StylesGroup suggesting={suggesting} />),
   ];
 }

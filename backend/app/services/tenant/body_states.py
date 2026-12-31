@@ -107,7 +107,9 @@ def holds_suggestions(value: Any) -> bool:
     which its saved content never holds (``frontend/src/ui/editor/suggestions/settled.ts``)."""
     if isinstance(value, dict):
         state = value.get("$")
-        if isinstance(state, dict) and ("suggestion" in state or "comments" in state):
+        if isinstance(state, dict) and any(
+            mark in state for mark in ("suggestion", "restyled", "comments")
+        ):
             return True
         return any(holds_suggestions(child) for child in nodes_in(value))
     return False

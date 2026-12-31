@@ -1,5 +1,5 @@
 import { buildEditorFromExtensions, getExtensionDependencyFromEditor } from "@lexical/extension";
-import { ListExtension } from "@lexical/list";
+import { INSERT_ORDERED_LIST_COMMAND, ListExtension } from "@lexical/list";
 import { RichTextExtension } from "@lexical/rich-text";
 import {
   $createLineBreakNode,
@@ -13,7 +13,9 @@ import {
   CONTROLLED_TEXT_INSERTION_COMMAND,
   defineExtension,
   type ElementNode,
+  FORMAT_ELEMENT_COMMAND,
   FORMAT_TEXT_COMMAND,
+  INDENT_CONTENT_COMMAND,
   KEY_BACKSPACE_COMMAND,
   type LexicalCommand,
   type LexicalEditor,
@@ -22,7 +24,7 @@ import {
 } from "lexical";
 import { describe, expect, it } from "vitest";
 
-import { $suggestionOf, suggestionState } from "./suggestion";
+import { $listSuggestions, $settle, $suggestionOf, suggestionState } from "./suggestion";
 import { SuggestionsExtension } from "./suggestions-extension";
 
 function makeEditor(text: string): LexicalEditor {
@@ -112,6 +114,41 @@ describe("the suggestions extension", () => {
       ["The ", null],
       ["cat", "format"],
     ]);
+  });
+
+  it.each<[string, (editor: LexicalEditor) => void, string]>([
+    ["an alignment", (editor) => dispatch(editor, FORMAT_ELEMENT_COMMAND, "center"), "align"],
+    ["an indent", (editor) => dispatch(editor, INDENT_CONTENT_COMMAND, undefined), "indent"],
+    ["a list", (editor) => dispatch(editor, INSERT_ORDERED_LIST_COMMAND, undefined), "type"],
+  ])("suggests %s where the caret is", (_, suggest, key) => {
+    const editor = makeEditor("The cat");
+    signals(editor).by.value = 7;
+    signals(editor).mode.value = "suggesting";
+    select(editor, 4);
+    const before = JSON.stringify(editor.getEditorState());
+    suggest(editor);
+    expect(editor.getEditorState().read($listSuggestions)).toMatchObject([
+      { by: 7, looks: [{ key }] },
+    ]);
+    editor.update(() => $settle(false), { discrete: true });
+    expect(JSON.stringify(editor.getEditorState())).toBe(before);
+  });
+
+  it("draws a paragraph as it was in Viewing", () => {
+    const editor = makeEditor("The cat");
+    const root = document.createElement("div");
+    editor.setRootElement(root);
+    signals(editor).by.value = 7;
+    signals(editor).mode.value = "suggesting";
+    select(editor, 4);
+    dispatch(editor, FORMAT_ELEMENT_COMMAND, "center");
+    const paragraph = root.querySelector("p");
+    expect(paragraph).toHaveClass("restyled");
+    expect(paragraph?.style.textAlign).toBe("center");
+    signals(editor).mode.value = "viewing";
+    expect(paragraph?.style.textAlign).toBe("");
+    signals(editor).shown.value = true;
+    expect(paragraph?.style.textAlign).toBe("center");
   });
 
   it("stops suggesting when the mode changes back", () => {

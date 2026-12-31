@@ -21,6 +21,7 @@ import {
   SPACING_LIMITS,
   type Spacing,
 } from "@/ui/editor/extensions/paragraph-spacing-extension";
+import { $editFormatting } from "@/ui/editor/suggestions/suggestions-extension";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { numberFormat } from "@/ui/lib/intl";
@@ -128,7 +129,9 @@ export function SpacingItems() {
 
   const apply = (patch: Spacing) =>
     activeEditor.update(() => {
-      for (const block of $selectedTextBlocks()) $setSpacing(block, patch);
+      $editFormatting(() => {
+        for (const block of $selectedTextBlocks()) $setSpacing(block, patch);
+      });
     });
   const before = current?.drawn.spaceBefore ?? 0;
   const after = current?.drawn.spaceAfter ?? 0;
