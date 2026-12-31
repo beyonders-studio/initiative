@@ -5,7 +5,9 @@ import type { TFunction } from "i18next";
 import {
   $createNodeSelection,
   $getRoot,
+  $getSelection,
   $isElementNode,
+  $isNodeSelection,
   $isTextNode,
   $setSelection,
   configExtension,
@@ -384,6 +386,31 @@ describe("Layout › Text wrapping", () => {
         )
       ).toEqual([undefined, { mode: "left" }])
     );
+  });
+
+  it("gives the page the keyboard back as its menu closes", async () => {
+    const user = userEvent.setup();
+    let editor: LexicalEditor | null = null;
+    function Keep() {
+      [editor] = useLexicalComposerContext();
+      return null;
+    }
+    renderPage(() => <Editor editorSerializedState={SHAPES} plugins={() => <Keep />} />);
+    await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(2));
+    const lexical = editor as unknown as LexicalEditor;
+    lexical.update(() => {
+      const first = $getRoot().getFirstChild();
+      const selection = $createNodeSelection();
+      if ($isElementNode(first)) selection.add(first.getChildAtIndex(0)?.getKey() ?? "");
+      $setSelection(selection);
+    });
+    await user.click(await screen.findByRole("tab", { name: "Shape" }));
+    await user.click(screen.getByRole("button", { name: "Wrap text" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Behind text" }));
+
+    await waitFor(() => expect(lexical.getRootElement()).toHaveFocus());
+    // Still selected, for the next command.
+    expect(lexical.read(() => $isNodeSelection($getSelection()))).toBe(true);
   });
 });
 
