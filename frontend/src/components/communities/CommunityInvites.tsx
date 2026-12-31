@@ -291,14 +291,20 @@ const AdvancedInviteWizard = ({
     else if (byEmail) setEmailText(emails.slice(made).join("\n"));
   };
 
-  const footer = (label: string, onClick: () => void, disabled = false) => (
+  /** Back, and the way forward: `onClick`, or the form around it submitted. */
+  const footer = (label: string, onClick?: () => void, disabled = false) => (
     <DialogFooter className="flex-row items-center justify-between sm:justify-between">
       {canGoBack ? (
         <WizardBackButton onClick={back} disabled={invites.submitting} label={t("common:back")} />
       ) : (
         <span />
       )}
-      <Button type="button" onClick={onClick} disabled={disabled} pending={invites.submitting}>
+      <Button
+        type={onClick ? "button" : "submit"}
+        onClick={onClick}
+        disabled={disabled}
+        pending={invites.submitting}
+      >
         {label}
       </Button>
     </DialogFooter>
@@ -354,7 +360,7 @@ const AdvancedInviteWizard = ({
           {footer(
             t("common:next"),
             () => (byEmail && invalid.length ? setChecked(true) : go(steps[1])),
-            byEmail && !emailText.trim()
+            byEmail && !emails.length && !invalid.length
           )}
         </div>
       ) : null}
@@ -395,7 +401,14 @@ const AdvancedInviteWizard = ({
       ) : null}
 
       {step === "review" ? (
-        <div className="space-y-4">
+        // A form, so the number fields hold to their limits.
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void generate();
+          }}
+        >
           <div className="space-y-1 text-sm">
             <p className="break-words font-medium">
               {byEmail ? emails.join(", ") : t("users.advanced.anyone")}
@@ -421,11 +434,8 @@ const AdvancedInviteWizard = ({
             />
           </div>
           {invites.error ? <p className="text-destructive text-sm">{invites.error}</p> : null}
-          {footer(
-            t("users.advanced.generate", { count: byEmail ? emails.length : 1 }),
-            () => void generate()
-          )}
-        </div>
+          {footer(t("users.advanced.generate", { count: byEmail ? emails.length : 1 }))}
+        </form>
       ) : null}
     </WizardDialog>
   );

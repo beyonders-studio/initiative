@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Generate invite** makes a link for one person, good for seven days. Its limits and initiatives moved to **Advanced invite**.
+- **Invite links in one press.** **Generate invite** makes a link for one person, good for seven days. Its limits and initiatives moved to **Advanced invite**.
 - **Units follow your time zone.** Documents and PDFs use inches and US Letter in the United States, and centimeters and A4 elsewhere. Pick **Metric** or **Imperial** under **My Settings** › **Preferences** › **Units** to always use one; if you had **Metric units** on, you keep metric.
 - **Font menu.** Your theme's Heading and Body fonts come first, then every font by name, your brand's too, with a search. **Clear Formatting** replaces **Default**.
 - **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.

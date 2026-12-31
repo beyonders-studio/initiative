@@ -7,7 +7,7 @@
  * no operator is reachable to raise it — so the notice names the plan and
  * offers the way to change it.
  */
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -358,6 +358,20 @@ describe("UsersPage invites", () => {
       invited("sam@example.com"),
       invited("sam@example.com"),
     ]);
+  });
+
+  it("holds an advanced invite to at least one use", async () => {
+    const user = userEvent.setup();
+    createInvite.mockReset();
+    setup({});
+
+    await user.click(await screen.findByRole("button", { name: "Advanced invite" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.clear(screen.getByLabelText("Max uses"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Generate/ }));
+
+    expect(createInvite).not.toHaveBeenCalled();
   });
 
   it("leaves guest invites to the Guests tab", async () => {

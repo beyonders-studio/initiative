@@ -12,3 +12,12 @@ it("reads a pasted list, with names, once per address", () => {
     invalid: ["nope"],
   });
 });
+
+it("loses nobody when named and bare addresses share a line", () => {
+  expect(
+    parseEmailList('"Doe, Ada" <ada@example.com> sam@example.com Kit <kit@example.com> Lou <>')
+  ).toEqual({
+    emails: ["ada@example.com", "sam@example.com", "kit@example.com"],
+    invalid: ["Lou <>"],
+  });
+});

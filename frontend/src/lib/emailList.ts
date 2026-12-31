@@ -13,11 +13,20 @@ const isEmail = (text: string) => {
  * `invalid` is what was pasted that is no address.
  */
 export const parseEmailList = (text: string): { emails: string[]; invalid: string[] } => {
-  const entries = text.split(/[\n,;]/).flatMap((part) => {
-    const open = part.lastIndexOf("<");
-    const close = part.indexOf(">", open);
-    return open >= 0 && close > open ? [part.slice(open + 1, close).trim()] : part.split(/\s+/);
-  });
+  const entries = text
+    // A quoted name may hold a comma: "Doe, Ada" <ada@example.com>.
+    .replace(/"[^"]*"(?=\s*<)/g, " ")
+    .split(/[\n,;]|(?<=>)/)
+    .flatMap((part) => {
+      const open = part.indexOf("<");
+      if (open < 0 || !part.endsWith(">")) return part.split(/\s+/);
+      // The words before the bracket are a name, unless one is an address too.
+      const before = part.slice(0, open).split(/\s+/);
+      return [
+        ...before.filter((word) => word.includes("@")),
+        part.slice(open + 1, -1).trim() || part.trim(),
+      ];
+    });
   const found = new Map(entries.filter(Boolean).map((entry) => [entry.toLowerCase(), entry]));
   const unique = [...found.values()];
   return { emails: unique.filter(isEmail), invalid: unique.filter((entry) => !isEmail(entry)) };
