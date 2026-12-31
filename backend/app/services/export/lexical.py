@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import html
 import io
+import itertools
 import math
 import re
 import zipfile
@@ -430,6 +431,7 @@ class _Parser:
         children = [each for each in node.get("children") or [] if not _hidden(each)]
         wrap = _wrap(node) if top else None
         if ntype == "paragraph":
+            start = len(self.blocks)
             self._splitting = _spacing(node).get("spacing", {})
             self._aligning = _align(node)
             runs = self.collect_runs(children, wraps=top)
@@ -447,7 +449,9 @@ class _Parser:
                         **aligning,
                     }
                 )
+            _join(self.blocks[start:])
         elif ntype == "heading":
+            start = len(self.blocks)
             tag = str(node.get("tag") or "h1")
             level = int(tag[1]) if len(tag) == 2 and tag[1].isdigit() else 1
             self.blocks.append(
@@ -459,6 +463,7 @@ class _Parser:
                     **_align(node),
                 }
             )
+            _join(self.blocks[start:])
             self.flush_paragraph()
         elif ntype in ("quote", "title", "subtitle"):
             self.blocks.append(
@@ -915,7 +920,9 @@ def _whole(value: Any, low: int, high: int) -> bool:
 def _wrap(node: dict) -> dict | None:
     """How text wraps around a picture or a shape, as the editor keeps it
     (node state, ``$``; `format-state.ts`, ``wrap``): ``{"mode": "left"}`` or
-    ``"right"``, at that edge with the text around it; or ``"behind"`` or
+    ``"right"``, at that edge with the text around it, or ``"topAndBottom"``,
+    on a line of its own ``x`` from the column's left edge, each with its
+    distances from the text (:data:`_DISTANCES`); or ``"behind"`` or
     ``"front"`` of the text, whole px ``x`` from the column's left edge and
     ``y`` from the top of its line, with its ``order`` in its stack where it
     has one and the ``group`` it is in, by its id. ``None``, in line, for
@@ -925,8 +932,15 @@ def _wrap(node: dict) -> dict | None:
     if not isinstance(wrap, dict):
         return None
     mode, x, y = wrap.get("mode"), wrap.get("x"), wrap.get("y")
-    if mode in ("left", "right"):
-        return {"mode": mode}
+    if mode in ("left", "right") or (mode == "topAndBottom" and _whole(x, 0, 10_000)):
+        return {
+            "mode": mode,
+            **({"x": int(x)} if mode == "topAndBottom" else {}),
+            **{
+                side: int(wrap[side]) if _whole(wrap.get(side), 0, 400) else distance
+                for side, distance in _DISTANCES.items()
+            },
+        }
     if (
         mode in ("behind", "front")
         and _whole(x, 0, 10_000)
@@ -946,6 +960,18 @@ def _wrap(node: dict) -> dict | None:
             **({"group": named} if named and isinstance(named, str) else {}),
         }
     return None
+
+
+def _join(blocks: list[dict]) -> None:
+    """Say which of the ``blocks`` one paragraph made go on from the one before
+    with no space of their own: a picture or a shape on a line of its own among
+    its words, and the words after it."""
+    placed = [b for b in blocks if "y" not in (b.get("wrap") or {})]
+    for before, after in itertools.pairwise(placed):
+        if "topAndBottom" in (
+            (block.get("wrap") or {}).get("mode") for block in (before, after)
+        ):
+            after["joined"] = True
 
 
 def _floats(node: dict) -> bool:
@@ -1259,15 +1285,16 @@ def _emu(px: float) -> int:
     return round(px * _PX_TO_PT * 12_700)
 
 
-#: The space between a picture or a shape at an edge and the text beside and
-#: below it, in px, as the page leaves it.
-_WRAP_GAP = 16
+#: The space between a picture or a shape and the text on each side of it, in
+#: px, until it is set, as the page leaves it (`format-state.ts`,
+#: ``DISTANCES``).
+_DISTANCES = {"distT": 0, "distR": 16, "distB": 16, "distL": 16}
 
 
 def _anchor(inline: Any, wrap: dict, height: int) -> Any:
     """A Word drawing in line (``wp:inline``) as one out of the line, laid
     out as ``wrap`` says: at the left or right of the column, the text
-    around it, or behind or in front of the text at ``x`` and ``y`` from the
+    around it, on a line of its own at ``x``, or behind or in front of the text at ``x`` and ``y`` from the
     column and its paragraph. Of two, the one with the greater ``height`` is
     over the other. Its parts keep the order ECMA-376 gives them
     (``CT_Anchor``)."""
@@ -1275,21 +1302,18 @@ def _anchor(inline: Any, wrap: dict, height: int) -> Any:
     from docx.oxml.ns import nsdecls, qn
 
     mode = wrap["mode"]
-    gap = _emu(_WRAP_GAP)
+    # The space over it moves it down from the top of its paragraph, and is
+    # kept free of the text.
+    down = f"<wp:posOffset>{_emu(wrap.get('y', wrap.get('distT')))}</wp:posOffset>"
     if mode in ("left", "right"):
-        dist = {"L": gap if mode == "right" else 0, "R": gap if mode == "left" else 0}
-        dist_b = gap
         across = f"<wp:align>{mode}</wp:align>"
-        down = "<wp:posOffset>0</wp:posOffset>"
         how = '<wp:wrapSquare wrapText="bothSides"/>'
     else:
-        dist, dist_b = {"L": 0, "R": 0}, 0
         across = f"<wp:posOffset>{_emu(wrap['x'])}</wp:posOffset>"
-        down = f"<wp:posOffset>{_emu(wrap['y'])}</wp:posOffset>"
-        how = "<wp:wrapNone/>"
+        how = "<wp:wrapNone/>" if "y" in wrap else "<wp:wrapTopAndBottom/>"
+    dist = " ".join(f'{side}="{_emu(wrap.get(side, 0))}"' for side in _DISTANCES)
     anchor = parse_xml(
-        f'<wp:anchor {nsdecls("wp")} distT="0" distB="{dist_b}"'
-        f' distL="{dist["L"]}" distR="{dist["R"]}" simplePos="0"'
+        f'<wp:anchor {nsdecls("wp")} {dist} simplePos="0"'
         f' relativeHeight="{251_658_240 + height}"'
         f' behindDoc="{1 if mode == "behind" else 0}" locked="0" layoutInCell="1"'
         ' allowOverlap="1">'
@@ -2715,7 +2739,7 @@ def render_docx(
         for height, wrap in enumerate(
             sorted(
                 wraps,
-                key=lambda wrap: wrap.get("order", 0) if "x" in wrap else -math.inf,
+                key=lambda wrap: wrap.get("order", 0) if "y" in wrap else -math.inf,
             ),
             start=1,
         )
@@ -2750,7 +2774,17 @@ def render_docx(
             if "group" in wrap:
                 groups.setdefault(wrap["group"], []).append((anchor, wrap))
             at_edge = wrap["mode"] in ("left", "right")
-            if not at_edge or top.get("count"):
+            following = blocks[index + 1] if index + 1 < len(blocks) else {}
+            # On a line of its own, it is over the words it goes with; two
+            # with one paragraph would be over each other.
+            if wrap["mode"] == "topAndBottom":
+                waits = following.get("type") in (
+                    "paragraph",
+                    "heading",
+                ) and following.get("runs")
+            else:
+                waits = not at_edge or top.get("count")
+            if waits:
                 waiting = added[-1]
             if at_edge:
                 clear_at = index + int(top.get("count") or 0)

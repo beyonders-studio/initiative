@@ -1553,8 +1553,14 @@ def _image_wrap(image: _Element) -> dict[str, Any] | None:
     mode = image.attr("data-wrap") or (
         _IMAGE_WRAPS.get(layout) if layout else image.attr("ac:align")
     )
-    if mode in ("left", "right"):
-        return {"mode": mode}
+    if mode in ("left", "right", "topAndBottom"):
+        across = {"x": int(image.attr("data-x"))} if mode == "topAndBottom" else {}
+        distances = {
+            f"dist{side}": int(given)
+            for side in "TRBL"
+            if (given := image.attr(f"data-dist-{side.lower()}"))
+        }
+        return {"mode": mode, **across, **distances}
     if mode in ("behind", "front"):
         return {
             "mode": mode,

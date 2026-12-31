@@ -1835,7 +1835,7 @@ def test_text_wraps_only_around_a_top_level_picture_or_shape():
     blocks, _assets = blocks_from_editor_state(WRAPPED, guild_id=GUILD)
 
     assert [(b["type"], b.get("wrap"), b.get("count")) for b in blocks] == [
-        ("image", {"mode": "left"}, 3),
+        ("image", {"mode": "left", **lexical._DISTANCES}, 3),
         ("paragraph", None, None),
         ("heading", None, None),
         ("paragraph", None, None),
@@ -1908,6 +1908,62 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     ]
     assert breaks == [("more", "textWrapping", "all")]
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
+
+
+def test_a_picture_on_its_own_line_goes_to_word_and_back():
+    """Among its words, which go on under it, and the last of its paragraph,
+    each as far from the text as it was set."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    among = {"mode": "topAndBottom", "x": 48, "distT": 8, "distB": 24}
+    last = {"mode": "topAndBottom", "x": 0}
+    state = _state(
+        [
+            {
+                "type": "paragraph",
+                "children": [
+                    _text("over"),
+                    _wrapped("a", among),
+                    _text("under"),
+                    _wrapped("b", last),
+                ],
+            },
+            {"type": "code", "children": [_text("next")]},
+        ]
+    )
+    blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
+    assert [(b["type"], b.get("joined")) for b in blocks] == [
+        ("paragraph", None),
+        ("image", True),
+        ("paragraph", True),
+        ("image", True),
+        ("code", None),
+    ]
+
+    out = render_docx(
+        {"title": "", "blocks": blocks, "assets": assets}, lambda _: picture.getvalue()
+    )
+    body = docx.Document(io.BytesIO(out)).element.body
+    held = [
+        "".join(t.text for t in p.iter(qn("w:t")))
+        for p in body.iter(qn("w:p"))
+        if p.find(f".//{qn('wp:wrapTopAndBottom')}") is not None
+    ]
+    assert held == ["under", ""]
+
+    read = read_document(FileType.docx, out).xhtml
+    tags = re.findall(r"<ac:image [^>]*>", read)
+    assert [
+        {key: int(value) for key, value in re.findall(r'data-(x|dist-.)="(\d+)"', tag)}
+        for tag in tags
+    ] == [
+        {"x": 48, "dist-t": 8, "dist-r": 16, "dist-b": 24, "dist-l": 16},
+        {"x": 0, "dist-t": 0, "dist-r": 16, "dist-b": 16, "dist-l": 16},
+    ]
 
 
 def test_layers_keep_their_order_and_groups_and_hidden_ones_are_left_out(monkeypatch):
