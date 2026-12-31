@@ -14,7 +14,7 @@ import type {
 import {
   CommunityInviteList,
   InviteLimitFields,
-  NewInviteLink,
+  NewInviteLinks,
 } from "@/components/communities/CommunityInvites";
 import { RemoveCommunityMemberDialog } from "@/components/communities/RemoveCommunityMemberDialog";
 import { EntityPicker } from "@/components/entities/EntityPicker";
@@ -372,7 +372,7 @@ export const GuestsPage = () => {
             {invites.submitting ? t("users.generatingInvite") : t("guests.generateInvite")}
           </Button>
         </form>
-        {invites.newInviteCode ? <NewInviteLink code={invites.newInviteCode} /> : null}
+        <NewInviteLinks invites={invites.newInvites} />
         <div className="h-px bg-border" />
         <CommunityInviteList
           invites={guestInvites}

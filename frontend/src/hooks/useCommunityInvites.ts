@@ -16,13 +16,21 @@ export interface InviteLinkLimits {
   expiresDays: number;
 }
 
+/** An invite just made: its code, and the address it is for, if it has one. */
+export interface NewInvite {
+  communityId: number;
+  inviteId: number;
+  code: string;
+  email?: string;
+}
+
 /**
  * A community's invites, and making and deleting them — the member invites on
  * Settings › Users and the guest invites on Settings › Guests.
  *
- * The code of an invite just made is kept to show once, as only its hash is
- * stored, and only in the community it was made for; deleting that invite
- * drops it.
+ * The codes of invites just made are kept to show once, as only their hashes
+ * are stored, and only in the community they were made for; deleting an invite
+ * drops its code.
  */
 export const useCommunityInvites = (communityId: number | null, enabled: boolean) => {
   const { t } = useTranslation("communities");
@@ -32,36 +40,45 @@ export const useCommunityInvites = (communityId: number | null, enabled: boolean
   // What the last create or delete reported; a failed load is the query's own.
   const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [newInvite, setNewInvite] = useState<{
-    communityId: number;
-    inviteId: number;
-    code: string;
-  } | null>(null);
+  const [newInvites, setNewInvites] = useState<NewInvite[]>([]);
 
+  /**
+   * Make an invite, or one for each of `emails`, and answer how many were
+   * made. It stops at the first refusal, keeping the ones before it.
+   */
   const create = async (
     { maxUses, expiresDays }: InviteLinkLimits,
-    extra?: Pick<CommunityInviteCreate, "guest_days" | "grants">
-  ) => {
-    if (!communityId) return;
+    extra?: Pick<CommunityInviteCreate, "guest_days" | "grants">,
+    emails?: string[]
+  ): Promise<number> => {
+    if (!communityId) return 0;
     setSubmitting(true);
     setActionError(null);
+    let made = 0;
     try {
-      const created = await createCommunityInvite(communityId, {
-        max_uses: maxUses > 0 ? maxUses : null,
-        expires_at:
-          expiresDays > 0
-            ? new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000).toISOString()
-            : null,
-        ...extra,
-      });
-      setNewInvite({ communityId, inviteId: created.id, code: created.code });
-      await query.refetch();
+      for (const email of emails ?? [undefined]) {
+        const created = await createCommunityInvite(communityId, {
+          max_uses: maxUses > 0 ? maxUses : null,
+          expires_at:
+            expiresDays > 0
+              ? new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000).toISOString()
+              : null,
+          ...extra,
+          ...(email ? { invitee_email: email } : {}),
+        });
+        made += 1;
+        setNewInvites((shown) => [
+          ...shown,
+          { communityId, inviteId: created.id, code: created.code, email },
+        ]);
+      }
     } catch (error) {
       console.error(error);
       setActionError(getErrorMessage(error, "communities:users.unableToCreateInvite"));
-    } finally {
-      setSubmitting(false);
     }
+    if (made) await query.refetch();
+    setSubmitting(false);
+    return made;
   };
 
   const remove = async (inviteId: number) => {
@@ -69,7 +86,7 @@ export const useCommunityInvites = (communityId: number | null, enabled: boolean
     setActionError(null);
     try {
       await deleteCommunityInvite(communityId, inviteId);
-      if (newInvite?.inviteId === inviteId) setNewInvite(null);
+      setNewInvites((shown) => shown.filter((invite) => invite.inviteId !== inviteId));
       await query.refetch();
     } catch (error) {
       console.error(error);
@@ -82,7 +99,7 @@ export const useCommunityInvites = (communityId: number | null, enabled: boolean
     isLoading: query.isLoading,
     error: actionError ?? (query.isError ? t("users.unableToLoadInvites") : null),
     submitting,
-    newInviteCode: newInvite && newInvite.communityId === communityId ? newInvite.code : null,
+    newInvites: newInvites.filter((invite) => invite.communityId === communityId),
     create,
     remove,
     refresh: () => {

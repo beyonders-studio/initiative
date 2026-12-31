@@ -159,24 +159,34 @@ That initiative becomes open to anyone in the community, and everyone who joins 
 
 ## Invite people with a link { #inviting-people }
 
-Admins can make invite links, and so can anyone whose custom role includes **Invites**. Each link can be used a set number of times before a set date.
+Admins can make invite links, and so can anyone whose custom role includes **Invites**.
 
 1. Select **Invite members** on the community's front page, beside the member count. It's also at the top of the **Members** page and on the **Users** tab of Community settings.
-2. Set **Max uses**: how many people can join with this one link.
-3. Set **Expires in (days)**: how long it works.
-4. To put them straight into their initiatives, pick them under **Initiatives they join**, then pick a role beside each one. Leave it empty and they join the community alone.
-5. Select **Generate invite**.
-6. Select **Copy invite link**, the copy button beside the new link.
-7. Send the link however you like: email, text, the group chat.
+2. Select **Generate invite**.
+3. Select **Copy invite link**, the copy button beside the new link.
+4. Send the link however you like: email, text, the group chat.
 
-![The Community invites dialog, set to four uses and seven days, with people joining Wholesale as Members](../images/communities/invite.webp#only-light)
-![The Community invites dialog, set to four uses and seven days, with people joining Wholesale as Members](../images/communities/invite.dark.webp#only-dark)
+That link lets one person join, within seven days. Copy it now, because the full link is only shown once. The invite then appears in the list below, with how many times it has been used, when it expires and where it leads, like "Joins Front desk as Member". Anyone who opens the link joins after signing in or making an account, and their first Home opens on the tasks people give them.
 
-Copy it now, because the full link is only shown once. The invite then appears in the list below, with how many times it has been used, when it expires and where it leads, like "Joins Front desk as Member". Anyone who opens the link joins after signing in or making an account, and their first Home opens on the tasks people give them. A new link starts at one use and seven days; leave the days at 0 and it runs out after seven anyway.
+For an even quicker one, right-click the community's icon on the rail and choose **Invite members**. That copies the same kind of link.
+
+### Choose who an invite is for and where they land
+
+1. Select **Invite members**, then **Advanced invite**.
+2. Choose **Anyone with the link**, or **Only these email addresses** and paste the addresses in. Commas, spaces or one per line all work.
+3. Select **Next**.
+4. Under **Initiatives they join**, pick the initiatives, then a role beside each one. Leave it empty and they join the community alone.
+5. Select **Next**.
+6. Set **Expires in (days)**, and for a link anyone can use, **Max uses**: how many people can join with it.
+7. Select **Generate invite**.
+8. Copy each link and send it.
+
+![The Advanced invite dialog asking where people land, with Wholesale picked and Member as their role there](../images/communities/invite.webp#only-light)
+![The Advanced invite dialog asking where people land, with Wholesale picked and Member as their role there](../images/communities/invite.dark.webp#only-dark)
+
+Each address gets a link of its own, which works once and only for an account with that address. Initiative doesn't email the links, so sending each one to the right person is up to you. Leave the days at 0 and a link runs out after seven anyway.
 
 Admins can name any initiative. Somebody whose custom role includes **Invites** can name the initiatives they manage, with any of their roles except one with **Full access**, and sees only those initiatives on the invites in the list.
-
-For a quick one, right-click the community's icon on the rail and choose **Invite members**. That copies a fresh link for one person, good for seven days.
 
 When every seat in the community is taken, no new invite can be made. Remove somebody, or ask whoever runs your server to raise the limit. On Initiative Cloud, the limits on members, guests and storage come with your plan.
 
