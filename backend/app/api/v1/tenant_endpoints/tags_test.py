@@ -760,13 +760,13 @@ async def test_an_initiatives_tag_is_its_managers_to_set_up_and_moves_between_pl
     assert carried.all() == [there_id]
 
 
-async def test_a_tag_only_on_what_someone_cannot_see_is_hidden_from_them(
+async def test_a_tag_is_seen_by_everyone_in_its_place_whatever_it_is_on(
     client: AsyncClient, acting_user, session
 ):
-    """A tag shows where it is on something the reader sees, or on nothing;
-    one only on things they cannot see is not listed, and its page is not
-    found. An admin sees it, and how many things carry each. A dropdown tag
-    counts each choice apart."""
+    """A community's tag is listed for every member, on something they cannot
+    see or only on something in the trash, and its page shows them nothing it
+    is on. An initiative's tag is there for its own people alone, in the list
+    and in search. A dropdown tag counts each choice apart."""
     from app.models.tenant.property import PropertyType
     from app.testing import assign_tag
 
@@ -775,6 +775,8 @@ async def test_a_tag_only_on_what_someone_cannot_see_is_hidden_from_them(
         guild_role=CommunityRole.member, guild=a.guild, initiative=True
     )
     hidden = await create_tag(session, a.guild, name="Hidden")
+    trashed = await create_tag(session, a.guild, name="Trashed")
+    await create_tag(session, a.guild, name="Inside", initiative=a.initiative)
     await create_tag(session, a.guild, name="Unused")
     stage = await create_tag(
         session,
@@ -793,6 +795,10 @@ async def test_a_tag_only_on_what_someone_cannot_see_is_hidden_from_them(
     await assign_tag(session, task, hidden, commit=True)
     await assign_tag(session, task, stage, commit=True, value_json=["draft", "done"])
     await assign_tag(session, other, stage, commit=True, value_json=["draft"])
+    binned = await create_task(session, a.project)
+    await assign_tag(session, binned, trashed, commit=True)
+    gone = await client.delete(a.g(f"/tasks/{binned.id}"), headers=a.headers)
+    assert gone.status_code == 204, gone.text
 
     async def names(actor) -> set[str]:
         response = await client.get(actor.g("/tags"), headers=actor.headers)
@@ -802,11 +808,14 @@ async def test_a_tag_only_on_what_someone_cannot_see_is_hidden_from_them(
     listed = await client.get(a.g("/tags"), headers=a.headers)
     uses = {t["name"]: t["uses"] for t in listed.json()["items"]}
     assert (uses["Hidden"], uses["Unused"], uses["Stage"]) == (1, 0, 2)
-    assert {"Hidden", "Unused", "Stage"} <= await names(a)
+    everyones = {"Hidden", "Trashed", "Unused", "Stage"}
+    assert everyones | {"Inside"} <= await names(a)
     seen = await names(outsider)
-    assert "Unused" in seen and not {"Hidden", "Stage"} & seen
-    page = await client.get(outsider.g(f"/tags/{hidden.id}"), headers=outsider.headers)
-    assert page.status_code == 404
+    assert everyones <= seen and "Inside" not in seen
+    carried = await client.get(
+        outsider.g(f"/tags/{hidden.id}/counts"), headers=outsider.headers
+    )
+    assert carried.json()["counts"] == {}, carried.text
 
     for choice, count in (("draft", 2), ("done", 1)):
         counts = await client.get(

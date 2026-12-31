@@ -121,7 +121,7 @@ async def test_a_tags_row_asks_the_gate_of_the_thing_it_is_on(
     client: AsyncClient, session: AsyncSession, acting_user, role_session
 ):
     """The thing a tag is on decides: an outsider to its initiative sees
-    neither it nor the tag, which is only on that; the gate answers in the
+    the community's tag and nothing it is on; the gate answers in the
     schema the request is routed to; and tagging a collection takes the role
     that makes files."""
     from sqlalchemy import text
@@ -129,7 +129,7 @@ async def test_a_tags_row_asks_the_gate_of_the_thing_it_is_on(
     owner = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    tag = await create_tag(session, owner.guild, name="secret-project")
+    tag = await create_tag(session, owner.guild, name="Everyones")
     doc = await create_file(session, owner.initiative, owner.user)
     await assign_tag(session, doc, tag, commit=True)
 
@@ -141,11 +141,11 @@ async def test_a_tags_row_asks_the_gate_of_the_thing_it_is_on(
         headers=outsider.headers,
         params={"kind": "file"},
     )
-    assert response.status_code == 404, response.text
+    assert response.json()["items"] == [], response.text
     counts = await client.get(
         outsider.g(f"/tags/{tag.id}/counts"), headers=outsider.headers
     )
-    assert counts.status_code == 404, counts.text
+    assert counts.json()["counts"] == {}, counts.text
 
     # Asked on the same connection, twice, with only the routing changed: the
     # second guild has no task by that id, and the answer has to be no.

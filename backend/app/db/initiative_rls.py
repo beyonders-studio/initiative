@@ -1907,12 +1907,12 @@ def plugin_entry_written(t: str, tools: ToolSet) -> str:
 
 def _unstamped_leg(t: str, kind_column: str, id_column: str, tools: ToolSet) -> str:
     """An entry that stamps no sharing, about a kind no sharing governs (a
-    collection, a folder), a comment on one or a tool plug-in's row, is reached as the
+    collection, a folder, a tag), a comment on one or a tool plug-in's row, is reached as the
     row it describes is. A comment is asked of :data:`ENTITY_ACCESS_FN`, which
     reads it the same way and plans the comment's read rule inside itself,
     rather than every kind a comment is said on into each search."""
     tables = {k.value: k.table for k in tools.child_kinds if k.standalone}
-    tables["folder"] = "folders"
+    tables |= {"folder": "folders", "tag": "tags"}
     kind, entity = f"{t}.{kind_column}", f"{t}.{id_column}"
     otherwise = f"({kind} <> 'comment' OR {_entity_call(kind, entity, False, False)})"
     reached = _entity_readable(
@@ -1956,7 +1956,7 @@ def named_tool_path(
     the row was stamped by the same registries that render the source's own
     policies.
 
-    A NULL initiative is the guild-level case (a tag, a guild calendar): the
+    A NULL initiative is the guild-level case (a guild calendar): the
     initiative gate has nothing to decide, and these are rows every member
     already sees everywhere else in the app. It is not an ungated leg — a row
     carrying a ``dac_tool`` still answers to sharing, and reaching this schema

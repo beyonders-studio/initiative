@@ -41,6 +41,8 @@ Comments, reactions, bookmarks, mentions and notifications all work on what they
 
 A guest in an initiative can [ask for access](sharing-projects-and-files.md#asking-for-access) to other things in it, as any member can. A guest given a single thing can ask to edit that thing, and nothing else in its initiative turns up for them to ask about.
 
+They also see the community's [tags](../guides/tags.md), and those of each initiative they're in or have something from.
+
 Everything else in the community isn't there for them: other initiatives, the member list, the initiative list on the front page, plug-ins and settings. Like anything else they can't reach, it comes back "not found". See [Sharing & access](index.md).
 
 ## Guests and seats

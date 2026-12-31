@@ -95,7 +95,7 @@ Putting tags on things is everybody's job. Changing a tag itself (its name, colo
 
 They find every tag they look after in settings: **Community settings** › **Tags** lists every tag in the community under its level, with how many things carry each, and **Initiative settings** › **Tags** lists the initiative's own.
 
-You only ever see a tag that's on something you can open, or one nobody has used yet. An initiative's tags show only to people in that initiative, so a tag on the board's private budget stays as private as the budget.
+Everyone in the community sees the community's tags, and only people in an initiative see that initiative's. You can see a tag without being able to open everything it's on: its page lists only what you can open. For something private to one project or calendar, use a [property](tools.md#properties) instead. A [guest](../sharing/guests.md) sees the community's tags too, and those of any initiative they're in or have something shared from.
 
 ## Rename, recolor or change a tag's options
 

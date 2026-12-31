@@ -1651,17 +1651,17 @@ async def _tags_and_links(
                 json=[],
             )
             assert response.status_code == 404, (kind, response.text)
-            # A tag on nothing they can read is not there for them.
+            # The community's tag is theirs to read, and nothing it is on.
             response = await client.get(
                 actor.g(f"/tags/{tag.id}/entities"),
                 headers=actor.headers,
                 params={"kind": kind},
             )
-            assert response.status_code == 404, (kind, response.text)
+            assert response.json()["items"] == [], (kind, response.text)
         response = await client.get(
             actor.g(f"/tags/{tag.id}/counts"), headers=actor.headers
         )
-        assert response.status_code == 404, response.text
+        assert response.json()["counts"] == {}, response.text
 
     for kind, row_id in a.rows.items():
         response = await client.get(
