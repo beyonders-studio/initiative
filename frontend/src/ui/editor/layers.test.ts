@@ -113,6 +113,15 @@ describe("layers", () => {
     expect(stacks()).toBe("cdba||");
   });
 
+  it("goes to a line of its own with its distances, and back to an edge", () => {
+    const { $named, run, editor } = open({ wrap: { mode: "right", distT: 5 } });
+    const wrap = () => editor.read(() => $getFormat($named("a")[0]).wrap);
+    run(() => $wrapAs(editor, $named("a"), "topAndBottom"));
+    expect(wrap()).toEqual({ mode: "topAndBottom", x: 0, distT: 5 });
+    run(() => $wrapAs(editor, $named("a"), "left"));
+    expect(wrap()).toEqual({ mode: "left", distT: 5 });
+  });
+
   it("nudges several as far as the first at the edge can go", () => {
     const { editor, run, $named } = open({}, {}, {});
     run(() => $nudge($named("bc"), -15, 0));

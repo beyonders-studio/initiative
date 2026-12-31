@@ -279,6 +279,9 @@ const itemsOf = (list: Element): HTMLElement[] =>
 
 const REFERENCE = "[data-footnote]";
 
+/** A picture or a shape in no line: beside, behind or in front of the text. */
+const OUT_OF_LINE = '[data-wrap]:not([data-wrap="topAndBottom"])';
+
 /** The words of the footnote a reference holds. */
 const noteOf = (reference: HTMLElement) => reference.firstElementChild as HTMLElement | null;
 
@@ -288,9 +291,8 @@ const referencesIn = (element: Element) => [...element.querySelectorAll<HTMLElem
 function drawnLines(element: HTMLElement, y: (at: number) => number): [number, number][] {
   const range = document.createRange();
   const boxes = [...element.childNodes]
-    // Out of the line: beside, behind or in front of the text.
-    .filter((child) => !(child instanceof HTMLElement && child.querySelector("[data-wrap]")))
-    .filter((child) => !(child instanceof HTMLElement && child.dataset.wrap))
+    .filter((child) => !(child instanceof HTMLElement && child.querySelector(OUT_OF_LINE)))
+    .filter((child) => !(child instanceof HTMLElement && child.matches(OUT_OF_LINE)))
     .flatMap((child) => {
       // Its number is in the line, and its note is not.
       if (child instanceof HTMLElement && (child.matches(REFERENCE) || referencesIn(child).length))
