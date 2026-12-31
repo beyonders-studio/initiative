@@ -125,3 +125,27 @@ test("editor-tabs", async ({ page }) => {
   await expect(page.getByRole("menuitemradio", { name: /^Narrow/ })).toBeVisible();
   await shoot(page, "editor-page", editor);
 });
+
+test("theme-colors", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const { body, editor, tab } = await openPlan(page);
+
+  // A theme's twelve colors in Customize, then in the text color's swatches.
+  await tab("Design").click();
+  const theme = page.getByRole("button", { name: "Friendly", exact: true });
+  await theme.click();
+  await expect(theme).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Customize…" }).click();
+  await page.getByRole("button", { name: "More colors" }).click();
+  await shoot(page, "theme-customize", page.getByRole("dialog"));
+  await page.keyboard.press("Escape");
+
+  await body.getByText("Who brings what").click({ clickCount: 3 });
+  await tab("Home").click();
+  await page.getByRole("button", { name: "Text color" }).click();
+  await shoot(page, "theme-colors", editor);
+
+  await page.keyboard.press("Escape");
+  await tab("Design").click();
+  await page.getByRole("button", { name: "Brand", exact: true }).click();
+});

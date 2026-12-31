@@ -55,7 +55,7 @@ from fastapi import status
 from app.core.body_limit import DOCUMENT_MAX_REQUEST_BYTES
 from app.core.file_types import FileType
 from app.core.messages import FileMessages
-from app.schemas.color import lightness, office_theme_color
+from app.schemas.color import lightness, office_theme_color, theme_hex
 from app.schemas.tenant.brand import Theme
 from app.services.export.lexical import (
     _PX_TO_PT,
@@ -1070,17 +1070,25 @@ class _Docx:
                     latin,
                 )
 
-    def themed(self, office: str, share: float, drawn: str) -> str:
+    def themed(
+        self, office: str, share: float, drawn: str, darkest: float = 0.0
+    ) -> str:
         """The theme color ``office`` names, ``share`` lighter or darker, as
         the editor keeps it; ``drawn``, its hex, for one that is none of the
-        editor's, and for the theme's plain light, which is the page's own."""
+        editor's, for one darker than ``darkest``, and for the theme's plain
+        light, which is the page's own."""
         if self.whole_theme is None or (office == "lt1" and not share):
             return drawn
         kept = office_theme_color(office, share)
-        self.theme_used = self.theme_used or kept is not None
-        return kept or drawn
+        own = theme_hex(kept, self.whole_theme.colors.model_dump()) if kept else None
+        if kept is None or own is None or lightness(own) < darkest:
+            return drawn
+        self.theme_used = True
+        return kept
 
-    def word_color(self, element: Element, prefix: str, drawn: str) -> str:
+    def word_color(
+        self, element: Element, prefix: str, drawn: str, darkest: float = 0.0
+    ) -> str:
         """The color an element of Word's gives, ``drawn`` as hex, as a theme
         color where it names one: ``themeColor`` and its tint or shade, or
         with the prefix ``themeFill`` a shade's."""
@@ -1094,7 +1102,7 @@ class _Docx:
             )
         except ValueError:
             return drawn
-        return self.themed(_DOCX_SLOTS.get(name, name), share, drawn)
+        return self.themed(_DOCX_SLOTS.get(name, name), share, drawn, darkest)
 
     def read_numbering(self) -> None:
         handle = _part(self.package, "word/numbering.xml")
@@ -1757,12 +1765,10 @@ class _Docx:
     def text_color(self, element: Element) -> str:
         """The color text is set in, empty for the page's own."""
         drawn = f"#{_val(element).lower()}"
-        if drawn == "#auto":
-            return ""
-        color = _css_hex(drawn)
-        if color is None or lightness(color) < _DARKEST_TEXT:
-            return drawn
-        return self.word_color(element, "theme", drawn)
+        # Word draws the theme color it names, whatever hex is saved beside it.
+        return self.word_color(
+            element, "theme", "" if drawn == "#auto" else drawn, _DARKEST_TEXT
+        )
 
     def run(self, target: Element, run: Element, base: list[Element]) -> None:
         look = self.look(run, base)

@@ -1190,6 +1190,22 @@ def test_a_word_file_holds_the_theme_and_reads_back_in_it():
     ):
         assert kept in read.xhtml
 
+    # Word draws the theme color a run names, however old the hex beside it.
+    stale = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(out)) as old, zipfile.ZipFile(stale, "w") as new:
+        for name in old.namelist():
+            part = old.read(name)
+            if name == "word/document.xml":
+                part, changed = re.subn(
+                    rb'(<w:color w:val=")\w+(" w:themeColor="accent4")',
+                    rb"\g<1>000000\2",
+                    part,
+                )
+                assert changed == 1
+            new.writestr(name, part)
+    read = read_document(FileType.docx, stale.getvalue())
+    assert "color: theme:accent4-darker-25" in read.xhtml
+
 
 def test_word_styles_the_title_subtitle_and_headings_from_the_theme():
     import docx

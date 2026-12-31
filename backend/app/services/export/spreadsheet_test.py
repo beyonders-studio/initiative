@@ -506,13 +506,16 @@ def test_a_theme_color_reaches_the_workbook_as_its_themes() -> None:
     assert (cell.fill.start_color.theme, cell.fill.start_color.tint) == (6, 0.8)
     assert cell.border.top.color.theme == 5
 
-    # Read back, the cell is in the same colors and the file in the same theme.
-    out = render_xlsx(content, title="B", data={"theme": THEME})
+    # Read back, the cells are in the same colors and the file in the same
+    # theme: its body font, and a fill in a Light 1 that is not white.
+    styles["0:1"] = {"style": {"fill": "theme:light1"}}
+    kept = {**THEME, "colors": {**THEME["colors"], "light1": "#fff8e7"}}
+    content = _workbook(_sheet("S", {"0:0": 1, "0:1": 2}, cellStyles=styles))
+    out = render_xlsx(content, title="B", data={"theme": kept})
     (sheet,), theme = parse_workbook("b.xlsx", out)
-    assert sheet["cellStyles"]["0:0"]["style"] == styles["0:0"]["style"]
+    assert sheet["cellStyles"] == styles
     assert theme is not None
-    assert theme.colors.model_dump() == THEME["colors"]
-    assert theme.fonts.heading == "Acme Grotesk"
+    assert theme.model_dump(mode="json") == kept
 
 
 def test_a_cell_style_is_a_named_style_under_the_cells_own_look() -> None:

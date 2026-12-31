@@ -347,11 +347,12 @@ describe("losing the connection to a room", () => {
 });
 
 describe("the Design tab", () => {
-  const shared = {
+  // Once the kit has its host, which it hasn't while the tests are listed.
+  const sharedTheme = () => ({
     name: "Shared",
     colors: themeColorsOf({ primary: "#112233", secondary: "#445566", accent: "#778899" }),
     fonts: { heading: "Georgia", body: "Verdana" },
-  };
+  });
 
   it("puts the document on a built-in theme, copied into it", async () => {
     const user = userEvent.setup();
@@ -367,6 +368,7 @@ describe("the Design tab", () => {
   });
 
   it("offers to keep a theme the reader does not have", async () => {
+    const shared = sharedTheme();
     stored = { ...seed, theme: shared };
     const kept: unknown[] = [];
     server.use(

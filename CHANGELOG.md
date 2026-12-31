@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![The font menu open over a document: the theme's Heading and Body fonts, then a list of every font, each name drawn in its font](docs/images/releases/font-list.webp)
 - **Themes with twelve colors.** A theme has the colors Word, Excel and PowerPoint use: six accents, two darks, two lights and two for links. Set them under **Design** › **Customize…**, and pick any of them, lighter or darker, for text and cells.
+
+  ![The text color menu open over a document: the theme's ten colors in a row, each over its lighter and darker steps](docs/images/releases/theme-colors.webp)
+
+  ![Customize the theme: six accents, then under More colors the darks, the lights and the link colors, and the two fonts](docs/images/releases/theme-customize.webp)
 - **Themes travel with Office files.** Convert a Word or Excel file and it keeps its theme; export one and its colors follow the theme when you change it in Office.
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 

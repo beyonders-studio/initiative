@@ -437,6 +437,14 @@ class _Theme:
             latin = root.find(f".//{_A}{kind}/{_A}latin")
             self.fonts[role] = "" if latin is None else latin.get("typeface") or ""
 
+    def font(self, font: Any) -> str | None:
+        """The font a cell's names: the theme's, where it is set in one of the
+        theme's two, whatever name is saved beside it."""
+        role = {"major": "heading", "minor": "body"}.get(
+            getattr(font, "scheme", None) or ""
+        )
+        return self.fonts.get(role or "") or getattr(font, "name", None)
+
     def color(self, color: Any, *, default: str = "") -> str | None:
         """A cell's color as the grid keeps it: ``theme:<role>`` or a step of
         it, or its hex; ``None`` for none, for one with no literal color, and
@@ -592,12 +600,13 @@ def _look(
     if font.scheme == "major" and theme.fonts.get("heading"):
         style["fontFamily"] = "brand:heading"
         theme.used = True
-    elif font.name and font.name != getattr(default_font, "name", None):
-        style["fontFamily"] = font.name
+    elif (name := theme.font(font)) and name != theme.font(default_font):
+        style["fontFamily"] = name
     fill = cell.fill
     if getattr(fill, "fill_type", None) == "solid":
-        rgb = theme.color(fill.start_color, default="lt1")
         # White is Excel's "no fill" as often as it is a choice of one.
+        white = theme.colors.get("lt1") == "#ffffff"
+        rgb = theme.color(fill.start_color, default="lt1" if white else "")
         if rgb and rgb != "#ffffff":
             style["fill"] = rgb
     alignment = cell.alignment
@@ -796,7 +805,7 @@ def _xlsx(
             return sheets, None
         # A cell in no font of its own is in the workbook's, which may not be
         # its theme's.
-        body = getattr(default_font, "name", None) or theme.fonts["body"]
+        body = theme.font(default_font) or theme.fonts["body"]
         return sheets, {
             "name": theme.name,
             "colors": theme.colors,

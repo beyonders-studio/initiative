@@ -18,10 +18,7 @@ const contrastRatio = (a: string, b: string): number => {
 };
 
 describe("themeHex", () => {
-  const theme = {
-    ...BUILT_IN_THEMES[0],
-    colors: themeColorsOf({ primary: "#2563eb", secondary: "#64748b", accent: "#f59e0b" }),
-  };
+  const theme = { colors: { primary: "#2563eb" } };
 
   it("works out Office's steps as the server's exports do", () => {
     expect(themeHex(themeColor("primary"), theme)).toBe("#2563eb");
