@@ -160,18 +160,27 @@
     "heading": "Überschrift",
     "body": "Fließtext"
   },
+  "themeRole": {
+    "dark1": "Dunkel 1",
+    "light1": "Hell 1",
+    "dark2": "Dunkel 2",
+    "light2": "Hell 2",
+    "primary": "Akzent 1",
+    "secondary": "Akzent 2",
+    "accent": "Akzent 3",
+    "accent4": "Akzent 4",
+    "accent5": "Akzent 5",
+    "accent6": "Akzent 6",
+    "hyperlink": "Link",
+    "followed": "Besuchter Link"
+  },
   "allFonts": "Alle Schriftarten",
   "colorPicker": {
     "pick": "Farbe auswählen",
     "brandColor": "{{role}}, {{color}}",
     "theme": "Design",
-    "themeSteps": {
-      "lighter-80": "{{role}}, heller 80 %",
-      "lighter-60": "{{role}}, heller 60 %",
-      "lighter-40": "{{role}}, heller 40 %",
-      "darker-25": "{{role}}, dunkler 25 %",
-      "darker-50": "{{role}}, dunkler 50 %"
-    },
+    "lighter": "{{role}}, heller {{percent}} %",
+    "darker": "{{role}}, dunkler {{percent}} %",
     "swatches": "Farbfelder",
     "custom": "Eigene",
     "colors": "Farben",

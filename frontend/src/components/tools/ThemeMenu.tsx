@@ -12,6 +12,7 @@
  * else's, or one from the marketplace) is listed first, with Save to my themes.
  */
 
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -22,12 +23,13 @@ import { useUpdateWiki } from "@/hooks/useWikis";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { DEFAULT_FONT_NAME, fontOf } from "@/ui/fonts";
-import { BRAND_COLOR_ROLES, BRAND_FONT_ROLES, useBrand } from "@/ui/host";
+import { BRAND_FONT_ROLES, useBrand } from "@/ui/host";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
-import { PRIMARY_TEXT } from "@/ui/lib/theme-colors";
+import { ACCENT_ROLES, OTHER_ROLES, PRIMARY_TEXT, type ThemeRole } from "@/ui/lib/theme-colors";
 import { cn } from "@/ui/lib/utils";
 import {
   RibbonButton,
@@ -70,13 +72,13 @@ interface Row {
   isMine?: boolean;
 }
 
-/** A theme's three colors, as swatches. */
+/** A theme's accents, as swatches. */
 const Swatches = ({ theme }: { theme: Theme }) => (
   <span className="flex shrink-0 gap-0.5" aria-hidden="true">
-    {BRAND_COLOR_ROLES.map((role) => (
+    {ACCENT_ROLES.map((role) => (
       <span
         key={role}
-        className="size-3.5 rounded-sm border border-foreground/15"
+        className="size-3 rounded-sm border border-foreground/15"
         style={{ backgroundColor: theme.colors[role] }}
       />
     ))}
@@ -273,8 +275,10 @@ export const useThemeMenu = (
   ];
 
   const sending = save.isPending ? save.variables : undefined;
+  // What is sent is a whole theme (`setTheme`), though the API takes less.
   const trying =
-    pointedAt ?? (sending && "theme" in sending ? { theme: sending.theme ?? null } : null);
+    pointedAt ??
+    (sending && "theme" in sending ? { theme: (sending.theme as Theme) ?? null } : null);
 
   return {
     shown: trying ? trying.theme : current,
@@ -325,6 +329,16 @@ const CustomizeFields = ({
     if (next && next !== theme.name) onChange({ ...theme, name: next });
     else setName(theme.name);
   };
+  const color = (role: ThemeRole) => (
+    <ThemeColorField
+      key={role}
+      id={`theme-color-${role}`}
+      label={t(`ui:themeRole.${role}`)}
+      value={theme.colors[role]}
+      disabled={busy}
+      onChange={(hex) => onChange({ ...theme, colors: { ...theme.colors, [role]: hex } })}
+    />
+  );
 
   return (
     <div className="space-y-5">
@@ -341,18 +355,19 @@ const CustomizeFields = ({
       </div>
       <fieldset className="space-y-2">
         <legend className="pb-1 font-medium text-sm">{t("theme.colors")}</legend>
-        <div className="flex flex-wrap gap-x-6 gap-y-4">
-          {BRAND_COLOR_ROLES.map((role) => (
-            <ThemeColorField
-              key={role}
-              id={`theme-color-${role}`}
-              role={role}
-              value={theme.colors[role]}
-              disabled={busy}
-              onChange={(hex) => onChange({ ...theme, colors: { ...theme.colors, [role]: hex } })}
+        <div className="flex flex-wrap gap-x-6 gap-y-4">{ACCENT_ROLES.map(color)}</div>
+        <Collapsible className="pt-1">
+          <CollapsibleTrigger className="group flex items-center gap-1 text-sm">
+            <ChevronRight
+              className="size-4 transition-transform group-data-[state=open]:rotate-90"
+              aria-hidden
             />
-          ))}
-        </div>
+            {t("theme.moreColors")}
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="flex flex-wrap gap-x-6 gap-y-4 pt-3">{OTHER_ROLES.map(color)}</div>
+          </CollapsibleContent>
+        </Collapsible>
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="pb-1 font-medium text-sm">{t("theme.fonts")}</legend>

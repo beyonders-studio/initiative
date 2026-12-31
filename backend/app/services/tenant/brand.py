@@ -8,10 +8,12 @@ removed here, it is released, and its file deleted once that commits.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from functools import partial
 from typing import get_args
 
+from pydantic import ValidationError
 from sqlalchemy import update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -20,14 +22,16 @@ from app.db import post_commit
 from app.db.query import ids_in
 from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.upload import Upload
-from app.schemas.color import ColorRole
+from app.schemas.color import THEME_SLOTS, ColorRole
 from app.schemas.tenant.brand import (
+    MAX_THEME_NAME,
     Brand,
     BrandFont,
     BrandFontRole,
     Theme,
     ThemeColors,
     ThemeFonts,
+    is_font_name,
 )
 from app.services.tenant.attachments import (
     delete_blobs,
@@ -110,6 +114,33 @@ async def theme(session: AsyncSession) -> Theme:
             }
         ),
     )
+
+
+def office_theme(
+    name: str, colors: Mapping[str, str], fonts: Mapping[str, str]
+) -> Theme | None:
+    """The theme an Office file holds, its ``colors`` by Office's names for
+    them; ``None`` where it has not enough to be one. A font it names that is
+    no font's name is the app's own."""
+    try:
+        return Theme.model_validate(
+            {
+                "name": name.strip()[:MAX_THEME_NAME] or "Office",
+                "colors": {
+                    slot.role: colors[slot.office]
+                    for slot in THEME_SLOTS
+                    if slot.office in colors
+                },
+                "fonts": {
+                    role: font
+                    if is_font_name(font := fonts.get(role, ""))
+                    else DEFAULT_FONT
+                    for role in get_args(BrandFontRole)
+                },
+            }
+        )
+    except ValidationError:
+        return None
 
 
 def _same_font(had: BrandFont | None, font: BrandFont) -> bool:

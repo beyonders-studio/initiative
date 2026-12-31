@@ -17,6 +17,7 @@ from app.core.relationships import RelationshipType
 from app.core.tools import KINDS, Tool
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.schemas.tenant.brand import Theme
 from app.testing import (
     create_file,
     create_relationship,
@@ -131,7 +132,9 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
         "fonts": {"heading": "Georgia", "body": "Georgia"},
     }
     named = {**theme, "colors": {**theme["colors"], "accent": "red"}}
-    for sent, status, kept in ((theme, 200, theme), (named, 422, theme)):
+    # Sent with three colors, it is kept with the rest worked out.
+    whole = Theme.model_validate(theme).model_dump()
+    for sent, status, kept in ((theme, 200, whole), (named, 422, whole)):
         themed = await client.patch(
             a.g(f"/wikis/{wiki.id}"), headers=a.headers, json={"theme": sent}
         )

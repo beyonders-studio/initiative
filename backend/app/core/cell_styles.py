@@ -156,9 +156,11 @@ CELL_STYLES: tuple[CellStyleSpec, ...] = (
             },
         },
     ),
-    *_themed("primary"),
-    *_themed("secondary"),
-    *_themed("accent"),
+    *(
+        style
+        for role in ("primary", "secondary", "accent", "accent4", "accent5", "accent6")
+        for style in _themed(role)
+    ),
 )
 
 CELL_STYLE_NAMES: frozenset[str] = frozenset(style.name for style in CELL_STYLES)

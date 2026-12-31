@@ -438,7 +438,7 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
         "headings, formatting, lists and links": (
             _saved(document),
             (
-                '<p data-style="title"><span style="color: #17365d; font-size: 37.82px">Fete plan</span></p><h2><span style="color: #4f81bd; font-size: 18.91px">Stalls</span></h2>'
+                '<p data-style="title"><span style="color: #17365d; font-size: 37.82px">Fete plan</span></p><h2><span style="color: theme:primary; font-size: 18.91px">Stalls</span></h2>'
                 "<p>Bring <strong>cakes</strong> and <em><u>jam</u></em></p>"
                 "<ul><li><p>Tombola</p><ul><li><p>Raffle tickets</p></li></ul></li>"
                 "<li><p>Bins</p></li></ul>"

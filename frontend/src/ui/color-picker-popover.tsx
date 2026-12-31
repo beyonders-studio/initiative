@@ -13,11 +13,17 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { useFieldControl } from "@/ui/field";
-import { BRAND_COLOR_ROLES, host, useBrand } from "@/ui/host";
+import { host, useBrand } from "@/ui/host";
 import { fieldClass } from "@/ui/input";
 import { colorCss, colorHex, colorInk, isPresetColor } from "@/ui/lib/colors";
 import { RECENT_PLACES, readRecent, remember } from "@/ui/lib/recent";
-import { isThemeColor, THEME_STEPS, themeColor, themeHex } from "@/ui/lib/theme-colors";
+import {
+  ACCENT_ROLES,
+  isThemeColor,
+  parseThemeColor,
+  themeColor,
+  themeHex,
+} from "@/ui/lib/theme-colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
@@ -51,12 +57,15 @@ const useColorLabel = () => {
       if (isPresetColor(value)) {
         return t(`colorPicker.presets.${value}` as never, { defaultValue: value }) as string;
       }
-      if (isThemeColor(value)) {
-        const [role, ...step] = value.slice("theme:".length).split("-");
-        const name = t(`brandRole.${role}` as never) as string;
-        return step.length
-          ? (t(`colorPicker.themeSteps.${step.join("-")}` as never, { role: name }) as string)
-          : name;
+      const themed = parseThemeColor(value);
+      if (themed) {
+        const name = t(`themeRole.${themed.role}`);
+        const percent = Math.round(Math.abs(themed.share) * 100);
+        if (!percent) return name;
+        return t(themed.share > 0 ? "colorPicker.lighter" : "colorPicker.darker", {
+          role: name,
+          percent,
+        });
       }
       const role = brand?.colors.find((color) => sameColor(color.value, value))?.role;
       return role
@@ -107,21 +116,24 @@ export const useColorSwatches = (required = false): ColorSwatch[] => {
   }, [t, brand, inFile, label, required]);
 };
 
-/** The file theme's colors, a row each: the color, then Office's five steps,
- *  lightest first. */
+/** The file theme's colors as Office's picker lays them out: the colors
+ *  across, and under each its five steps. */
 const useThemeSwatches = (fileTheme: FileTheme | null): ColorSwatch[] => {
   const label = useColorLabel();
-  return useMemo(
-    () =>
-      fileTheme
-        ? BRAND_COLOR_ROLES.flatMap((role) =>
-            [themeColor(role), ...THEME_STEPS.map(({ step }) => themeColor(role, step))].map(
-              (value) => ({ value, label: label(value) })
-            )
-          )
-        : [],
-    [fileTheme, label]
-  );
+  return useMemo(() => {
+    if (!fileTheme) return [];
+    const columns = host.themeSlots
+      .map(({ role, steps }) => ({ role, steps: Object.keys(steps) }))
+      .filter(({ steps }) => steps.length);
+    const rows = [undefined, ...(columns[0]?.steps.keys() ?? [])];
+    return rows
+      .flatMap((row) =>
+        columns.map(({ role, steps }) =>
+          themeColor(role, row === undefined ? undefined : steps[row])
+        )
+      )
+      .map((value) => ({ value, label: label(value) }));
+  }, [fileTheme, label]);
 };
 
 /** A kept color as a swatch draws it; No color is a square crossed through. */
@@ -141,8 +153,18 @@ const ColorChip = ({ value, className }: { value: string; className?: string }) 
   </span>
 );
 
-/** The arrow keys move through a set of swatches, round from either end. */
-const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+/** The arrow keys move through a set of swatches, round from either end: left
+ *  and right by one, up and down by a row. */
+const nextSwatch = (key: string, index: number, count: number, columns: number) => {
+  if (key === "ArrowRight") return (index + 1) % count;
+  if (key === "ArrowLeft") return (index - 1 + count) % count;
+  const column = index % columns;
+  if (key === "ArrowDown") return index + columns < count ? index + columns : column;
+  if (key !== "ArrowUp") return undefined;
+  if (index >= columns) return index - columns;
+  const last = column + columns * Math.floor((count - 1) / columns);
+  return last < count ? last : last - columns;
+};
 
 /**
  * A set of swatches as a radio group: one Tab stop, the arrow keys moving
@@ -166,9 +188,8 @@ const SwatchGroup = ({
   onPick: (value: string) => void;
   /** What draws over a swatch and stays legible: its check. */
   ink: (value: string) => string | undefined;
-  /** Swatches a row: fewer than eight keeps them the size of the Colors
-   *  grid's. */
-  columns?: 6 | 7 | 8;
+  /** Swatches a row: a theme's ten, or eight in the Colors grid. */
+  columns?: 7 | 8 | 10;
   /** Its label is over it already. */
   hideLabel?: boolean;
 }) => {
@@ -178,10 +199,9 @@ const SwatchGroup = ({
   const tabStop = Math.max(0, checked);
 
   const handleKeyDown = (event: KeyboardEvent, index: number) => {
-    const step = STEPS[event.key];
-    if (!step) return;
+    const next = nextSwatch(event.key, index, swatches.length, columns);
+    if (next === undefined) return;
     event.preventDefault();
-    const next = (index + step + swatches.length) % swatches.length;
     buttons.current[next]?.focus();
     onChoose(swatches[next].value);
   };
@@ -198,8 +218,8 @@ const SwatchGroup = ({
         role="radiogroup"
         aria-labelledby={labelId}
         className={cn(
-          "grid gap-1.5",
-          { 6: "w-3/4 grid-cols-6", 7: "grid-cols-7", 8: "grid-cols-8" }[columns]
+          "grid",
+          { 7: "grid-cols-7 gap-1.5", 8: "grid-cols-8 gap-1.5", 10: "grid-cols-10 gap-1" }[columns]
         )}
       >
         {swatches.map((swatch, index) => (
@@ -386,7 +406,7 @@ export const ColorPickerPopover = ({
                 onChoose={choose}
                 onPick={pick}
                 ink={ink}
-                columns={6}
+                columns={10}
               />
             ) : null}
             <SwatchGroup
@@ -420,7 +440,7 @@ export const ColorPickerPopover = ({
 };
 
 /** The colors picked most, in a row to pick from at once, and the picker for
- *  every other: No color, a file theme's own or the brand's, then the
+ *  every other: No color, a file theme's accents or the brand's, then the
  *  presets. The color in use is among them, or in the picker's button. */
 export const ColorSwatches = ({
   label,
@@ -432,7 +452,10 @@ export const ColorSwatches = ({
   onPick: (value: string) => void;
 }) => {
   const fileTheme = useFileTheme();
-  const theme = useThemeSwatches(fileTheme).filter(({ value: each }) => !each.includes("-"));
+  const nameOf = useColorLabel();
+  const theme = fileTheme
+    ? ACCENT_ROLES.map((role) => ({ value: themeColor(role), label: nameOf(themeColor(role)) }))
+    : [];
   const [none, ...rest] = useColorSwatches();
   const shown = [none, ...theme, ...rest].slice(0, 7);
   const listed = shown.some((swatch) => sameColor(swatch.value, value));

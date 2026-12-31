@@ -670,6 +670,128 @@
     "purple",
     "pink"
   ],
+  "theme_slots": [
+    {
+      "role": "light1",
+      "brand": "#ffffff",
+      "steps": {
+        "darker-5": -0.05,
+        "darker-15": -0.15,
+        "darker-25": -0.25,
+        "darker-35": -0.35,
+        "darker-50": -0.5
+      }
+    },
+    {
+      "role": "dark1",
+      "brand": "#000000",
+      "steps": {
+        "lighter-50": 0.5,
+        "lighter-35": 0.35,
+        "lighter-25": 0.25,
+        "lighter-15": 0.15,
+        "lighter-5": 0.05
+      }
+    },
+    {
+      "role": "light2",
+      "brand": "#e7e6e6",
+      "steps": {
+        "darker-10": -0.1,
+        "darker-25": -0.25,
+        "darker-50": -0.5,
+        "darker-75": -0.75,
+        "darker-90": -0.9
+      }
+    },
+    {
+      "role": "dark2",
+      "brand": "#44546a",
+      "steps": {
+        "lighter-80": 0.8,
+        "lighter-60": 0.6,
+        "lighter-40": 0.4,
+        "darker-25": -0.25,
+        "darker-50": -0.5
+      }
+    },
+    {
+      "role": "primary",
+      "brand": null,
+      "steps": {
+        "lighter-80": 0.8,
+        "lighter-60": 0.6,
+        "lighter-40": 0.4,
+        "darker-25": -0.25,
+        "darker-50": -0.5
+      }
+    },
+    {
+      "role": "secondary",
+      "brand": null,
+      "steps": {
+        "lighter-80": 0.8,
+        "lighter-60": 0.6,
+        "lighter-40": 0.4,
+        "darker-25": -0.25,
+        "darker-50": -0.5
+      }
+    },
+    {
+      "role": "accent",
+      "brand": null,
+      "steps": {
+        "lighter-80": 0.8,
+        "lighter-60": 0.6,
+        "lighter-40": 0.4,
+        "darker-25": -0.25,
+        "darker-50": -0.5
+      }
+    },
+    {
+      "role": "accent4",
+      "brand": "theme:primary-lighter-40",
+      "steps": {
+        "lighter-80": 0.8,
+        "lighter-60": 0.6,
+        "lighter-40": 0.4,
+        "darker-25": -0.25,
+        "darker-50": -0.5
+      }
+    },
+    {
+      "role": "accent5",
+      "brand": "theme:secondary-lighter-40",
+      "steps": {
+        "lighter-80": 0.8,
+        "lighter-60": 0.6,
+        "lighter-40": 0.4,
+        "darker-25": -0.25,
+        "darker-50": -0.5
+      }
+    },
+    {
+      "role": "accent6",
+      "brand": "theme:accent-lighter-40",
+      "steps": {
+        "lighter-80": 0.8,
+        "lighter-60": 0.6,
+        "lighter-40": 0.4,
+        "darker-25": -0.25,
+        "darker-50": -0.5
+      }
+    },
+    {
+      "role": "hyperlink",
+      "brand": "#155dfc",
+      "steps": {}
+    },
+    {
+      "role": "followed",
+      "brand": "#7c3aed",
+      "steps": {}
+    }
+  ],
   "cell_styles": [
     {
       "name": "normal",
@@ -1027,6 +1149,96 @@
       "group": "themed",
       "look": {
         "fill": "theme:accent",
+        "color": "#ffffff"
+      }
+    },
+    {
+      "name": "accent4-20",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent4-lighter-80"
+      }
+    },
+    {
+      "name": "accent4-40",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent4-lighter-60"
+      }
+    },
+    {
+      "name": "accent4-60",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent4-lighter-40",
+        "color": "#ffffff"
+      }
+    },
+    {
+      "name": "accent4",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent4",
+        "color": "#ffffff"
+      }
+    },
+    {
+      "name": "accent5-20",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent5-lighter-80"
+      }
+    },
+    {
+      "name": "accent5-40",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent5-lighter-60"
+      }
+    },
+    {
+      "name": "accent5-60",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent5-lighter-40",
+        "color": "#ffffff"
+      }
+    },
+    {
+      "name": "accent5",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent5",
+        "color": "#ffffff"
+      }
+    },
+    {
+      "name": "accent6-20",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent6-lighter-80"
+      }
+    },
+    {
+      "name": "accent6-40",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent6-lighter-60"
+      }
+    },
+    {
+      "name": "accent6-60",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent6-lighter-40",
+        "color": "#ffffff"
+      }
+    },
+    {
+      "name": "accent6",
+      "group": "themed",
+      "look": {
+        "fill": "theme:accent6",
         "color": "#ffffff"
       }
     }

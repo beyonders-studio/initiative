@@ -30,7 +30,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 from app.core.fonts import FONTS
 from app.core.search import SearchEntityType
-from app.schemas.color import preset_like
+from app.schemas.color import THEME_COLORS, THEME_PREFIX, lightness, preset_like
 from app.schemas.tenant.brand import is_font_name
 from app.services.export.lexical import (
     _SPACING,
@@ -1381,11 +1381,11 @@ class _Walker:
         preset it is like; a white fill is the page's own, but in front of the
         text it covers."""
         layer = _layer(element)
-        fill = _css_hex(element.attr("data-fill")) or ""
+        fill = _color(element.attr("data-fill")) or ""
         if fill == "#ffffff" and layer.get("wrap", {}).get("mode") != "front":
             fill = ""
-        outline = _css_hex(element.attr("data-outline")) or ""
-        if outline and _lightness(outline) <= 0.9:
+        outline = _color(element.attr("data-outline")) or ""
+        if outline.startswith("#") and lightness(outline) <= 0.9:
             outline = preset_like(outline)
         outer, self.filled = self.filled, bool(fill)
         words = [
@@ -1630,10 +1630,10 @@ def _css(element: _Element) -> dict[str, str]:
     return _declarations(element.attr("style"))
 
 
-def _lightness(color: str) -> float:
-    """How light a ``#rrggbb`` is, from 0, black, to 1, white."""
-    channels = [int(color[i : i + 2], 16) for i in (1, 3, 5)]
-    return (max(channels) + min(channels)) / 510
+def _color(value: str | None) -> str | None:
+    """A color a file's reader wrote, as the editor keeps it: a theme color,
+    or its hex."""
+    return value if value in THEME_COLORS else _css_hex(value)
 
 
 def _text_style(element: _Element, *, filled: bool) -> dict[str, str]:
@@ -1644,11 +1644,14 @@ def _text_style(element: _Element, *, filled: bool) -> dict[str, str]:
     pick."""
     css = _css(element)
     style: dict[str, str] = {}
-    if color := _css_hex(css.get("color")):
+    color = _color(css.get("color"))
+    if color in THEME_COLORS:
+        style["color"] = f"var(--theme-{color.removeprefix(THEME_PREFIX)})"
+    elif color:
         name = preset_like(color)
         if filled:
             style["color"] = _CELLS_OWN if name == "contrast" else color
-        elif _lightness(color) > 0.9:
+        elif lightness(color) > 0.9:
             # For a dark fill behind it: no preset is as light.
             style["color"] = color
         else:
@@ -1658,7 +1661,7 @@ def _text_style(element: _Element, *, filled: bool) -> dict[str, str]:
         # A preset's is pale; a dark one has light text on it.
         style["background-color"] = (
             highlight
-            if filled or _lightness(highlight) < 0.4
+            if filled or lightness(highlight) < 0.4
             else f"var(--preset-{preset_like(highlight)}-soft)"
         )
     font = css.get("font-family", "").split(",")[0].strip().strip("\"'")
@@ -1816,7 +1819,7 @@ def _border_edge(css: str) -> dict[str, str] | None:
     the side's line off, as the editor reads one (``borderFromCss``)."""
     width, line, color = 1.0, "", "#000000"
     for token in css.split():
-        if token.startswith("#"):
+        if token.startswith("#") or token in THEME_COLORS:
             color = token
         elif token.endswith("px") and token[:-2].replace(".", "", 1).isdigit():
             width = float(token[:-2])

@@ -38,7 +38,7 @@ import threading
 import uuid
 import zipfile
 import zlib
-from collections.abc import Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
@@ -55,6 +55,8 @@ from fastapi import status
 from app.core.body_limit import DOCUMENT_MAX_REQUEST_BYTES
 from app.core.file_types import FileType
 from app.core.messages import FileMessages
+from app.schemas.color import lightness, office_theme_color
+from app.schemas.tenant.brand import Theme
 from app.services.export.lexical import (
     _PX_TO_PT,
     _SHAPE_SIDE_MAX,
@@ -65,8 +67,10 @@ from app.services.export.lexical import (
     page_setup,
 )
 from app.services.export.markdown import list_start
+from app.services.export.office_theme import WORD_NAMES
 from app.services.import_engine.common import parse_datetime
 from app.services.tenant.attachments import MAX_IMAGE_BYTES
+from app.services.tenant.brand import office_theme
 from app.services.tenant.files import FileContentError
 from app.services.worker_pool import Pool, PoolError
 
@@ -160,6 +164,8 @@ class ReadDocument:
     #: pages it is for (``default``, ``first``, ``even``) and its XHTML.
     headers: list[tuple[str, str, str]] = field(default_factory=list)
     comments: list[ReadConversation] = field(default_factory=list)
+    #: Its theme, where a color it shows is one of the theme's.
+    theme: Theme | None = None
 
 
 def read_document(file_type: FileType, data: bytes) -> ReadDocument:
@@ -220,6 +226,7 @@ def read_document(file_type: FileType, data: bytes) -> ReadDocument:
             for part, pages, words in getattr(reader, "headers", ())
         ],
         list(reader.comments.conversations.values()),
+        reader.whole_theme if isinstance(reader, _Docx) and reader.theme_used else None,
     )
 
 
@@ -807,6 +814,17 @@ _DOCX_UNSHAPED = {
 }
 #: A theme's colors, by the names a drawing uses for the same ones.
 _DOCX_SCHEME = {"tx1": "dk1", "bg1": "lt1", "tx2": "dk2", "bg2": "lt2"}
+#: And by the names Word's own markup uses.
+_DOCX_SLOTS = {
+    **{word: office for office, word in WORD_NAMES.items()},
+    "dark1": "dk1",
+    "light1": "lt1",
+    "dark2": "dk2",
+    "light2": "lt2",
+}
+#: How dark a theme color text is in may be: a darker one is the preset it is
+#: like, which a dark page can show.
+_DARKEST_TEXT = 0.4
 _DOCX_COLOR_NAMES = {"black": "000000", "white": "ffffff"}
 _DOCX_VALIGN = {"top": "top", "center": "middle", "bottom": "bottom"}
 #: Word's border lines as the CSS lines nearest them; any other is solid.
@@ -912,8 +930,11 @@ class _Docx:
             tuple[str, str], tuple[Element, dict[str, str], dict[str, str]]
         ] = {}
         self.comments = _Comments()
-        #: The colors its drawings name, as six hex digits.
+        #: Its theme's colors, by Office's names, as six hex digits; the theme
+        #: whole, where it is; and whether anything read is in its colors.
         self.theme: dict[str, str] = {}
+        self.whole_theme: Theme | None = None
+        self.theme_used = False
         #: What is behind or in front of the text, as :func:`_stack` takes it.
         self.layers: list[tuple[int, Element]] = []
         #: How many groups of drawings it has.
@@ -1034,6 +1055,46 @@ class _Docx:
             for element in _elements(handle):
                 for color in element.iterfind(f"{_A}clrScheme/*"):
                     self.theme[color.tag.removeprefix(_A)] = self.color(color)[1:]
+                if element.tag != f"{_A}themeElements":
+                    continue
+                latin = {
+                    role: found.get("typeface") or ""
+                    for role, kind in (("heading", "majorFont"), ("body", "minorFont"))
+                    if (found := element.find(f"{_A}fontScheme/{_A}{kind}/{_A}latin"))
+                    is not None
+                }
+                scheme = element.find(f"{_A}clrScheme")
+                self.whole_theme = office_theme(
+                    (scheme.get("name") if scheme is not None else None) or "",
+                    {office: f"#{color}" for office, color in self.theme.items()},
+                    latin,
+                )
+
+    def themed(self, office: str, share: float, drawn: str) -> str:
+        """The theme color ``office`` names, ``share`` lighter or darker, as
+        the editor keeps it; ``drawn``, its hex, for one that is none of the
+        editor's, and for the theme's plain light, which is the page's own."""
+        if self.whole_theme is None or (office == "lt1" and not share):
+            return drawn
+        kept = office_theme_color(office, share)
+        self.theme_used = self.theme_used or kept is not None
+        return kept or drawn
+
+    def word_color(self, element: Element, prefix: str, drawn: str) -> str:
+        """The color an element of Word's gives, ``drawn`` as hex, as a theme
+        color where it names one: ``themeColor`` and its tint or shade, or
+        with the prefix ``themeFill`` a shade's."""
+        name = element.get(f"{_W}{'themeColor' if prefix == 'theme' else prefix}")
+        if not name:
+            return drawn
+        tint, shade = (element.get(f"{_W}{prefix}{way}") for way in ("Tint", "Shade"))
+        try:
+            share = (
+                1 - int(tint, 16) / 255 if tint else int(shade or "FF", 16) / 255 - 1
+            )
+        except ValueError:
+            return drawn
+        return self.themed(_DOCX_SLOTS.get(name, name), share, drawn)
 
     def read_numbering(self) -> None:
         handle = _part(self.package, "word/numbering.xml")
@@ -1602,6 +1663,7 @@ class _Docx:
                     _docx_cell_css(
                         cell.find(f"{_W}tcPr"),
                         {side for side in at if at[side] in bare},
+                        self.word_color,
                     ),
                 )
                 if span > 1:
@@ -1687,10 +1749,20 @@ class _Docx:
             if align:
                 on[_SUP] = align == "superscript"
                 on[_SUB] = align == "subscript"
-            on |= _docx_text_css(layer)
+            on |= _docx_text_css(layer, self.text_color)
         if on.get("font-family") in self.fonts:
             on["font-family"] = self.fonts[str(on["font-family"])]
         return _text_look(on, self.kind) | self.comments.look()
+
+    def text_color(self, element: Element) -> str:
+        """The color text is set in, empty for the page's own."""
+        drawn = f"#{_val(element).lower()}"
+        if drawn == "#auto":
+            return ""
+        color = _css_hex(drawn)
+        if color is None or lightness(color) < _DARKEST_TEXT:
+            return drawn
+        return self.word_color(element, "theme", drawn)
 
     def run(self, target: Element, run: Element, base: list[Element]) -> None:
         look = self.look(run, base)
@@ -1947,7 +2019,7 @@ class _Docx:
         if look is not None:
             for path in ("solidFill", f"gradFill/{_A}gsLst/{_A}gs"):
                 if (given := look.find(f"{_A}{path}")) is not None:
-                    return self.color(given)
+                    return self.drawn_color(given)
             if any(
                 look.find(f"{_A}{kind}") is not None
                 for kind in ("noFill", "gradFill", "pattFill", "blipFill")
@@ -1955,7 +2027,25 @@ class _Docx:
                 return ""
         if style is None or style.get("idx") in (None, "0"):
             return ""
-        return self.color(style)
+        return self.drawn_color(style)
+
+    def drawn_color(self, holder: Element) -> str:
+        """:meth:`color`, as a theme color where it is one."""
+        drawn = self.color(holder)
+        color = next(iter(holder), None)
+        if color is None or color.tag != f"{_A}schemeClr" or not drawn:
+            return drawn
+        changes = {
+            change.tag.removeprefix(_A): _int(change.get("val")) / 100_000
+            for change in color
+        }
+        lighter = changes.pop("lumOff", 0.0)
+        left = changes.pop("lumMod", 1.0)
+        # Seen through is how solid its fill is, not its color.
+        if changes.keys() - {"alpha"} or (lighter and abs(lighter + left - 1) > 0.01):
+            return drawn
+        name = color.get("val") or ""
+        return self.themed(_DOCX_SCHEME.get(name, name), lighter or left - 1, drawn)
 
     def color(self, holder: Element) -> str:
         """The color in a drawing's or a theme's element, as hex; empty for
@@ -2072,13 +2162,16 @@ def _text_boxes(element: Element) -> list[Element]:
     ]
 
 
-def _docx_text_css(properties: Element) -> dict[str, str]:
+def _docx_text_css(
+    properties: Element, text_color: Callable[[Element], str]
+) -> dict[str, str]:
     """The color, highlight, font and size a run's properties set, each empty
     where they put it back to the document's own. A font its theme names is
     the document's own; a shade behind the text is a highlight."""
     css: dict[str, str] = {}
-    if color := _val(properties.find(f"{_W}color")):
-        css["color"] = "" if color == "auto" else f"#{color.lower()}"
+    color = properties.find(f"{_W}color")
+    if color is not None and _val(color):
+        css["color"] = text_color(color)
     shade = properties.find(f"{_W}shd")
     if shade is not None:
         fill = shade.get(f"{_W}fill") or "auto"
@@ -2200,7 +2293,11 @@ def _docx_edge(given: list[Element | None], side: str) -> Element | None:
     )
 
 
-def _docx_cell_css(properties: Element | None, bare: set[str]) -> dict[str, str]:
+def _docx_cell_css(
+    properties: Element | None,
+    bare: set[str],
+    word_color: Callable[[Element, str, str], str],
+) -> dict[str, str]:
     """A Word cell's own shading, vertical alignment and borders as CSS, with
     no line on a side in ``bare`` it gives none. A line its table or its
     table's style gives every cell is not read: the page's own shows there."""
@@ -2209,8 +2306,8 @@ def _docx_cell_css(properties: Element | None, bare: set[str]) -> dict[str, str]
     css: dict[str, str] = {}
     shading = properties.find(f"{_W}shd")
     fill = (shading.get(f"{_W}fill") if shading is not None else None) or "auto"
-    if fill != "auto":
-        css["background-color"] = f"#{fill.lower()}"
+    if shading is not None and fill != "auto":
+        css["background-color"] = word_color(shading, "themeFill", f"#{fill.lower()}")
     valign = _DOCX_VALIGN.get(_val(properties.find(f"{_W}vAlign")))
     if valign:
         css["vertical-align"] = valign
@@ -2232,7 +2329,11 @@ def _docx_cell_css(properties: Element | None, bare: set[str]) -> dict[str, str]
                 # Word gives the width in eighths of a point.
                 f"{_int(edge.get(f'{_W}sz')) / 6:.2f}px",
                 _DOCX_LINES.get(line, twin),
-                "#000000" if color == "auto" else f"#{color.lower()}",
+                word_color(
+                    edge,
+                    "theme",
+                    "#000000" if color == "auto" else f"#{color.lower()}",
+                ),
             )
         )
     return css

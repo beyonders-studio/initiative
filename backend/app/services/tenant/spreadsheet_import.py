@@ -28,7 +28,11 @@ from pathlib import Path
 from typing import Any
 
 from app.core.messages import FileMessages
+from app.schemas.color import SLOTS_BY_OFFICE
+from app.schemas.tenant.brand import Theme
+from app.services.export.office_theme import EXCEL_ORDER
 from app.services.sheet_worker import sheet_prefix
+from app.services.tenant import brand
 from app.services.tenant.files_spreadsheet import (
     MAX_COLS,
     MAX_ROWS,
@@ -72,7 +76,16 @@ WORKBOOK_SUFFIXES = (".xlsx", ".xlsm", ".xls", ".ods", ".numbers")
 def parse_spreadsheet_file(
     filename: str, data: bytes, *, strict: bool = False
 ) -> list[dict[str, Any]]:
-    """The sheets a file holds, in canonical workbook form. ``strict``
+    """:func:`parse_workbook`'s sheets, for a spreadsheet with a theme of its
+    own, which a color of the file's theme then follows, as in Excel."""
+    return parse_workbook(filename, data, strict=strict)[0]
+
+
+def parse_workbook(
+    filename: str, data: bytes, *, strict: bool = False
+) -> tuple[list[dict[str, Any]], Theme | None]:
+    """The sheets a file holds, in canonical workbook form, and its theme
+    where a cell uses it. ``strict``
     refuses a text table whose encoding isn't read whole, rather than
     reading what it can of it.
 
@@ -83,10 +96,11 @@ def parse_spreadsheet_file(
     lower = name.lower()
     base = name.rsplit("/", 1)[-1].rsplit(".", 1)[0] or "Imported"
 
+    theme = None
     if lower.endswith(TEXT_TABLE_SUFFIXES):
         raw = [_parse_csv(data, base, tab=lower.endswith(".tsv"), strict=strict)]
     elif lower.endswith(WORKBOOK_SUFFIXES):
-        raw = _parse_workbook(data, suffix=lower[lower.rindex(".") :])
+        raw, theme = _parse_workbook(data, suffix=lower[lower.rindex(".") :])
     else:
         raise FileContentError(FileMessages.SPREADSHEET_UNREADABLE_FILE)
 
@@ -103,7 +117,7 @@ def parse_spreadsheet_file(
         for key, value in sheet["cells"].items():
             if isinstance(value, str) and value.startswith("="):
                 sheet["cells"][key] = _FORMULA_PARTS.sub(renamed.rewrite, value)
-    return sheets
+    return sheets, theme
 
 
 # ── formulas ─────────────────────────────────────────────────────────────────
@@ -253,6 +267,12 @@ _HANDLER = Path(__file__).parent.parent / "sheet_worker.py"
 #: How long one workbook may take to read.
 _TIME_MS = 60_000
 _IDLE_SECONDS = 300
+#: A theme's colors as the worker is told them.
+_THEME_SLOTS = [
+    [office, slot.role, dict(slot.steps)]
+    for office in EXCEL_ORDER
+    for slot in (SLOTS_BY_OFFICE[office],)
+]
 _ADDRESS_SPACE_BYTES = 1536 * 1024 * 1024
 
 _pool: Pool | None = None
@@ -303,8 +323,10 @@ def _refuse_oversized_package(data: bytes) -> None:
         raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE)
 
 
-def _parse_workbook(data: bytes, *, suffix: str) -> list[dict[str, Any]]:
-    """The sheets of a workbook, read by the worker."""
+def _parse_workbook(
+    data: bytes, *, suffix: str
+) -> tuple[list[dict[str, Any]], Theme | None]:
+    """The sheets of a workbook and its theme, read by the worker."""
     if suffix != ".xls":
         _refuse_oversized_package(data)
     if len(data) > MAX_IMPORT_XLSX_BYTES:
@@ -313,7 +335,7 @@ def _parse_workbook(data: bytes, *, suffix: str) -> list[dict[str, Any]]:
         copy.write(data)
         copy.flush()
         try:
-            read = _the_pool().ask({"path": copy.name})
+            read = _the_pool().ask({"path": copy.name, "theme_slots": _THEME_SLOTS})
         except PoolError as exc:
             raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE) from exc
     if read.get("too_large"):
@@ -322,6 +344,8 @@ def _parse_workbook(data: bytes, *, suffix: str) -> list[dict[str, Any]]:
         raise FileContentError(FileMessages.SPREADSHEET_UNREADABLE_FILE)
     if len(read["sheets"]) > MAX_SHEETS:
         raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE)
+    given = read.get("theme")
+    theme = given and brand.office_theme(given["name"], given["colors"], given["fonts"])
     return [
         {
             **sheet,
@@ -334,7 +358,7 @@ def _parse_workbook(data: bytes, *, suffix: str) -> list[dict[str, Any]]:
             ),
         }
         for sheet in read["sheets"]
-    ]
+    ], theme
 
 
 def _dimensions(rows: int, cols: int) -> dict[str, int]:

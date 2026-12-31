@@ -15,7 +15,7 @@ import pytest
 from openpyxl import load_workbook
 
 from app.core.palette import PRESET_HEX
-from app.schemas.color import theme_hex
+from app.schemas.tenant.brand import Theme
 from app.services import editor_engine
 from app.services.export.spreadsheet import (
     _excel_formula,
@@ -23,7 +23,10 @@ from app.services.export.spreadsheet import (
     render_xlsx,
     sheets_of,
 )
-from app.services.tenant.spreadsheet_import import parse_spreadsheet_file
+from app.services.tenant.spreadsheet_import import (
+    parse_spreadsheet_file,
+    parse_workbook,
+)
 
 
 def _sheet(name: str, cells: dict, **extra: Any) -> dict:
@@ -149,11 +152,13 @@ def test_hidden_rows_and_columns_export_hidden() -> None:
 # ── per-cell formatting, in both shapes a file has had ───────────────────
 
 
-THEME = {
-    "name": "Classic",
-    "colors": {"primary": "#1f4e79", "secondary": "#7f6000", "accent": "#c55a11"},
-    "fonts": {"heading": "Acme Grotesk", "body": "Verdana"},
-}
+THEME = Theme.model_validate(
+    {
+        "name": "Classic",
+        "colors": {"primary": "#1f4e79", "secondary": "#7f6000", "accent": "#c55a11"},
+        "fonts": {"heading": "Acme Grotesk", "body": "Verdana"},
+    }
+).model_dump(mode="json")
 
 
 def _rendered(content: dict, theme: dict | None = None):
@@ -484,7 +489,7 @@ def test_a_theme_font_reaches_the_workbook_by_its_name() -> None:
     assert sheet.cell(row=1, column=2).font.name == "Verdana"
 
 
-def test_a_theme_color_reaches_the_workbook_as_its_hex() -> None:
+def test_a_theme_color_reaches_the_workbook_as_its_themes() -> None:
     edge = {"style": "thin", "color": "theme:secondary"}
     styles = {
         "0:0": {
@@ -495,14 +500,19 @@ def test_a_theme_color_reaches_the_workbook_as_its_hex() -> None:
             }
         }
     }
-    sheet = _rendered(_workbook(_sheet("S", {"0:0": 1}, cellStyles=styles)), THEME)
+    content = _workbook(_sheet("S", {"0:0": 1}, cellStyles=styles))
+    cell = _rendered(content, THEME).cell(row=1, column=1)
+    assert (cell.font.color.theme, cell.font.color.tint) == (4, 0)
+    assert (cell.fill.start_color.theme, cell.fill.start_color.tint) == (6, 0.8)
+    assert cell.border.top.color.theme == 5
 
-    cell = sheet.cell(row=1, column=1)
-    tint = theme_hex("theme:accent-lighter-80", THEME["colors"])
-    assert tint is not None
-    assert cell.font.color.rgb == "FF1F4E79"
-    assert cell.fill.start_color.rgb == f"FF{tint[1:].upper()}"
-    assert cell.border.top.color.rgb == "FF7F6000"
+    # Read back, the cell is in the same colors and the file in the same theme.
+    out = render_xlsx(content, title="B", data={"theme": THEME})
+    (sheet,), theme = parse_workbook("b.xlsx", out)
+    assert sheet["cellStyles"]["0:0"]["style"] == styles["0:0"]["style"]
+    assert theme is not None
+    assert theme.colors.model_dump() == THEME["colors"]
+    assert theme.fonts.heading == "Acme Grotesk"
 
 
 def test_a_cell_style_is_a_named_style_under_the_cells_own_look() -> None:
@@ -530,15 +540,13 @@ def test_a_cell_style_is_a_named_style_under_the_cells_own_look() -> None:
     good, themed = sheet.cell(row=1, column=1), sheet.cell(row=1, column=2)
     total = sheet.cell(row=1, column=3)
     assert (total.style, total.font.bold) == ("Total", False)
-    assert total.border.top.color.rgb == "FF1F4E79"
+    assert total.border.top.color.theme == 4
     assert total.border.bottom is None
     assert (good.style, good.fill.start_color.rgb) == ("Good", "FFC6EFCE")
-    tint = theme_hex("theme:primary-lighter-80", THEME["colors"])
-    assert tint is not None
-    assert themed.style == "20% - Primary"
-    assert themed.fill.start_color.rgb == f"FF{tint[1:].upper()}"
+    assert themed.style == "20% - Accent1"
+    assert themed.fill.start_color.tint == 0.8
     assert themed.font.bold is True
-    assert {"Good", "20% - Primary"} <= set(sheet.parent.named_styles)
+    assert {"Good", "20% - Accent1"} <= set(sheet.parent.named_styles)
 
 
 def test_a_preset_reaches_the_workbook_as_its_hex() -> None:

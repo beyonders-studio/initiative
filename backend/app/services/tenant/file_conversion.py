@@ -48,6 +48,7 @@ from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.comment import IMPORTED_FROM_LENGTH, QUOTE_LENGTH
 from app.models.tenant.file import File, FileVersion
 from app.models.tenant.initiative import InitiativeMember
+from app.schemas.tenant.brand import Theme
 from app.schemas.tenant.import_job import BackupPlanPerson
 from app.services import editor_engine, storage_config
 from app.services.import_engine.comments import ImportedComment, write_comments
@@ -191,7 +192,7 @@ async def convert(
     )
     target, version, data = await _uploaded(guild_id, file)
     stem = Path(version.original_filename or file.name).stem or file.name
-    content, pictures, comments = await _content(
+    content, pictures, comments, theme = await _content(
         target, file.file_type, data, stem, guild_id
     )
     if len(json.dumps(content)) > DOCUMENT_MAX_REQUEST_BYTES:
@@ -229,6 +230,7 @@ async def convert(
             await session.delete(gone)
         file.file_type = target
         file.content = content
+        file.theme = theme.model_dump(mode="json") if theme else None
         file.yjs_state = None
         if comments:
             # The words' marks are in the live document alone.
@@ -278,14 +280,14 @@ def _locked(data: bytes) -> bool:
 
 async def _content(
     target: FileType, source: FileType, data: bytes, stem: str, guild_id: int
-) -> tuple[dict[str, Any], list[_Picture], list[ReadConversation]]:
+) -> tuple[dict[str, Any], list[_Picture], list[ReadConversation], Theme | None]:
     """The content a file of ``source`` type holding ``data`` converts to, the
-    pictures it shows and its comments."""
+    pictures it shows, its comments and the theme it uses."""
     if target is FileType.sheet:
         # Named with the type's own extension, which is what the importer
         # reads a format from; a text table's one sheet takes the file's name.
-        sheets = await asyncio.to_thread(
-            spreadsheet_import.parse_spreadsheet_file,
+        sheets, theme = await asyncio.to_thread(
+            spreadsheet_import.parse_workbook,
             f"{stem}{spec_of(source).extensions[0]}",
             data,
             strict=True,
@@ -297,13 +299,14 @@ async def _content(
             ),
             [],
             [],
+            theme,
         )
     if source in _WITH_COMMENTS:
-        content, pictures, comments = await asyncio.to_thread(
+        content, pictures, comments, theme = await asyncio.to_thread(
             _document, source, data, guild_id
         )
         content = normalize_file_content(content, file_type=FileType.lexical)
-        return content, pictures, comments
+        return content, pictures, comments, theme
     # Read whole or not at all: the original goes once this converts.
     text = spreadsheet_import.decode_text(data)
     if text is None:
@@ -312,15 +315,15 @@ async def _content(
         content = await editor_engine.from_markdown(text, plain=source == FileType.txt)
     except editor_engine.EditorError as exc:
         raise _refuse(status.HTTP_400_BAD_REQUEST, FileMessages.INVALID_FILE) from exc
-    return normalize_file_content(content, file_type=FileType.lexical), [], []
+    return normalize_file_content(content, file_type=FileType.lexical), [], [], None
 
 
 def _document(
     source: FileType, data: bytes, guild_id: int
-) -> tuple[dict[str, Any], list[_Picture], list[ReadConversation]]:
+) -> tuple[dict[str, Any], list[_Picture], list[ReadConversation], Theme | None]:
     """A Word, OpenDocument text or Pages file as the editor's document, the
     pictures it shows, each named as the editor names an image it stores, and
-    its comments. A picture that isn't an image the editor shows keeps its
+    its comments and the theme it uses. A picture that isn't an image the editor shows keeps its
     description."""
     read = document_import.read_document(source, data)
     named: dict[str, _Picture] = {}
@@ -361,7 +364,7 @@ def _document(
     # in a table it flattens to text.
     shown = attachments.upload_names(attachments.extract_upload_urls(content))
     pictures = [p for p in named.values() if p.filename in shown]
-    return content, pictures, read.comments
+    return content, pictures, read.comments, read.theme
 
 
 def _quotes(content: dict[str, Any]) -> dict[str, str]:

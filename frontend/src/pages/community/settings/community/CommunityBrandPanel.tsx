@@ -177,7 +177,7 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
             <ThemeColorField
               key={role}
               id={`brand-color-${role}`}
-              role={role}
+              label={t(`ui:brandRole.${role}`)}
               value={colors[role] ?? ""}
               disabled={save.isPending}
               onChange={(hex) => setColor(role, hex)}
