@@ -109,6 +109,10 @@ export const FILE_TYPE_KINDS: Record<FileType, FileKind> = {
   [FileType.dwg]: FileKind.cad,
   [FileType.dxf]: FileKind.cad,
   [FileType.step]: FileKind.cad,
+  [FileType.eml]: FileKind.email,
+  [FileType.msg]: FileKind.email,
+  [FileType.mhtml]: FileKind.email,
+  [FileType.webarchive]: FileKind.email,
   [FileType.other]: FileKind.other,
 };
 

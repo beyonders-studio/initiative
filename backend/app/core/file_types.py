@@ -119,6 +119,10 @@ class FileType(str, Enum):
     dwg = "dwg"
     dxf = "dxf"
     step = "step"
+    eml = "eml"
+    msg = "msg"
+    mhtml = "mhtml"
+    webarchive = "webarchive"
     other = "other"
 
 
@@ -140,6 +144,7 @@ class FileKind(str, Enum):
     code = "code"
     ebook = "ebook"
     cad = "cad"
+    email = "email"
     link = "link"
     other = "other"
 
@@ -488,6 +493,35 @@ SPECS: dict[FileType, FileTypeSpec] = {
     ),
     FileType.step: _stored(
         FileKind.cad, ("model/step",), ".step", ".stp", containers=_TEXT
+    ),
+    # A message's headers come in any order, so its bytes can also read as the
+    # text or the page it holds.
+    FileType.eml: _stored(
+        FileKind.email,
+        ("message/rfc822",),
+        ".eml",
+        containers=("text/plain", "text/html"),
+    ),
+    FileType.msg: _stored(
+        FileKind.email,
+        ("application/vnd.ms-outlook",),
+        ".msg",
+        containers=("application/CDFV2", "application/x-ole-storage"),
+    ),
+    # A page saved whole, written as a message.
+    FileType.mhtml: _stored(
+        FileKind.email,
+        ("multipart/related",),
+        ".mhtml",
+        ".mht",
+        containers=("message/rfc822", "text/plain", "text/html"),
+    ),
+    # What a Mac saves a message or a page as: a property list.
+    FileType.webarchive: _stored(
+        FileKind.email,
+        ("application/x-webarchive",),
+        ".webarchive",
+        containers=("application/octet-stream", "text/xml"),
     ),
     FileType.other: _stored(FileKind.other, ("application/octet-stream",)),
 }

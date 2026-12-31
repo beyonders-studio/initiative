@@ -4165,6 +4165,10 @@ export const FileType = {
   dwg: "dwg",
   dxf: "dxf",
   step: "step",
+  eml: "eml",
+  msg: "msg",
+  mhtml: "mhtml",
+  webarchive: "webarchive",
   other: "other",
 } as const;
 
@@ -4251,6 +4255,7 @@ export const FileKind = {
   code: "code",
   ebook: "ebook",
   cad: "cad",
+  email: "email",
   link: "link",
   other: "other",
 } as const;

@@ -20,6 +20,7 @@ import {
   FileText,
   FileVideo,
   ImageIcon,
+  Mail,
   Palette,
   PenTool,
   Presentation,
@@ -73,6 +74,7 @@ const KIND_MARKS: Partial<Record<FileKind, Mark>> = {
   [FileKind.code]: { Icon: FileCode, colorClass: "text-violet-500" },
   [FileKind.ebook]: { Icon: BookOpen, colorClass: "text-yellow-700" },
   [FileKind.cad]: { Icon: DraftingCompass, colorClass: "text-slate-600" },
+  [FileKind.email]: { Icon: Mail, colorClass: "text-blue-500" },
   [FileKind.text]: { Icon: FileText, colorClass: "text-gray-500" },
   [FileKind.link]: PLAIN,
 };
