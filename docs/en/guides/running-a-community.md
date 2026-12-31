@@ -382,7 +382,7 @@ To put a backup back, or to bring in work from another app, see [Bringing work i
 
 ## Export the audit log
 
-When an auditor asks who had access to what last spring, this is the file to hand them. It lists who signed in to the community, changed its members, roles and settings, or exported and deleted things. Superadmins can ask for it, where your server offers it and the community's plan includes it. You need to have been a superadmin, with the same email address, for at least 3 days.
+When an auditor asks who had access to what last spring, this is the file to hand them. It lists who changed the community's members, roles and settings, or exported and deleted things. Superadmins can ask for it, where your server offers it and the community's plan includes it. You need to have been a superadmin, with the same email address, for at least 3 days.
 
 1. Open Community settings and select **Data**.
 2. Under **Export the audit log**, set **From** and **To**.
@@ -391,7 +391,7 @@ When an auditor asks who had access to what last spring, this is the file to han
 
 It can take a while, so go do something else. You get an email with a link when it's ready, and the community's other superadmins get one saying you exported it. Only you can open the link, signed in as yourself, and it works for 7 days. The community can have one export on the go at a time.
 
-Entries kept for platform safety or legal reasons aren't in the file.
+Sign-ins aren't in the file, because an account belongs to the whole server rather than to one community. Neither are entries kept for platform safety or legal reasons.
 
 ## Delete the community
 

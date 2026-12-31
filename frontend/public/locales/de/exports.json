@@ -144,7 +144,7 @@
   },
   "auditLog": {
     "title": "Audit-Protokoll exportieren",
-    "description": "Wer sich bei dieser Community angemeldet, ihre Mitglieder, Rollen und Einstellungen geändert oder etwas exportiert und gelöscht hat. Einträge, die der Plattformsicherheit oder rechtlichen Zwecken dienen, sind nicht enthalten.",
+    "description": "Wer die Mitglieder, Rollen und Einstellungen dieser Community geändert oder etwas exportiert und gelöscht hat. Einträge, die der Plattformsicherheit oder rechtlichen Zwecken dienen, sind nicht enthalten.",
     "notIncluded": "Der Tarif dieser Community enthält den Export des Audit-Protokolls nicht.",
     "changePlan": "Tarif ändern",
     "from": "Von",

@@ -144,7 +144,7 @@
   },
   "auditLog": {
     "title": "Export the audit log",
-    "description": "Who signed in to this community, changed its members, roles and settings, or exported and deleted things. Entries kept for platform safety or legal reasons aren't included.",
+    "description": "Who changed this community's members, roles and settings, or exported and deleted things. Entries kept for platform safety or legal reasons aren't included.",
     "notIncluded": "This community's plan doesn't include audit log export.",
     "changePlan": "Change plan",
     "from": "From",

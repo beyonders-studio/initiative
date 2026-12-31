@@ -113,6 +113,6 @@ The exporter works out its database login and the key that reads email addresses
 4. It emails the person who asked a link, and tells the community's other superadmins that an export was made, along with anyone who held the seat in the last 3 days.
 5. The link opens only for the person who asked, signed in, while they're a superadmin. It works until the file is deleted after 7 days.
 
-An export leaves out entries kept for platform safety or legal reasons: held content, moderation, evidence, and break-glass access. They stay in your log. Asking for an export, finishing one and downloading one are each an audit entry.
+An export holds only entries that name the community, so account sign-ins, which name none, aren't in it. It also leaves out entries kept for platform safety or legal reasons: held content, moderation, evidence, and break-glass access. They all stay in your log. Asking for an export, finishing one and downloading one are each an audit entry.
 
 `app_audit_exporter` reads the names, seats and encrypted email addresses it needs, and writes only how each request went. The app has no address or credentials for the store.

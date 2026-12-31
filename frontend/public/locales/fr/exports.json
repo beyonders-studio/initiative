@@ -144,7 +144,7 @@
   },
   "auditLog": {
     "title": "Exporter le journal d'audit",
-    "description": "Qui s'est connecté à cette communauté, a modifié ses membres, ses rôles et ses paramètres, ou a exporté et supprimé des éléments. Les entrées conservées pour la sécurité de la plateforme ou pour des raisons légales n'y figurent pas.",
+    "description": "Qui a modifié les membres, les rôles et les paramètres de cette communauté, ou a exporté et supprimé des éléments. Les entrées conservées pour la sécurité de la plateforme ou pour des raisons légales n'y figurent pas.",
     "notIncluded": "Le forfait de cette communauté ne comprend pas l'export du journal d'audit.",
     "changePlan": "Changer de forfait",
     "from": "Du",

@@ -144,7 +144,7 @@
   },
   "auditLog": {
     "title": "Exportar el registro de auditoría",
-    "description": "Quién inició sesión en esta comunidad, cambió sus miembros, roles y ajustes, o exportó y eliminó cosas. No incluye las entradas que se guardan por la seguridad de la plataforma o por motivos legales.",
+    "description": "Quién cambió los miembros, roles y ajustes de esta comunidad, o exportó y eliminó cosas. No incluye las entradas que se guardan por la seguridad de la plataforma o por motivos legales.",
     "notIncluded": "El plan de esta comunidad no incluye la exportación del registro de auditoría.",
     "changePlan": "Cambiar de plan",
     "from": "Desde",
