@@ -142,6 +142,39 @@
     "failedNote": "Rien n'a été exporté.",
     "nextAvailable": "Prochain export possible"
   },
+  "auditLog": {
+    "title": "Exporter le journal d'audit",
+    "description": "Qui a modifié les membres, les rôles et les paramètres de cette communauté, ou a exporté et supprimé des éléments. Les entrées conservées pour la sécurité de la plateforme ou pour des raisons légales n'y figurent pas.",
+    "notIncluded": "Le forfait de cette communauté ne comprend pas l'export du journal d'audit.",
+    "changePlan": "Changer de forfait",
+    "from": "Du",
+    "to": "Au",
+    "format": "Format",
+    "csv": "CSV, pour un tableur",
+    "jsonl": "JSON Lines, pour un autre système",
+    "zone": "Les heures sont en {{zone}}.",
+    "request": "Exporter",
+    "requested": "Nous vous enverrons un lien par e-mail quand l'export sera prêt.",
+    "requestFailed": "L'export n'a pas pu être demandé.",
+    "last": "Dernier export",
+    "range": "Du {{from}} au {{to}}",
+    "status": {
+      "pending": "En attente",
+      "running": "En cours",
+      "ready": "Prêt",
+      "failed": "Échoué",
+      "refused": "Non créé",
+      "expired": "Expiré"
+    },
+    "note": {
+      "pending": "La personne qui l'a demandé reçoit un e-mail avec un lien quand il est prêt. Cela peut prendre un moment.",
+      "running": "La personne qui l'a demandé reçoit un e-mail avec un lien quand il est prêt. Cela peut prendre un moment.",
+      "ready": "Le lien se trouve dans l'e-mail envoyé à la personne qui l'a demandé, et elle seule peut l'utiliser.",
+      "failed": "Une erreur s'est produite. Vous pouvez le redemander.",
+      "refused": "La personne qui le demande doit être superadministrateur, avec la même adresse e-mail, depuis au moins 3 jours.",
+      "expired": "Le fichier a été supprimé. Vous pouvez en demander un nouveau."
+    }
+  },
   "table": {
     "title": "Exports récents",
     "description": "Les exports terminés peuvent être retéléchargés jusqu’à leur expiration (7 jours). Cette liste couvre les exports de tous les membres.",

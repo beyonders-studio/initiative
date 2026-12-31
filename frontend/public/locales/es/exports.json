@@ -142,6 +142,39 @@
     "failedNote": "No se exportó nada.",
     "nextAvailable": "Próxima exportación disponible"
   },
+  "auditLog": {
+    "title": "Exportar el registro de auditoría",
+    "description": "Quién cambió los miembros, roles y ajustes de esta comunidad, o exportó y eliminó cosas. No incluye las entradas que se guardan por la seguridad de la plataforma o por motivos legales.",
+    "notIncluded": "El plan de esta comunidad no incluye la exportación del registro de auditoría.",
+    "changePlan": "Cambiar de plan",
+    "from": "Desde",
+    "to": "Hasta",
+    "format": "Formato",
+    "csv": "CSV, para una hoja de cálculo",
+    "jsonl": "JSON Lines, para otro sistema",
+    "zone": "Las horas están en {{zone}}.",
+    "request": "Exportar",
+    "requested": "Te enviaremos un enlace por correo cuando esté lista.",
+    "requestFailed": "No se pudo pedir la exportación.",
+    "last": "Última exportación",
+    "range": "Del {{from}} al {{to}}",
+    "status": {
+      "pending": "En cola",
+      "running": "En curso",
+      "ready": "Lista",
+      "failed": "Con error",
+      "refused": "No creada",
+      "expired": "Caducada"
+    },
+    "note": {
+      "pending": "Quien la pidió recibe un correo con un enlace cuando esté lista. Puede tardar un rato.",
+      "running": "Quien la pidió recibe un correo con un enlace cuando esté lista. Puede tardar un rato.",
+      "ready": "El enlace está en el correo enviado a quien la pidió, y solo esa persona puede usarlo.",
+      "failed": "Algo salió mal. Puedes pedirla otra vez.",
+      "refused": "Quien la pide debe llevar al menos 3 días como superadministrador y con la misma dirección de correo.",
+      "expired": "El archivo se eliminó. Puedes pedir uno nuevo."
+    }
+  },
   "table": {
     "title": "Exportaciones recientes",
     "description": "Las exportaciones terminadas se pueden volver a descargar hasta que caduquen (7 días). Esta lista incluye las exportaciones de todos los miembros.",

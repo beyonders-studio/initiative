@@ -1355,6 +1355,8 @@
       "supportNeedsIntake": "Nowhere to send a help request yet. Bind the support stream to a project under Platform settings › Intake, and this can be switched on.",
       "emailLabel": "Email",
       "emailHelp": "Let them pick a mail name and give their projects, calendars and plug-ins email addresses. Off, those addresses refuse mail.",
+      "auditExportLabel": "Audit log export",
+      "auditExportHelp": "Let its superadmins export the audit log's entries about it. Needs a server that runs the audit log exporter.",
       "aiConnectionsLabel": "Its own AI connections",
       "aiConnectionsHelp": "Lets the community set up AI providers of its own. They serve it ahead of yours. Off, the ones it has are kept and not used.",
       "platformAILabel": "Platform AI",

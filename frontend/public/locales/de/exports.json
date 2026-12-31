@@ -142,6 +142,39 @@
     "failedNote": "Es wurde nichts exportiert.",
     "nextAvailable": "Nächster Export möglich"
   },
+  "auditLog": {
+    "title": "Audit-Protokoll exportieren",
+    "description": "Wer die Mitglieder, Rollen und Einstellungen dieser Community geändert oder etwas exportiert und gelöscht hat. Einträge, die der Plattformsicherheit oder rechtlichen Zwecken dienen, sind nicht enthalten.",
+    "notIncluded": "Der Tarif dieser Community enthält den Export des Audit-Protokolls nicht.",
+    "changePlan": "Tarif ändern",
+    "from": "Von",
+    "to": "Bis",
+    "format": "Format",
+    "csv": "CSV, für eine Tabelle",
+    "jsonl": "JSON Lines, für ein anderes System",
+    "zone": "Zeiten in {{zone}}.",
+    "request": "Exportieren",
+    "requested": "Wir schicken dir einen Link per E-Mail, sobald der Export fertig ist.",
+    "requestFailed": "Der Export konnte nicht angefordert werden.",
+    "last": "Letzter Export",
+    "range": "{{from}} bis {{to}}",
+    "status": {
+      "pending": "In Warteschlange",
+      "running": "Läuft",
+      "ready": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "refused": "Nicht erstellt",
+      "expired": "Abgelaufen"
+    },
+    "note": {
+      "pending": "Wer den Export angefordert hat, bekommt eine E-Mail mit einem Link, sobald er fertig ist. Das kann eine Weile dauern.",
+      "running": "Wer den Export angefordert hat, bekommt eine E-Mail mit einem Link, sobald er fertig ist. Das kann eine Weile dauern.",
+      "ready": "Der Link steht in der E-Mail an die Person, die den Export angefordert hat. Nur sie kann ihn nutzen.",
+      "failed": "Etwas ist schiefgelaufen. Du kannst den Export erneut anfordern.",
+      "refused": "Wer einen Export anfordert, muss seit mindestens 3 Tagen Superadmin sein und dieselbe E-Mail-Adresse haben.",
+      "expired": "Die Datei wurde gelöscht. Du kannst eine neue anfordern."
+    }
+  },
   "table": {
     "title": "Letzte Exporte",
     "description": "Fertige Exporte können bis zum Ablauf (7 Tage) erneut heruntergeladen werden. Diese Liste umfasst die Exporte aller Mitglieder.",

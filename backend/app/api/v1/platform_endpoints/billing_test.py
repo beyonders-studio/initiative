@@ -240,7 +240,13 @@ async def test_a_community_takes_billings_newer_state_whole_and_billing_reads_it
         assert refused.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
     assert await credits() == (None, 0)
 
-    every = ["branding", "help_requests", "community_sign_in", "security_standards"]
+    every = [
+        "branding",
+        "help_requests",
+        "community_sign_in",
+        "security_standards",
+        "audit_export",
+    ]
     await _sync(client, (guild_id, 13, _fields(feature_keys=every)))
     plan = await community_plan(session, guild_id)
     assert all(plan[key] is True for key in every)

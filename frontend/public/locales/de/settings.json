@@ -1432,6 +1432,8 @@
       "supportNeedsIntake": "Hilfeanfragen können derzeit nirgendwohin gesendet werden. Verknüpfen Sie den Support-Stream unter Plattformeinstellungen › Eingang mit einem Projekt, dann lässt sich dies einschalten.",
       "emailLabel": "E-Mail",
       "emailHelp": "Lass sie einen Mail-Namen wählen und ihren Projekten, Kalendern und Plug-ins E-Mail-Adressen geben. Ist es aus, lehnen diese Adressen Mails ab.",
+      "auditExportLabel": "Export des Audit-Protokolls",
+      "auditExportHelp": "Lass ihre Superadmins die Einträge des Audit-Protokolls über sie exportieren. Dafür muss der Server den Audit-Protokoll-Exporter ausführen.",
       "aiConnectionsLabel": "Eigene KI-Verbindungen",
       "aiConnectionsHelp": "Erlaubt der Community, eigene KI-Anbieter einzurichten. Sie gehen Ihren vor. Aus bleiben die vorhandenen erhalten und werden nicht genutzt.",
       "platformAILabel": "Plattform-KI",

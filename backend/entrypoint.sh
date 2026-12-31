@@ -65,6 +65,10 @@ chown -R "$APP_UID:$APP_GID" /app/uploads
 if [ -d /app/backups ]; then
     chown -R "$APP_UID:$APP_GID" /app/backups
 fi
+# And the audit log exporter's, in the container that runs it.
+if [ -d /app/audit-exports ]; then
+    chown -R "$APP_UID:$APP_GID" /app/audit-exports
+fi
 
 # Run the command as the requested UID (numeric avoids name-resolution issues)
 echo "container user: root at start, then $APP_UID:$APP_GID (PUID/PGID)" >&2

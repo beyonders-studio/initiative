@@ -1432,6 +1432,8 @@
       "supportNeedsIntake": "Aucune destination pour une demande d’aide pour l’instant. Reliez le flux de support à un projet dans Paramètres de la plateforme › Réception, et ceci pourra être activé.",
       "emailLabel": "E-mail",
       "emailHelp": "Laissez-la choisir un nom de messagerie et donner des adresses e-mail à ses projets, calendriers et plug-ins. Désactivé, ces adresses refusent le courrier.",
+      "auditExportLabel": "Export du journal d'audit",
+      "auditExportHelp": "Laissez ses superadministrateurs exporter les entrées du journal d'audit qui la concernent. Le serveur doit exécuter l'exportateur du journal d'audit.",
       "aiConnectionsLabel": "Ses propres connexions d'IA",
       "aiConnectionsHelp": "Permet à la communauté de configurer ses propres fournisseurs d'IA. Ils passent avant les vôtres. Désactivé, ceux qu'elle a sont conservés et ne servent plus.",
       "platformAILabel": "IA de la plateforme",
