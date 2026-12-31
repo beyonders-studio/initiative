@@ -374,6 +374,12 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "question. The current version unless `version_id` names another. "
         "Needs edit access to the form."
     ),
+    # --- File previews ------------------------------------------------------
+    "read_file_preview": (
+        "What one version of a saved email or web page shows, as HTML, with an "
+        "email's subject, sender, recipients, date and attachment names. "
+        "`list_file_versions` gives the version ids."
+    ),
     # --- History ------------------------------------------------------------
     "read_history": (
         "One item's history, newest first: each change with who made it and "
