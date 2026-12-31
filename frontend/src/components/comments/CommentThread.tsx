@@ -267,9 +267,13 @@ export const CommentThread = ({
                     >
                       {displayName}
                     </UserHoverLink>
-                    {importedAuthorName && (
+                    {comment.imported_from ? (
+                      <span className="break-all">
+                        {t("importedFrom", { file: comment.imported_from })}
+                      </span>
+                    ) : importedAuthorName ? (
                       <span className="whitespace-nowrap">{t("importedAuthor")}</span>
-                    )}
+                    ) : null}
                     <span className="whitespace-nowrap">
                       {relativeCreatedAt}
                       {isEdited && (

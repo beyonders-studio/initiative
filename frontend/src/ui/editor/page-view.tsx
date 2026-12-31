@@ -1,6 +1,7 @@
 import type { LexicalEditor } from "lexical";
 import {
   type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -23,6 +24,7 @@ import {
 import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
 import { HEADER_DISTANCE, type Laid, mostTaken, type PageArea } from "@/ui/editor/page-flow";
 import { GRID_CHOICES, PageGrid, useGridSpacings } from "@/ui/editor/page-grid";
+import { pullGuide } from "@/ui/editor/page-guides";
 import { $isMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { host, useMetric } from "@/ui/host";
 import { PX_PER_TWIP, useLengthUnit } from "@/ui/lib/length";
@@ -50,6 +52,10 @@ interface Shown {
   grid: number | null;
   /** Whether what is moved or resized over the page grid snaps to it. */
   snap: boolean;
+  /** Whether it snaps to its page and to what else is on it. */
+  snapObjects: boolean;
+  /** The document's guides. */
+  guides: boolean;
   zoom: Zoom;
 }
 
@@ -71,6 +77,8 @@ const readShown = (): Shown => {
         ? grid
         : null,
     snap: kept.snap !== false,
+    snapObjects: kept.snapObjects !== false,
+    guides: kept.guides !== false,
     zoom:
       zoom === "width" ||
       (typeof zoom === "number" && zoom >= ZOOM_LIMITS[0] && zoom <= ZOOM_LIMITS[1])
@@ -218,7 +226,7 @@ const Copied = ({ of }: { of: HTMLElement }) => {
 export function PageSheet({
   view,
   laid: { pages, parts, setup: numbering },
-  headers: { enabled, edited, open, close },
+  headers,
   fileName,
   onSheet,
   children,
@@ -231,6 +239,7 @@ export function PageSheet({
   children: ReactNode;
 }) {
   const { t, i18n } = useTranslation("editor");
+  const { enabled, edited, open, close } = headers;
   const { layout, size, margins, scale, setup, gridlines, grid, snap, column } = view;
   const spacings = useGridSpacings();
   const px = (twips: number) => `${twips * PX_PER_TWIP}px`;
@@ -253,6 +262,8 @@ export function PageSheet({
     };
   });
   const onPage = layout === "page";
+  const pagesOf = (event: PointerEvent<HTMLElement>) =>
+    event.currentTarget.closest<HTMLElement>("[data-pages]");
   const quoted = (words: string | number) => JSON.stringify(String(words));
   const openAt = (event: MouseEvent<HTMLElement>) => {
     if (!onPage || !enabled || (event.target as Element).closest("[data-editing]")) return;
@@ -282,6 +293,7 @@ export function PageSheet({
       ref={onSheet}
       onDoubleClick={openAt}
       data-gridlines={gridlines || undefined}
+      data-snap-objects={view.snapObjects || undefined}
       data-pages={layout === "page" || undefined}
       // The words are the reader's: a browser splits them by the language
       // the page says they are in.
@@ -311,6 +323,7 @@ export function PageSheet({
             <div
               key={sheet.top}
               data-page-sheet
+              data-margins={[top, right, bottom, left].map((side) => side * PX_PER_TWIP).join(" ")}
               className="absolute inset-x-0 bg-background shadow-md"
               style={{
                 top: sheet.sheetTop,
@@ -326,8 +339,64 @@ export function PageSheet({
                   snap={snap}
                 />
               )}
+              {view.ruler && !view.narrow ? (
+                // On the desk beside the page, its marks as big at any zoom.
+                <div
+                  aria-hidden
+                  className={cn(
+                    "absolute top-0 right-full touch-none",
+                    enabled && "cursor-col-resize"
+                  )}
+                  style={{ zoom: 1 / scale }}
+                  onPointerDown={(event) =>
+                    enabled && pullGuide(event, "vert", pagesOf(event), view, headers)
+                  }
+                  onDoubleClick={(event) => event.stopPropagation()}
+                >
+                  <RulerMarks
+                    down
+                    length={sheet.sheetHeight * scale}
+                    start={(head + sheet.above) * scale}
+                    end={(head + sheet.above + sheet.height) * scale}
+                    scale={scale}
+                  />
+                </div>
+              ) : null}
             </div>
           ))
+        : null}
+      {onPage && view.guides
+        ? setup.guides.map((guide) => {
+            const on = sheets[guide.page];
+            const { orient } = guide;
+            const at = guide.pos * PX_PER_TWIP;
+            if (!on || at > (orient === "horz" ? on.sheetHeight : size.w * PX_PER_TWIP))
+              return null;
+            return (
+              // Wider than it is drawn where it is taken hold of.
+              <div
+                key={`${orient}-${guide.page}-${guide.pos}`}
+                aria-hidden
+                data-guide={orient}
+                data-page={guide.page}
+                className={cn(
+                  "absolute z-3 touch-none bg-primary/60 before:absolute",
+                  orient === "horz"
+                    ? "inset-x-0 h-px cursor-row-resize before:inset-x-0 before:-inset-y-0.5"
+                    : "w-px cursor-col-resize before:-inset-x-0.5 before:inset-y-0",
+                  !enabled && "pointer-events-none"
+                )}
+                style={
+                  orient === "horz"
+                    ? { top: on.sheetTop + at }
+                    : { left: at, top: on.sheetTop, height: on.sheetHeight }
+                }
+                onPointerDown={(event) =>
+                  pullGuide(event, orient, pagesOf(event), view, headers, guide)
+                }
+              />
+            );
+          })
         : null}
       {onPage
         ? sheets.map(({ sheetTop, sheetHeight }, index) =>
@@ -496,56 +565,99 @@ const usePlace = (sheet: HTMLElement | null, ruler: HTMLElement | null) => {
   return place;
 };
 
-/** Word's ruler, over the page: the reader's unit counted both ways from the
- *  left margin, the margins shaded. */
-export function Ruler({ view, sheet }: { view: PageView; sheet: HTMLElement | null }) {
+/** A ruler's marks in the reader's unit, counted both ways from the margin at
+ *  `start`, the margins shaded: across, or `down` the page. */
+function RulerMarks({
+  length,
+  start,
+  end,
+  scale,
+  down = false,
+}: {
+  length: number;
+  start: number;
+  end: number;
+  scale: number;
+  down?: boolean;
+}) {
   const unit = useLengthUnit();
-  const [ruler, setRuler] = useState<HTMLElement | null>(null);
-  const { left, width } = usePlace(sheet, ruler);
-  const { layout, margins, scale } = view;
-  const margin = (twips: number) => (layout === "page" ? twips * PX_PER_TWIP * scale : 0);
-  const start = margin(margins.left);
-  const end = width - margin(margins.right);
   // Four marks to the unit, the longer one at its half.
   const step = (unit.px * scale) / 4;
   const first = -Math.floor(start / step);
-  const last = Math.floor((width - start) / step);
+  const last = Math.floor((length - start) / step);
+  const across = { height: down ? length : RULER_HEIGHT, width: down ? RULER_HEIGHT : length };
+  const text = Math.max(0, end - start);
   return (
-    <div ref={setRuler} aria-hidden className="h-5 overflow-hidden border-t">
-      <svg
-        width={width}
-        height={RULER_HEIGHT}
-        className="relative block text-2xs text-muted-foreground"
-        style={{ left }}
-      >
-        <rect width={width} height={RULER_HEIGHT} className="fill-muted" />
-        <rect
-          x={start}
-          width={Math.max(0, end - start)}
-          height={RULER_HEIGHT}
-          className="fill-background"
-        />
-        {Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => {
-          const mark = first + index;
-          const x = start + mark * step;
-          if (mark === 0) return null;
-          if (mark % 4 === 0) {
-            return (
-              <text key={mark} x={x} y={14} textAnchor="middle" className="fill-current">
-                {Math.abs(mark / 4)}
-              </text>
-            );
-          }
-          const half = mark % 2 === 0 ? 4 : 2;
+    <svg {...across} className="block text-2xs text-muted-foreground">
+      <rect {...across} className="fill-muted" />
+      <rect
+        {...across}
+        {...(down ? { y: start, height: text } : { x: start, width: text })}
+        className="fill-background"
+      />
+      {Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => {
+        const mark = first + index;
+        const at = start + mark * step;
+        const middle = RULER_HEIGHT / 2;
+        if (mark === 0) return null;
+        if (mark % 4 === 0) {
           return (
-            <path
+            <text
               key={mark}
-              d={`M${x} ${RULER_HEIGHT / 2 - half}v${half * 2}`}
-              className="stroke-current"
-            />
+              x={down ? middle : at}
+              y={down ? at + 4 : 14}
+              textAnchor="middle"
+              className="fill-current"
+            >
+              {Math.abs(mark / 4)}
+            </text>
           );
-        })}
-      </svg>
+        }
+        const half = mark % 2 === 0 ? 4 : 2;
+        return (
+          <path
+            key={mark}
+            d={down ? `M${middle - half} ${at}h${half * 2}` : `M${at} ${middle - half}v${half * 2}`}
+            className="stroke-current"
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Word's ruler, over the page. A guide across the page is pulled out of it,
+ *  and one down the page out of the ruler beside each page (`PageSheet`). */
+export function Ruler({
+  view,
+  sheet,
+  headers,
+}: {
+  view: PageView;
+  sheet: HTMLElement | null;
+  headers: HeaderFooterEditing;
+}) {
+  const [ruler, setRuler] = useState<HTMLElement | null>(null);
+  const { left, width } = usePlace(sheet, ruler);
+  const { margins, scale } = view;
+  return (
+    <div
+      ref={setRuler}
+      aria-hidden
+      className={cn(
+        "h-5 touch-none overflow-hidden border-t",
+        headers.enabled && "cursor-row-resize"
+      )}
+      onPointerDown={(event) => headers.enabled && pullGuide(event, "horz", sheet, view, headers)}
+    >
+      <div className="relative" style={{ left }}>
+        <RulerMarks
+          length={width}
+          start={margins.left * PX_PER_TWIP * scale}
+          end={width - margins.right * PX_PER_TWIP * scale}
+          scale={scale}
+        />
+      </div>
     </div>
   );
 }

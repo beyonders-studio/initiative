@@ -322,9 +322,12 @@
     "toDocument": {
       "markdown": "It becomes a document you can edit here. Headings, lists, tables, links and text formatting come over.",
       "text": "It becomes a document you can edit here, its text as paragraphs.",
-      "word": "It becomes a document you can edit here. Headings, colors, fonts, spacing, lists, tables, links, pictures, text boxes and footnotes come over, with the paper, the margins and a Word file's headers and footers. Comments don't, and tracked changes come over accepted.",
-      "pages": "It becomes a document you can edit here. Text formatting, fonts, colors, lists, tables, links, pictures, text boxes, footnotes, headers and footers come over, and so do headings that use Pages' English style names. Page layout, comments and charts don't."
+      "word": "It becomes a document you can edit here. Headings, colors, fonts, spacing, lists, tables, links, pictures, text boxes and footnotes come over, with the paper, the margins and a Word file's headers and footers. So do its comments, for people who can edit, and tracked changes come over accepted.",
+      "pages": "It becomes a document you can edit here. Text formatting, fonts, colors, lists, tables, links, pictures, text boxes, footnotes, headers and footers come over, and so do headings that use Pages' English style names. So do its comments, for people who can edit. Page layout and charts don't."
     },
+    "reading": "Reading its comments…",
+    "people": "Who wrote its comments?",
+    "peopleNote": "Pick the member each name is. Exact matches are filled in; leave one blank to keep just the name. Every comment says it came from this file.",
     "replaces": "The uploaded file and its earlier versions are replaced. Export gets a file back out whenever you need one.",
     "confirm": "Convert",
     "converting": "Converting…",

@@ -8,7 +8,17 @@ import {
   COMMAND_PRIORITY_LOW,
   KEY_DOWN_COMMAND,
 } from "lexical";
-import { Grid3x3Icon, MicIcon, Minus, Plus, RulerIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import {
+  Grid3x3Icon,
+  MagnetIcon,
+  MicIcon,
+  Minus,
+  Plus,
+  RulerIcon,
+  SeparatorVerticalIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,6 +31,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
+import { $getPageSetup, $setGuides } from "@/ui/editor/extensions/page-setup-extension";
 import { $selectedTable } from "@/ui/editor/extensions/table-commands-extension";
 import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
 import { useGridSpacings } from "@/ui/editor/page-grid";
@@ -164,6 +175,36 @@ const GridSubmenu = ({ view }: { view: PageView }) => {
   );
 };
 
+/** The guides pulled out of the rulers: whether they show, and clearing those
+ *  on the page the caret is on. */
+const GuidesSubmenu = ({ view, headers }: { view: PageView; headers: HeaderFooterEditing }) => {
+  const { t } = useTranslation("editor");
+  const { guides } = view.setup;
+  return (
+    <RibbonSubmenu icon={<SeparatorVerticalIcon className="size-4" />} label={t("view.guides")}>
+      <DropdownMenuCheckboxItem
+        checked={view.guides}
+        onCheckedChange={(shown) => view.show({ guides: shown })}
+      >
+        {t("view.showGuides")}
+      </DropdownMenuCheckboxItem>
+      {headers.enabled ? (
+        <DropdownMenuItem
+          disabled={!guides.length}
+          onSelect={() => {
+            const page = headers.caretPage();
+            headers.onPages(() =>
+              $setGuides($getPageSetup().guides.filter((guide) => guide.page !== page))
+            );
+          }}
+        >
+          {t("view.clearGuides")}
+        </DropdownMenuItem>
+      ) : null}
+    </RibbonSubmenu>
+  );
+};
+
 /** A row that makes the page smaller and larger, the menu staying open. */
 const ZoomRow = ({ view }: { view: PageView }) => {
   const { t, i18n } = useTranslation("editor");
@@ -198,11 +239,13 @@ const ZoomRow = ({ view }: { view: PageView }) => {
 
 const ViewEntries = ({
   view,
+  headers,
   page,
   toggleSource,
   showsSuggestions,
 }: {
   view: PageView;
+  headers: HeaderFooterEditing;
   page?: PageMenus;
   toggleSource?: () => void;
   showsSuggestions: boolean;
@@ -212,7 +255,7 @@ const ViewEntries = ({
     <>
       <LayoutSubmenu view={view} toggleSource={toggleSource} />
       <DropdownMenuSeparator />
-      {view.narrow ? null : (
+      {view.narrow || view.layout !== "page" ? null : (
         <DropdownMenuCheckboxItem
           checked={view.ruler}
           onCheckedChange={(ruler) => view.show({ ruler })}
@@ -221,7 +264,21 @@ const ViewEntries = ({
           {t("view.ruler")}
         </DropdownMenuCheckboxItem>
       )}
-      {view.layout === "page" ? <GridSubmenu view={view} /> : null}
+      {view.layout === "page" ? (
+        <>
+          <GridSubmenu view={view} />
+          <GuidesSubmenu view={view} headers={headers} />
+        </>
+      ) : null}
+      {view.narrow || view.source || !headers.enabled ? null : (
+        <DropdownMenuCheckboxItem
+          checked={view.snapObjects}
+          onCheckedChange={(snapObjects) => view.show({ snapObjects })}
+        >
+          <MagnetIcon className="size-4" />
+          {t("view.snapToObjects")}
+        </DropdownMenuCheckboxItem>
+      )}
       <DropdownMenuCheckboxItem
         checked={view.gridlines}
         onCheckedChange={(gridlines) => view.show({ gridlines })}
@@ -439,6 +496,7 @@ export function DocumentRibbon({
           view: (
             <ViewEntries
               view={view}
+              headers={headers}
               page={page}
               toggleSource={editing ? () => toggleMarkdownSource(editor, transformers) : undefined}
               showsSuggestions={suggestions !== null && readOnly}
@@ -540,7 +598,9 @@ export function DocumentRibbon({
         }
       />
       {writing ? <ReplaceBar find={find} onLeave={focusText} /> : null}
-      {view.ruler && !view.narrow && !view.source ? <Ruler view={view} sheet={sheet} /> : null}
+      {view.ruler && !view.narrow && view.layout === "page" ? (
+        <Ruler view={view} sheet={sheet} headers={headers} />
+      ) : null}
     </>
   );
 }

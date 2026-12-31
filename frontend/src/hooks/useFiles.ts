@@ -21,8 +21,10 @@ import {
   updateFile,
   uploadFileVersion,
   useListFileVersions,
+  useReadFileConversion,
 } from "@/api/generated/files/files";
 import type {
+  FileConversionRead,
   FileCreate,
   FileListResponse,
   FileRead,
@@ -275,14 +277,26 @@ export const useUploadFileVersion = (
   });
 };
 
+/** What converting an uploaded file asks first: who its comments are by. */
+export const useFileConversion = (fileId: number, options?: QueryOpts<FileConversionRead>) => {
+  const communityId = useActiveCommunityId();
+  return useReadFileConversion(communityId, fileId, {
+    // Read again each time it is asked: a newer version has its own.
+    query: { staleTime: 0, refetchOnWindowFocus: false, ...options },
+  });
+};
+
+/** A file to convert, and the member each name on its comments is. */
+type ConvertFileInput = { fileId: number; people: Record<string, number> };
+
 /** Convert an uploaded file to edit it: it becomes a document or a
  *  spreadsheet the app keeps, and its uploaded versions go. */
-export const useConvertFile = (options?: MutationOpts<FileRead, number>) => {
+export const useConvertFile = (options?: MutationOpts<FileRead, ConvertFileInput>) => {
   const { t } = useTranslation("files");
-  return useCommunityMutation<FileRead, number>(
+  return useCommunityMutation<FileRead, ConvertFileInput>(
     {
-      mutationFn: (communityId, fileId) => convertFile(communityId, fileId),
-      invalidate: (_file, fileId) => {
+      mutationFn: (communityId, { fileId, people }) => convertFile(communityId, fileId, { people }),
+      invalidate: (_file, { fileId }) => {
         toast.success(t("convert.success"));
         return invalidate(q.file(fileId), q.fileVersions(fileId), q.allFiles());
       },

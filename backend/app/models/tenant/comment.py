@@ -60,6 +60,9 @@ SYSTEM_KIND_LENGTH = 32
 #: makes them, with room to spare.
 SUGGESTION_ID_LENGTH = 64
 
+#: Longest name of a file a comment came from.
+IMPORTED_FROM_LENGTH = 255
+
 #: Most of the selected words a comment on them holds.
 QUOTE_LENGTH = 2000
 
@@ -126,6 +129,12 @@ class Comment(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
     imported_author_name: str | None = Field(
         default=None,
         sa_column=Column(String(200), nullable=True),
+    )
+    #: The file a converted document's comment came from, by its name, whoever
+    #: its author was matched to. Null on every other comment.
+    imported_from: str | None = Field(
+        default=None,
+        sa_column=Column(String(IMPORTED_FROM_LENGTH), nullable=True),
     )
     # A pointer to the comment this answers, not a parent: a reply is its
     # writer's words, so it stays when the comment it answers is deleted —

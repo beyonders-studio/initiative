@@ -2,7 +2,7 @@ import { MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useSearchMembers } from "@/hooks/useUsers";
-import { MemberPicker } from "@/ui/member-picker";
+import { MemberPicker, type MemberScope } from "@/ui/member-picker";
 
 /** One row of the plan's `people` list.
  *
@@ -12,7 +12,7 @@ import { MemberPicker } from "@/ui/member-picker";
 export interface PlanPerson {
   handle: string;
   name?: string | null;
-  comment_count: number;
+  comment_count?: number;
   suggested_user_id?: number | null;
 }
 
@@ -22,6 +22,10 @@ export interface ImportPeopleStepProps {
   /** Source handle → the account chosen for it, or null for "leave it". */
   value: Record<string, number | null>;
   onChange: (next: Record<string, number | null>) => void;
+  /** Who may be picked: the community's members unless it says otherwise. */
+  scope?: MemberScope;
+  /** What to say first, in place of what an import does. */
+  note?: string;
 }
 
 /** Who each name in the archive is, here.
@@ -34,14 +38,20 @@ export interface ImportPeopleStepProps {
  *
  * Leaving a row blank is a real answer, not an unfinished one: those comments
  * keep the name they arrived with and are credited to no account at all. */
-export function ImportPeopleStep({ people, value, onChange }: ImportPeopleStepProps) {
+export function ImportPeopleStep({
+  people,
+  value,
+  onChange,
+  scope = { type: "community" },
+  note,
+}: ImportPeopleStepProps) {
   const { t } = useTranslation("imports");
   const searchMembers = useSearchMembers();
 
   return (
     <div className="space-y-4">
-      <p className="text-muted-foreground text-xs">{t("wizard.people.note")}</p>
-      <p className="text-muted-foreground text-xs">{t("wizard.people.access")}</p>
+      <p className="text-muted-foreground text-xs">{note ?? t("wizard.people.note")}</p>
+      {note ? null : <p className="text-muted-foreground text-xs">{t("wizard.people.access")}</p>}
       <ul className="space-y-3">
         {people.map((person) => {
           const who = person.name?.trim() || person.handle;
@@ -52,8 +62,8 @@ export function ImportPeopleStep({ people, value, onChange }: ImportPeopleStepPr
                   label pointing at it. */}
               <p className="font-medium text-sm">{who}</p>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
-                <span className="font-mono">{person.handle}</span>
-                {person.comment_count > 0 && (
+                {who !== person.handle && <span className="font-mono">{person.handle}</span>}
+                {!!person.comment_count && (
                   <span className="inline-flex items-center gap-1">
                     <MessageSquare className="h-3 w-3 shrink-0" />
                     {t("wizard.people.comments", { count: person.comment_count })}
@@ -62,7 +72,7 @@ export function ImportPeopleStep({ people, value, onChange }: ImportPeopleStepPr
               </p>
               <MemberPicker
                 searchMembers={searchMembers}
-                scope={{ type: "community" }}
+                scope={scope}
                 value={value[person.handle] ?? null}
                 onChange={(id) => onChange({ ...value, [person.handle]: id })}
                 placeholder={t("wizard.people.unmapped")}

@@ -14,9 +14,11 @@ import { useTranslation } from "react-i18next";
 import { Document, Page, pdfjs } from "react-pdf";
 
 import { FileKind, FileType } from "@/api/generated/initiativeAPI.schemas";
+import { ImportPeopleStep } from "@/components/imports/ImportPeopleStep";
 import { Markdown } from "@/components/markdown/Markdown";
 import {
   useConvertFile,
+  useFileConversion,
   useFileVersions,
   usePutVideoThumbnail,
   useUploadFileVersion,
@@ -59,6 +61,8 @@ interface UploadedFileViewerProps {
   /** The file's OWNING community — downloads are addressed by it, not the
    * active community, so cross-community surfaces (My Tools) resolve correctly. */
   communityId: number;
+  /** Whose members its comments' authors are picked from. */
+  initiativeId: number;
   fileUrl: string;
   contentType?: string | null;
   originalFilename?: string | null;
@@ -99,6 +103,7 @@ const CONVERT_NOTES = {
 export const UploadedFileViewer = ({
   fileId,
   communityId,
+  initiativeId,
   fileUrl,
   contentType,
   originalFilename,
@@ -117,6 +122,17 @@ export const UploadedFileViewer = ({
   const { mutate: putVideoThumbnail } = usePutVideoThumbnail();
   const convert = useConvertFile({ onSuccess: () => setConvertOpen(false) });
   const [convertOpen, setConvertOpen] = useState(false);
+  // Only a document brings comments, whose authors are asked about. One that
+  // can't be read says so once it is converted.
+  const asks = convertOpen && convertsTo === FileType.lexical;
+  const conversion = useFileConversion(fileId, { enabled: asks });
+  const people = conversion.isFetching ? [] : (conversion.data?.people ?? []);
+  // What was picked since the dialog opened, over what was suggested.
+  const [picked, setPicked] = useState<Record<string, number | null>>({});
+  const matches = {
+    ...Object.fromEntries(people.map((p) => [p.handle, p.suggested_user_id ?? null])),
+    ...picked,
+  };
   const convertNote =
     fileType && fileType in CONVERT_NOTES
       ? CONVERT_NOTES[fileType as keyof typeof CONVERT_NOTES]
@@ -315,7 +331,13 @@ export const UploadedFileViewer = ({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canEdit && convertsTo && isViewingCurrent && (
-            <Button size="sm" onClick={() => setConvertOpen(true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setPicked({});
+                setConvertOpen(true);
+              }}
+            >
               <Pencil className="h-4 w-4" />
               {t("convert.edit")}
             </Button>
@@ -347,10 +369,42 @@ export const UploadedFileViewer = ({
         description={convertNote ? t(convertNote) : undefined}
         confirmLabel={t("convert.confirm")}
         loadingLabel={t("convert.converting")}
-        onConfirm={() => convert.mutate(fileId)}
+        onConfirm={() =>
+          convert.mutate({
+            fileId,
+            people: Object.fromEntries(
+              Object.entries(matches).filter(
+                (match): match is [string, number] => match[1] !== null
+              )
+            ),
+          })
+        }
         isLoading={convert.isPending}
+        confirmDisabled={asks && conversion.isFetching}
       >
         <p className="text-muted-foreground text-sm">{t("convert.replaces")}</p>
+        {asks && conversion.isFetching ? (
+          <p role="status" className="flex items-center gap-2 text-muted-foreground text-sm">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            {t("convert.reading")}
+          </p>
+        ) : null}
+        {people.length > 0 ? (
+          <section className="space-y-2" aria-labelledby="convert-people">
+            <h3 id="convert-people" className="font-medium text-sm">
+              {t("convert.people")}
+            </h3>
+            <div className="max-h-72 overflow-y-auto">
+              <ImportPeopleStep
+                people={people}
+                value={matches}
+                onChange={setPicked}
+                scope={{ type: "initiative", initiativeId }}
+                note={t("convert.peopleNote")}
+              />
+            </div>
+          </section>
+        ) : null}
       </ConfirmDialog>
       {!isViewingCurrent && (
         <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-700 text-sm dark:text-amber-400">

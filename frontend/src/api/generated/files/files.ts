@@ -36,6 +36,8 @@ import type {
   CollectionPropertiesBulkSetRequest,
   CollectionRead,
   CollectionUpdate,
+  FileConversionRead,
+  FileConvert,
   FileCreate,
   FileListResponse,
   FileRead,
@@ -1154,20 +1156,161 @@ export function useListFileVersions<
 }
 
 /**
- * Convert an uploaded file to edit it: it becomes the editor's own type
- * its type converts to (``converts_to``), keeping its id, name, sharing,
- * tags, comments and links, and its uploaded versions go. Requires write
- * access.
- * @summary Convert file
+ * What converting an uploaded file asks first: who said the comments it
+ * would bring. Empty for a file without any. Requires write access.
+ * @summary Read file conversion
  */
-export const convertFile = (
+export const readFileConversion = (
   communityId: number,
   fileId: number,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
+  return apiMutator<FileConversionRead>(
+    { url: `/api/v1/c/${communityId}/files/${fileId}/convert`, method: "GET", signal },
+    options
+  );
+};
+
+export const getReadFileConversionQueryKey = (communityId: number, fileId: number) => {
+  return [`/api/v1/c/${communityId}/files/${fileId}/convert`] as const;
+};
+
+export const getReadFileConversionQueryOptions = <
+  TData = Awaited<ReturnType<typeof readFileConversion>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFileConversion>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadFileConversionQueryKey(communityId, fileId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readFileConversion>>> = ({ signal }) =>
+    readFileConversion(communityId, fileId, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      communityId !== null && communityId !== undefined && fileId !== null && fileId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof readFileConversion>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ReadFileConversionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof readFileConversion>>
+>;
+export type ReadFileConversionQueryError = ErrorType<Problem>;
+
+export function useReadFileConversion<
+  TData = Awaited<ReturnType<typeof readFileConversion>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFileConversion>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readFileConversion>>,
+          TError,
+          Awaited<ReturnType<typeof readFileConversion>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadFileConversion<
+  TData = Awaited<ReturnType<typeof readFileConversion>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readFileConversion>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readFileConversion>>,
+          TError,
+          Awaited<ReturnType<typeof readFileConversion>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadFileConversion<
+  TData = Awaited<ReturnType<typeof readFileConversion>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFileConversion>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read file conversion
+ */
+
+export function useReadFileConversion<
+  TData = Awaited<ReturnType<typeof readFileConversion>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFileConversion>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadFileConversionQueryOptions(communityId, fileId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Convert an uploaded file to edit it: it becomes the editor's own type
+ * its type converts to (``converts_to``), keeping its id, name, sharing,
+ * tags, comments and links, and its uploaded versions go. The comments in it
+ * come too, by whoever ``people`` says each name is. Requires write access.
+ * @summary Convert file
+ */
+export const convertFile = (
+  communityId: number,
+  fileId: number,
+  fileConvertNull?: BodyType<FileConvert | null>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
   return apiMutator<FileRead>(
-    { url: `/api/v1/c/${communityId}/files/${fileId}/convert`, method: "POST", signal },
+    {
+      url: `/api/v1/c/${communityId}/files/${fileId}/convert`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: fileConvertNull,
+      signal,
+    },
     options
   );
 };
@@ -1202,18 +1345,22 @@ export const getConvertFileMutationOptions = <
     Awaited<ReturnType<typeof convertFile>>,
     ConvertFileMutationVariables
   > = (props) => {
-    const { communityId, fileId } = props ?? {};
+    const { communityId, fileId, data } = props ?? {};
 
-    return convertFile(communityId, fileId, requestOptions);
+    return convertFile(communityId, fileId, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
 export type ConvertFileMutationResult = NonNullable<Awaited<ReturnType<typeof convertFile>>>;
-
+export type ConvertFileMutationBody = BodyType<FileConvert | null> | undefined;
 export type ConvertFileMutationError = ErrorType<Problem>;
-export type ConvertFileMutationVariables = { communityId: number; fileId: number };
+export type ConvertFileMutationVariables = {
+  communityId: number;
+  fileId: number;
+  data?: BodyType<FileConvert | null>;
+};
 
 /**
  * @summary Convert file
