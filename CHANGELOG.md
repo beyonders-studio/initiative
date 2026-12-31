@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
 - **One set of units for a community.** Admins pick **Metric** or **Imperial** under **Community Settings** › **Community** › **Units**, and everyone's documents and PDFs there use it. **Auto** keeps each member's own preference.
 
+  ![The Units row in a community's settings, set to Auto](docs/images/releases/community-units.webp)
+
 ### Changed
 
 - **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.

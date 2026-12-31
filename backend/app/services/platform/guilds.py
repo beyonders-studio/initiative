@@ -1433,6 +1433,8 @@ async def update_guild(
     if units is not None and guild.units != units.value:
         guild.units = units.value
         updated = True
+        # Every member's open pages measure by it.
+        await signal_members_present(session, guild_id=guild_id)
     # Checked against the state the guild is ending up in, not against what this
     # PATCH happened to carry: a request that only clears the categories of an
     # already-listed guild has to fail for the same reason as one that lists a

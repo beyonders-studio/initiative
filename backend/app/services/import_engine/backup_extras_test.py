@@ -497,6 +497,7 @@ async def kitchen(client, acting_user, session, tmp_path):
     await route_session_to_guild(session, guild.id)
     source = await session.get(Guild, guild.id)
     source.description = "We bake"
+    source.units = "metric"
     session.add(source)
     await session.commit()
     from app.core.image_headers import validate_image
@@ -915,7 +916,8 @@ async def test_a_restore_elsewhere_names_what_is_here_and_never_widens_sharing(
 
     await _restore(session, guild, a, kitchen["bundle"], restore_community=True)
     session.expire_all()
-    assert (await session.get(Guild, guild)).description == "We bake"
+    restored = await session.get(Guild, guild)
+    assert (restored.description, restored.units) == ("We bake", "metric")
     icon = await _one(
         session,
         GuildImage,

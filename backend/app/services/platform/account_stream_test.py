@@ -10,7 +10,7 @@ path is what they test.
 """
 
 from app.db import post_commit
-from app.models.platform.guild import CommunityJoinPolicy, CommunityRole
+from app.models.platform.guild import CommunityJoinPolicy, CommunityRole, CommunityUnits
 from app.services.platform import guilds as guilds_service
 from app.services.platform import rules
 from app.testing import create_guild, create_guild_membership, create_user
@@ -116,7 +116,7 @@ async def test_changing_a_communitys_plan_pokes_every_member(
     session, account_socket
 ) -> None:
     """The plan is on every member's community list, and the operator who
-    changed it is not one of them."""
+    changed it is not one of them. So are the units it measures in."""
     member = await create_user(session)
     guild = await create_guild(session)
     await create_guild_membership(session, user=member, guild=guild)
@@ -125,6 +125,17 @@ async def test_changing_a_communitys_plan_pokes_every_member(
 
     await guilds_service.update_guild(
         session, guild_id=guild.id, max_users=None, max_users_provided=True
+    )
+    await session.commit()
+    await settle()
+
+    assert [(frame["resource"], frame["action"]) for frame in tab.sent] == [
+        ("account", "community")
+    ]
+
+    tab.sent.clear()
+    await guilds_service.update_guild(
+        session, guild_id=guild.id, units=CommunityUnits.metric
     )
     await session.commit()
     await settle()
