@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ResourceGrantSchema } from "@/api/generated/initiativeAPI.schemas";
@@ -15,18 +16,21 @@ export interface CreateAccessSectionProps {
    * `true`; every create dialog opens it by default except the file dialog.
    */
   defaultOpen?: boolean;
+  /** The dialog's own advanced fields, shown above who can open it. */
+  children?: ReactNode;
 }
 
 /**
  * The shared "Advanced options" access block used by every create dialog: an
- * accordion wrapping the {@link ShareControl} grant editor. Kept byte-equal to
- * the block each dialog previously inlined.
+ * accordion wrapping the {@link ShareControl} grant editor, under any advanced
+ * fields of the dialog's own.
  */
 export const CreateAccessSection = ({
   initiativeId,
   grants,
   onChange,
   defaultOpen = true,
+  children,
 }: CreateAccessSectionProps) => {
   const { t } = useTranslation("common");
 
@@ -34,7 +38,8 @@ export const CreateAccessSection = ({
     <Accordion type="single" collapsible defaultValue={defaultOpen ? "advanced" : undefined}>
       <AccordionItem value="advanced" className="border-b-0">
         <AccordionTrigger>{t("createAccess.advancedOptions")}</AccordionTrigger>
-        <AccordionContent>
+        <AccordionContent className="space-y-4">
+          {children}
           <ShareControl initiativeId={initiativeId} grants={grants} onChange={onChange} />
         </AccordionContent>
       </AccordionItem>

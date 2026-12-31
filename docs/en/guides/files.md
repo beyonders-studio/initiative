@@ -24,10 +24,10 @@ Making files takes a role in the initiative that can create them. If you don't s
 
 1. Open the initiative's **Files** tab.
 2. Select **New file**.
-3. Type a **Title**.
-4. Pick the **File type**: **Text document**, **Spreadsheet** or **Whiteboard**.
+3. Pick the **File type**: **Text document**, **Spreadsheet** or **Whiteboard**.
+4. Type a **Title**.
 5. Optional: pick a file under **Start from template** to begin with a copy of it.
-6. Optional: open **Advanced options** to choose who can open it.
+6. Optional: open **Advanced options** to choose who can open it and what it's attached to.
 7. Select **Create file**.
 
 The file opens, ready to type in. You own it, and everyone in the initiative can view it unless you changed that in step 6. [Sharing projects & files](../sharing/sharing-projects-and-files.md) covers the rest.
@@ -44,7 +44,7 @@ Any file goes except a program. Big ones are fine: a large file goes up in piece
 3. Select the **Upload file** tab.
 4. Drop the file on the box, or select **Choose files** and pick it.
 5. Change the **Title** if you like. It starts as the file's name.
-6. Optional: under **Attached**, find anything in the initiative to attach the file to, a project or a task, say.
+6. Optional: open **Advanced options**, and under **Attached** find anything in the initiative to attach the file to, a project or a task, say.
 7. Select **Upload file**.
 
 It's faster to drag the file from your desktop onto the **Files** page, anywhere at all: **New file** opens on the **Upload file** tab with the file already in it. A name another file in the folder already has gets a number, **Minutes (1)**, so nothing is overwritten.

@@ -10,7 +10,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -56,13 +56,15 @@ import { Field } from "@/ui/field";
 import { FileDropArea } from "@/ui/file-drop";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
+import { fileIcon } from "@/ui/lib/fileIcon";
 import type { EditorFileType } from "@/ui/lib/fileTypes";
 import { formatBytes, getFileTypeLabel, nameWithoutExtension } from "@/ui/lib/fileUtils";
 import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { matchSmartLinkProvider, SUPPORTED_PROVIDER_BADGES } from "@/ui/lib/smartLinkProviders";
 import type { DroppedFile } from "@/ui/lib/useFileDrop";
+import { cn } from "@/ui/lib/utils";
 import { Progress } from "@/ui/progress";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
 import { Switch } from "@/ui/switch";
 import { Tabs, TabsBar, TabsContent, TabsTrigger } from "@/ui/tabs";
 
@@ -94,6 +96,54 @@ const NONE: never[] = [];
 /** The file types made from scratch here; files come in by upload, and
  *  smart links from their own tab. */
 type NewFileType = Exclude<EditorFileType, typeof FileType.url>;
+
+const NEW_FILE_TYPES = [
+  { type: FileType.lexical, labelKey: "create.fileTypeText" },
+  { type: FileType.sheet, labelKey: "create.fileTypeSpreadsheet" },
+  { type: FileType.excalidraw, labelKey: "create.fileTypeWhiteboard" },
+] as const satisfies readonly { type: NewFileType; labelKey: string }[];
+
+/** The types a new file can be, as a row of tiles to pick one from. */
+const NewFileTypePicker = ({
+  value,
+  onChange,
+}: {
+  value: NewFileType;
+  onChange: (type: NewFileType) => void;
+}) => {
+  const { t } = useTranslation("files");
+  const id = useId();
+  return (
+    <div className="space-y-2">
+      <Label id={id}>{t("create.fileTypeLabel")}</Label>
+      <RadioGroup
+        aria-labelledby={id}
+        value={value}
+        onValueChange={(next) => onChange(next as NewFileType)}
+        className="grid-cols-fill-24/3"
+      >
+        {NEW_FILE_TYPES.map(({ type, labelKey }) => {
+          const { Icon, colorClass } = fileIcon({ file_type: type });
+          return (
+            <div
+              key={type}
+              className="relative flex flex-col items-center gap-2 rounded-md border px-2 py-3 text-center hover:bg-muted has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/10 has-focus-visible:ring-2 has-focus-visible:ring-ring"
+            >
+              {/* The radio covers its tile, unseen, so all of the tile picks it. */}
+              <RadioGroupItem
+                value={type}
+                aria-label={t(labelKey)}
+                className="absolute inset-0 aspect-auto h-full w-full cursor-pointer rounded-md opacity-0"
+              />
+              <Icon className={cn("h-8 w-8", colorClass)} aria-hidden="true" />
+              <span className="font-medium text-sm">{t(labelKey)}</span>
+            </div>
+          );
+        })}
+      </RadioGroup>
+    </div>
+  );
+};
 
 export const CreateFileDialog = ({
   open,
@@ -297,8 +347,11 @@ export const CreateFileDialog = ({
             </TabsBar>
           )}
 
-          {/* Shared fields: Title and Initiative */}
+          {/* What a new file is, then the shared fields: Title and Initiative */}
           <div className="mt-4 space-y-4">
+            {createDialogTab === "new" ? (
+              <NewFileTypePicker value={newFileType} onChange={setNewFileType} />
+            ) : null}
             {createDialogTab === "upload" && many ? null : (
               <Field label={t("create.titleLabel")}>
                 <Input
@@ -323,23 +376,6 @@ export const CreateFileDialog = ({
 
           {/* New file tab content */}
           <TabsContent value="new" className="mt-4 space-y-4">
-            <Field label={t("create.fileTypeLabel")}>
-              <Select
-                value={newFileType}
-                onValueChange={(value) => setNewFileType(value as NewFileType)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={FileType.lexical}>{t("create.fileTypeText")}</SelectItem>
-                  <SelectItem value={FileType.excalidraw}>
-                    {t("create.fileTypeWhiteboard")}
-                  </SelectItem>
-                  <SelectItem value={FileType.sheet}>{t("create.fileTypeSpreadsheet")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label>{t("create.templateLabel")}</Label>
@@ -544,19 +580,19 @@ export const CreateFileDialog = ({
           </TabsContent>
         </Tabs>
 
-        <EntityLinkField
-          label={t("relations:groups.attached.title")}
-          initiativeId={initiativeId}
-          value={links}
-          onChange={setLinks}
-        />
-
         <CreateAccessSection
           initiativeId={initiativeId}
           grants={grants}
           onChange={setGrants}
           defaultOpen={false}
-        />
+        >
+          <EntityLinkField
+            label={t("relations:groups.attached.title")}
+            initiativeId={initiativeId}
+            value={links}
+            onChange={setLinks}
+          />
+        </CreateAccessSection>
 
         {uploadFile.isPending ? (
           <Progress value={sent * 100} aria-label={t("create.uploadingFile")} />
