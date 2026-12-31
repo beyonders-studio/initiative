@@ -7,7 +7,7 @@ package `initiative`.
 
 ## Build inputs
 
-Run on **Debian 13** or **Alpine 3.24**, on amd64/x86_64 or arm64/aarch64. A VM,
+Run on **Debian 13** or **Alpine 3.25**, on amd64/x86_64 or arm64/aarch64. A VM,
 LXC or ordinary native host works; installing Docker is not a prerequisite. Do not
 reuse a Python virtualenv between distributions or architectures.
 
@@ -18,7 +18,7 @@ Install the matching build manifest as root from the repository root:
 apt-get update
 xargs apt-get install -y --no-install-recommends < packaging/server/debian/build-dependencies.txt
 
-# Alpine 3.24
+# Alpine 3.25
 apk add $(cat packaging/server/alpine/build-dependencies.txt)
 ```
 
