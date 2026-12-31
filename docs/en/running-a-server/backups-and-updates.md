@@ -163,7 +163,7 @@ If step 3 stops, the last line says why:
 |---|---|
 | There is no database in this volume | Check the volume's name. Docker made an empty volume under the name you typed, which you can remove with `docker volume rm`. |
 | The copy failed | Free some disk space and run it again. Your database wasn't touched. |
-| The upgrade failed. The database is back as it was | Start your compose file as it is: you're running as before. The lines above the message say what PostgreSQL refused. |
+| The upgrade failed. The database is back as it was | Run `docker compose up -d` with your current compose file to go on using the older version. The lines above the message say what PostgreSQL refused. |
 | The upgrade failed, and so did putting the database back | [Go back](#going-back-to-the-older-postgresql) from the copy it names. |
 | PostgreSQL didn't shut down | Start your compose file, run `docker compose down`, and try again. |
 | An upgrade was cut off | The machine stopped partway. [Go back](#going-back-to-the-older-postgresql), then try again. |
