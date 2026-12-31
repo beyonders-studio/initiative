@@ -4165,6 +4165,13 @@ export const FileType = {
   dwg: "dwg",
   dxf: "dxf",
   step: "step",
+  eml: "eml",
+  emlx: "emlx",
+  msg: "msg",
+  mbox: "mbox",
+  pst: "pst",
+  mhtml: "mhtml",
+  webarchive: "webarchive",
   other: "other",
 } as const;
 
@@ -4251,6 +4258,8 @@ export const FileKind = {
   code: "code",
   ebook: "ebook",
   cad: "cad",
+  email: "email",
+  webpage: "webpage",
   link: "link",
   other: "other",
 } as const;
@@ -10134,6 +10143,29 @@ export interface FileListResponse {
   items: FileSummary[];
 }
 
+/**
+ * What a saved email or web page shows.
+ */
+export interface FilePreviewRead {
+  /**
+   * The email's text, or the page, as HTML. It is whatever the file says: show
+   * it only in a frame that runs no scripts.
+   */
+  html: string;
+  /** An email's subject. */
+  subject?: string | null;
+  /** Who an email says it is from. */
+  sender?: string | null;
+  /** Who an email was sent to. */
+  to?: string | null;
+  /** Who an email was copied to. */
+  cc?: string | null;
+  /** When an email says it was sent. */
+  sent_at?: string | null;
+  /** The names of the files attached to an email. */
+  attachments?: string[];
+}
+
 export type FileReadContent = { [key: string]: unknown };
 
 export interface ThemeColors {
@@ -10347,6 +10379,8 @@ export interface FileVersionRead {
   created_at: string;
   /** Whether it is the file's current version. */
   is_current: boolean;
+  /** Its own format, which an older version may not share with the file. */
+  readonly file_type: FileType;
 }
 
 /**

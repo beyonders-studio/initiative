@@ -10,6 +10,7 @@ from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.file_types import FileType
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.file import (
     File,
@@ -526,6 +527,59 @@ async def _put_frame(client, actor, doc, version_id, frame):
         headers=actor.headers,
         files={"file": ("frame.png", frame, "image/png")},
     )
+
+
+async def test_an_upload_from_before_its_format_had_a_type_takes_a_version(
+    client: AsyncClient, session: AsyncSession, acting_user
+) -> None:
+    """An email kept as an unrecognized file takes the email as its next
+    version, and its type with it."""
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    message = b"Received: from a by b\r\nFrom: a@example.com\r\n\r\nHi\r\n"
+    doc = await _upload_initial_file_doc(
+        client,
+        owner,
+        initiative=owner.initiative,
+        content=message,
+        filename="hello.eml",
+        content_type="message/rfc822",
+    )
+    assert doc["file_type"] == "eml"
+    file = await session.get(File, doc["id"])
+    assert file is not None
+    file.file_type = FileType.other
+    session.add(file)
+    await session.commit()
+
+    url = owner.g(f"/files/{doc['id']}")
+    resp = await client.post(
+        f"{url}/versions",
+        headers=owner.headers,
+        files={"file": ("hello.eml", message, "message/rfc822")},
+    )
+    assert resp.status_code == 201, resp.text
+    read = await client.get(url, headers=owner.headers)
+    assert read.json()["file_type"] == "eml"
+
+    # It shows to whoever may read it, and a file of another type does not.
+    preview = f"{url}/versions/{resp.json()['id']}/preview"
+    shown = await client.get(preview, headers=owner.headers)
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["sender"] == "a@example.com"
+    assert "Hi" in shown.json()["html"]
+    outsider = await acting_user(
+        "member", guild_role=CommunityRole.member, guild=owner.guild
+    )
+    assert (await client.get(preview, headers=outsider.headers)).status_code == 404
+    pdf = await _upload_initial_file_doc(client, owner, initiative=owner.initiative)
+    [version] = (
+        await client.get(owner.g(f"/files/{pdf['id']}/versions"), headers=owner.headers)
+    ).json()["items"]
+    refused = await client.get(
+        owner.g(f"/files/{pdf['id']}/versions/{version['id']}/preview"),
+        headers=owner.headers,
+    )
+    assert refused.json()["code"] == "FILE_INVALID_FILE"
 
 
 async def test_a_video_takes_one_frame_from_a_writer_as_its_thumbnail(

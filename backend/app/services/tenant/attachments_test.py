@@ -56,6 +56,7 @@ def _zip_of(*names: str) -> bytes:
 
 def test_an_upload_s_type_is_read_from_its_bytes_and_a_program_is_refused():
     import io
+    import plistlib
 
     import docx
 
@@ -154,6 +155,61 @@ def test_an_upload_s_type_is_read_from_its_bytes_and_a_program_is_refused():
             "shot.dng",
             ("image/x-adobe-dng", ".dng"),
         ),
+        (
+            "message",
+            b"Received: from a by b\r\nFrom: a@example.com\r\nSubject: Hi\r\n\r\nHi\r\n",
+            "hello.eml",
+            ("message/rfc822", ".eml"),
+        ),
+        # A message whose headers say less is still one by its name.
+        (
+            "message-read-as-html",
+            b"DKIM-Signature: v=1\r\nFrom: a@example.com\r\n\r\n" + html,
+            "hello.eml",
+            ("message/rfc822", ".eml"),
+        ),
+        (
+            "outlook-message",
+            bytes.fromhex("d0cf11e0a1b11ae1")
+            + b"\x00" * 16
+            + bytes.fromhex("3e000300feff0900")
+            + b"\x00" * 1000,
+            "hello.msg",
+            ("application/vnd.ms-outlook", ".msg"),
+        ),
+        (
+            "saved-page",
+            b"From: <Saved by Blink>\r\nSubject: x\r\n\r\n--b--\r\n",
+            "page.mht",
+            ("multipart/related", ".mht"),
+        ),
+        *(
+            (
+                f"webarchive-{fmt.name}",
+                plistlib.dumps({"WebMainResource": {"WebResourceData": html}}, fmt=fmt),
+                "hello.webarchive",
+                ("application/x-webarchive", ".webarchive"),
+            )
+            for fmt in (plistlib.FMT_BINARY, plistlib.FMT_XML)
+        ),
+        (
+            "apple-mail",
+            b"40\nFrom: a@example.com\r\n\r\nHi\r\n",
+            "1.emlx",
+            ("application/x-emlx", ".emlx"),
+        ),
+        (
+            "mailbox",
+            b"From a@example.com Thu Dec 31 10:00:00 2026\nFrom: a@example.com\n\nHi\n",
+            "Inbox.mbox",
+            ("application/mbox", ".mbox"),
+        ),
+        (
+            "outlook-mailbox",
+            b"!BDN\x00\x00\x00\x00SM\x17\x00" + b"\x00" * 600,
+            "archive.pst",
+            ("application/vnd.ms-outlook-pst", ".pst"),
+        ),
         # ... and never past it: an HTML page named as script is still HTML.
         ("html-named-js", html, "app.js", ("text/html", ".html")),
         # A format its bytes name is that format whatever it is called.
@@ -177,6 +233,11 @@ def test_an_upload_s_type_is_read_from_its_bytes_and_a_program_is_refused():
             "program-named-pdf",
             b"MZ\x90\x00" + b"\x00" * 60 + b"PE\x00\x00",
             "invoice.pdf",
+        ),
+        (
+            "program-named-webarchive",
+            b"MZ\x90\x00" + b"\x00" * 60 + b"PE\x00\x00",
+            "invoice.webarchive",
         ),
         (
             "linux-program",

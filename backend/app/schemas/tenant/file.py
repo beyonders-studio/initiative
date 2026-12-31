@@ -10,9 +10,9 @@ from typing import (
 
 from pydantic import ConfigDict, Field, computed_field
 
-from app.core.file_types import FileKind, FileType, spec_of
+from app.core.file_types import FileKind, FileType, spec_of, type_of_media
 from app.core.identity_boundary import UPLOAD_PATH
-from app.schemas.base import LexicalState, SanitizedBaseModel
+from app.schemas.base import LexicalState, RawTextStr, SanitizedBaseModel
 from app.schemas.platform.user import UserPublic
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
@@ -184,6 +184,26 @@ class FileRead(FileSummary):
         return spec_of(self.file_type).converts_to
 
 
+class FilePreviewRead(SanitizedBaseModel):
+    """What a saved email or web page shows."""
+
+    html: RawTextStr
+    """The email's text, or the page, as HTML. It is whatever the file says: show
+    it only in a frame that runs no scripts."""
+    subject: RawTextStr | None = None
+    """An email's subject."""
+    sender: RawTextStr | None = None
+    """Who an email says it is from."""
+    to: RawTextStr | None = None
+    """Who an email was sent to."""
+    cc: RawTextStr | None = None
+    """Who an email was copied to."""
+    sent_at: datetime | None = None
+    """When an email says it was sent."""
+    attachments: list[RawTextStr] = Field(default_factory=list)
+    """The names of the files attached to an email."""
+
+
 class FileConversionRead(SanitizedBaseModel):
     """What converting an uploaded file asks first."""
 
@@ -219,6 +239,12 @@ class FileVersionRead(CreatedByRead):
     """``null`` for a version a plug-in acting as its community uploaded."""
     is_current: bool = False
     """Whether it is the file's current version."""
+
+    @computed_field
+    @property
+    def file_type(self) -> FileType:
+        """Its own format, which an older version may not share with the file."""
+        return type_of_media(self.file_content_type)
 
 
 def smart_link_url(file: Any) -> str | None:

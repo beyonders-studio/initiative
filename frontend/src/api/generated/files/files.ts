@@ -40,6 +40,7 @@ import type {
   FileConvert,
   FileCreate,
   FileListResponse,
+  FilePreviewRead,
   FileRead,
   FileUpdate,
   FileVersionRead,
@@ -1483,6 +1484,155 @@ export const usePutVideoThumbnail = <TError = ErrorType<Problem>, TContext = unk
 > => {
   return useMutation(getPutVideoThumbnailMutationOptions(options), queryClient);
 };
+/**
+ * What a version of a saved email or web page shows. Read access.
+ * @summary Read file preview
+ */
+export const readFilePreview = (
+  communityId: number,
+  fileId: number,
+  versionId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<FilePreviewRead>(
+    {
+      url: `/api/v1/c/${communityId}/files/${fileId}/versions/${versionId}/preview`,
+      method: "GET",
+      signal,
+    },
+    options
+  );
+};
+
+export const getReadFilePreviewQueryKey = (
+  communityId: number,
+  fileId: number,
+  versionId: number
+) => {
+  return [`/api/v1/c/${communityId}/files/${fileId}/versions/${versionId}/preview`] as const;
+};
+
+export const getReadFilePreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof readFilePreview>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  versionId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFilePreview>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getReadFilePreviewQueryKey(communityId, fileId, versionId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readFilePreview>>> = ({ signal }) =>
+    readFilePreview(communityId, fileId, versionId, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      communityId !== null &&
+      communityId !== undefined &&
+      fileId !== null &&
+      fileId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof readFilePreview>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ReadFilePreviewQueryResult = NonNullable<Awaited<ReturnType<typeof readFilePreview>>>;
+export type ReadFilePreviewQueryError = ErrorType<Problem>;
+
+export function useReadFilePreview<
+  TData = Awaited<ReturnType<typeof readFilePreview>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  versionId: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFilePreview>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readFilePreview>>,
+          TError,
+          Awaited<ReturnType<typeof readFilePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadFilePreview<
+  TData = Awaited<ReturnType<typeof readFilePreview>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  versionId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFilePreview>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readFilePreview>>,
+          TError,
+          Awaited<ReturnType<typeof readFilePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadFilePreview<
+  TData = Awaited<ReturnType<typeof readFilePreview>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  versionId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFilePreview>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read file preview
+ */
+
+export function useReadFilePreview<
+  TData = Awaited<ReturnType<typeof readFilePreview>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  fileId: number,
+  versionId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readFilePreview>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadFilePreviewQueryOptions(communityId, fileId, versionId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 /**
  * Delete a version of an uploaded file. Owner only. Deleting the current
  * version promotes the previous one; deleting the last version is blocked.

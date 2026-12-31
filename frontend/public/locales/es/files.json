@@ -334,6 +334,12 @@
     "error": "No se pudo convertir este archivo."
   },
   "viewer": {
+    "from": "De",
+    "to": "Para",
+    "cc": "Cc",
+    "sent": "Enviado",
+    "attachmentsInDownload": "Descarga el correo para abrir los archivos adjuntos.",
+    "nothingLoaded": "Los enlaces y scripts están desactivados y las imágenes de internet no se cargan.",
     "openNewTab": "Abrir en nueva pestaña",
     "download": "Descargar",
     "pageCount_one": "{{count}} página",
@@ -389,6 +395,8 @@
       "raw": "RAW de cámara",
       "code": "Código",
       "ebook": "Libro electrónico",
+      "email": "Correo electrónico",
+      "webpage": "Página web",
       "cad": "CAD",
       "link": "Enlace",
       "other": "Otro"

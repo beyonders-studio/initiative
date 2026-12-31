@@ -42,6 +42,10 @@ vi.mock("@/hooks/useFiles", () => ({
   useConvertFile: () => ({ mutate: convertMutate, isPending: false }),
   useFileConversion: () => ({ data: { people: mockPeople }, isFetching: false }),
   useUploadFileVersion: () => ({ mutateAsync: vi.fn() }),
+  useFilePreview: () => ({
+    data: { html: "<p>Hello</p>", subject: "Minutes", sender: "ana@example.com", attachments: [] },
+    error: null,
+  }),
 }));
 
 // Import after mocks are registered.
@@ -51,6 +55,7 @@ const buildVersion = (overrides: Partial<FileVersionRead>): FileVersionRead => (
   id: 1,
   version_number: 1,
   file_content_type: "application/pdf",
+  file_type: FileType.pdf,
   file_size: 100,
   original_filename: "doc.pdf",
   created_by: 1,
@@ -274,5 +279,23 @@ describe("UploadedFileViewer convert to edit", () => {
     renderViewer({ ...csv, canEdit: false });
 
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+});
+
+describe("UploadedFileViewer emails", () => {
+  it("shows an email in a frame that may do nothing", () => {
+    mockVersions = [
+      buildVersion({
+        id: 4,
+        original_filename: "hello.eml",
+        file_type: FileType.eml,
+        is_current: true,
+      }),
+    ];
+    renderViewer({ fileType: FileType.eml, originalFilename: "hello.eml" });
+    expect(screen.getByRole("heading", { name: "Minutes" })).toBeInTheDocument();
+    const frame = screen.getByTitle("hello.eml");
+    expect(frame).toHaveAttribute("sandbox", "");
+    expect(frame).toHaveAttribute("srcdoc", "<p>Hello</p>");
   });
 });

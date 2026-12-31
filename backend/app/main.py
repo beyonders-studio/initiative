@@ -282,6 +282,7 @@ async def lifespan(app: FastAPI):
         from app.services.marketplace import expressions
         from app.services.tenant import (
             document_import,
+            message_preview,
             spreadsheet_import,
             thumbnails,
         )
@@ -291,6 +292,7 @@ async def lifespan(app: FastAPI):
         thumbnails.shutdown()
         spreadsheet_import.shutdown()
         document_import.shutdown()
+        message_preview.shutdown()
         typst_pool.shutdown()
 
 

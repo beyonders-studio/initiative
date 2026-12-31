@@ -137,6 +137,8 @@
       "raw": "Photo RAW",
       "code": "Code",
       "ebook": "Livre numérique",
+      "email": "E-mail",
+      "webpage": "Page web",
       "cad": "CAO",
       "link": "Lien",
       "other": "Autre"

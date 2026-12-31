@@ -137,6 +137,8 @@
       "raw": "Camera raw",
       "code": "Code",
       "ebook": "E-book",
+      "email": "Email",
+      "webpage": "Web page",
       "cad": "CAD",
       "link": "Link",
       "other": "Other"

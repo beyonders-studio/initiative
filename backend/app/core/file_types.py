@@ -119,6 +119,13 @@ class FileType(str, Enum):
     dwg = "dwg"
     dxf = "dxf"
     step = "step"
+    eml = "eml"
+    emlx = "emlx"
+    msg = "msg"
+    mbox = "mbox"
+    pst = "pst"
+    mhtml = "mhtml"
+    webarchive = "webarchive"
     other = "other"
 
 
@@ -140,6 +147,8 @@ class FileKind(str, Enum):
     code = "code"
     ebook = "ebook"
     cad = "cad"
+    email = "email"
+    webpage = "webpage"
     link = "link"
     other = "other"
 
@@ -312,7 +321,6 @@ SPECS: dict[FileType, FileTypeSpec] = {
         FileKind.text, ("text/plain",), ".txt", converts_to=FileType.lexical
     ),
     FileType.json: _stored(FileKind.text, ("application/json",), ".json"),
-    FileType.html: _stored(FileKind.text, ("text/html",), ".html", ".htm"),
     FileType.zip: _stored(FileKind.compressed, ("application/zip",), ".zip"),
     FileType.tar: _stored(FileKind.compressed, ("application/x-tar",), ".tar"),
     FileType.gz: _stored(FileKind.compressed, ("application/gzip",), ".gz", ".tgz"),
@@ -488,6 +496,60 @@ SPECS: dict[FileType, FileTypeSpec] = {
     ),
     FileType.step: _stored(
         FileKind.cad, ("model/step",), ".step", ".stp", containers=_TEXT
+    ),
+    # A message's headers come in any order, so its bytes can also read as the
+    # text or the page it holds.
+    FileType.eml: _stored(
+        FileKind.email,
+        ("message/rfc822",),
+        ".eml",
+        containers=("text/plain", "text/html"),
+    ),
+    # Apple Mail's own: a message after its length.
+    FileType.emlx: _stored(
+        FileKind.email,
+        ("application/x-emlx",),
+        ".emlx",
+        containers=("text/plain", "text/html", "message/rfc822"),
+    ),
+    FileType.msg: _stored(
+        FileKind.email,
+        ("application/vnd.ms-outlook",),
+        ".msg",
+        containers=(
+            "application/CDFV2",
+            "application/x-ole-storage",
+            "application/vnd.ms-office",
+        ),
+    ),
+    # A whole mailbox: what Google Takeout and Apple Mail export, and Outlook's.
+    FileType.mbox: _stored(
+        FileKind.email,
+        ("application/mbox",),
+        ".mbox",
+        containers=("text/plain", "text/html", "message/rfc822"),
+    ),
+    FileType.pst: _stored(
+        FileKind.email,
+        ("application/vnd.ms-outlook-pst",),
+        ".pst",
+        containers=("application/octet-stream", "application/vnd.ms-outlook"),
+    ),
+    FileType.html: _stored(FileKind.webpage, ("text/html",), ".html", ".htm"),
+    # A page saved whole, written as a message.
+    FileType.mhtml: _stored(
+        FileKind.webpage,
+        ("multipart/related",),
+        ".mhtml",
+        ".mht",
+        containers=("message/rfc822", "text/plain", "text/html"),
+    ),
+    # Safari's: a property list.
+    FileType.webarchive: _stored(
+        FileKind.webpage,
+        ("application/x-webarchive",),
+        ".webarchive",
+        containers=("application/octet-stream", "text/xml"),
     ),
     FileType.other: _stored(FileKind.other, ("application/octet-stream",)),
 }

@@ -54,6 +54,7 @@ from app.core.file_types import (
     is_stored,
     spec_of,
     type_of_media,
+    type_of_name,
     types_of_kind,
 )
 from app.core.image_headers import read_image_header
@@ -89,6 +90,7 @@ from app.schemas.tenant.file import (
     FileConversionRead,
     FileConvert,
     FileCreate,
+    FilePreviewRead,
     FileRead,
     FileSummary,
     FileUpdate,
@@ -115,6 +117,7 @@ from app.services.tenant import (
     content_references,
     file_conversion,
     file_versions,
+    message_preview,
     spreadsheet_import,
     thumbnails,
     tool_listing,
@@ -551,12 +554,12 @@ async def _store_file(
     upload_id: str | None,
     *,
     initiative_id: int,
-    keep_kind: FileKind | None = None,
+    keep_kinds: set[FileKind] | None = None,
 ) -> dict[str, Any]:
     """Store the file sent with the request, or take the one sent in pieces
     before it (``upload_id``, ``app.services.resumable``); check it, and
-    return the version columns it was stored as. ``keep_kind`` refuses a file
-    of another kind."""
+    return the version columns it was stored as. ``keep_kinds`` refuses a file
+    of any other kind."""
     if (upload is None) == (upload_id is None):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -610,7 +613,8 @@ async def _store_file(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=FileMessages.INVALID_FILE,
         )
-    if keep_kind is not None and spec_of(type_of_media(mime_type)).kind != keep_kind:
+    kind = spec_of(type_of_media(mime_type)).kind
+    if keep_kinds is not None and kind not in keep_kinds:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=FileMessages.VERSION_TYPE_MISMATCH,
@@ -709,14 +713,22 @@ async def upload_file_version(
             detail=FileMessages.NOT_AN_UPLOADED_FILE,
         )
     # A new version keeps the kind of the one it replaces: a picture stays a
-    # picture, though a PNG may become a JPEG.
+    # picture, though a PNG may become a JPEG. One uploaded before its format had
+    # a type was kept as what its bytes read as, and takes the kind its name
+    # says now.
+    kinds = {spec_of(file.file_type).kind}
+    current = file.current_version
+    if current and (named_type := type_of_name(current.original_filename)):
+        named = spec_of(named_type)
+        if current.file_content_type in named.media_types + named.containers:
+            kinds.add(named.kind)
     stored = await _store_file(
         session,
         guild_context,
         upload,
         upload_id,
         initiative_id=file.initiative_id,
-        keep_kind=spec_of(file.file_type).kind,
+        keep_kinds=kinds,
     )
     version = await file_versions.add_version(session, file, **stored)
     await file_versions.commit_version(
@@ -967,6 +979,58 @@ async def list_file_versions(
             file_versions.read(FileVersionRead, version, file)
             for version in await file_versions.versions_newest_first(session, file)
         ]
+    )
+
+
+@router.get(
+    "/{file_id}/versions/{version_id}/preview",
+    response_model=FilePreviewRead,
+    responses=refuses(
+        {
+            400: [FileMessages.INVALID_FILE],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [CommonMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+            413: [FileMessages.FILE_TOO_LARGE],
+        }
+    ),
+)
+@limiter.limit("30/minute")
+async def read_file_preview(
+    request: Request,
+    file_id: int,
+    version_id: int,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+) -> FilePreviewRead:
+    """What a version of a saved email or web page shows. Read access."""
+    file = await resource_access.load_authorized(
+        session, Tool.file, file_id, current_user, guild_context
+    )
+    version = (
+        await session.exec(
+            select(FileVersion).where(
+                FileVersion.id == version_id, FileVersion.file_id == file.id
+            )
+        )
+    ).one_or_none()
+    if version is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=CommonMessages.VERSION_NOT_FOUND,
+        )
+    file_type = type_of_media(version.file_content_type)
+    if file_type not in message_preview.PREVIEWED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=FileMessages.INVALID_FILE
+        )
+    await storage_config.ensure_storage_config_fresh(session)
+    return await asyncio.to_thread(
+        message_preview.read,
+        guild_context.guild_id,
+        current_user.id,
+        file_type,
+        version,
     )
 
 
