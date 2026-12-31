@@ -2,6 +2,14 @@
 // downloads only when text set in it is drawn.
 import "@fontsource-variable/arimo/wght.css";
 import "@fontsource-variable/arimo/wght-italic.css";
+import "@fontsource/caladea/400.css";
+import "@fontsource/caladea/400-italic.css";
+import "@fontsource/caladea/700.css";
+import "@fontsource/caladea/700-italic.css";
+import "@fontsource/carlito/400.css";
+import "@fontsource/carlito/400-italic.css";
+import "@fontsource/carlito/700.css";
+import "@fontsource/carlito/700-italic.css";
 import "@fontsource/cousine/400.css";
 import "@fontsource/cousine/400-italic.css";
 import "@fontsource/cousine/700.css";
@@ -45,6 +53,8 @@ export interface Font {
  */
 export const FONTS: readonly Font[] = [
   { name: "Arial", family: 'Arial, "Arimo Variable", sans-serif' },
+  { name: "Calibri", family: "Calibri, Carlito, sans-serif" },
+  { name: "Cambria", family: "Cambria, Caladea, serif" },
   { name: "Courier New", family: '"Courier New", Cousine, monospace' },
   { name: "Georgia", family: 'Georgia, "Gelasio Variable", serif' },
   { name: "Times New Roman", family: '"Times New Roman", Tinos, serif' },

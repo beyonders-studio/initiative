@@ -856,6 +856,8 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
                                 {"text": "Sans", "font": "Arial"},
                                 {"text": "Wide", "font": "Verdana"},
                                 {"text": "Humanist", "font": "Trebuchet MS"},
+                                {"text": "Office", "font": "Calibri"},
+                                {"text": "Bookish", "font": "Cambria"},
                             ],
                         },
                         {
@@ -894,6 +896,8 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
         "Cousine",
         "DejaVuSans",
         "FiraSans",
+        "Carlito",
+        "Caladea",
     } <= families
 
 

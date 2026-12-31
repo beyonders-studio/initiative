@@ -22,6 +22,22 @@
       "packageLicence": { "package": "@fontsource-variable/arimo", "file": "LICENSE" }
     },
     {
+      "name": "Carlito",
+      "shippedBy": "@fontsource/carlito (Calibri where a device lacks it)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/carlito",
+      "files": ["(^|/)carlito-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/carlito", "file": "LICENSE" }
+    },
+    {
+      "name": "Caladea",
+      "shippedBy": "@fontsource/caladea (Cambria where a device lacks it)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/caladea",
+      "files": ["(^|/)caladea-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/caladea", "file": "LICENSE" }
+    },
+    {
       "name": "Cousine",
       "shippedBy": "@fontsource/cousine (Courier New where a device lacks it)",
       "licence": "OFL-1.1",
