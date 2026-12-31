@@ -65,6 +65,7 @@ def test_the_logins_come_from_the_connection_urls(monkeypatch):
     assert app_login.name == "app_user"
     assert app_login.password is None
     assert bootstrap.backup_login() is None
+    assert bootstrap.exporter_login() is None
 
     class _Hermetic(Settings):
         model_config = SettingsConfigDict(env_file=None)
@@ -83,16 +84,21 @@ def test_the_logins_come_from_the_connection_urls(monkeypatch):
     assert bootstrap.owner_setting() == "DATABASE_URL"
     provisioner, app_login, system = login_roles()
     backup = bootstrap.backup_login()
-    assert backup is not None
+    exporter = bootstrap.exporter_login()
+    assert backup is not None and exporter is not None
     for role, name in (
         (provisioner, "app_provisioner"),
         (app_login, "app_user"),
         (system, "app_admin"),
         (backup, "app_backup"),
+        (exporter, "app_audit_exporter"),
     ):
         assert (role.name, role.password) == (name, derive_database_password(key, name))
     # pg_dump calls set_config as it connects.
-    assert "app_backup" in bootstrap.set_config_holders()
+    holders = bootstrap.set_config_holders()
+    assert "app_backup" in holders
+    # Each once: they are counted against the catalog before PUBLIC loses it.
+    assert len(holders) == len(set(holders))
 
 
 def test_the_printed_sql_runs_unattended():

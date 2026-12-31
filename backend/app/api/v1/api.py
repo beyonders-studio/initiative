@@ -8,6 +8,7 @@ from app.api.v1.platform_endpoints import (
     account_change,
     announcements,
     assistant_oauth,
+    audit_exports,
     auth,
     auth_providers,
     billing,
@@ -281,6 +282,9 @@ api_router.include_router(
     guild_provider_connections.router,
     prefix="/communities",
     tags=["community-provider-connections"],
+)
+api_router.include_router(
+    audit_exports.router, prefix="/communities", tags=["communities"]
 )
 # Service-to-service endpoints for the external billing service.
 api_router.include_router(billing.router, prefix="/billing", tags=["billing"])
