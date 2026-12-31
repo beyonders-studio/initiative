@@ -115,6 +115,7 @@ describe("layers", () => {
 
   it("goes to a line of its own with its distances, and back to an edge", () => {
     const { $named, run, editor } = open({ wrap: { mode: "right", distT: 5 } });
+    editor.getRootElement()?.style.setProperty("padding", "0px");
     const wrap = () => editor.read(() => $getFormat($named("a")[0]).wrap);
     run(() => $wrapAs(editor, $named("a"), "topAndBottom"));
     expect(wrap()).toEqual({ mode: "topAndBottom", x: 0, distT: 5 });
