@@ -21,7 +21,7 @@ The native dependencies are built for each target's Python and C library, so a D
 
 ## Install
 
-You need a PostgreSQL database first, local or remote, and its owner's connection URL. Initiative is tested on PostgreSQL 16, 17 and 18. Installing the package creates no database accounts, chooses no passwords and runs no migrations.
+You need a PostgreSQL database first, local or remote, and its owner's connection URL. Initiative is tested on PostgreSQL 17, 18 and 19. Installing the package creates no database accounts, chooses no passwords and runs no migrations.
 
 Download the package for your distribution and architecture, and the checksum file beside it, from the release's **Native Server Packages** section. The names look like this:
 

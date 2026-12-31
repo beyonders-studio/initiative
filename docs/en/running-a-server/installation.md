@@ -48,7 +48,7 @@ A proxy on the same machine or your LAN, or Cloudflare in front of it, needs not
 | `db` | `postgres:17` | The database, in the Docker volume `postgres_data`. Compose waits for `pg_isready` before starting the app. |
 | `initiative` | `ghcr.io/beyonders-studio/initiative:latest` | The app on port `8173`. Uploads go to `./uploads` beside the compose file, mounted at `/app/uploads`. |
 
-Initiative is tested on PostgreSQL 16, 17 and 18. Each container keeps its last 50 MB of output on disk, in five 10 MB files.
+Initiative is tested on PostgreSQL 17, 18 and 19. Each container keeps its last 50 MB of output on disk, in five 10 MB files.
 
 Two things need to survive a restart, and both need [backing up](backups-and-updates.md): the `postgres_data` volume and the `./uploads` folder. Compose names the volume after the project folder, so `docker volume ls` shows it as `<folder>_postgres_data`.
 
