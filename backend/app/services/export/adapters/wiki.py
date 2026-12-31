@@ -333,6 +333,7 @@ def build_wiki_file_item(
     wiki: Wiki, pages: list[WikiPage], ctx: BuildContext
 ) -> RenderItem:
     """The wiki as one file, in the format asked for, drawn in its theme."""
+    from app.services.export.i18n import export_locale
     from app.services.export.lexical import (
         HEADER_SETUP,
         blocks_from_editor_state,
@@ -354,6 +355,8 @@ def build_wiki_file_item(
             guild_id=ctx.guild_id,
             theme=theme,
             tables=widgets.tables.get(format_ref(SearchEntityType.wiki_page, page.id)),
+            tasks=widgets.tasks,
+            locale=export_locale(ctx.user),
         )
         if blocks:
             blocks.append({"type": "pagebreak"})

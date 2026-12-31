@@ -40,6 +40,7 @@
   },
   "fallback": {
     "untitled": "(sin título)",
+    "untitledWidget": "Widget sin título",
     "formerMember": "Exmiembro"
   },
   "fields": {
@@ -60,6 +61,8 @@
     "title": "Tarea",
     "description": "Descripción",
     "checklist": "Lista de verificación",
+    "subtasks": "Subtareas",
+    "parent": "Parte de",
     "comments": "Comentarios",
     "blockers": "Bloqueada por",
     "approvals": "Aprobación",

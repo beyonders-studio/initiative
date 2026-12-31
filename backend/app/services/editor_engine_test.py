@@ -2,6 +2,8 @@
 written, and a room can hold it."""
 
 import copy
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from pycrdt import Doc
@@ -151,6 +153,14 @@ async def test_a_state_reads_back_as_the_document_it_was_made_from():
     assert _without_defaults(await editor_engine.render(state)) == _without_defaults(
         DOCUMENT
     )
+
+
+async def test_a_post_an_earlier_confluence_import_wrote_keeps_its_id():
+    state = await editor_engine.bootstrap(
+        _document({"type": "tweet", "tweetID": "20", "format": "", "version": 1})
+    )
+    (post,) = (await editor_engine.render(state))["root"]["children"]
+    assert post["id"] == "20"
 
 
 async def test_a_room_holds_the_state_as_the_browser_would_send_it():
@@ -572,3 +582,37 @@ async def test_table_widgets_are_drawn_as_the_page_draws_them():
     assert american["capped"] == "1"
     assert [column["label"] for column in detailed["columns"]][4:] == ["a", "b", "c"]
     assert empty == {"empty": "Nichts anzuzeigen"}
+
+
+async def test_a_task_embed_asks_for_the_tasks_its_page_shows():
+    """Its due window counts whole days on the zone's clock, across a change
+    of it; one that names no tasks asks for none."""
+    now = datetime(2026, 11, 1, 20, tzinfo=ZoneInfo("America/New_York"))
+    query = {"initiative_id": 3, "project_id": None, "filters": {"due": "today"}}
+    asked, nothing = await editor_engine.task_embeds(
+        [
+            {"query": query, "display": {"mode": "table", "columns": ["title"]}},
+            {"query": {}, "display": None},
+        ],
+        now=now,
+    )
+    assert nothing is None and asked is not None
+    assert (asked["mode"], asked["columns"]) == ("table", ["title"])
+    assert asked["params"]["conditions"] == [
+        {"field": "initiative_ids", "op": "in_", "value": [3]},
+        {
+            "logic": "and",
+            "conditions": [
+                {
+                    "field": "due_date",
+                    "op": "gte",
+                    "value": "2026-11-01T04:00:00+00:00",
+                },
+                {
+                    "field": "due_date",
+                    "op": "lt",
+                    "value": "2026-11-02T05:00:00+00:00",
+                },
+            ],
+        },
+    ]

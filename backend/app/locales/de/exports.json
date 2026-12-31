@@ -40,6 +40,7 @@
   },
   "fallback": {
     "untitled": "(ohne Titel)",
+    "untitledWidget": "Widget ohne Titel",
     "formerMember": "Ehemaliges Mitglied"
   },
   "fields": {
@@ -60,6 +61,8 @@
     "title": "Aufgabe",
     "description": "Beschreibung",
     "checklist": "Checkliste",
+    "subtasks": "Unteraufgaben",
+    "parent": "Teil von",
     "comments": "Kommentare",
     "blockers": "Blockiert durch",
     "approvals": "Freigabe",

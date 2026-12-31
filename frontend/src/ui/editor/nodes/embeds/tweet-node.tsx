@@ -74,8 +74,9 @@ export class TweetNode extends DecoratorBlockNode {
     return new TweetNode(node.__id, node.__format, node.__key);
   }
 
-  static importJSON(serializedNode: SerializedTweetNode): TweetNode {
-    const node = $createTweetNode(serializedNode.id);
+  // A Confluence import before 0.87 kept the post's id as `tweetID`.
+  static importJSON(serializedNode: SerializedTweetNode & { tweetID?: string }): TweetNode {
+    const node = $createTweetNode(serializedNode.id ?? serializedNode.tweetID);
     node.setFormat(serializedNode.format);
     return node;
   }

@@ -18,6 +18,7 @@ import atexit
 import base64
 import secrets
 import threading
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ __all__ = [
     "sheet_range",
     "sheet_values",
     "shutdown",
+    "task_embeds",
     "widget_tables",
     "write_dates",
 ]
@@ -205,6 +207,28 @@ def write_dates(dates: list[dict[str, str]], now: str) -> list[str]:
     ``{"format", "lang"}`` at ``now``, the ISO time on its reader's clock.
     Blocks, as :func:`draw_shapes` does."""
     return _answer({"op": "write_dates", "dates": dates, "now": now})["dates"]
+
+
+#: How many days on from today a due window reaches, and the day after it ends.
+_DUE_DAYS = 32
+
+
+async def task_embeds(
+    embeds: list[dict[str, Any]], *, now: datetime
+) -> list[dict[str, Any] | None]:
+    """What document embeds of tasks ask the task list for, as the page reads
+    them: for each ``{"query", "display"}`` as its node keeps them,
+    ``{"mode", "columns", "initiative_id", "project_id", "params"}``, or
+    ``None`` for one that names no tasks. Due windows count from ``now``, on
+    its zone's days."""
+    days = [
+        datetime.combine(now.date() + timedelta(days=day), time.min, now.tzinfo)
+        .astimezone(UTC)
+        .isoformat()
+        for day in range(_DUE_DAYS)
+    ]
+    reply = await _ask({"op": "task_embeds", "embeds": embeds, "days": days})
+    return reply["embeds"]
 
 
 async def widget_tables(

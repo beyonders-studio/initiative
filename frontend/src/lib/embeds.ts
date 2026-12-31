@@ -13,6 +13,7 @@ import { sortParam } from "@/lib/filters/listParams";
 import {
   buildTaskListParams,
   EMPTY_TASK_FILTERS,
+  type StartOfDay,
   type StoredTaskFilters,
   specFromStored,
   type TaskFilterSpec,
@@ -65,14 +66,16 @@ export const EMBED_PAGE_SIZE = 20;
 export const taskQueryParams = (
   query: TaskQuery,
   page: number,
-  count = false
+  count = false,
+  startOfDay?: StartOfDay
 ): ListTasksParams => ({
   ...buildTaskListParams(
     query.filters,
     query.project_id !== null
       ? { projectId: query.project_id }
       : { initiativeId: query.initiative_id },
-    { page: count ? 1 : page, page_size: count ? 1 : EMBED_PAGE_SIZE }
+    { page: count ? 1 : page, page_size: count ? 1 : EMBED_PAGE_SIZE },
+    startOfDay
   ),
   ...(query.sort.length > 0 && { sort: sortParam(query.sort) }),
 });
