@@ -28,15 +28,14 @@ export const editorTheme: EditorThemeClasses = {
   link: "text-blue-600 hover:underline hover:cursor-pointer",
   list: {
     checklist: "relative",
-    listitem: "mx-8",
     listitemChecked:
-      'relative mx-2 px-6 list-none outline-none before:content-[""] before:w-4 before:h-4 before:top-[calc(0.125rem_+_var(--first-line-shift,0px))] before:left-0 before:cursor-pointer before:block before:bg-cover before:absolute before:border before:border-primary before:rounded before:bg-primary before:bg-no-repeat after:content-[""] after:cursor-pointer after:border-white after:border-solid after:absolute after:block after:top-[calc(6px_+_var(--first-line-shift,0px))] after:w-[3px] after:left-[7px] after:right-[7px] after:h-[6px] after:rotate-45 after:border-r-2 after:border-b-2 after:border-l-0 after:border-t-0',
+      'relative ps-6 list-none outline-none before:content-[""] before:w-4 before:h-4 before:top-[calc(0.125rem_+_var(--first-line-shift,0px))] before:left-0 before:cursor-pointer before:block before:bg-cover before:absolute before:border before:border-primary before:rounded before:bg-primary before:bg-no-repeat after:content-[""] after:cursor-pointer after:border-white after:border-solid after:absolute after:block after:top-[calc(6px_+_var(--first-line-shift,0px))] after:w-[3px] after:left-[7px] after:right-[7px] after:h-[6px] after:rotate-45 after:border-r-2 after:border-b-2 after:border-l-0 after:border-t-0',
     listitemUnchecked:
-      'relative mx-2 px-6 list-none outline-none before:content-[""] before:w-4 before:h-4 before:top-[calc(0.125rem_+_var(--first-line-shift,0px))] before:left-0 before:cursor-pointer before:block before:bg-cover before:absolute before:border before:border-primary before:rounded',
+      'relative ps-6 list-none outline-none before:content-[""] before:w-4 before:h-4 before:top-[calc(0.125rem_+_var(--first-line-shift,0px))] before:left-0 before:cursor-pointer before:block before:bg-cover before:absolute before:border before:border-primary before:rounded',
     nested: {
-      listitem: "list-none before:hidden after:hidden",
+      listitem: "list-none !ps-0 before:hidden after:hidden",
     },
-    ol: "m-0 p-0 list-decimal [&>li]:mt-2",
+    ol: "m-0 ps-8 list-decimal [&>li]:mt-2",
     olDepth: [
       "list-outside !list-decimal",
       "list-outside !list-[upper-roman]",
@@ -44,7 +43,7 @@ export const editorTheme: EditorThemeClasses = {
       "list-outside !list-[upper-alpha]",
       "list-outside !list-[lower-alpha]",
     ],
-    ul: "m-0 p-0 list-outside [&>li]:mt-2",
+    ul: "m-0 ps-8 list-outside [&>li]:mt-2",
     ulDepth: [
       "list-outside !list-disc",
       "list-outside !list-disc",

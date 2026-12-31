@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Find no longer hides Fullscreen.** In a narrow document or sheet, an empty find box closes when you click back into the page, bringing back undo, redo and Fullscreen.
 - **Wide shapes fit the text.** A shape wider than the text shrinks to fit, as a picture does, beside **Layers** and **Format** and on a phone.
 - **Layers and Format stay docked.** On a mid-sized screen, the panel stays beside your document.
+- **Nested lists keep their width.** Bullets several levels deep in a document or wiki page indent on one side only, so on a phone their text no longer narrows to a word a line.
 - **Previewing a theme keeps the page still.** Pointing at themes in a document's **Design** tab no longer makes the page jump up and down.
 
 ## [0.86.1] - 2026-12-29
