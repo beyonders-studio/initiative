@@ -115,6 +115,23 @@ export function $columnWidths(editor: LexicalEditor, table: TableNode): number[]
   });
 }
 
+/** How far a column's right edge may be dragged, in px: down to the narrowest
+ *  a column is, and up to the edge of the `page`. `room` is what the page has
+ *  left; past it, the next column narrows by as much. A table already wider
+ *  than the page has none. */
+export function columnDragLimits(widths: number[], index: number, page: number) {
+  // A table's outer lines add a pixel to its columns' widths. Columns that
+  // share out a page are measured rounded, up to a pixel over each.
+  const left = page - 1 - widths.reduce((sum, width) => sum + width, 0);
+  const room = left < -widths.length ? 0 : left;
+  const next = widths[index + 1] ?? MIN_COLUMN_WIDTH;
+  return {
+    room,
+    least: Math.min(0, MIN_COLUMN_WIDTH - widths[index]),
+    most: Math.max(0, room + Math.max(0, next - MIN_COLUMN_WIDTH)),
+  };
+}
+
 /** The table the selection is in, and the block of its grid the selection
  *  covers. */
 export function $selectedTable() {

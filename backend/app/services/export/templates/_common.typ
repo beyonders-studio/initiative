@@ -339,6 +339,11 @@
       if "picture" in r { return box(layout(region => render_picture(r.picture, region.width))) }
       // A footnote, which the document's template draws.
       if "footnote" in r { return [#metadata(r.footnote)<footnote>] }
+      // A checklist item's box, in a table cell.
+      // Placed, so its tick doesn't set its line.
+      if "checked" in r {
+        return box(width: 16 * px, height: 16 * px, baseline: 3 * px, place(checkbox(r.checked))) + h(8 * px)
+      }
       let t = r.at("text", default: "")
       // A "\n" run is a hard break (Lexical linebreak nodes); rendering it as
       // text would collapse to a space.
@@ -813,7 +818,6 @@
         }),
         gutter: 10 * px,
         inset: (x: 17 * px, y: 9 * px),
-        stroke: (paint: line_color, thickness: 1 * px, dash: "dashed"),
         ..columns.map(column => {
           for inner in column {
             render_block(inner, theme: theme, offset: offset)
