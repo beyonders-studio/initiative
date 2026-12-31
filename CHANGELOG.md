@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Font menu.** The theme's Heading and Body fonts come first, then a line, then every font by name, with Outfit and your community's brand fonts among them. Type to search. **Default** is gone: **Clear Formatting** takes the font off.
 - **Metric units from the start.** A new account in a time zone outside the United States starts with **Metric units** on, for centimeters and A4 paper. Change it in **My Settings** › **Preferences**.
 - **Margin cards line up with their words.** The suggestion or comment you pick sits level with its words, and the other cards stay short and make room around it.
 - **Task lists in documents print.** A PDF, Word or Markdown copy of a document or wiki page shows the tasks in each open task embed, as its list, table or count. Fold an embed to print only its name.

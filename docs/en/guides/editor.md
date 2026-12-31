@@ -14,7 +14,7 @@ A text document or wiki page saves itself, and other people's changes appear as 
 
 A text document or wiki page has tabs along the top, with each command where Word keeps it. Select the words, then pick from **Home**:
 
-- **Font** and **Font size**, with **Larger text** and **Smaller text** beside them. Pick a size from the list, or type any other at the bottom of it and press ++enter++.
+- **Font** and **Font size**, with **Larger text** and **Smaller text** beside them. The [theme](#give-a-document-a-theme)'s Heading and Body fonts come first in the font menu, and text set in one changes when the theme does. Every font is below the line by its own name, and stays put. Type to search them. For the size, pick a size from the list, or type any other at the bottom of it and press ++enter++.
 - **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
 - **Highlight color** and **Text Color**, each with a bar under it in the color the selected words already have.
 - **Clear Formatting**.

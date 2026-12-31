@@ -104,7 +104,6 @@
   "embedContent": "Insertar {{contentName}}",
   "expandCallout": "Expandir aviso",
   "font": "Fuente",
-  "fontDefault": "Predeterminada ({{font}})",
   "fontSize": "Tamaño de fuente",
   "format": "Formato",
   "formatCells": "Formato de celdas",

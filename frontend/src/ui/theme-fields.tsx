@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
-import { DEFAULT_FONT_NAME } from "@/ui/fonts";
 import { type BrandColorRole, host } from "@/ui/host";
 import { Label } from "@/ui/label";
 import { colorHex } from "@/ui/lib/colors";
@@ -52,7 +51,7 @@ export const ThemeColorField = ({
   );
 };
 
-/** A font picked from the app's own and the menu's, each shown in itself;
+/** A font picked from those the menus offer, each shown in itself;
  *  `children` are choices of the caller's own, listed first. */
 export const FontSelect = ({
   id,
@@ -73,7 +72,6 @@ export const FontSelect = ({
     </SelectTrigger>
     <SelectContent>
       {children}
-      <SelectItem value={DEFAULT_FONT_NAME}>{DEFAULT_FONT_NAME}</SelectItem>
       {host.fonts.map((offered) => (
         <SelectItem key={offered.name} value={offered.name} style={{ fontFamily: offered.family }}>
           {offered.name}
