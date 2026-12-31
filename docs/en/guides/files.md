@@ -32,8 +32,8 @@ Making files takes a role in the initiative that can create them. If you don't s
 
 The file opens, ready to type in. You own it, and everyone in the initiative can view it unless you changed that in step 6. [Sharing projects & files](../sharing/sharing-projects-and-files.md) covers the rest.
 
-![The New file dialog, on its New file tab](../images/files/new-file.webp#only-light)
-![The New file dialog, on its New file tab](../images/files/new-file.dark.webp#only-dark)
+![The New file dialog, on its New file tab, with Advanced options open](../images/files/new-file.webp#only-light)
+![The New file dialog, on its New file tab, with Advanced options open](../images/files/new-file.dark.webp#only-dark)
 
 ## Upload a file from your computer
 
