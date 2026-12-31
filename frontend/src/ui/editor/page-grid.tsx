@@ -122,6 +122,15 @@ const pageNear = <T extends { top: number; bottom: number }>(
   );
 };
 
+/** The pages under the text in `root`, from the top; none off pages. */
+export const sheetsOf = (root: HTMLElement | null) => [
+  ...(root?.closest("[data-pages]")?.querySelectorAll<HTMLElement>("[data-page-sheet]") ?? []),
+];
+
+/** A page's margins from its top round to its left, in the screen's px. */
+export const marginsOf = (sheet: HTMLElement, zoom: number) =>
+  (sheet.dataset.margins ?? "").split(" ").map((margin) => Number(margin) * zoom);
+
 /** What there is to snap to in the text in `root`, whose column is `column`,
  *  among `others`: the pages' grids and guides, and where the reader has not
  *  turned that off, each page's edges, middle and margins and the edges and
@@ -133,7 +142,7 @@ export function snapsUnder(
 ): Snaps {
   const zoom = calculateZoomLevel(root, true);
   const paged = root.closest("[data-pages]");
-  const sheets = [...(paged?.querySelectorAll<HTMLElement>("[data-page-sheet]") ?? [])];
+  const sheets = sheetsOf(root);
   const objects = root.closest("[data-snap-objects]") !== null;
   const lineDown = (at: number, { top, bottom }: Box): Line => ({ at, from: top, to: bottom });
   const lineAcross = (at: number, { left, right }: Box): Line => ({ at, from: left, to: right });
@@ -147,9 +156,7 @@ export function snapsUnder(
     }
     const page: Targets = { top: at.top, bottom: at.bottom, x: [], y: [], others: [] };
     if (!objects) return page;
-    const [top, right, bottom, left] = (sheet.dataset.margins ?? "")
-      .split(" ")
-      .map((margin) => Number(margin) * zoom);
+    const [top, right, bottom, left] = marginsOf(sheet, zoom);
     page.x = [left, at.width / 2, at.width - right].map((each) => lineDown(at.left + each, at));
     page.y = [0, top, at.height / 2, at.height - bottom, at.height].map((each) =>
       lineAcross(at.top + each, at)

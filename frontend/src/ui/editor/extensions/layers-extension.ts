@@ -64,6 +64,8 @@ export const LayersExtension = defineExtension({
     /** What a slider in the panel shows on what is selected, before it is let
      *  go and kept. */
     preview: signal<Partial<Format> | null>(null),
+    /** Several line up with the page, not with each other. */
+    toPage: signal(false),
   }),
   register: (editor, _config, state) => {
     const { mode } = state.getDependency(SuggestionsExtension).output;

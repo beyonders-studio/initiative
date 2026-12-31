@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShapesExtension } from "@/ui/editor/extensions/shapes-extension";
 import {
   $arrange,
+  $canAlign,
+  $distribute,
   $group,
   $isObjectNode,
   $layers,
+  $lineUp,
   $moveLayers,
   $nudge,
   $putAt,
@@ -149,6 +152,56 @@ describe("layers", () => {
       { x: 60 },
       { x: 50 },
     ]);
+    root.remove();
+  });
+
+  it("lines up and spaces evenly, a group as one, with each other or the page", () => {
+    const at = (x: number) => ({ wrap: { mode: "front", x, y: 0 } });
+    const group = { id: "g", name: "" };
+    const { editor, run } = open(at(0), { ...at(60), group }, { ...at(100), group }, at(400), {
+      ...at(450),
+      locked: true,
+    });
+    const root = editor.getRootElement() as HTMLElement;
+    root.className = "ContentEditable__root";
+    root.style.padding = "0px";
+    for (const block of root.children) (block as HTMLElement).style.padding = "0px";
+    document.body.append(root);
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 600, 800);
+    // Moving one can give it to another paragraph.
+    const $all = (names: string) =>
+      [...names].flatMap((name) =>
+        $layers().front.filter((node) => $getFormat(node).name === name)
+      );
+    const xs = () =>
+      editor.read(() =>
+        $all("abcde").map((node) => {
+          const { wrap } = $getFormat(node);
+          return wrap && "x" in wrap ? wrap.x : null;
+        })
+      );
+    const select = (names: string) =>
+      run(() => $selectObjects($all(names).map((node) => node.getKey())));
+
+    select("abcde");
+    expect(editor.read(() => $canAlign(editor))).toEqual({
+      together: true,
+      across: true,
+      down: true,
+      paged: false,
+      distribute: true,
+    });
+    // 450 wide, 190 of it filled: 130 between each.
+    run(() => $distribute(editor, "across"));
+    expect(xs()).toEqual([0, 180, 220, 400, 450]);
+    run(() => $lineUp(editor, "right"));
+    expect(xs()).toEqual([400, 360, 400, 400, 450]);
+    run(() => $lineUp(editor, "center", true));
+    expect(xs()).toEqual([275, 255, 295, 275, 450]);
+    // One alone goes to the page.
+    select("a");
+    run(() => $lineUp(editor, "right"));
+    expect(xs()).toEqual([550, 255, 295, 275, 450]);
     root.remove();
   });
 

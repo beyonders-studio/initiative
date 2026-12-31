@@ -1,11 +1,5 @@
 import { createCommand, type LexicalCommand, type NodeKey } from "lexical";
 import {
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignStartHorizontal,
-  AlignStartVertical,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -24,7 +18,7 @@ import { Button } from "@/ui/button";
 import { ButtonGroup } from "@/ui/button-group";
 import { ColorTrigger, GroupPopover } from "@/ui/cell-format-controls";
 import { ColorSwatches } from "@/ui/color-picker-popover";
-import { EDGES, type Edge, type ObjectFormat } from "@/ui/editor/layers";
+import type { ObjectFormat } from "@/ui/editor/layers";
 import {
   DASHES,
   DISTANCE_LIMIT,
@@ -458,49 +452,50 @@ const NumberField = ({
   );
 };
 
-const EDGE_ICONS = {
-  left: AlignStartVertical,
-  center: AlignCenterVertical,
-  right: AlignEndVertical,
-  top: AlignStartHorizontal,
-  middle: AlignCenterHorizontal,
-  bottom: AlignEndHorizontal,
-};
-
-/** Buttons that line things up along `edges`. */
-const EdgeButtons = ({
-  label,
-  edges,
-  words,
-  onPick,
-}: {
-  label: string;
-  edges: readonly Edge[];
-  words: "edges" | "onPage";
-  onPick: (edge: Edge) => void;
-}) => {
+/** What lines up what is selected and spaces it evenly, as far as it can be. */
+const AlignSection = ({ align }: { align: readonly EditorAction[][] }) => {
   const { t } = useTranslation("editor");
+  const [across = [], down = [], evenly = [], against = []] = align.map((group) =>
+    group.filter(({ disabled }) => !disabled)
+  );
+  const rows = [[...across, ...down], evenly].filter((row) => row.length);
+  if (!rows.length) return null;
   return (
-    <ButtonGroup aria-label={label} className="w-full">
-      {edges.map((edge) => {
-        const Icon = EDGE_ICONS[edge];
-        const name = t(`formatPanel.${words}.${edge}` as "formatPanel.edges.left");
-        return (
-          <Button
-            key={edge}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="flex-1 px-0"
-            aria-label={name}
-            title={name}
-            onClick={() => onPick(edge)}
-          >
-            <Icon className="size-4" />
-          </Button>
-        );
-      })}
-    </ButtonGroup>
+    <Section title={t("align")}>
+      {against.length ? (
+        <ToggleGroup
+          type="single"
+          aria-label={t("align")}
+          className="grid grid-cols-2"
+          value={against.find(({ active }) => active)?.id ?? ""}
+          onValueChange={(value) => against.find(({ id }) => id === value)?.run()}
+        >
+          {against.map(({ id, label }) => (
+            <ToggleGroupItem key={id} value={id} size="sm" className="h-auto min-h-8 text-xs">
+              {label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      ) : null}
+      {rows.map((row) => (
+        <ButtonGroup key={row[0].id} aria-label={t("align")} className="w-full">
+          {row.map(({ id, label, icon, run }) => (
+            <Button
+              key={id}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="flex-1 px-0"
+              aria-label={label}
+              title={label}
+              onClick={run}
+            >
+              {icon}
+            </Button>
+          ))}
+        </ButtonGroup>
+      ))}
+    </Section>
   );
 };
 
@@ -533,8 +528,6 @@ export interface Formatted {
   pictures: boolean;
   /** Where one alone behind or in front of the text is. */
   place: { x: number; y?: number } | null;
-  /** Several, or a group, all out of the text: they line up together. */
-  together: boolean;
   /** Its drawing, small, `shadowed` or not. */
   sample: (shadowed: boolean) => ReactNode;
 }
@@ -546,20 +539,20 @@ export interface Formatted {
  * is dragged and kept when it is let go.
  */
 export function FormatPanel({
-  about: { format, varies, count, outlined, filled, lines, pictures, place, together, sample },
+  about: { format, varies, count, outlined, filled, lines, pictures, place, sample },
   wraps,
   arrange,
+  align,
   altTextFocused,
-  onLineUp,
   onChange,
 }: {
   about: Formatted;
   wraps: readonly EditorAction[];
   /** Group and Ungroup, where either can be used. */
   arrange: readonly EditorAction[];
+  align: readonly EditorAction[][];
   /** Opened to write the alt text. */
   altTextFocused?: boolean;
-  onLineUp: (edge: Edge) => void;
   onChange: FormatChange;
 }) {
   const { t } = useTranslation("editor");
@@ -628,16 +621,7 @@ export function FormatPanel({
           ))}
         </div>
       ) : null}
-      {together ? (
-        <Section title={t("formatPanel.lineUp")}>
-          <EdgeButtons
-            label={t("formatPanel.lineUp")}
-            edges={EDGES}
-            words="edges"
-            onPick={onLineUp}
-          />
-        </Section>
-      ) : null}
+      <AlignSection align={align} />
       {filled ? (
         <Section title={t("shapeFill")}>
           <ColorSwatches
@@ -767,12 +751,6 @@ export function FormatPanel({
                   />
                 )}
               </div>
-              <EdgeButtons
-                label={t("formatPanel.onPageLabel")}
-                edges={["left", "center", "right"]}
-                words="onPage"
-                onPick={onLineUp}
-              />
             </>
           ) : null}
           <div className="flex items-center gap-2">

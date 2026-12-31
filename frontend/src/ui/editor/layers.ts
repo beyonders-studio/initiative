@@ -37,7 +37,7 @@ import {
 } from "@/ui/editor/nodes/format-state";
 import { $isImageNode, type ImageNode } from "@/ui/editor/nodes/image-node";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
-import { type Snaps, snapsUnder } from "@/ui/editor/page-grid";
+import { marginsOf, type Snaps, sheetsOf, snapsUnder } from "@/ui/editor/page-grid";
 
 /** What can be a layer: a picture or a shape. */
 export type ObjectNode = ImageNode | ShapeNode;
@@ -457,41 +457,108 @@ export function $nudge(nodes: readonly ObjectNode[], dx: number, dy: number): vo
   }
 }
 
-export const EDGES = ["left", "center", "right", "top", "middle", "bottom"] as const;
-export type Edge = (typeof EDGES)[number];
+export type Edge = "left" | "center" | "right" | "top" | "middle" | "bottom";
 
-/** Line up what is selected with each other along `edge`, each group as one;
- *  one group's parts, with each other. One alone lines up with the column. */
-export function $lineUp(editor: LexicalEditor, edge: Edge): void {
+/** What of the selection can be lined up: what is behind or in front of the
+ *  text, or one alone on a line of its own. `groups` has each group as one,
+ *  and `parts` too, unless one group is all there is: then its parts. */
+function $toAlign() {
   const free = $selectedObjects(true);
   const layers = free.filter($placeOf);
-  const selected = layers.length || free.length > 1 ? layers : free;
-  const units = $isOneGroup(selected) ? selected.map((node) => [node]) : $units(selected);
-  const root = editor.getRootElement();
-  const bounds =
-    units.length > 1
-      ? boundsOf(editor, selected)
-      : root && columnOf(root, calculateZoomLevel(root, true));
-  if (!bounds) return;
+  const [first] = free;
+  const alone =
+    free.length === 1 && $canWrap(first) && $getFormat(first).wrap?.mode === "topAndBottom";
+  const nodes = alone ? free : layers;
+  const groups = $units(nodes);
+  return { layers, groups, parts: $isOneGroup(nodes) ? nodes.map((node) => [node]) : groups };
+}
+
+/** Which ways what is selected can be lined up. */
+export function $canAlign(editor: LexicalEditor) {
+  const { layers, parts } = $toAlign();
+  return {
+    /** With each other, and not with the page alone. */
+    together: parts.length > 1,
+    across: parts.length > 0,
+    down: layers.length > 0,
+    /** There are pages to have a top and a bottom. */
+    paged: sheetsOf(editor.getRootElement()).length > 0,
+    distribute: parts.length > 2,
+  };
+}
+
+/** Move each of `units` as one, so its box starts where `to` says. */
+function $moveUnits(
+  editor: LexicalEditor,
+  units: readonly ObjectNode[][],
+  to: (box: DOMRect, unit: ObjectNode[]) => { left?: number; top?: number }
+): void {
   const places = units.flatMap((unit) => {
     const box = boundsOf(editor, unit);
     if (!box) return [];
-    const spare = { across: bounds.width - box.width, down: bounds.height - box.height };
-    const to = {
-      left: [bounds.left, box.top],
-      center: [bounds.left + spare.across / 2, box.top],
-      right: [bounds.left + spare.across, box.top],
-      top: [box.left, bounds.top],
-      middle: [box.left, bounds.top + spare.down / 2],
-      bottom: [box.left, bounds.top + spare.down],
-    }[edge];
+    const { left = box.left, top = box.top } = to(box, unit);
     return unit.flatMap((node) => {
       const own = boxOf(editor, node.getKey());
-      return own ? { node, left: own.left + to[0] - box.left, top: own.top + to[1] - box.top } : [];
+      return own ? { node, left: own.left + left - box.left, top: own.top + top - box.top } : [];
     });
   });
-  if (layers.length) $putAt(editor, places);
+  if (places.some(({ node }) => $placeOf(node))) $putAt(editor, places);
   else for (const { node, left } of places) $putAcross(editor, node, left);
+}
+
+/** Line up what is selected along `edge`: with each other, each group as one
+ *  and one group's parts with each other; or one alone, and all with `toPage`,
+ *  with the page each is on. */
+export function $lineUp(editor: LexicalEditor, edge: Edge, toPage = false): void {
+  const root = editor.getRootElement();
+  const { groups, parts } = $toAlign();
+  const together = !toPage && parts.length > 1;
+  const units = together ? parts : groups;
+  const shared = together ? boundsOf(editor, units.flat()) : null;
+  const down = edge === "top" || edge === "middle" || edge === "bottom";
+  if (!root || (!together && down && !sheetsOf(root).length)) return;
+  $moveUnits(editor, units, (box) => {
+    const bounds = shared ?? pageBoxOf(root, box);
+    const across = bounds.width - box.width;
+    const below = bounds.height - box.height;
+    return {
+      left: { left: bounds.left },
+      center: { left: bounds.left + across / 2 },
+      right: { left: bounds.left + across },
+      top: { top: bounds.top },
+      middle: { top: bounds.top + below / 2 },
+      bottom: { top: bounds.top + below },
+    }[edge];
+  });
+}
+
+/** Make the gaps between what is selected the same, across or down, the first
+ *  and the last of them staying where they are. */
+export function $distribute(editor: LexicalEditor, way: "across" | "down"): void {
+  const [start, size] =
+    way === "across" ? (["left", "width"] as const) : (["top", "height"] as const);
+  const row = $toAlign()
+    .parts.flatMap((unit) => {
+      const box = boundsOf(editor, unit);
+      return box ? { unit, box } : [];
+    })
+    .sort((a, b) => a.box[start] + a.box[size] / 2 - (b.box[start] + b.box[size] / 2));
+  if (row.length < 3) return;
+  const last = row[row.length - 1].box;
+  const filled = row.reduce((sum, { box }) => sum + box[size], 0);
+  // Less than none where they overlap, and then all by as much.
+  const gap = (last[start] + last[size] - row[0].box[start] - filled) / (row.length - 1);
+  let next = row[0].box[start];
+  const starts = new Map<ObjectNode[], number>();
+  for (const { unit, box } of row) {
+    starts.set(unit, next);
+    next += box[size] + gap;
+  }
+  $moveUnits(
+    editor,
+    row.map(({ unit }) => unit),
+    (_, unit) => ({ [start]: starts.get(unit) })
+  );
 }
 
 /** Put one on a line of its own where its left edge is to be on the screen. */
@@ -516,6 +583,20 @@ const columnOf = (root: HTMLElement, zoom: number) => {
   );
 };
 
+/** What the page a box is on has between its margins, on the screen; all of
+ *  the column off pages. */
+const pageBoxOf = (root: HTMLElement, box: DOMRect): DOMRect => {
+  const zoom = calculateZoomLevel(root, true);
+  const column = columnOf(root, zoom);
+  const sheets = sheetsOf(root);
+  const boxes = sheets.map((sheet) => sheet.getBoundingClientRect());
+  const index = Math.max(0, pageAt(boxes, box));
+  if (!sheets[index]) return column;
+  const [top, , bottom] = marginsOf(sheets[index], zoom);
+  const { top: from, height } = boxes[index];
+  return new DOMRect(column.left, from + top, column.width, height - top - bottom);
+};
+
 // Groups
 
 /** The page, of `sheets` from the top, that a box is on: the last whose top is
@@ -527,10 +608,7 @@ export const pageAt = (sheets: readonly DOMRect[], box: { top: number; height: n
 /** Whether `nodes` can be made one group: two or more layers, none locked, on
  *  one page, that are not one already. */
 export function $canGroup(editor: LexicalEditor, nodes: readonly ObjectNode[]): boolean {
-  const pages = [
-    ...(editor.getRootElement()?.closest("[data-pages]")?.querySelectorAll("[data-page-sheet]") ??
-      []),
-  ].map((sheet) => sheet.getBoundingClientRect());
+  const pages = sheetsOf(editor.getRootElement()).map((sheet) => sheet.getBoundingClientRect());
   const pageOf = (node: ObjectNode) => {
     const box = boxOf(editor, node.getKey());
     return box ? pageAt(pages, box) : null;

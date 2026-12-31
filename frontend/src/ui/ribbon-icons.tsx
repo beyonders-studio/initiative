@@ -57,6 +57,7 @@ const ICONS = {
   layers: ["M12 12.5 3 8l9-4.5L21 8z", "M3 12.5l9 4.5 9-4.5M3 17l9 4.5 9-4.5"],
   forward: ["M3 9h12v12H3z", "M9 9V3h12v12h-6"],
   backward: ["M9 3h12v12H9z", "M9 9H3v12h12v-6"],
+  align: ["M4 3v18", "M7 5h13v5H7zM7 14h8v5H7z"],
   group: ["M7 7h7v7H7zM11 14v3h6v-6h-3", "M3 5V3h2M19 3h2v2M21 19v2h-2M5 21H3v-2"],
   ungroup: ["M3 3h8v8H3z", "M13 13h8v8h-8z"],
   crop: ["M3 7h14v14", "M7 3v14h14"],

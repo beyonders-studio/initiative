@@ -2,11 +2,11 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { PaintBucket } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { Fragment, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorTrigger } from "@/ui/cell-format-controls";
-import { DropdownMenuLabel } from "@/ui/dropdown-menu";
+import { DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import { EDIT_PICTURE_COMMAND } from "@/ui/editor/editor-ui/format-controls";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
@@ -23,6 +23,7 @@ import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   type ARRANGE_ACTIONS,
   type EditorAction,
+  useAlignActions,
   useArrangeActions,
   useWrapActions,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
@@ -87,6 +88,26 @@ const WrapMenu = () => {
   );
 };
 
+/** Word's Align: along an edge or a middle, or evenly spaced. */
+const AlignMenu = () => {
+  const { t } = useTranslation("editor");
+  const align = useAlignActions();
+  return (
+    <RibbonMenu
+      icon={<RibbonIcon name="align" />}
+      label={t("align")}
+      disabled={!align?.flat().some(({ disabled }) => !disabled)}
+    >
+      {align?.map((choices, index) => (
+        <Fragment key={choices[0].id}>
+          {index ? <DropdownMenuSeparator /> : null}
+          <RibbonChoices choices={choices} />
+        </Fragment>
+      ))}
+    </RibbonMenu>
+  );
+};
+
 /** Opens a tab of the panel beside the page, or closes it from the one it is
  *  on. */
 const PanelButton = ({ tab }: { tab: Exclude<ObjectPanel, "altText"> }) => {
@@ -134,6 +155,7 @@ export const Arrange = () => {
       <WrapMenu />
       {menu("forward", "front")}
       {menu("backward", "back")}
+      <AlignMenu />
       <RibbonButton
         icon={<RibbonIcon name={grouped ? "ungroup" : "group"} />}
         label={group.label}
