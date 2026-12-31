@@ -433,7 +433,10 @@ export function DocumentRibbon({
   const laidOut = editing && !view.source;
   const inTable = useEditorValue(editor, () => $selectedTable() !== null);
   const find = useFindReplace();
-  const focusText = () => activeEditor.focus();
+  // Lexical focuses the page by putting the caret in it, which a selected
+  // picture, shape or embed has none of.
+  const focusText = () =>
+    activeEditor.focus(() => activeEditor.getRootElement()?.focus({ preventScroll: true }));
   useTrackBlockType();
   useLinkShortcut(setIsLinkEditMode, laidOut);
 
