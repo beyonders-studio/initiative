@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -66,6 +66,11 @@ class StoredFile:
     token: str
     format: str
     expires_at: datetime
+
+
+def _stored(rows: Iterable[tuple]) -> Iterator[StoredFile]:
+    for row in rows:
+        yield StoredFile(*row[:5], expires_at=datetime.fromtimestamp(row[5], UTC))
 
 
 class Record:
@@ -162,21 +167,28 @@ class Record:
             ),
         )
 
-    def _files(self, where: str, *values: object) -> list[StoredFile]:
-        return [
-            StoredFile(*row[:5], expires_at=datetime.fromtimestamp(row[5], UTC))
-            for row in self._db.execute(
-                "SELECT export_id, guild_id, user_id, token, format, expires_at"
-                f" FROM files WHERE {where}",
-                values,
-            )
-        ]
-
     def file(self, export_id: str) -> StoredFile | None:
-        return next(iter(self._files("export_id = ?", export_id)), None)
+        return next(
+            _stored(
+                self._db.execute(
+                    "SELECT export_id, guild_id, user_id, token, format, expires_at"
+                    " FROM files WHERE export_id = ?",
+                    (export_id,),
+                )
+            ),
+            None,
+        )
 
     def past(self, now: datetime) -> list[StoredFile]:
-        return self._files("expires_at <= ?", now.timestamp())
+        return list(
+            _stored(
+                self._db.execute(
+                    "SELECT export_id, guild_id, user_id, token, format, expires_at"
+                    " FROM files WHERE expires_at <= ?",
+                    (now.timestamp(),),
+                )
+            )
+        )
 
     def forget(self, export_id: str) -> None:
         self._db.execute("DELETE FROM files WHERE export_id = ?", (export_id,))
