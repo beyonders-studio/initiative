@@ -287,6 +287,16 @@ describe("resizing a shape drawn smaller than it is", () => {
     expect(shape.style.height).toBe("");
   });
 
+  it("is as small as it goes when a handle is dragged past its other side", async () => {
+    const { east, shape } = await halfDrawnStar();
+
+    fireEvent.pointerDown(east, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, { clientX: -410, clientY: 0 });
+
+    expect(shape.style.width).toBe("16px");
+    fireEvent.pointerUp(document, { clientX: -410, clientY: 0 });
+  });
+
   it("changes its own size in the proportion it is dragged", async () => {
     const { east, sizes } = await halfDrawnStar();
 

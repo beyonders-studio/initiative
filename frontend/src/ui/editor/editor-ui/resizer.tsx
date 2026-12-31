@@ -236,7 +236,9 @@ export function Resizer({
           : [inProportion ? size * positioning.ratio : width, size];
       // Which way the side dragged faces, once it is turned.
       const facing = positioning.direction & (Direction.east | Direction.south) ? sin : -sin;
-      /** The edges that move, of the box around it at that size. */
+      /** The edges that move, of the box around it at that size: in
+       *  proportion, always those away from the corner that stays, as the
+       *  others hardly move. */
       const edges = (size: number) => {
         const [wide, high] = sized(size).map((side) => side * zoom);
         const { left, top } = box ?? { left: 0, top: 0 };
@@ -253,7 +255,9 @@ export function Resizer({
       };
       /** The size it is to be, an edge of it on what it meets: the one the
        *  side dragged faces, or, by a corner, whichever meets something. */
-      const snapped = (size: number) => {
+      const snapped = (asked: number) => {
+        // Dragged past its other side, a box has no edges to measure.
+        const size = Math.max(asked, minSize);
         // Past the column's side it is put back, and its edges with it.
         const wide = sized(size)[0] * zoom;
         const room =
