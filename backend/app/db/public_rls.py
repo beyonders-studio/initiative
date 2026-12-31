@@ -765,7 +765,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
         rls=TableRls(
             policies=(
                 # What the audit log's exporter asks before it answers, by column
-                # grant (20261230_0682).
+                # grant (20261230_0683).
                 Policy(
                     "audit_exporter_read",
                     SELECT,
@@ -1361,7 +1361,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
         rls=TableRls(
             policies=(
                 # What the audit log's exporter asks before it answers, by column
-                # grant (20261230_0682).
+                # grant (20261230_0683).
                 Policy(
                     "audit_exporter_read", SELECT, ("app_audit_exporter",), using=OPEN
                 ),
@@ -1613,7 +1613,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
         rls=TableRls(
             policies=(
                 # What the audit log's exporter asks before it answers, by column
-                # grant (20261230_0682).
+                # grant (20261230_0683).
                 Policy(
                     "audit_exporter_read", SELECT, ("app_audit_exporter",), using=OPEN
                 ),
@@ -2272,7 +2272,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
         rls=TableRls(
             policies=(
                 # What the audit log's exporter asks before it answers, by column
-                # grant (20261230_0682).
+                # grant (20261230_0683).
                 Policy(
                     "audit_exporter_read", SELECT, ("app_audit_exporter",), using=OPEN
                 ),
@@ -2846,7 +2846,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
         rls=TableRls(
             policies=(
                 # The audit log's exporter mails a community's superadmins, and
-                # reads nobody else's address (20261230_0682).
+                # reads nobody else's address (20261230_0683).
                 Policy(
                     "audit_exporter_read",
                     SELECT,

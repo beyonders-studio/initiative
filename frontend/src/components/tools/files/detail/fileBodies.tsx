@@ -361,6 +361,7 @@ const FileBody = ({ file, canEdit, version }: FileBodyProps) =>
     <UploadedFileViewer
       fileId={file.id}
       communityId={file.community_id}
+      initiativeId={file.initiative_id}
       fileUrl={file.file_url}
       contentType={file.file_content_type}
       originalFilename={file.original_filename}

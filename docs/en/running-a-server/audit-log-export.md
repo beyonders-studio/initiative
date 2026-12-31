@@ -107,7 +107,7 @@ The exporter works out its database login and the key that reads email addresses
 
 ## What happens to a request
 
-1. The app records it. The exporter checks for new ones every 15 seconds.
+1. The app records it. The exporter checks for new ones every 15 seconds. One that ends less than 10 minutes ago waits until it's 10 minutes old, so the store holds its last entries.
 2. The exporter reads the community's current superadmins from the database, and checks that whoever asked has held the seat, with the same email address, for 3 days by its own record. On its first start it counts everybody who already holds a seat.
 3. It reads the entries from the store, a day at a time, and writes a CSV or JSON Lines file with names in place of ids.
 4. It emails the person who asked a link, and tells the community's other superadmins that an export was made, along with anyone who held the seat in the last 3 days.

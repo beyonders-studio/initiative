@@ -34,6 +34,8 @@ from app.services.platform import rules
 from app.testing.audit import emitted
 
 NOW = datetime.now(UTC)
+#: Long enough ago for the store to hold every line.
+ENDED = NOW - timedelta(minutes=11)
 OPENED = {"sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
 
 
@@ -139,6 +141,11 @@ def test_a_superadmin_and_an_address_have_to_settle(tmp_path: Path):
     def settled(seat: Seat, at: datetime) -> bool:
         return record.settled(seat.guild_id, seat.user_id, seat.address, now=at)
 
+    # Their address sealed anew under another key, and nothing else about them.
+    record.see([first], now=NOW)
+    record.see([replace(first, address_sealed="sealed-again")], now=NOW)
+    assert record.told_of(1, besides=9) == [("sealed-again", "en")]
+
     # Who is there on the first run is taken as always having been.
     record.see([first], now=NOW)
     record.see([first, late], now=NOW)
@@ -211,12 +218,12 @@ async def made(engine, session, acting_user, tmp_path, monkeypatch):
     async with log.client() as client:
         exporter = Exporter(settings, Database(own, key), Record(tmp_path), client)
 
-        async def ask(format: str = "jsonl") -> UUID:
+        async def ask(format: str = "jsonl", ends_at: datetime = ENDED) -> UUID:
             export = AuditExport(
                 guild_id=seat.guild.id,
                 requested_by_id=seat.user.id,
                 starts_at=NOW - timedelta(days=2),
-                ends_at=NOW,
+                ends_at=ends_at,
                 format=format,
             )
             session.add(export)
@@ -227,6 +234,7 @@ async def made(engine, session, acting_user, tmp_path, monkeypatch):
         exporter.seat, exporter.other = seat, other
         yield exporter
         exporter.record.close()
+    await own.dispose()
 
 
 async def _status(session, export_id) -> str:
@@ -322,6 +330,13 @@ async def test_the_person_who_asked_gets_the_file_and_nobody_else(made, session,
         assert not made.path(export_id).exists()
         assert (await browser.get(page)).status_code == 404
     assert await _status(session, export) == "expired"
+
+
+async def test_one_that_ends_now_waits_for_its_last_lines(made, session):
+    export_id = await made.ask(ends_at=datetime.now(UTC))
+
+    assert not await made.answer_next()
+    assert await _status(session, export_id) == "pending"
 
 
 async def test_a_broken_store_leaves_no_file(made, session):

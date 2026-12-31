@@ -547,6 +547,7 @@ def serialize_comment(comment: Comment, *, viewer_id: int | None = None):
         read.created_by = None
         read.author = None
         read.imported_author_name = None
+        read.imported_from = None
         read.updated_at = None
         return read
     # Deleting is its author's: a moderator takes a comment down instead.

@@ -32,6 +32,7 @@ from app.api.deps import (
     AIRequestDep,
     CommunityIdPath,
     GuildAccessError,
+    GuildContext,
     GuildContextDep,
     IncludeDeletedDep,
     RLSSessionDep,
@@ -85,6 +86,8 @@ from app.models.tenant.file import (
 from app.schemas.ai_generation import AIStreamEvent
 from app.schemas.query import ItemList
 from app.schemas.tenant.file import (
+    FileConversionRead,
+    FileConvert,
     FileCreate,
     FileRead,
     FileSummary,
@@ -118,6 +121,7 @@ from app.services.tenant import (
 )
 from app.services.tenant import files as files_service
 from app.services.tenant import folders as folders_service
+from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
@@ -726,6 +730,61 @@ async def upload_file_version(
     return file_versions.read(FileVersionRead, version, file)
 
 
+async def _matches_people(
+    session: AsyncSession, file: File, user: User, guild_context: GuildContext
+) -> bool:
+    """Whether ``user`` may say who a file's comments are by: whoever may read
+    the roster of the initiative it is in."""
+    return (
+        guild_context.is_admin
+        or guild_context.is_pam
+        or await initiatives_service.get_initiative_membership(
+            session, initiative_id=file.initiative_id, user_id=user.id
+        )
+        is not None
+    )
+
+
+@router.get(
+    "/{file_id}/convert",
+    response_model=FileConversionRead,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.INVALID_FILE,
+                FileMessages.NOT_CONVERTIBLE,
+                FileMessages.PASSWORD_PROTECTED,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            413: [FileMessages.TOO_LARGE_TO_CONVERT],
+        }
+    ),
+)
+async def read_file_conversion(
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+    file_id: int,
+) -> FileConversionRead:
+    """What converting an uploaded file asks first: who said the comments it
+    would bring. Empty for a file without any. Requires write access."""
+    file = await resource_access.load_authorized(
+        session, Tool.file, file_id, current_user, guild_context, access="write"
+    )
+    if not await _matches_people(session, file, current_user, guild_context):
+        return FileConversionRead(people=[])
+    return FileConversionRead(
+        people=await file_conversion.comment_people(
+            session, guild_context.guild_id, file
+        )
+    )
+
+
 @router.post(
     "/{file_id}/convert",
     response_model=FileRead,
@@ -761,16 +820,20 @@ async def convert_file(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
     file_id: int,
+    payload: FileConvert | None = None,
 ) -> FileRead:
     """Convert an uploaded file to edit it: it becomes the editor's own type
     its type converts to (``converts_to``), keeping its id, name, sharing,
-    tags, comments and links, and its uploaded versions go. Requires write
-    access."""
+    tags, comments and links, and its uploaded versions go. The comments in it
+    come too, by whoever ``people`` says each name is. Requires write access."""
     file = await resource_access.load_authorized(
         session, Tool.file, file_id, current_user, guild_context, access="write"
     )
+    people = payload.people if payload is not None else {}
+    if people and not await _matches_people(session, file, current_user, guild_context):
+        people = {}
     gone, pictures = await file_conversion.convert(
-        session, guild_context.guild_id, file, current_user.id
+        session, guild_context.guild_id, file, current_user.id, people
     )
     try:
         await session.commit()

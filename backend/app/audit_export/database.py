@@ -21,9 +21,11 @@ SELECT m.guild_id, m.user_id, e.email_encrypted, coalesce(u.locale, 'en') AS loc
  WHERE m.role::text = 'superadmin'
 """
 
+# One that ends at the present waits until the store holds its last lines.
 _CLAIM = """
 UPDATE public.audit_exports SET status = 'running'
- WHERE id = (SELECT id FROM public.audit_exports WHERE status = 'pending'
+ WHERE id = (SELECT id FROM public.audit_exports
+              WHERE status = 'pending' AND ends_at <= :arrived
               ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 RETURNING id, guild_id, requested_by_id, starts_at, ends_at, format
 """
@@ -82,9 +84,10 @@ class Database:
             if address
         ]
 
-    async def claim(self) -> Request | None:
+    async def claim(self, *, arrived: datetime) -> Request | None:
+        """The oldest request whose last entry was written by ``arrived``."""
         async with self._engine.begin() as conn:
-            row = (await conn.execute(text(_CLAIM))).first()
+            row = (await conn.execute(text(_CLAIM).bindparams(arrived=arrived))).first()
         return Request(*row) if row else None
 
     async def release_interrupted(self) -> None:

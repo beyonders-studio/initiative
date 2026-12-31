@@ -103,6 +103,11 @@ function SuggestionConversation({
         ) : first.created_by === null ? null : (
           <Suggester id={first.created_by} />
         )}
+        {first.imported_from ? (
+          <span className="truncate text-muted-foreground text-xs">
+            {t("importedFrom", { file: first.imported_from })}
+          </span>
+        ) : null}
         <div className="line-clamp-2 text-muted-foreground">
           <CommentContent content={first.content} disableLinks />
         </div>

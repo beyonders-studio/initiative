@@ -12,8 +12,8 @@
   before it commits. A downgrade leaves the row, which a release without the
   rule passes over.
 
-Revision ID: 20261230_0682
-Revises: 20261230_0681
+Revision ID: 20261230_0683
+Revises: 20261230_0682
 Create Date: 2026-12-30
 """
 
@@ -22,8 +22,8 @@ from alembic import op
 
 from app.core.config import settings
 
-revision = "20261230_0682"
-down_revision = "20261230_0681"
+revision = "20261230_0683"
+down_revision = "20261230_0682"
 branch_labels = None
 depends_on = None
 
