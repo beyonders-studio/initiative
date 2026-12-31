@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Comments come with your files.** Convert a Word, OpenDocument or Pages file, and its comments and replies arrive on their words, with who wrote them and when. The dialog asks which member each name is, and every comment says which file it came from.
 - **Export your community's audit log.** Superadmins pick a start, an end and CSV or JSON Lines under **Community Settings** › **Data**, and get an email with a link when the file is ready. **Server operators:** it needs [a second container](https://docs.initiativepm.app/en/running-a-server/audit-log-export/) that reads your log store, and is off until you set `AUDIT_EXPORT_ENABLED`.
 
+  ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
+
 ### Changed
 
 - **A ruler beside the page.** **View › Ruler** shows one above and one beside each page, in **Page layout** only.
