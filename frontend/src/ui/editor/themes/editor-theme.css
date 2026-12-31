@@ -40,14 +40,14 @@
     }
     /* On a line of its own, the rest of which its margins fill, measured from
        the column's left edge: 100% is the paragraph, narrower than the column
-       by its indent. */
+       by its indents. */
     & > :is(p, h1, h2, h3, h4, h5, h6) > [data-wrap="topAndBottom"] {
       --x: clamp(0px, var(--wrap-x), max(0px, 100cqw - var(--wrap-width)));
       width: max-content;
       max-width: 100cqw;
       vertical-align: top;
       margin-block: var(--wrap-distT) var(--wrap-distB);
-      margin-left: calc(100% - 100cqw + var(--x));
+      margin-left: calc(100% + var(--indent-right, 0px) - 100cqw + var(--x));
       margin-right: max(0px, 100cqw - var(--x) - var(--wrap-width));
     }
     /* A paragraph's lines wrap around it; a heading or a list moves aside as

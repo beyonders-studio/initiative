@@ -449,7 +449,7 @@ class _Parser:
                         **aligning,
                     }
                 )
-            _join(self.blocks[start:])
+            _join(self.blocks[start:], _spacing(node))
         elif ntype == "heading":
             start = len(self.blocks)
             tag = str(node.get("tag") or "h1")
@@ -463,7 +463,7 @@ class _Parser:
                     **_align(node),
                 }
             )
-            _join(self.blocks[start:])
+            _join(self.blocks[start:], _spacing(node))
             self.flush_paragraph()
         elif ntype in ("quote", "title", "subtitle"):
             self.blocks.append(
@@ -962,16 +962,26 @@ def _wrap(node: dict) -> dict | None:
     return None
 
 
-def _join(blocks: list[dict]) -> None:
-    """Say which of the ``blocks`` one paragraph made go on from the one before
-    with no space of their own: a picture or a shape on a line of its own among
-    its words, and the words after it."""
+def _join(blocks: list[dict], own: dict) -> None:
+    """Close the space between a picture or a shape on a line of its own and
+    the words of its paragraph on either side, which are paragraphs of their
+    own in ``blocks``. First or last in the paragraph, it has the space before
+    or after it that the paragraph sets (``own``)."""
+
+    def on_its_line(block: dict) -> bool:
+        return (block.get("wrap") or {}).get("mode") == "topAndBottom"
+
+    def space(block: dict, side: str, value: float) -> None:
+        block["spacing"] = {**(block.get("spacing") or {}), side: value}
+
     placed = [b for b in blocks if "y" not in (b.get("wrap") or {})]
-    for before, after in itertools.pairwise(placed):
-        if "topAndBottom" in (
-            (block.get("wrap") or {}).get("mode") for block in (before, after)
-        ):
-            after["joined"] = True
+    for block, side in zip(placed[:1] + placed[-1:], ("before", "after"), strict=False):
+        if on_its_line(block) and side in own.get("spacing", {}):
+            space(block, side, own["spacing"][side])
+    for above, below in itertools.pairwise(placed):
+        if on_its_line(above) or on_its_line(below):
+            space(above, "after", 0)
+            space(below, "before", 0)
 
 
 def _floats(node: dict) -> bool:
@@ -1291,10 +1301,11 @@ def _emu(px: float) -> int:
 _DISTANCES = {"distT": 0, "distR": 16, "distB": 16, "distL": 16}
 
 
-def _anchor(inline: Any, wrap: dict, height: int) -> Any:
+def _anchor(inline: Any, wrap: dict, height: int, column: int) -> Any:
     """A Word drawing in line (``wp:inline``) as one out of the line, laid
     out as ``wrap`` says: at the left or right of the column, the text
-    around it, on a line of its own at ``x``, or behind or in front of the text at ``x`` and ``y`` from the
+    around it, on a line of its own at ``x``, kept inside the ``column``'s
+    width, or behind or in front of the text at ``x`` and ``y`` from the
     column and its paragraph. Of two, the one with the greater ``height`` is
     over the other. Its parts keep the order ECMA-376 gives them
     (``CT_Anchor``)."""
@@ -1309,7 +1320,11 @@ def _anchor(inline: Any, wrap: dict, height: int) -> Any:
         across = f"<wp:align>{mode}</wp:align>"
         how = '<wp:wrapSquare wrapText="bothSides"/>'
     else:
-        across = f"<wp:posOffset>{_emu(wrap['x'])}</wp:posOffset>"
+        x = _emu(wrap["x"])
+        if "y" not in wrap:
+            # Inside the column, `column` wide, as the page keeps it.
+            x = max(0, min(x, column - int(inline.find(qn("wp:extent")).get("cx"))))
+        across = f"<wp:posOffset>{x}</wp:posOffset>"
         how = "<wp:wrapNone/>" if "y" in wrap else "<wp:wrapTopAndBottom/>"
     dist = " ".join(f'{side}="{_emu(wrap.get(side, 0))}"' for side in _DISTANCES)
     anchor = parse_xml(
@@ -2696,7 +2711,7 @@ def render_docx(
         elif btype == "shape":
             add_shape(block)
         elif btype == "image":
-            add_picture(story.add_paragraph(), block, text_width)
+            add_picture(spaced(story.add_paragraph(), block), block, text_width)
         else:  # paragraph
             add_runs(spaced(story.add_paragraph(), block), block.get("runs") or [])
 
@@ -2768,7 +2783,7 @@ def render_docx(
                 inline = text_box(inline, added[-1], under._p)
                 added[-1] = body[-2]
         if inline is not None:
-            anchor = _anchor(inline, wrap, heights[id(wrap)])
+            anchor = _anchor(inline, wrap, heights[id(wrap)], int(text_width))
             inline.addprevious(anchor)
             inline.getparent().remove(inline)
             if "group" in wrap:
@@ -2782,6 +2797,11 @@ def render_docx(
                     "paragraph",
                     "heading",
                 ) and following.get("runs")
+                over = (top.get("spacing") or {}).get("before")
+                spacing = following.get("spacing") or {}
+                if waits and over and spacing.get("before") == 0:
+                    # Its paragraph's space goes over them both.
+                    following["spacing"] = {**spacing, "before": over}
             else:
                 waits = not at_edge or top.get("count")
             if waits:

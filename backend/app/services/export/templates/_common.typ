@@ -918,14 +918,13 @@
 // A picture or a shape on a line of its own, `x` from the column's left edge,
 // with its distances from the text over and under it.
 #let on_its_line(b, theme: (:), offset: 0) = block(
-  above: b.at("above", default: gap),
-  below: 0pt,
+  ..outside(b, above: gap, below: 0pt),
   width: 100%,
   breakable: false,
   layout(region => {
     let object = render_block(b, theme: theme, offset: offset)
     let spare = calc.max(0pt, region.width - measure(object, width: region.width).width)
-    pad(left: calc.min(b.wrap.x * px, spare), top: b.wrap.distT * px, bottom: b.wrap.distB * px, object)
+    pad(left: calc.min(b.wrap.x * px, spare), top: pads(b).top + b.wrap.distT * px, bottom: pads(b).bottom + b.wrap.distB * px, object)
   }),
 )
 
@@ -975,7 +974,7 @@
   // A space before it goes to the next page with its first lines too.
   if notes.len() == 0 and pads(b).top == 0pt { return draw(b) }
   if b.type == "heading" and next != none { height = calc.min(height + outside(next, above: gap).above + least(next), text_height()) }
-  block(height: height, breakable: false, above: outside(b, above: b.at("above", default: gap)).above, below: 0pt, hide(render_runs(notes)))
+  block(height: height, breakable: false, above: outside(b, above: gap).above, below: 0pt, hide(render_runs(notes)))
   v(-height)
   draw((..b, runs: runs, above: 0pt))
 }
@@ -990,8 +989,6 @@
   while i < blocks.len() {
     let b = blocks.at(i)
     let wrap = b.at("wrap", default: none)
-    // Going on from the block before it, in one paragraph on the page.
-    if b.at("joined", default: false) { b.insert("above", 0pt) }
     let count = 0
     // The first block of a document keeps its space over it, but for a
     // paragraph's or a heading's.

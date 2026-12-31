@@ -2123,12 +2123,15 @@ def _docx_wrap(frame: Element) -> dict[str, str]:
     elif side == "center":
         left = (_DOCX_TEXT_WIDTH - width) / 2
     across = str(round(_editor_px(max(left, 0))))
+    wrapping = next(
+        (part for part in frame if part.tag.startswith(f"{_WP}wrap")), frame
+    )
     distances = {
         f"dist-{side.lower()}": str(
             min(round(_editor_px(_int(given) / _EMU_PER_TWIP)), 400)
         )
         for side in "TRBL"
-        if (given := frame.get(f"dist{side}"))
+        if (given := wrapping.get(f"dist{side}") or frame.get(f"dist{side}"))
     }
     if frame.find(f"{_WP}wrapTopAndBottom") is not None:
         return {"wrap": "topAndBottom", "x": across, **distances}

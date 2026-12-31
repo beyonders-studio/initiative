@@ -913,6 +913,11 @@ def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
             anchor(offset(139_700), "wrapTopAndBottom"),
             {"wrap": "topAndBottom", "x": "16"} | near,
         ),
+        # What the wrapping says is over what the anchor does.
+        (
+            anchor(offset(0), 'wrapSquare distB="0" distR="69850"'),
+            {"wrap": "left", "dist-t": "0", "dist-b": "0", "dist-r": "8"},
+        ),
         (anchor(offset(139_700), "wrapNone"), behind),
         (anchor(offset(1_054_100), "wrapNone", relative="page"), behind),
         ("<wp:inline/>", {}),

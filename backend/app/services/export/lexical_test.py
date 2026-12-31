@@ -1920,11 +1920,13 @@ def test_a_picture_on_its_own_line_goes_to_word_and_back():
     picture = io.BytesIO()
     Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
     among = {"mode": "topAndBottom", "x": 48, "distT": 8, "distB": 24}
-    last = {"mode": "topAndBottom", "x": 0}
+    # Past the column's right edge, it is at it.
+    last = {"mode": "topAndBottom", "x": 9000}
     state = _state(
         [
             {
                 "type": "paragraph",
+                "$": {"spaceBefore": 4, "spaceAfter": 6},
                 "children": [
                     _text("over"),
                     _wrapped("a", among),
@@ -1936,11 +1938,12 @@ def test_a_picture_on_its_own_line_goes_to_word_and_back():
         ]
     )
     blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
-    assert [(b["type"], b.get("joined")) for b in blocks] == [
-        ("paragraph", None),
-        ("image", True),
-        ("paragraph", True),
-        ("image", True),
+    # The paragraph's space is around it all, and none between its pieces.
+    assert [(b["type"], b.get("spacing")) for b in blocks] == [
+        ("paragraph", {"before": 4, "after": 0}),
+        ("image", {"before": 0, "after": 0}),
+        ("paragraph", {"before": 0, "after": 0}),
+        ("image", {"before": 0, "after": 6}),
         ("code", None),
     ]
 
@@ -1962,7 +1965,7 @@ def test_a_picture_on_its_own_line_goes_to_word_and_back():
         for tag in tags
     ] == [
         {"x": 48, "dist-t": 8, "dist-r": 16, "dist-b": 24, "dist-l": 16},
-        {"x": 0, "dist-t": 0, "dist-r": 16, "dist-b": 16, "dist-l": 16},
+        {"x": 588, "dist-t": 0, "dist-r": 16, "dist-b": 16, "dist-l": 16},
     ]
 
 
