@@ -165,7 +165,7 @@ To move one, select it and drag it. In line, it goes where you let go in the tex
 2. Choose **View** › **Page grid** and pick how far apart the lines are.
 3. Drag a picture or shape that is behind or in front of the text. Its top left corner jumps to the nearest lines, which carry on unseen into the margins.
 
-Resizing works the same way for any picture or shape that isn't in line with the text or turned: the edge that moves stops at a line. Hold ++alt++ while you drag to put something between the lines, or untick **Snap to grid** in the same menu. The grid is for your eyes only and never prints.
+Resizing works the same way for any picture or shape that isn't in line with the text: the edge that moves stops at a line. A rotated one snaps by its outermost points. Hold ++alt++ while you drag to put something between the lines, or untick **Snap to grid** in the same menu. The grid is for your eyes only and never prints.
 
 ### Line things up with each other { #line-up }
 

@@ -246,11 +246,23 @@ export function MoveSurface({
     });
     if (!moving.length) return;
     const elements = [...moving.map((key) => editor.getElementByKey(key)), surface.current];
-    const from = editor.read(() => boundsOf(editor, starts));
-    if (!from) return;
+    // What is turned snaps by the edges it is drawn with.
+    const [from, own] = editor.read(() => [
+      boundsOf(editor, starts, true),
+      boundsOf(editor, starts),
+    ]);
+    if (!from || !own) return;
     // The pointer moves in px of the screen, and they in px of the page.
     const zoom = calculateZoomLevel(root, true);
     const snaps = edge === null || across ? editor.read(() => $snapsFor(editor, moving)) : null;
+    if (snaps) {
+      // It is its own box, not turned, that stays inside the column.
+      const { left, right } = snaps.column;
+      snaps.column = {
+        left: left + from.left - own.left,
+        right: right + from.right - own.right,
+      };
+    }
     let moved = false;
     /** How far they go with the pointer, or to what they snap to. */
     const by = (move: globalThis.PointerEvent): [number, number] => {

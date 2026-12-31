@@ -37,7 +37,7 @@ import {
 } from "@/ui/editor/nodes/format-state";
 import { $isImageNode, type ImageNode } from "@/ui/editor/nodes/image-node";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
-import { type Snaps, snapsUnder } from "@/ui/editor/page-grid";
+import { type Snaps, snapsUnder, turnedBox } from "@/ui/editor/page-grid";
 
 /** What can be a layer: a picture or a shape. */
 export type ObjectNode = ImageNode | ShapeNode;
@@ -350,9 +350,17 @@ export const boxOf = (editor: LexicalEditor, key: NodeKey): DOMRect | null => {
   return box?.width ? box : null;
 };
 
-/** The box around several. */
-export function boundsOf(editor: LexicalEditor, nodes: readonly ObjectNode[]): DOMRect | null {
-  const boxes = nodes.flatMap((node) => boxOf(editor, node.getKey()) ?? []);
+/** The box around several, or with `turned`, around them as they are drawn. */
+export function boundsOf(
+  editor: LexicalEditor,
+  nodes: readonly ObjectNode[],
+  turned = false
+): DOMRect | null {
+  const boxes = nodes.flatMap((node) => {
+    const box = boxOf(editor, node.getKey());
+    if (!box) return [];
+    return turned ? turnedBox(box, $getFormat(node).rotation) : box;
+  });
   if (!boxes.length) return null;
   const left = Math.min(...boxes.map((box) => box.left));
   const top = Math.min(...boxes.map((box) => box.top));
@@ -372,7 +380,7 @@ export function $snapsFor(editor: LexicalEditor, keys: readonly NodeKey[]): Snap
   return snapsUnder(
     root,
     columnOf(root, calculateZoomLevel(root, true)),
-    others.flatMap((node) => boxOf(editor, node.getKey()) ?? [])
+    others.flatMap((node) => boundsOf(editor, [node], true) ?? [])
   );
 }
 
