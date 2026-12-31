@@ -96,6 +96,12 @@ class Record:
             }
             for key, seat in current.items():
                 if key in known and known[key] is None:
+                    # Sealed again when the server's secret key changes.
+                    self._db.execute(
+                        "UPDATE seats SET address_sealed = ?, locale = ?"
+                        " WHERE guild_id = ? AND user_id = ? AND address = ?",
+                        (seat.address_sealed, seat.locale, *key),
+                    )
                     continue
                 self._db.execute(
                     "INSERT OR REPLACE INTO seats VALUES (?, ?, ?, ?, ?, ?, NULL)",

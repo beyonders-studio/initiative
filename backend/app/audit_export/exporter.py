@@ -138,7 +138,7 @@ class Exporter:
 
     async def answer_next(self) -> bool:
         """Answer the oldest request there is, if there is one."""
-        request = await self.database.claim()
+        request = await self.database.claim(arrived=datetime.now(UTC) - store.ARRIVAL)
         if request is None:
             return False
         try:
