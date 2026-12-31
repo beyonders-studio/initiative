@@ -1,0 +1,13 @@
+diff --git a/dist/chunks/index.C7Nn66Gy.js b/dist/chunks/index.C7Nn66Gy.js
+index c1f16ae09126e00f7183957867ff0d38d0aa6bbb..69aac0a76d88d3f6532fe1114b03a00c2991d4b6 100644
+--- a/dist/chunks/index.C7Nn66Gy.js
++++ b/dist/chunks/index.C7Nn66Gy.js
+@@ -1545,7 +1545,7 @@ function createJSDOMCompatURL(utils) {
+ function createBlobImplGetter(window) {
+ 	const _require = createRequire(import.meta.url);
+ 	// jsdom 28.1 moved the generated bindings; jsdom has no "exports" map, so both subpaths resolve
+-	for (const id of ["jsdom/lib/generated/idl/utils.js", "jsdom/lib/jsdom/living/generated/utils.js"]) try {
++	for (const id of ["jsdom/lib/generated/idl/webidl2js-api.js", "jsdom/lib/generated/idl/utils.js", "jsdom/lib/jsdom/living/generated/utils.js"]) try {
+ 		const { implForWrapper } = _require(id);
+ 		if (typeof implForWrapper === "function") return implForWrapper;
+ 	} catch {}
