@@ -336,14 +336,14 @@ export const WrapIcon = ({ mode }: { mode: WrapMode }) => (
 );
 
 /** The ways text can wrap around what is selected, the one in force checked;
- *  greyed out, saying why, where it can only be in line. Each is a row, or
- *  with `tiles` a tile under its drawing. */
+ *  greyed out, saying why, where it can only be in line. Listed by name, or
+ *  with `icons` as one row of their drawings. */
 export function WrapChoices({
   actions,
-  tiles = false,
+  icons = false,
 }: {
   actions: readonly EditorAction[];
-  tiles?: boolean;
+  icons?: boolean;
 }) {
   const { t } = useTranslation("editor");
   const id = useId();
@@ -360,7 +360,7 @@ export function WrapChoices({
         aria-label={t("wrap.label")}
         aria-describedby={closed ? id : undefined}
         disabled={closed}
-        className={cn("grid items-stretch justify-stretch", tiles && "grid-cols-3")}
+        className={cn("grid items-stretch justify-stretch", icons && "grid-cols-6")}
         value={actions.find(({ active }) => active)?.id ?? ""}
         onValueChange={(id) => actions.find((action) => action.id === id)?.run()}
       >
@@ -369,14 +369,12 @@ export function WrapChoices({
             key={id}
             value={id}
             size="sm"
-            className={
-              tiles
-                ? "h-auto flex-col gap-1 whitespace-normal border px-1 py-2 text-center text-xs leading-tight [&_svg]:size-6"
-                : "justify-start"
-            }
+            aria-label={icons ? label : undefined}
+            title={icons ? label : undefined}
+            className={icons ? "min-w-0 px-0 [&_svg]:size-5" : "justify-start"}
           >
             {icon}
-            {label}
+            {icons ? null : label}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -695,7 +693,7 @@ export function FormatPanel({
         {lines ? <LineEnds format={format} varies={varies} onChange={onChange} /> : null}
       </Section>
       <Section title={t("wrap.label")}>
-        <WrapChoices tiles actions={wraps} />
+        <WrapChoices icons actions={wraps} />
         {near && sides ? (
           <fieldset className="grid gap-1">
             <legend className="mb-1 text-sm">{t("wrap.distance")}</legend>
