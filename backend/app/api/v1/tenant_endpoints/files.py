@@ -54,6 +54,7 @@ from app.core.file_types import (
     is_stored,
     spec_of,
     type_of_media,
+    type_of_name,
     types_of_kind,
 )
 from app.core.image_headers import read_image_header
@@ -551,12 +552,12 @@ async def _store_file(
     upload_id: str | None,
     *,
     initiative_id: int,
-    keep_kind: FileKind | None = None,
+    keep_kinds: set[FileKind] | None = None,
 ) -> dict[str, Any]:
     """Store the file sent with the request, or take the one sent in pieces
     before it (``upload_id``, ``app.services.resumable``); check it, and
-    return the version columns it was stored as. ``keep_kind`` refuses a file
-    of another kind."""
+    return the version columns it was stored as. ``keep_kinds`` refuses a file
+    of any other kind."""
     if (upload is None) == (upload_id is None):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -610,7 +611,8 @@ async def _store_file(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=FileMessages.INVALID_FILE,
         )
-    if keep_kind is not None and spec_of(type_of_media(mime_type)).kind != keep_kind:
+    kind = spec_of(type_of_media(mime_type)).kind
+    if keep_kinds is not None and kind not in keep_kinds:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=FileMessages.VERSION_TYPE_MISMATCH,
@@ -709,14 +711,20 @@ async def upload_file_version(
             detail=FileMessages.NOT_AN_UPLOADED_FILE,
         )
     # A new version keeps the kind of the one it replaces: a picture stays a
-    # picture, though a PNG may become a JPEG.
+    # picture, though a PNG may become a JPEG. One uploaded before its format had
+    # a type takes the kind its name says now.
+    kinds = {spec_of(file.file_type).kind}
+    current = file.current_version
+    named_type = type_of_name(current.original_filename) if current else None
+    if named_type is not None:
+        kinds.add(spec_of(named_type).kind)
     stored = await _store_file(
         session,
         guild_context,
         upload,
         upload_id,
         initiative_id=file.initiative_id,
-        keep_kind=spec_of(file.file_type).kind,
+        keep_kinds=kinds,
     )
     version = await file_versions.add_version(session, file, **stored)
     await file_versions.commit_version(

@@ -181,7 +181,7 @@ def test_an_upload_s_type_is_read_from_its_bytes_and_a_program_is_refused():
             "saved-page",
             b"From: <Saved by Blink>\r\nSubject: x\r\n\r\n--b--\r\n",
             "page.mht",
-            ("multipart/related", ".mhtml"),
+            ("multipart/related", ".mht"),
         ),
         *(
             (

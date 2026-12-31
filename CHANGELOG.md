@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Export your community's audit log.** Superadmins pick a start, an end and CSV or JSON Lines under **Community Settings** › **Data**, and get an email with a link when the file is ready. **Server operators:** it needs [a second container](https://docs.initiativepm.app/en/running-a-server/audit-log-export/) that reads your log store, and is off until you set `AUDIT_EXPORT_ENABLED`.
 
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
-- **Email files.** Saved emails and web archives (`.eml`, `.msg`, `.mht`, `.webarchive`) have a category of their own, **Email**, in **Filter by type**. They download as they are and never open in the page.
+- **Emails among your files.** Saved emails and web archives (`.eml`, `.msg`, `.mht`, `.webarchive`) have a category of their own, **Email**, in **Filter by type**. They download as they are and never open in the page.
 
 ### Changed
 

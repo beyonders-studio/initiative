@@ -7,6 +7,113 @@ message the check printed, under a `## After <release>` heading naming the
 release it breaks from. Once the next release ships, its entries no longer
 matter and can be deleted.
 
+## After 0.86.1
+
+### Email files and web archives have types
+
+A file's `file_type` can be `eml`, `msg`, `mhtml` or `webarchive`, and its kind
+`email`. These were `other`, `txt` or `html`, and a client that doesn't know
+them can go on treating them as `other`.
+
+- GET /api/v1/c/{community_id}/collections added the new `eml` enum value to the `items/items/cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections added the new `mhtml` enum value to the `items/items/cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections added the new `msg` enum value to the `items/items/cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections added the new `webarchive` enum value to the `items/items/cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} added the new `eml` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} added the new `mhtml` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} added the new `msg` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} added the new `webarchive` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files added the new `email` enum value to the `items/items/kind` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files added the new `eml` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files added the new `mhtml` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files added the new `msg` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files added the new `webarchive` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files added the new `email` enum value to the `items/items/kind` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files added the new `eml` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files added the new `mhtml` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files added the new `msg` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files added the new `webarchive` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `email` enum value to the `kind` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `eml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `eml` enum value to the `file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `mhtml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `mhtml` enum value to the `file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `msg` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `msg` enum value to the `file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `webarchive` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `webarchive` enum value to the `file_type` response property for the response status `200`
+- GET /api/v1/me/files added the new `email` enum value to the `items/items/kind` response property for the response status `200`
+- GET /api/v1/me/files added the new `eml` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/me/files added the new `mhtml` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/me/files added the new `msg` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/me/files added the new `webarchive` enum value to the `items/items/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} added the new `eml` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} added the new `mhtml` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} added the new `msg` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} added the new `webarchive` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `email` enum value to the `kind` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `eml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `eml` enum value to the `file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `mhtml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `mhtml` enum value to the `file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `msg` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `msg` enum value to the `file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `webarchive` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `webarchive` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/collections added the new `eml` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/collections added the new `mhtml` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/collections added the new `msg` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/collections added the new `webarchive` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files added the new `eml` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files added the new `mhtml` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files added the new `msg` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files added the new `webarchive` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files added the new `email` enum value to the `kind` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `eml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `eml` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `mhtml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `mhtml` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `msg` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `msg` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `webarchive` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `webarchive` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `email` enum value to the `kind` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `eml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `eml` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `mhtml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `mhtml` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `msg` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `msg` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `webarchive` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `webarchive` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `email` enum value to the `kind` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `eml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `eml` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `mhtml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `mhtml` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `msg` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `msg` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `webarchive` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `webarchive` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `email` enum value to the `kind` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `eml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `eml` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `mhtml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `mhtml` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `msg` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `msg` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `webarchive` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `webarchive` enum value to the `file_type` response property for the response status `201`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `email` enum value to the `kind` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `eml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `eml` enum value to the `file_type` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `mhtml` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `mhtml` enum value to the `file_type` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `msg` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `msg` enum value to the `file_type` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `webarchive` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `webarchive` enum value to the `file_type` response property for the response status `200`
+
 ## After 0.85.0
 
 ### The activity feed has plug-ins' reports
