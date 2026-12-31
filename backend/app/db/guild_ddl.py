@@ -2364,8 +2364,7 @@ _TAGS_SECTION = """\
 -- tags_seen: RESTRICTIVE on SELECT. A tag is read by whoever reaches its
 --   place (the community: every member; an initiative: whoever reaches it),
 --   whatever it is on; the system engine, the community's admin and a live
---   content grant read every one. A guest's rows are narrower
---   (app.db.guest_access).
+--   content grant read every one.
 -- tags_placed: RESTRICTIVE on INSERT/UPDATE/DELETE: a tag is written in a
 --   place the writer reaches at write level.
 -- tr_tags_reshape: an UPDATE by anybody but whoever sets the tag's place up

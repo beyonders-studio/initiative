@@ -143,8 +143,7 @@ class TagValue(TypedValues, table=True):
     explicitly (the purge, a move out of the tag's initiative). The value is
     in the typed column the tag's type keeps it in, as a field's is; a tag
     with no type is ``value_boolean = true``. ``initiative_id`` is the
-    thing's initiative, kept with the row so that whether a guest sees any
-    thing a tag is on is asked of their own initiatives first.
+    thing's initiative, which a tag must reach to be on it.
     """
 
     __tablename__ = "tag_values"

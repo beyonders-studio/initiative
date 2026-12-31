@@ -71,7 +71,7 @@ async def test_a_guest_given_one_item_reaches_it_and_nothing_else_there(
     elsewhere = await create_tag(session, a.guild, initiative=a.initiative)
     await assign_tag(session, task, on_theirs, commit=True)
     await assign_tag(session, out_of_reach, elsewhere, commit=True)
-    seen_tag = on_theirs.id
+    seen_tags = {on_theirs.id, elsewhere.id}
     guest = await create_guest(session, a.guild)
     await create_resource_grant(session, a.project, user=guest)
     initiative_id, project_id, task_id, guest_id = (
@@ -88,7 +88,7 @@ async def test_a_guest_given_one_item_reaches_it_and_nothing_else_there(
     assert (await s.exec(text("SELECT current_user"))).scalar().endswith("_guest")
     assert await _ids(s, "SELECT id FROM projects") == {project_id}
     assert await _ids(s, "SELECT id FROM tasks") == {task_id}
-    assert await _ids(s, "SELECT id FROM tags") == {seen_tag}
+    assert await _ids(s, "SELECT id FROM tags") == seen_tags
     assert await _ids(s, "SELECT id FROM initiatives") == {initiative_id}
     assert await _ids(s, "SELECT user_id FROM initiative_members") == set()
     assert await _ids(s, "SELECT user_id FROM resource_grants") == {guest_id}
@@ -254,9 +254,10 @@ async def test_a_guest_in_an_initiative_reaches_it_as_its_members_do_and_no_othe
     ]
     for tag in tags:
         await assign_tag(session, unseen, tag, commit=True)
-    ours = tags[0].id
+    seen_tags = {tag.id for tag in tags}
     await create_resource_grant(session, shared, all_initiative_members=True)
     elsewhere = await create_initiative(session, a.guild, a.user)
+    await create_tag(session, a.guild, initiative=elsewhere)
     hidden = await create_project(session, elsewhere, a.user)
     await create_resource_grant(session, hidden, all_initiative_members=True)
     guest = await create_guest(session, a.guild)
@@ -269,9 +270,9 @@ async def test_a_guest_in_an_initiative_reaches_it_as_its_members_do_and_no_othe
     assert context.member_initiatives == (initiative_id,)
     assert await _ids(s, "SELECT id FROM projects") == {shared_id}
     assert await _ids(s, "SELECT id FROM initiatives") == {initiative_id}
-    # The initiative's own tag, though what it is on is out of reach, and not
-    # the community's that is only there.
-    assert await _ids(s, "SELECT id FROM tags") == {ours}
+    # The community's tags and the initiative's, though what they are on is out
+    # of reach, and no other initiative's.
+    assert await _ids(s, "SELECT id FROM tags") == seen_tags
     assert await _ids(s, "SELECT user_id FROM initiative_members") == {
         admin_id,
         guest_id,
