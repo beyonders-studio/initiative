@@ -48,7 +48,20 @@ vi.mock("@/hooks/useFiles", () => ({
   }),
 }));
 
+const printed = vi.hoisted(() => ({
+  canPrint: vi.fn(() => true),
+  printElement: vi.fn(async () => {}),
+  printMessage: vi.fn(async () => {}),
+  printPdf: vi.fn(async () => {}),
+  printPicture: vi.fn(async () => {}),
+  printText: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/printing", () => printed);
+vi.mock("@/lib/mascotToast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
 // Import after mocks are registered.
+import { toast } from "@/lib/mascotToast";
+
 import { UploadedFileViewer } from "./UploadedFileViewer";
 
 const buildVersion = (overrides: Partial<FileVersionRead>): FileVersionRead => ({
@@ -297,5 +310,141 @@ describe("UploadedFileViewer emails", () => {
     const frame = screen.getByTitle("hello.eml");
     expect(frame).toHaveAttribute("sandbox", "");
     expect(frame).toHaveAttribute("srcdoc", "<p>Hello</p>");
+  });
+});
+
+describe("UploadedFileViewer print", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    printed.canPrint.mockReturnValue(true);
+  });
+
+  const showing = (fileType: FileType, contentType: string, name: string) => {
+    mockVersions = [
+      buildVersion({
+        id: 2,
+        is_current: true,
+        file_type: fileType,
+        file_content_type: contentType,
+        original_filename: name,
+      }),
+    ];
+    return renderViewer({ fileType, contentType, originalFilename: name });
+  };
+  const print = () => userEvent.click(screen.getByRole("button", { name: "Print" }));
+
+  it("prints the version of a PDF it shows", async () => {
+    mockVersions = [
+      buildVersion({ id: 2, version_number: 2, is_current: true }),
+      buildVersion({ id: 1, version_number: 1, original_filename: "old.pdf" }),
+    ];
+    renderViewer({ versionId: 1 });
+    await print();
+    expect(printed.printPdf).toHaveBeenCalledWith("/dl/5/v/1?inline=1", "old.pdf");
+  });
+
+  it("prints a picture", async () => {
+    showing(FileType.png, "image/png", "map.png");
+    await print();
+    expect(printed.printPicture).toHaveBeenCalledWith("/dl/5/v/2?inline=1", "map.png");
+  });
+
+  it("prints an email with who sent it", async () => {
+    showing(FileType.eml, "message/rfc822", "minutes.eml");
+    await print();
+    expect(printed.printMessage).toHaveBeenCalledWith("<p>Hello</p>", "minutes.eml", {
+      subject: "Minutes",
+      facts: [["From", "ana@example.com"]],
+    });
+  });
+
+  it("holds a web page to what its frame may load", async () => {
+    const fetched = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("<img src='https://example.com/a.png'>"));
+    showing(FileType.html, "text/html", "page.html");
+    await print();
+    await waitFor(() => expect(printed.printMessage).toHaveBeenCalled());
+    const [html] = printed.printMessage.mock.calls[0] as unknown as [string];
+    expect(html).toMatch(/^<!doctype html><meta http-equiv="Content-Security-Policy"/);
+    expect(html).toContain("default-src 'none'");
+    fetched.mockRestore();
+  });
+
+  it("says so when a file can't be read, and prints nothing", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetched = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("no", { status: 404 }));
+    showing(FileType.txt, "text/plain", "notes.txt");
+    await print();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(printed.printText).not.toHaveBeenCalled();
+    fetched.mockRestore();
+    logged.mockRestore();
+  });
+
+  it("offers Print for a Markdown version only once that version is read", async () => {
+    mockVersions = [2, 1].map((id) =>
+      buildVersion({
+        id,
+        version_number: id,
+        is_current: id === 2,
+        file_type: FileType.md,
+        file_content_type: "text/markdown",
+        original_filename: "notes.md",
+      })
+    );
+    const answers: Record<string, (response: Response) => void> = {};
+    const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(
+      (url) =>
+        new Promise((resolve) => {
+          answers[String(url)] = resolve;
+        })
+    );
+    const viewer = (versionId: number) => (
+      <UploadedFileViewer
+        fileId={5}
+        communityId={7}
+        initiativeId={3}
+        fileUrl="/uploads/notes.md"
+        contentType="text/markdown"
+        originalFilename="notes.md"
+        fileType={FileType.md}
+        versionId={versionId}
+      />
+    );
+    const button = () => screen.queryByRole("button", { name: "Print" });
+
+    const { rerender } = renderWithProviders(viewer(2));
+    expect(button()).not.toBeInTheDocument();
+    rerender(viewer(1));
+    // The version left behind answers last, and isn't taken for this one.
+    answers["/dl/5/v/1?inline=1"](new Response("older words"));
+    expect(await screen.findByText("older words")).toBeInTheDocument();
+    answers["/dl/5/v/2?inline=1"](new Response("newer words"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByText("older words")).toBeInTheDocument();
+    expect(button()).toBeInTheDocument();
+
+    // Going back shows nothing of the older one while it is read, nor an error's
+    // body once that fails.
+    rerender(viewer(2));
+    expect(screen.queryByText("older words")).not.toBeInTheDocument();
+    expect(button()).not.toBeInTheDocument();
+    answers["/dl/5/v/2?inline=1"](new Response("not found", { status: 404 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(screen.queryByText("not found")).not.toBeInTheDocument();
+    expect(button()).not.toBeInTheDocument();
+    fetched.mockRestore();
+  });
+
+  it("offers nothing for a file the page can't draw, or where nothing prints", () => {
+    const { unmount } = showing(FileType.zip, "application/zip", "all.zip");
+    expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
+    unmount();
+    printed.canPrint.mockReturnValue(false);
+    showing(FileType.pdf, "application/pdf", "doc.pdf");
+    expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
   });
 });

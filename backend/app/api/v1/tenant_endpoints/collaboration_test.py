@@ -52,6 +52,7 @@ from app.testing import (
     get_auth_token,
     refusal_body,
     route_as,
+    route_session_to_guild,
     switch_tools,
 )
 
@@ -279,6 +280,67 @@ async def test_a_handover_merges_into_the_room_and_saves_both_views(
         await session.exec(select(WikiPage).where(WikiPage.id == page.id))
     ).one()
     assert _text_of(saved_page.yjs_state or b"") == "a page written offline"
+
+
+async def test_a_handover_is_stored_at_once_while_people_are_editing(
+    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
+) -> None:
+    """Edits a live room already has, and ones it has not, are in the row by
+    the time a handover answers, rather than at the next sweep. One that adds
+    nothing stores what the room owed and is nobody's edit."""
+    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    doc = await create_file(
+        session, owner.initiative, owner.user, content=_lexical("at first")
+    )
+    kind = SearchEntityType.file.value
+    await route_session_to_guild(session, owner.guild.id)
+    room = await collaboration_manager.get_or_create_room(
+        owner.guild.id, kind, doc.id, session
+    )
+    monkeypatch.setattr(type(room), "connection_count", lambda self: 1)
+
+    async def words() -> str:
+        saved = (
+            await session.exec(
+                select(File)
+                .where(File.id == doc.id)
+                .options(undefer(File.content))
+                .execution_options(populate_existing=True)
+            )
+        ).one()
+        return _words(saved.content)
+
+    async def hand_over(tab: Doc) -> None:
+        response = await client.post(
+            _file_url(owner.guild.id, doc.id),
+            json=_handover(tab),
+            headers=owner.headers,
+        )
+        assert response.status_code == 204, response.text
+
+    try:
+        # Somebody else's edit, which the socket brought and no sweep has saved.
+        tab = Doc()
+        tab.apply_update(await editor_engine.bootstrap(_lexical("sent live")))
+        room.apply_update(tab.get_update(), user_id=None)
+        assert room.is_dirty
+        assert "sent live" not in await words()
+
+        await hand_over(tab)
+        assert "sent live" in await words()
+        assert not room.is_dirty
+        assert room.writers == set()
+
+        revision = room.snapshot()[0]
+        await hand_over(tab)
+        assert room.snapshot()[0] == revision
+
+        tab.apply_update(await editor_engine.bootstrap(_lexical("not sent yet")))
+        await hand_over(tab)
+        assert "not sent yet" in await words()
+        assert room.writers == {owner.user.id}
+    finally:
+        collaboration_manager._rooms.pop((owner.guild.id, kind, doc.id), None)
 
 
 async def test_a_refused_handover_leaves_the_next_one_the_saved_file(

@@ -4,6 +4,7 @@
     "as": "Exportar como",
     "preparing": "Exportando…",
     "queued": "Exportación iniciada: la descarga comenzará cuando esté lista.",
+    "queuedToPrint": "Preparando tu documento: la ventana de impresión se abrirá cuando esté listo.",
     "success": "Exportación descargada.",
     "failed": "La exportación falló. Inténtalo de nuevo o reduce el filtro.",
     "error": "No se pudo exportar. Inténtalo de nuevo.",

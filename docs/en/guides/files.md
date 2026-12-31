@@ -86,6 +86,13 @@ Everything else says it can't be previewed and offers a download.
 
 - **Download** saves the file to your device. Anyone who can see the file can download it.
 - **Open in new tab** opens it in the browser on its own.
+- **Print** prints the file by itself, in the version you're looking at. It's there for PDFs, pictures, plain text, Markdown, saved emails and web pages.
+
+## Print a document or a whiteboard
+
+In a document, select **File** › **Print**. It prints as its PDF does, with the paper and margins from its [**Layout** tab](editor.md#set-up-the-page-for-printing). Above a whiteboard, select **Print**, and the whole drawing fits on one page. Both are for whoever can [export the file](#download-a-copy-in-another-format).
+
+The phone apps can't print. Open the file in your phone's browser instead. To print a spreadsheet, export it as **Excel (XLSX)** and print it from there.
 
 ## Keep earlier versions of an upload
 

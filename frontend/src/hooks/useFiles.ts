@@ -289,10 +289,14 @@ export const useFileConversion = (fileId: number, options?: QueryOpts<FileConver
 
 /** What a version of a saved email or web page shows. A version never changes,
  *  so it is read once. */
-export const useFilePreview = (fileId: number, versionId: number) => {
+export const useFilePreview = (
+  fileId: number,
+  versionId: number,
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
   const communityId = useActiveCommunityId();
   return useReadFilePreview(communityId, fileId, versionId, {
-    query: { staleTime: Number.POSITIVE_INFINITY, retry: false },
+    query: { enabled, staleTime: Number.POSITIVE_INFINITY, retry: false },
   });
 };
 

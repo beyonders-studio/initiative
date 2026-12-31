@@ -51,6 +51,12 @@ export async function normalizeBlobError(err: unknown): Promise<unknown> {
   return err;
 }
 
+/** A finished export job's artifact, as its response. */
+export const fetchExportArtifact = (communityId: number, jobId: number) =>
+  apiClient.get<Blob>(`/c/${communityId}/exports/jobs/${jobId}/download`, {
+    responseType: "blob",
+  });
+
 /** Fetch a finished export job's artifact and hand it to the browser as a
  * download. Shared by the export button and `openNotification` — the loose
  * ``t`` shape (same as NotificationBell's helpers) admits any caller's bound
@@ -63,9 +69,7 @@ export async function downloadExportArtifact(
   format: string | null = "pdf"
 ): Promise<void> {
   try {
-    const res = await apiClient.get<Blob>(`/c/${communityId}/exports/jobs/${jobId}/download`, {
-      responseType: "blob",
-    });
+    const res = await fetchExportArtifact(communityId, jobId);
     const serverName = filenameFromDisposition(res.headers["content-disposition"]);
     downloadBlob(res.data, serverName ?? `${source}-${jobId}.${format ?? "pdf"}`);
     toast.success(t("exports:export.success"));

@@ -1,9 +1,20 @@
+import type { TFunction } from "i18next";
 import { Loader2, Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import type { FilePreviewRead } from "@/api/generated/initiativeAPI.schemas";
 import { useFilePreview } from "@/hooks/useFiles";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { formatDateTime } from "@/ui/lib/formatDate";
+
+/** Who an email is from and to, and when it was sent: the lines above it. */
+export const messageFacts = (data: FilePreviewRead, t: TFunction<"files">) =>
+  [
+    [t("viewer.from"), data.sender],
+    [t("viewer.to"), data.to],
+    [t("viewer.cc"), data.cc],
+    [t("viewer.sent"), data.sent_at ? formatDateTime(data.sent_at) : null],
+  ].filter((fact): fact is [string, string] => Boolean(fact[1]));
 
 /** What a saved email or web page shows. The page is whatever the file says,
  *  so its frame runs no scripts, and the page itself names what it may load:
@@ -39,12 +50,7 @@ export const MessagePreview = ({
     );
   }
 
-  const facts = [
-    [t("viewer.from"), data.sender],
-    [t("viewer.to"), data.to],
-    [t("viewer.cc"), data.cc],
-    [t("viewer.sent"), data.sent_at ? formatDateTime(data.sent_at) : null],
-  ].filter(([, value]) => value);
+  const facts = messageFacts(data, t);
   const attachments = data.attachments ?? [];
 
   return (

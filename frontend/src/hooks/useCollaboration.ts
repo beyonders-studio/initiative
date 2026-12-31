@@ -80,6 +80,10 @@ export interface UseCollaborationResult {
   /** Start the connection over with a fresh retry budget — what to call when
    *  the network is back and the socket should stop waiting out its backoff. */
   resume: () => void;
+  /** Have the server store the body as this tab holds it, now rather than at
+   *  its next save: what to wait for before reading the stored body, as an
+   *  export does. Rejects when it could not. */
+  save: () => Promise<void>;
 }
 
 export function useCollaboration({
@@ -379,6 +383,15 @@ export function useCollaboration({
     };
   }, [handOver]);
 
+  const save = useCallback(async () => {
+    const provider = providerRef.current;
+    const path = handoverPathRef.current;
+    if (!provider || !path) return;
+    const { update, stateVector } = provider.editsSinceJoin();
+    await apiClient.post(path, { update: toBase64(update) });
+    provider.handedOver(stateVector);
+  }, []);
+
   const resume = useCallback(() => {
     providerRef.current?.resume();
   }, []);
@@ -402,6 +415,7 @@ export function useCollaboration({
       isCollaborating,
       isReady,
       resume,
+      save,
     }),
     [
       providerFactory,
@@ -413,6 +427,7 @@ export function useCollaboration({
       isCollaborating,
       isReady,
       resume,
+      save,
     ]
   );
 }

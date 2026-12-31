@@ -70,6 +70,7 @@ import { FileThemeProvider } from "@/ui/theme";
 import { FileCollections } from "./FileCollections";
 import { FileFeaturedImage } from "./FileFeaturedImage";
 import { useLightOrDark } from "./LightOrDark";
+import { usePrintFile } from "./usePrintFile";
 
 export const FilePage = () => {
   const { t } = useTranslation(["files", "properties", "common", "editor"]);
@@ -99,6 +100,8 @@ export const FilePage = () => {
   const [collaborationEnabled, setCollaborationEnabled] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const isAutosaveRef = useRef(false);
+  // Called once the save in flight has settled.
+  const saveWaitersRef = useRef<(() => void)[]>([]);
 
   // Network status for offline detection
   const { isOnline } = useNetworkStatus();
@@ -290,9 +293,6 @@ export const FilePage = () => {
         : undefined,
     uploads: file && isStoredFileType(file.file_type) ? { canDelete: file.can.delete } : undefined,
   });
-  // A report draws the widgets on screen, which in a live room are ahead of
-  // the cached file.
-  const exportAs = useExportAsMenu(Tool.file, file && { ...file, content: contentForSave });
   const theme = useThemeMenu(Tool.file, file);
   const lightOrDark = useLightOrDark(communityId, fileId ?? 0);
   const saveFile = useUpdateFile(fileId ?? 0, {
@@ -322,6 +322,7 @@ export const FilePage = () => {
     },
     onSettled: () => {
       isAutosaveRef.current = false;
+      for (const settled of saveWaitersRef.current.splice(0)) settled();
     },
   });
 
@@ -551,6 +552,33 @@ export const FilePage = () => {
     [canEditFile, saveFile, title, featuredImageUrl, contentForSave, collaboration.isCollaborating]
   );
 
+  // Stores what the page shows, for a print or an export made from the server's copy. A room
+  // stores its own body, and the rest goes by PATCH, as every save splits it.
+  const saveForExport = async () => {
+    if (!canEditFile) return;
+    if (saveFile.isPending) {
+      await new Promise<void>((resolve) => {
+        saveWaitersRef.current.push(resolve);
+      });
+    }
+    const inRoom = joinsRoom && collaboration.hasSynced;
+    if (inRoom ? nameIsDirty : isDirty) {
+      isAutosaveRef.current = true;
+      await saveFile.mutateAsync({
+        name: title?.trim(),
+        ...(inRoom ? null : { content: contentForSave }),
+        featured_image_url: featuredImageUrl,
+      });
+    }
+    if (inRoom) await collaboration.save();
+  };
+  // A report draws the widgets on screen, which in a live room are ahead of
+  // the cached file.
+  const exportAs = useExportAsMenu(Tool.file, file && { ...file, content: contentForSave }, {
+    save: saveForExport,
+  });
+  const print = usePrintFile(file && { ...file, content: contentForSave }, saveForExport);
+
   const setFeaturedImage = useCallback(
     (url: string | null) => {
       setFeaturedImageUrl(url);
@@ -639,7 +667,6 @@ export const FilePage = () => {
       onClick={() => setIsFullscreen((value) => !value)}
       aria-label={fullscreenLabel}
       title={fullscreenLabel}
-      className={cn(!menus && !Actions && "ml-auto")}
     >
       <FullscreenIcon className="h-4 w-4" />
       {menus ? null : fullscreenLabel}
@@ -651,7 +678,7 @@ export const FilePage = () => {
   // Full screen is at its end too, where it is one press both ways.
   const pageMenus = menus
     ? {
-        file: [exportAs, history.item],
+        file: [print.item, exportAs, history.item],
         show: prose ? (
           <DropdownMenuCheckboxItem checked={outline.isOpen} onCheckedChange={outline.setIsOpen}>
             <ListTree className="size-4" />
@@ -765,7 +792,9 @@ export const FilePage = () => {
           <ToolItemPageMenu
             tool={Tool.file}
             item={{ ...file, content: contentForSave }}
+            own={print.item}
             history={history.item}
+            save={saveForExport}
           />
         }
         properties={<ToolProperties tool={ContentKind.file} entity={file} readOnly={!editing} />}
@@ -853,7 +882,10 @@ export const FilePage = () => {
                   <div className="flex flex-wrap items-center gap-2">
                     {collaborationStatus}
                     {Actions ? <Actions file={file} /> : null}
-                    {fullscreenButton}
+                    <div className={cn("flex items-center gap-2", !Actions && "ml-auto")}>
+                      {print.button}
+                      {fullscreenButton}
+                    </div>
                   </div>
                 )}
                 <div className={cn("flex min-w-0 gap-4", isFullscreen && "min-h-0 flex-1")}>

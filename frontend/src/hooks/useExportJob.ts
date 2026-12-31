@@ -8,6 +8,7 @@ import { downloadBlob } from "@/lib/csv";
 import { getErrorMessage } from "@/lib/errorMessage";
 import {
   downloadExportArtifact,
+  fetchExportArtifact,
   filenameFromDisposition,
   normalizeBlobError,
 } from "@/lib/exportDownload";
@@ -42,12 +43,15 @@ export interface UseExportJobOptions {
    * + toast). Every instance still WRITES the key on 202, so a job started
    * anywhere is resumed by the adopting instance on the next mount. */
   resumePending?: boolean;
+  /** Takes the finished file in place of the download, as printing does, and
+   * says for itself how that went. Its job is not kept to resume later. */
+  deliver?: (file: Blob) => Promise<void>;
 }
 
 /** The engine's request → 200-inline-download | 202-poll-then-download flow,
  * shared by ExportButton and the export wizard. Toasts (queued / success /
  * failed) live here so every surface reports identically. */
-export function useExportJob({ resumePending = false }: UseExportJobOptions = {}) {
+export function useExportJob({ resumePending = false, deliver }: UseExportJobOptions = {}) {
   const { t } = useTranslation("exports");
   const communityId = useActiveCommunityId();
   const [requesting, setRequesting] = useState(false);
@@ -67,6 +71,9 @@ export function useExportJob({ resumePending = false }: UseExportJobOptions = {}
   // Job ids already handled — a terminal status must fire exactly once even
   // though polling re-renders keep delivering it.
   const handledJobs = useRef(new Set<number>());
+  // The latest one, so a new function each render doesn't rerun the effect.
+  const deliverRef = useRef(deliver);
+  deliverRef.current = deliver;
 
   const jobQuery = useGetDataJob(communityId, jobId ?? 0, {
     query: {
@@ -102,6 +109,15 @@ export function useExportJob({ resumePending = false }: UseExportJobOptions = {}
       return;
     }
     setOutcome("done");
+    if (deliverRef.current) {
+      const hand = deliverRef.current;
+      fetchExportArtifact(communityId, jobId)
+        .then((res) => hand(res.data))
+        .catch(async (err) =>
+          toast.error(getErrorMessage(await normalizeBlobError(err), "exports:export.error"))
+        );
+      return;
+    }
     void downloadExportArtifact(
       communityId,
       jobId,
@@ -133,7 +149,11 @@ export function useExportJob({ resumePending = false }: UseExportJobOptions = {}
         responseType: "blob",
         validateStatus: (s) => s === 200 || s === 202,
       });
-      if (res.status === 200) {
+      if (res.status === 200 && deliver) {
+        await deliver(res.data);
+        setOutcome("done");
+        setInline(true);
+      } else if (res.status === 200) {
         // Prefer the server-chosen name (Content-Disposition): a file
         // passthrough keeps an extension the client can't know, and bundles
         // arrive as .zip regardless of the chosen format.
@@ -145,8 +165,8 @@ export function useExportJob({ resumePending = false }: UseExportJobOptions = {}
       } else {
         const queued = JSON.parse(await res.data.text()) as { id: number };
         setJobId(queued.id);
-        setItem(pendingKey(communityId), String(queued.id));
-        toast.success(t("export.queued"));
+        if (!deliver) setItem(pendingKey(communityId), String(queued.id));
+        toast.success(t(deliver ? "export.queuedToPrint" : "export.queued"));
       }
     } catch (err) {
       setOutcome("failed");

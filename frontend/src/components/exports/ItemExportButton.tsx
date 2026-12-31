@@ -144,12 +144,13 @@ const downloadNames = (tool: string, name: string, formats: ExportFormatOption[]
  * once, with nothing to choose on the way, and a document's report draws its
  * widgets as the page shows them. The page calls it, and outlives its menus,
  * so an export that takes a while still arrives. `page` is the wiki's page it
- * is for, which exports on its own in the formats a wiki is read in.
+ * is for, which exports on its own in the formats a wiki is read in. `save`
+ * stores what the page holds first, on a page edited in place.
  */
 export function useExportAsMenu(
   tool: string,
   item: ExportableItem | undefined,
-  page?: ExportablePage
+  { page, save }: { page?: ExportablePage; save?: () => Promise<void> } = {}
 ): ReactNode {
   const { t } = useTranslation("exports");
   // A page alone is a document to read, with no importable file of its own.
@@ -165,6 +166,7 @@ export function useExportAsMenu(
     filters: page && { page: { id: page.id } },
     filenameStem: stem,
     pictures: useWidgetPictures(tool, item, page),
+    save,
   });
   if (!item?.can.export || named.length === 0) return null;
 

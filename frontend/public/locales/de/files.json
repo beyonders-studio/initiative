@@ -342,6 +342,8 @@
     "nothingLoaded": "Links und Skripte sind deaktiviert, und Bilder aus dem Internet werden nicht geladen.",
     "openNewTab": "In neuem Tab öffnen",
     "download": "Herunterladen",
+    "print": "Drucken",
+    "printError": "Diese Datei konnte nicht gedruckt werden. Lade sie stattdessen herunter.",
     "pageCount_one": "{{count}} Seite",
     "pageCount_other": "{{count}} Seiten",
     "loading": "Wird geladen…",

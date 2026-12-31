@@ -14,6 +14,10 @@ const provider = {
   onError: vi.fn(),
   connect: vi.fn(),
   unsentEdits: vi.fn((): { update: Uint8Array; stateVector: Uint8Array } | null => null),
+  editsSinceJoin: vi.fn(() => ({
+    update: new Uint8Array([1, 2]),
+    stateVector: new Uint8Array([3]),
+  })),
   handedOver: vi.fn(),
   destroy: vi.fn(() => calls.push("destroy")),
 };
@@ -72,6 +76,21 @@ describe("useCollaboration", () => {
     expect(calls).toEqual(["destroy"]);
     await Promise.resolve();
     expect(provider.handedOver).toHaveBeenCalled();
+  });
+
+  it("has the server store what this tab holds, with the socket open", async () => {
+    const post = vi.spyOn(apiClient, "post").mockResolvedValue({});
+    const { result } = renderHook(() => useCollaboration({ socketPath: "files/7/collaborate" }));
+    act(() => {
+      result.current.providerFactory?.("7", new Map());
+    });
+    await result.current.save();
+    expect(post).toHaveBeenCalledWith("/c/1/collaboration/files/7/collaborate", {
+      update: "AQI=",
+    });
+
+    post.mockRejectedValueOnce(new Error("offline"));
+    await expect(result.current.save()).rejects.toThrow("offline");
   });
 
   it("hands over as the page is hidden, not only when it unmounts", () => {

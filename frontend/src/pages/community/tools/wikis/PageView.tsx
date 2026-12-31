@@ -10,6 +10,7 @@ import {
   SearchEntityType,
   Tool,
   WikiPageKind,
+  type WikiPageUpdate,
   WikiReadingWidth,
 } from "@/api/generated/initiativeAPI.schemas";
 import { summarizeWikiPage } from "@/api/generated/wikis/wikis";
@@ -119,9 +120,19 @@ export const PageView = () => {
   const latestBody = useRef<{ pageId: number; state: SerializedEditorState } | null>(null);
   const wikiQuery = useWiki(validIds ? wikiId : null);
   const pageQuery = useWikiPage(validIds ? pageId : null);
-  // `mutate` is referentially stable, so effects can depend on it without
+  // `mutateAsync` is referentially stable, so effects can depend on it without
   // re-running every render the way the mutation object would make them.
-  const { mutate: savePage } = useUpdateWikiPage(wikiId ?? 0, pageId ?? 0);
+  const { mutateAsync: sendPage } = useUpdateWikiPage(wikiId ?? 0, pageId ?? 0);
+  // Settles once every save sent so far has: what an export waits for.
+  const savesInFlight = useRef<Promise<unknown>>(Promise.resolve());
+  const savePage = useCallback(
+    (changes: WikiPageUpdate) => {
+      const sent = sendPage(changes);
+      savesInFlight.current = Promise.allSettled([savesInFlight.current, sent]);
+      return sent;
+    },
+    [sendPage]
+  );
   // A version put back, which its history's sheet says it was.
   const restorePage = useUpdateWikiPage(wikiId ?? 0, pageId ?? 0);
 
@@ -198,7 +209,7 @@ export const PageView = () => {
       if (!canWrite || !pending || pending.pageId !== pageId) return;
       if (!next || next === current || next === sentTitle.current) return;
       sentTitle.current = next;
-      savePage({ title: next });
+      savePage({ title: next }).catch(() => {});
     },
     [canWrite, pageId, pageQuery.data?.title, savePage]
   );
@@ -264,7 +275,7 @@ export const PageView = () => {
       // Words left over from the page before are not this page's words, and
       // the page they were written into has been rebuilt behind us.
       if (body.pageId !== pageId || isCollaborating) return;
-      savePage({ content: { ...body.state } });
+      savePage({ content: { ...body.state } }).catch(() => {});
     }, 2000);
     return () => clearTimeout(timer);
   }, [bodyRevision, pageId, savePage, isCollaborating]);
@@ -286,14 +297,45 @@ export const PageView = () => {
   const pageTags =
     useHeldItem(tagSaves[ContentKind.wiki_page], page?.id ?? 0, tagHolder).tags ?? [];
   const theme = useThemeMenu(Tool.wiki, wiki);
+  // Stores the name and body as they are here now, before the server exports
+  // its own copy: neither pause is waited out, and a room stores its own body.
+  const saveForExport = async () => {
+    if (!canWrite) return;
+    await savesInFlight.current;
+    const inRoom = isEditing && collaboration.hasSynced;
+    const changes: WikiPageUpdate = {};
+    const name = draftTitle.trim();
+    if (name && name !== (page?.title ?? "") && name !== sentTitle.current) {
+      sentTitle.current = name;
+      changes.title = name;
+    }
+    const unsent = pendingBody.current;
+    if (unsent?.pageId === pageId && !inRoom) {
+      pendingBody.current = null;
+      changes.content = { ...unsent.state };
+    }
+    if (Object.keys(changes).length > 0) {
+      try {
+        await savePage(changes);
+      } catch (error) {
+        // Still to be sent, unless something newer has been written.
+        if (changes.content) pendingBody.current ??= unsent;
+        if (changes.title) sentTitle.current = null;
+        throw error;
+      }
+    }
+    if (inRoom) await collaboration.save();
+  };
   // A report draws the widgets on screen, which in a live room are ahead of
   // the cached page; each change renders, so the newest body is read here.
   const written = latestBody.current;
-  const exportAs = useExportAsMenu(
-    Tool.wiki,
-    wiki,
-    page && { ...page, content: written?.pageId === page.id ? written.state : page.content }
-  );
+  const exportAs = useExportAsMenu(Tool.wiki, wiki, {
+    page: page && {
+      ...page,
+      content: written?.pageId === page.id ? written.state : page.content,
+    },
+    save: saveForExport,
+  });
   const copyPage = useCopyWikiPage(wikiId ?? 0);
   const history = useVersionHistoryMenu({
     kind: ContentKind.wiki_page,
@@ -361,7 +403,7 @@ export const PageView = () => {
     if (!unsent || unsent.pageId !== pageId) return;
     pendingBody.current = null;
     if (isCollaborating) return;
-    savePage({ content: { ...unsent.state } });
+    savePage({ content: { ...unsent.state } }).catch(() => {});
   }, [isEditing, validIds, pageId, isCollaborating, savePage]);
 
   // What the editor is handed, and a token that changes with it.
@@ -496,7 +538,10 @@ export const PageView = () => {
           }
           isDraft={page?.is_draft ?? false}
           onPublish={() =>
-            savePage({ is_draft: false }, { onSuccess: () => toast.success(t("page.published")) })
+            savePage({ is_draft: false }).then(
+              () => toast.success(t("page.published")),
+              () => {}
+            )
           }
           onOpenComments={() => setCommentsOpen(true)}
           onToggleConnections={() => {

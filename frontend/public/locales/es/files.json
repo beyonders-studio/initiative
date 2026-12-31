@@ -342,6 +342,8 @@
     "nothingLoaded": "Los enlaces y scripts están desactivados y las imágenes de internet no se cargan.",
     "openNewTab": "Abrir en nueva pestaña",
     "download": "Descargar",
+    "print": "Imprimir",
+    "printError": "No se pudo imprimir este archivo. Prueba a descargarlo.",
     "pageCount_one": "{{count}} página",
     "pageCount_other": "{{count}} páginas",
     "loading": "Cargando…",

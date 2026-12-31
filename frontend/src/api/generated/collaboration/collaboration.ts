@@ -20,7 +20,7 @@ import type { ErrorType, BodyType } from "../../mutator";
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
- * Merge edits a tab made while its socket was closed into the file.
+ * Merge the edits a tab holds into the file, and save it.
  * @summary Hand over file edits
  */
 export const handOverFileEdits = (
@@ -114,7 +114,7 @@ export const useHandOverFileEdits = <TError = ErrorType<Problem>, TContext = unk
   return useMutation(getHandOverFileEditsMutationOptions(options), queryClient);
 };
 /**
- * Merge edits a tab made while its socket was closed into the page.
+ * Merge the edits a tab holds into the page, and save it.
  * @summary Hand over wiki page edits
  */
 export const handOverWikiPageEdits = (
