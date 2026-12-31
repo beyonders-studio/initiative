@@ -91,6 +91,7 @@ async def test_where_billing_sets_plans_the_operators_one_change_is_a_suspension
             {"auth_options": ["providers"]},
             {"branding_enabled": False},
             {"support_enabled": False},
+            {"audit_export_enabled": True},
         ):
             resp = await client.patch(patch, json=body, headers=operator.headers)
             assert resp.status_code == 409, (body, resp.text)

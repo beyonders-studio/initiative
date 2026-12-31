@@ -171,17 +171,21 @@ export function startOfLocalDay(offsetDays = 0): string {
   return date.toISOString();
 }
 
-function dueConditions(due: DueToken): (FilterCondition | FilterGroup)[] {
+/** Where a day starts, by its distance from today: the reader's own days, or,
+ *  on the server, the days of whoever it reads for. */
+export type StartOfDay = (offsetDays: number) => string;
+
+function dueConditions(due: DueToken, startOfDay: StartOfDay): (FilterCondition | FilterGroup)[] {
   const between = (fromDays: number, toDays: number): FilterGroup => ({
     logic: "and",
     conditions: [
-      { field: "due_date", op: "gte", value: startOfLocalDay(fromDays) },
-      { field: "due_date", op: "lt", value: startOfLocalDay(toDays) },
+      { field: "due_date", op: "gte", value: startOfDay(fromDays) },
+      { field: "due_date", op: "lt", value: startOfDay(toDays) },
     ],
   });
   switch (due) {
     case "overdue":
-      return [{ field: "due_date", op: "lt", value: startOfLocalDay(0) }];
+      return [{ field: "due_date", op: "lt", value: startOfDay(0) }];
     case "today":
       return [between(0, 1)];
     case "7_days":
@@ -254,7 +258,10 @@ function statusConditions(spec: TaskFilterSpec): (FilterCondition | FilterGroup)
 
 /** The spec's conditions without the project they're scoped to: an export
  *  applies them to each project it carries. */
-export function taskSpecConditions(spec: TaskFilterSpec): (FilterCondition | FilterGroup)[] {
+export function taskSpecConditions(
+  spec: TaskFilterSpec,
+  startOfDay: StartOfDay = startOfLocalDay
+): (FilterCondition | FilterGroup)[] {
   return [
     ...statusConditions(spec),
     ...(spec.type_ids.length > 0
@@ -278,7 +285,7 @@ export function taskSpecConditions(spec: TaskFilterSpec): (FilterCondition | Fil
       op: entry.op as FilterCondition["op"],
       value: { field: entry.field, value: entry.value },
     })),
-    ...(spec.due ? dueConditions(spec.due) : []),
+    ...(spec.due ? dueConditions(spec.due, startOfDay) : []),
   ];
 }
 
@@ -308,13 +315,14 @@ const scopeCondition = (scope: TaskScope): FilterCondition | FilterLinked => {
 /** Compile a spec into the endpoint's `conditions`, inside its scope. */
 export function buildTaskConditions(
   spec: TaskFilterSpec,
-  scope: TaskScope
+  scope: TaskScope,
+  startOfDay?: StartOfDay
 ): (FilterCondition | FilterGroup | FilterLinked)[] {
   // A task from another project has that project's statuses, so a project's
   // own pick out the ones it shows by the column each is in, not here.
   const asked =
     "partOfProjectId" in scope ? { ...spec, status_ids: [], status_categories: [] } : spec;
-  return [scopeCondition(scope), ...taskSpecConditions(asked)];
+  return [scopeCondition(scope), ...taskSpecConditions(asked, startOfDay)];
 }
 
 /**
@@ -327,10 +335,11 @@ export function buildTaskConditions(
 export function buildTaskListParams(
   spec: TaskFilterSpec,
   scope: TaskScope,
-  page: { page: number; page_size: number } = { page: 1, page_size: 0 }
+  page: { page: number; page_size: number } = { page: 1, page_size: 0 },
+  startOfDay?: StartOfDay
 ): ListTasksParams {
   return {
-    conditions: buildTaskConditions(spec, scope),
+    conditions: buildTaskConditions(spec, scope, startOfDay),
     ...(page.page_size === 0 ? { page_size: 0 } : page),
     ...(spec.include_archived && { include_archived: true }),
   };

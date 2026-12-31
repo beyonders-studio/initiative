@@ -124,6 +124,7 @@ nav = [
     "en/running-a-server/receiving-email.md",
     "en/running-a-server/push-notifications.md",
     "en/running-a-server/object-storage.md",
+    "en/running-a-server/audit-log-export.md",
     "en/running-a-server/plugins.md",
     "en/running-a-server/publishing-listings.md",
     "en/running-a-server/platform-roles.md",

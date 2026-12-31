@@ -62,15 +62,16 @@ DATABASE_URL=postgresql+asyncpg://initiative:<password>@db:5432/initiative
 
 The compose file builds it from `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`, so you don't type it. Percent-encode any special characters in a password you put in a URL by hand.
 
-At every start, Initiative uses that connection to create four logins of its own, closes it, and serves every request on those. Each login can do only its own job, which is how [How your data is kept separate](../security/how-your-data-is-kept-separate.md) is held by the database itself.
+At every start, Initiative uses that connection to create five logins of its own, closes it, and serves every request on those. Each login can do only its own job, which is how [How your data is kept separate](../security/how-your-data-is-kept-separate.md) is held by the database itself.
 
-??? techspec "The four logins"
+??? techspec "The five logins"
     | Login | Used for |
     |---|---|
     | `app_provisioner` | Migrations and creating each community's tables. It owns the app's objects and isn't a superuser. |
     | `app_user` | Every request. Row-level security applies to it. |
     | `app_admin` | Background jobs and start-up seeding. |
     | `app_backup` | The [daily dump](backups-and-updates.md#the-database). It reads every table and writes none. |
+    | `app_audit_exporter` | The [audit log export](audit-log-export.md), where you run it. |
 
     Each password is derived from `SECRET_KEY` and set again on every start, so [changing `SECRET_KEY`](configuration.md#changing-the-secret-key) changes them too with nothing else to do.
 
@@ -86,9 +87,10 @@ A connection pooler with its own user list, a managed PostgreSQL service, or a D
 | `DATABASE_URL_APP` | `app_user` | Yes |
 | `DATABASE_URL_ADMIN` | `app_admin` | Yes |
 | `DATABASE_URL_BACKUP` | `app_backup` | No |
+| `DATABASE_URL_AUDIT_EXPORT` | `app_audit_exporter` | No |
 | `DATABASE_URL_BOOTSTRAP` | The database owner | No |
 
-`DATABASE_URL_APP` and `DATABASE_URL_ADMIN` go together; setting one without the other stops the start with a message saying so. `DATABASE_URL_BACKUP` and `DATABASE_URL_BOOTSTRAP` are allowed only beside them. Without `DATABASE_URL_BACKUP` there's no daily dump, and your backups are yours to run.
+`DATABASE_URL_APP` and `DATABASE_URL_ADMIN` go together; setting one without the other stops the start with a message saying so. `DATABASE_URL_BACKUP`, `DATABASE_URL_AUDIT_EXPORT` and `DATABASE_URL_BOOTSTRAP` are allowed only beside them. Without `DATABASE_URL_BACKUP` there's no daily dump, and your backups are yours to run.
 
 With `DATABASE_URL_BOOTSTRAP`, Initiative creates or updates the logins at every start, with the passwords in their URLs. `app_backup` is made `LOGIN INHERIT BYPASSRLS`, a member of PostgreSQL's `pg_read_all_data`, and allowed to call `set_config`, which `pg_dump` calls as it connects. An owner that may not grant `pg_read_all_data` leaves the start to carry on, and the daily dump's notice then carries PostgreSQL's error. Without it, Initiative checks that they exist and have what they need, and stops with the SQL to run if they don't. To print that SQL in advance and run it as the owner:
 

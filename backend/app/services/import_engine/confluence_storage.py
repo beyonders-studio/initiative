@@ -1601,7 +1601,7 @@ def _embed(url: str) -> dict[str, Any] | None:
             "videoID": match.group(1),
         }
     if match := _TWEET.match(url):
-        return {"type": "tweet", "version": 1, "format": "", "tweetID": match.group(1)}
+        return {"type": "tweet", "version": 1, "format": "", "id": match.group(1)}
     return None
 
 

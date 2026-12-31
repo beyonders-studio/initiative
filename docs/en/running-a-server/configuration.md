@@ -258,7 +258,7 @@ Leave it off unless you want that. [API keys & integrations](../account/api-keys
 | `METRICS_TOKEN` | Text; `openssl rand -hex 32` makes one | Unset | The bearer token Prometheus presents at `/api/v1/metrics`. Unset or blank, that route answers 404. |
 | `FARO_COLLECTOR_URL` | A path starting with `/`, or an `http://` or `https://` URL | Unset | Where browsers that agreed to analytics send page views, errors and Web Vitals. Anything else stops the start. |
 
-[Logs](#logs), [Monitoring with Prometheus](#monitoring-with-prometheus) and [Measuring the app in the browser](#measuring-the-app-in-the-browser) have what each one produces.
+`AUDIT_EXPORT_ENABLED` has [its own page](audit-log-export.md). [Logs](#logs), [Monitoring with Prometheus](#monitoring-with-prometheus) and [Measuring the app in the browser](#measuring-the-app-in-the-browser) have what each one produces.
 
 ## Read on the first start only
 
@@ -532,7 +532,7 @@ Every line is one recorded action:
 | `context` | The `request_id`, and on lines about signing in or arriving through a grant, the network address and what the browser or app called itself |
 | `detail` | Numbers, switches and choices about the action. Free text is named, never copied. |
 
-A filter on `event_type` makes an alert. `LOG_LEVEL` has no say over any of it.
+A filter on `event_type` makes an alert. `LOG_LEVEL` has no say over any of it. A community's superadmins can get the entries about it with the [audit log export](audit-log-export.md).
 
 Somebody reaching a community they don't belong to does it through a grant, for support or break-glass access, and while a grant is live every request made under it is a line of its own: the route, the method, the answer and which grant allowed it. Live editing isn't a request, so the first change somebody makes to a document or wiki page under a grant gets a line naming which one. See [Platform roles](platform-roles.md).
 

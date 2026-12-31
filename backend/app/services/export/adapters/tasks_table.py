@@ -114,6 +114,16 @@ TASK_EXPORT_FIELDS: dict[str, tuple[str, Callable[[TaskListRead, str], Any]] | N
             else ""
         ),
     ),
+    # A task table's columns too, though no layout field has their ids.
+    "subtasks": (
+        "subtasks",
+        lambda t, loc: (
+            f"{t.subtask_progress.completed}/{t.subtask_progress.total}"
+            if t.subtask_progress
+            else ""
+        ),
+    ),
+    "parent": ("parent", lambda t, loc: t.parent.title if t.parent else ""),
     TaskFieldId.priority: (
         "priority",
         lambda t, loc: et(f"priority.{t.priority.value}", loc),

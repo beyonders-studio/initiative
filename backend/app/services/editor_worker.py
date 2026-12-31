@@ -32,6 +32,8 @@ A request is one of:
 - ``{"op": "widget_tables", "tables": [...], "locale": <language tag>,
   "zone": <IANA zone>}``, answered ``{"tables": [...]}``: each table widget's
   answer drawn as the page draws it, its cells as text.
+- ``{"op": "task_embeds", "embeds": [...], "days": [...]}``, answered
+  ``{"embeds": [...]}``: what each task embed asks the task list for.
 
 ``bootstrap``, ``render`` and ``apply`` with ``"sheet": true`` do the same for
 a spreadsheet: its Yjs state and its saved content (``render`` answers
@@ -153,6 +155,15 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                         json.dumps(
                             {key: request[key] for key in ("tables", "locale", "zone")}
                         ),
+                    )
+                )
+            }
+        if request["op"] == "task_embeds":
+            return {
+                "embeds": json.loads(
+                    engine.call(
+                        "serverEditor.taskEmbeds",
+                        json.dumps({key: request[key] for key in ("embeds", "days")}),
                     )
                 )
             }

@@ -356,7 +356,7 @@ def test_links_to_a_heading_and_embeds():
         + widget("javascript:alert(1)")
     )
     tweet, video, linked = result.content["root"]["children"]
-    assert (tweet["type"], tweet["tweetID"]) == ("tweet", "20")
+    assert (tweet["type"], tweet["id"]) == ("tweet", "20")
     assert video["videoID"] == "dQw4w9WgXcQ"
     assert linked["children"][0]["url"] == "https://example.com/map"
     assert result.dropped == {"widget": 1}

@@ -35,7 +35,8 @@ def test_the_logins_come_from_the_connection_urls(monkeypatch):
     will not let anyone demote."""
     from pydantic_settings import SettingsConfigDict
 
-    from app.core.config import Settings, derive_database_password, settings
+    from app.core.config import Settings, settings
+    from app.core.key_derivation import derive_database_password
     from app.db import bootstrap
 
     provisioner, app_login, system = login_roles()

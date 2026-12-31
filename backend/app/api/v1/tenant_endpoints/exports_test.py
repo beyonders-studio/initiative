@@ -10,6 +10,7 @@ guild schema.
 import hashlib
 import io
 import json
+import re
 import struct
 import zipfile
 import zlib
@@ -84,6 +85,7 @@ from app.testing.factories import (
     create_task,
     create_tool_entity,
     create_upload,
+    create_user,
     create_wiki,
     create_wiki_page,
     enable_all_tools,
@@ -1483,6 +1485,119 @@ async def test_a_documents_widgets_export_as_the_pictures_its_exporter_took(
     )
     envelope = json.loads(_assert_export(resp, "json"))
     assert envelope["content"] == notes.content
+
+    # A summary of something in an initiative that keeps its content in.
+    elsewhere = await create_initiative(session, a.guild, a.user, name="Elsewhere")
+    await enable_all_tools(session, elsewhere)
+    project = await create_project(session, elsewhere, a.user)
+    task = await create_task(session, project, title="Bake")
+    node = widget("w1", "Overview")
+    node["widget"]["binding"] = {"source": "item", "ref": f"task:{task.id}"}
+    about = await create_file(
+        session,
+        a.initiative,
+        a.user,
+        name="About",
+        content={"root": {"type": "root", "children": [node]}},
+    )
+    for keeps in (False, True):
+        elsewhere.keep_content_in = keeps
+        session.add(elsewhere)
+        await session.commit()
+        resp = await _export(
+            client, a, "file", ids=[about.id], format="docx", filters=filters
+        )
+        drawn = docx.Document(io.BytesIO(resp.content))
+        assert len(drawn.inline_shapes) == (0 if keeps else 1)
+
+
+async def test_a_documents_task_embeds_export_as_the_tasks_its_exporter_reads(
+    client: AsyncClient, acting_user, session, monkeypatch
+):
+    """An open embed is written as its list, its table or its count of the
+    tasks the exporting person can open, from a file and a whole wiki, and a
+    folded one as its name; so is one of an initiative that keeps its content
+    in. An export past the row bound is refused."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    await enable_all_tools(session, a.initiative)
+    project = await create_project(session, a.initiative, a.user)
+    hidden = await create_project(
+        session, a.initiative, await create_user(session), name="Hidden"
+    )
+    urgent = {"priorities": ["urgent"]}
+    for title in ("Bake", "Ship"):
+        await create_task(session, project, title=title, priority=TaskPriority.urgent)
+    await create_task(session, project, title="Later")
+    await create_task(session, hidden, title="Secret", priority=TaskPriority.urgent)
+
+    def embed(name: str, mode: str, **more) -> dict:
+        display = {"mode": mode, **more.pop("display", {})}
+        return {
+            "type": "reference-embed",
+            "entityType": "task",
+            "entityId": 0,
+            "text": name,
+            "display": display,
+            "query": {
+                "initiative_id": a.initiative.id,
+                "project_id": None,
+                "filters": urgent,
+                "sort": [{"field": "title", "dir": "asc"}],
+            },
+            **more,
+        }
+
+    body = {
+        "root": {
+            "type": "root",
+            "children": [
+                embed("Listed", "list"),
+                embed(
+                    "Tabled",
+                    "table",
+                    display={"columns": ["title", "priority", "subtasks", "parent"]},
+                ),
+                embed("Counted", "count"),
+                embed("Folded", "list", collapsed=True),
+                embed("Listed again", "list"),
+            ],
+        }
+    }
+    file = await create_file(session, a.initiative, a.user, name="Plan", content=body)
+    wiki = await create_wiki(session, a.initiative, a.user, name="Handbook")
+    await create_wiki_page(session, wiki, a.user, title="Plan", content=body)
+
+    alone = _assert_export(
+        await _export(client, a, "file", ids=[file.id], format="md"), "md"
+    )
+    whole = _zip(await _export(client, a, "wiki", ids=[wiki.id], format="md"))
+    for text in (alone, whole.read(whole.namelist()[0]).decode("utf-8")):
+        assert re.search(r"> \*\*Listed\*\*\n>\n> - Bake .+\n> - Ship ", text)
+        assert re.search(
+            r"> \*\*Tabled\*\*\n>\n> \| Task \| Priority \| Subtasks \| Part of \|\n> .+\n> \| Bake \| Urgent \|",
+            text,
+        )
+        assert "> **Counted**\n>\n> **2**" in text
+        assert "> Folded" in text
+        assert "Later" not in text and "Secret" not in text
+
+    with monkeypatch.context() as patched:
+        # Two rows each for two lists alike and a table.
+        patched.setattr(export_limits, "EXPORT_MAX_ROWS", 5)
+        resp = await _export(client, a, "file", ids=[file.id], format="md")
+    assert resp.status_code == 400
+
+    # Its tasks stay in: an embed elsewhere of them prints its name.
+    elsewhere = await create_initiative(session, a.guild, a.user, name="Elsewhere")
+    await enable_all_tools(session, elsewhere)
+    copy = await create_file(session, elsewhere, a.user, name="Copy", content=body)
+    a.initiative.keep_content_in = True
+    session.add(a.initiative)
+    await session.commit()
+    text = _assert_export(
+        await _export(client, a, "file", ids=[copy.id], format="md"), "md"
+    )
+    assert "> Listed" in text and "Bake" not in text
 
 
 async def test_a_documents_table_widgets_export_as_tables_of_what_its_exporter_reads(

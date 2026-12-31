@@ -6,6 +6,7 @@ import { ImportWizard } from "@/components/imports/ImportWizard";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/ui/button";
 
+import { AuditExportCard } from "./AuditExportCard";
 import { CommunityExportCard } from "./CommunityExportCard";
 import { DataJobsTable } from "./DataJobsTable";
 
@@ -19,6 +20,7 @@ export const DataPage = () => {
   return (
     <div className="space-y-6">
       <CommunityExportCard />
+      <AuditExportCard />
       <SettingsSection
         title={t("imports:dataTab.importTitle")}
         description={t("imports:dataTab.importDescription")}

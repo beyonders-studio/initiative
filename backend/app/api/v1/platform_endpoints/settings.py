@@ -1056,6 +1056,7 @@ def _plan_fields(plan: rules.Values) -> dict[str, Any]:
         "branding_enabled": plan["branding"],
         "support_enabled": plan["help_requests"],
         "email_enabled": plan["email"],
+        "audit_export_enabled": plan["audit_export"],
         "ai_connections_open": plan[SURFACE_AI_CONNECTIONS],
         "plugins_open": plan[SURFACE_PLUGINS],
         "custom_roles_open": plan[SURFACE_CUSTOM_ROLES],
@@ -1119,6 +1120,7 @@ def _guild_storage_read(
         branding_enabled=plan["branding"],
         support_enabled=plan["help_requests"],
         email_enabled=plan["email"],
+        audit_export_enabled=plan["audit_export"],
         ai_connections_open=plan[SURFACE_AI_CONNECTIONS],
         plugins_open=plan[SURFACE_PLUGINS],
         custom_roles_open=plan[SURFACE_CUSTOM_ROLES],
@@ -1306,6 +1308,7 @@ async def update_platform_community_storage(
         or payload.branding_enabled is not None
         or payload.support_enabled is not None
         or payload.email_enabled is not None
+        or payload.audit_export_enabled is not None
         or payload.ai_connections_open is not None
         or payload.plugins_open is not None
         or payload.custom_roles_open is not None
@@ -1337,6 +1340,7 @@ async def update_platform_community_storage(
             branding_enabled=payload.branding_enabled,
             support_enabled=payload.support_enabled,
             email_enabled=payload.email_enabled,
+            audit_export_enabled=payload.audit_export_enabled,
             ai_connections_open=payload.ai_connections_open,
             plugins_open=payload.plugins_open,
             custom_roles_open=payload.custom_roles_open,

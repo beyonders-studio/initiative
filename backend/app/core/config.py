@@ -1,5 +1,3 @@
-import hashlib
-import hmac
 import json
 import logging
 import re
@@ -23,6 +21,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 from starlette.requests import Request
+
+from app.core.key_derivation import derive_database_password
 
 # App identity/shape — deliberately constants, not settings: the SPA, the
 # docs-CSP route, and the OpenAPI export all assume this prefix, so making it
@@ -86,6 +86,11 @@ CSP_EMBED_FRAME_ORIGINS = [
     "https://airtable.com",
     "https://platform.twitter.com",
     "https://embed.reddit.com",
+    # Office: its viewer, OneDrive's embed links and any SharePoint site.
+    "https://view.officeapps.live.com",
+    "https://1drv.ms",
+    "https://onedrive.live.com",
+    "https://*.sharepoint.com",
 ]
 
 
@@ -353,18 +358,6 @@ DATABASE_LOGINS: tuple[tuple[str, str], ...] = (
     ("DATABASE_URL_BACKUP", "app_backup"),
     ("DATABASE_URL_AUDIT_EXPORT", "app_audit_exporter"),
 )
-
-
-def derive_database_password(secret_key: str, role: str) -> str:
-    """The password a derived login is given: one per role, from SECRET_KEY.
-
-    The bootstrap sets it on every start, so it follows SECRET_KEY through a
-    rotation without anything else to change.
-    """
-    return hmac.new(
-        secret_key.encode(), b"database-login:" + role.encode(), hashlib.sha256
-    ).hexdigest()
-
 
 #: This checkout's root, the directory above backend/.
 CHECKOUT = Path(__file__).resolve().parents[3]

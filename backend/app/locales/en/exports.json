@@ -40,6 +40,7 @@
   },
   "fallback": {
     "untitled": "(untitled)",
+    "untitledWidget": "Untitled widget",
     "formerMember": "Former member"
   },
   "fields": {
@@ -60,6 +61,8 @@
     "title": "Task",
     "description": "Description",
     "checklist": "Checklist",
+    "subtasks": "Subtasks",
+    "parent": "Part of",
     "comments": "Comments",
     "blockers": "Blocked by",
     "approvals": "Approval",

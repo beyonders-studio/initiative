@@ -677,5 +677,34 @@
       "title": "Te lo han enviado",
       "body": "<strong>{{sender}}</strong> te ha enviado algo a lo que puedes pedir acceso: «{{note}}»"
     }
+  },
+  "auditExport": {
+    "ready": {
+      "subject": "Tu exportación del registro de auditoría está lista",
+      "body": "La exportación del registro de auditoría de {{community}} está lista. Inicia sesión con tu cuenta para descargarla. El enlace funciona hasta el {{expires}} UTC.",
+      "button": "Abrir la exportación"
+    },
+    "failed": {
+      "subject": "Tu exportación del registro de auditoría no terminó",
+      "body": "No se pudo crear la exportación del registro de auditoría de {{community}}. Vuelve a pedirla en los ajustes de la comunidad."
+    },
+    "refused": {
+      "subject": "Tu exportación del registro de auditoría no se creó",
+      "body": "La exportación del registro de auditoría de {{community}} no se creó. Tu rol de superadministrador y tu dirección de correo deben tener al menos 3 días, y el plan de la comunidad debe incluir la exportación."
+    },
+    "made": {
+      "subject": "Se exportó el registro de auditoría de {{community}}",
+      "body": "{{who}} exportó el registro de auditoría de {{community}}, del {{starts}} al {{ends}} UTC. Si no lo esperabas, revisa quiénes son los superadministradores de tu comunidad."
+    },
+    "page": {
+      "title": "Exportación del registro de auditoría",
+      "ready": "El registro de auditoría de {{community}}. Puedes descargarlo hasta el {{expires}} UTC.",
+      "download": "Descargar",
+      "signIn": "Inicia sesión como la persona que pidió esta exportación para descargarla.",
+      "signInButton": "Iniciar sesión",
+      "refused": "Esta exportación es de otra cuenta, o ya no eres superadministrador de la comunidad. Su enlace sigue funcionando para quien la pidió.",
+      "gone": "Esta exportación ya no está disponible. Puedes pedir otra en los ajustes de tu comunidad.",
+      "home": "Abrir Initiative"
+    }
   }
 }

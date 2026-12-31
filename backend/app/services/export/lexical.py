@@ -11,7 +11,8 @@ Degradation contract: any unknown node with ``text`` renders as text (this
 covers mentions, references, hashtags, emojis, keywords — all TextNode
 subclasses); unknown containers recurse into their children; embeds
 (YouTube/Tweet) degrade to a link; a reference embed (``![[ ]]``) to a note
-callout holding its name; a widget to the picture of it the exporting person
+callout holding its name, and an open one of a task filter the tasks it was
+read with under it; a widget to the picture of it the exporting person
 took, the width of the text, or its title; anything else is dropped silently. A new editor node can
 never break an export, it just exports as its text.
 
@@ -31,6 +32,7 @@ from __future__ import annotations
 import html
 import io
 import itertools
+import json
 import math
 import re
 import zipfile
@@ -182,6 +184,8 @@ def blocks_from_editor_state(
     theme: Theme | None = None,
     pictures: dict[str, str] | None = None,
     tables: dict[str, dict[str, Any]] | None = None,
+    tasks: dict[str, list[dict]] | None = None,
+    locale: str | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
@@ -190,9 +194,12 @@ def blocks_from_editor_state(
     ``theme`` is the document's, for text and cells set in one of its colors
     or fonts; without one, those are left out. ``pictures`` holds, by widget
     id, the address of each widget's picture, and ``tables`` each table
-    widget as ``editor_engine.widget_tables`` draws it.
+    widget as ``editor_engine.widget_tables`` draws it. ``tasks`` holds the
+    blocks each open task embed shows, by its key in ``task_embeds``. An embed
+    or a widget with no name of its own is given one in ``locale``; without
+    one, it has none.
     """
-    parser = _Parser(guild_id, theme, pictures or {}, tables or {})
+    parser = _Parser(guild_id, theme, pictures or {}, tables or {}, tasks or {}, locale)
     root = (content or {}).get("root") or {}
     children = root.get("children") or []
     for node in children:
@@ -226,6 +233,25 @@ def blocks_from_editor_state(
                 count += 1
             block["count"] = count
     return blocks, list(parser.assets.values())
+
+
+def _embed_key(node: dict) -> str | None:
+    """What an open embed of tasks shows, so two alike are read once; ``None``
+    for a folded one or one of a single thing. A count has nothing to fold."""
+    if node.get("type") != "reference-embed":
+        return None
+    if not isinstance(node.get("query"), dict):
+        return None
+    display = node.get("display")
+    counts = isinstance(display, dict) and display.get("mode") == "count"
+    if node.get("collapsed") is True and not counts:
+        return None
+    return json.dumps([node["query"], node.get("display")], sort_keys=True)
+
+
+def task_embeds(content: dict) -> list[tuple[str, dict]]:
+    """The open embeds of tasks in an editor state, each after its key."""
+    return [(key, node) for node in _dicts(content) if (key := _embed_key(node))]
 
 
 def _widget_table(table: dict[str, Any]) -> list[dict]:
@@ -279,6 +305,32 @@ def _list_lines(block: dict, depth: int = 0) -> Iterator[tuple[dict, list[dict]]
             yield from _list_lines(nested, depth + 1)
 
 
+def _block_lines(blocks: list[dict]) -> Iterator[tuple[dict, list[dict]]]:
+    """What an embed or a widget in a table cell shows as paragraphs, each its
+    own format and its runs: a cell holds no blocks, so a list is a line for
+    each item, a table one for each row, and a picture stays in its line."""
+    for block in blocks:
+        btype = block["type"]
+        if btype == "callout":
+            yield from _block_lines(block["blocks"])
+        elif btype == "list":
+            yield from _list_lines(block)
+        elif btype == "table":
+            for index, row in enumerate(block["rows"]):
+                runs: list[dict] = []
+                for cell in row:
+                    if runs:
+                        runs.append({"text": " · "})
+                    runs.extend(
+                        {**run, "bold": True} if index == 0 else run for run in cell
+                    )
+                yield {}, runs
+        elif btype == "image":
+            yield {}, [{"picture": block}]
+        else:
+            yield {}, block["runs"]
+
+
 class _Parser:
     def __init__(
         self,
@@ -286,11 +338,15 @@ class _Parser:
         theme: Theme | None,
         pictures: dict[str, str],
         tables: dict[str, dict[str, Any]],
+        tasks: dict[str, list[dict]],
+        locale: str | None,
     ) -> None:
         self.guild_id = guild_id
         self.theme = theme
         self.pictures = pictures
         self.tables = tables
+        self.tasks = tasks
+        self.locale = locale
         self.colors = theme.colors.model_dump() if theme else {}
         self.fonts = theme.fonts.model_dump() if theme else {}
         self.blocks: list[dict] = []
@@ -540,14 +596,17 @@ class _Parser:
                 )
             )
         elif ntype == "reference-embed":
-            # A thing shown in full. The export cannot read it live, so it keeps
-            # the panel and the name the page had for it.
+            # A thing shown in full keeps the panel and the name the page had
+            # for it; an open one of a task filter, the tasks under its name.
             self.flush_paragraph()
             name = str(node.get("text") or "")
-            if name:
-                self.blocks.append(
-                    _callout("note", [{"type": "paragraph", "runs": [{"text": name}]}])
-                )
+            if not name and isinstance(node.get("query"), dict):
+                name = self.unnamed("title.tasks")
+            shown = self.tasks.get(_embed_key(node) or "", [])
+            run = {"text": name, **({"bold": True} if shown else {})}
+            named = [{"type": "paragraph", "runs": [run]}] if name else []
+            if named or shown:
+                self.blocks.append(_callout("note", [*named, *shown]))
         elif ntype == "layout-container":
             self.flush_paragraph()
             items = [c for c in children if c.get("type") == "layout-item"]
@@ -626,8 +685,10 @@ class _Parser:
                 block := self.image_block({"src": picture, "altText": title}, fill=True)
             ):
                 self.blocks.append(block)
-            else:
-                self.blocks.extend(named)
+            elif title := title or self.unnamed("fallback.untitledWidget"):
+                self.blocks.append(
+                    {"type": "paragraph", "runs": [{"text": title, "bold": True}]}
+                )
         elif ntype in ("youtube", "tweet"):
             url = _embed_url(node)
             if url:
@@ -639,11 +700,24 @@ class _Parser:
             # its children still export.
             self.walk_children(children)
 
+    def unnamed(self, key: str) -> str:
+        """What the page calls an embed or a widget nobody named."""
+        from app.services.export.i18n import et
+
+        return et(key, self.locale) if self.locale else ""
+
     def nested(self, children: list, *, inline: bool = False) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits. ``inline`` keeps
         a picture in the line it is in rather than on one of its own."""
-        inner = _Parser(self.guild_id, self.theme, self.pictures, self.tables)
+        inner = _Parser(
+            self.guild_id,
+            self.theme,
+            self.pictures,
+            self.tables,
+            self.tasks,
+            self.locale,
+        )
         inner.inline = inline or self.inline
         inner.assets = self.assets
         inner.walk_children(children)
@@ -799,9 +873,16 @@ class _Parser:
 
     def cell_lines(self, node: dict) -> Iterator[tuple[dict, list[dict]]]:
         """A block in a table cell as paragraphs, each its own format and its
-        runs: a list is one for each item, after the item's marker."""
-        if node.get("type") == "list":
+        runs: a list is one for each item, after the item's marker, and an
+        embed or a widget what it shows, a line at a time."""
+        ntype = node.get("type")
+        if ntype == "list":
             yield from _list_lines(self.list_block(node, cell=True))
+        elif ntype in ("reference-embed", "widget", "youtube", "tweet"):
+            yield from _block_lines(self.nested([node]))
+        elif ntype in ("callout", "layout-container", "layout-item"):
+            for child in node.get("children") or []:
+                yield from self.cell_lines(child)
         else:
             yield (
                 {**_spacing(node), **_align(node)},
@@ -1244,8 +1325,9 @@ def _code_text(children: list) -> str:
 def _embed_url(node: dict) -> str | None:
     if node.get("type") == "youtube" and node.get("videoID"):
         return f"https://www.youtube.com/watch?v={node['videoID']}"
-    if node.get("type") == "tweet" and node.get("tweetID"):
-        return f"https://x.com/i/status/{node['tweetID']}"
+    # A Confluence import before 0.87 kept a post's id as ``tweetID``.
+    if node.get("type") == "tweet" and (post := node.get("id") or node.get("tweetID")):
+        return f"https://x.com/i/status/{post}"
     return None
 
 

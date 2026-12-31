@@ -677,5 +677,34 @@
       "title": "Envoyé pour vous",
       "body": "<strong>{{sender}}</strong> vous a envoyé quelque chose dont vous pouvez demander l’accès: « {{note}} »"
     }
+  },
+  "auditExport": {
+    "ready": {
+      "subject": "Votre export du journal d'audit est prêt",
+      "body": "L'export du journal d'audit de {{community}} est prêt. Connectez-vous avec votre compte pour le télécharger. Le lien fonctionne jusqu'au {{expires}} UTC.",
+      "button": "Ouvrir l'export"
+    },
+    "failed": {
+      "subject": "Votre export du journal d'audit n'a pas abouti",
+      "body": "L'export du journal d'audit de {{community}} n'a pas pu être créé. Demandez-le à nouveau dans les paramètres de la communauté."
+    },
+    "refused": {
+      "subject": "Votre export du journal d'audit n'a pas été créé",
+      "body": "L'export du journal d'audit de {{community}} n'a pas été créé. Votre rôle de superadmin et votre adresse e-mail doivent dater d'au moins 3 jours, et le forfait de la communauté doit comprendre l'export."
+    },
+    "made": {
+      "subject": "Le journal d'audit de {{community}} a été exporté",
+      "body": "{{who}} a exporté le journal d'audit de {{community}}, du {{starts}} au {{ends}} UTC. Si vous ne vous y attendiez pas, vérifiez qui sont les superadmins de votre communauté."
+    },
+    "page": {
+      "title": "Export du journal d'audit",
+      "ready": "Le journal d'audit de {{community}}. Vous pouvez le télécharger jusqu'au {{expires}} UTC.",
+      "download": "Télécharger",
+      "signIn": "Connectez-vous en tant que personne ayant demandé cet export pour le télécharger.",
+      "signInButton": "Se connecter",
+      "refused": "Cet export appartient à un autre compte, ou vous n'êtes plus superadmin de la communauté. Son lien fonctionne toujours pour la personne qui l'a demandé.",
+      "gone": "Cet export n'est plus disponible. Vous pouvez en demander un autre dans les paramètres de votre communauté.",
+      "home": "Ouvrir Initiative"
+    }
   }
 }
