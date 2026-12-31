@@ -2751,7 +2751,7 @@ def render_docx(
         elif btype == "shape":
             add_shape(block)
         elif btype == "image":
-            add_picture(spaced(story.add_paragraph(), block), block, text_width)
+            add_picture(story.add_paragraph(), block, text_width)
         else:  # paragraph
             add_runs(spaced(story.add_paragraph(), block), block.get("runs") or [])
 
@@ -2829,21 +2829,32 @@ def render_docx(
             if "group" in wrap:
                 groups.setdefault(wrap["group"], []).append((anchor, wrap))
             at_edge = wrap["mode"] in ("left", "right")
-            following = blocks[index + 1] if index + 1 < len(blocks) else {}
-            # On a line of its own, it is over the words it goes with; two
-            # with one paragraph would be over each other.
+            waits = not at_edge or top.get("count")
             if wrap["mode"] == "topAndBottom":
-                waits = following.get("type") in (
-                    "paragraph",
-                    "heading",
-                ) and following.get("runs")
-                over = (top.get("spacing") or {}).get("before")
+                following = blocks[index + 1] if index + 1 < len(blocks) else {}
+                own = top.get("spacing") or {}
                 spacing = following.get("spacing") or {}
-                if waits and over and spacing.get("before") == 0:
-                    # Its paragraph's space goes over them both.
-                    following["spacing"] = {**spacing, "before": over}
-            else:
-                waits = not at_edge or top.get("count")
+                # Over the words that go on under it in its paragraph
+                # (`_join`), whose space before goes over them both.
+                waits = (
+                    following.get("runs")
+                    and own.get("after") == 0
+                    and spacing.get("before") == 0
+                )
+                if waits:
+                    following["spacing"] = {
+                        key: value
+                        for key, value in {
+                            **spacing,
+                            "before": own.get("before"),
+                        }.items()
+                        if value is not None
+                    }
+                else:
+                    # Else it keeps its paragraph and its space, the empty line
+                    # there next to nothing.
+                    alone = spaced(Paragraph(added[-1], story), top).paragraph_format
+                    alone.line_spacing = Pt(1)
             if waits:
                 waiting = added[-1]
             if at_edge:

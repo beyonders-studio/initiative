@@ -1973,7 +1973,12 @@ def test_a_picture_on_its_own_line_goes_to_word_and_back():
                     _wrapped("b", last),
                 ],
             },
-            {"type": "code", "children": [_text("next")]},
+            {
+                "type": "paragraph",
+                "$": {"spaceBefore": 30, "spaceAfter": 40},
+                "children": [_wrapped("c", among)],
+            },
+            {"type": "paragraph", "children": [_text("next")]},
         ]
     )
     blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
@@ -1983,7 +1988,8 @@ def test_a_picture_on_its_own_line_goes_to_word_and_back():
         ("image", {"before": 0, "after": 0}),
         ("paragraph", {"before": 0, "after": 0}),
         ("image", {"before": 0, "after": 6}),
-        ("code", None),
+        ("image", {"before": 30, "after": 40}),
+        ("paragraph", None),
     ]
 
     out = render_docx(
@@ -1995,7 +2001,14 @@ def test_a_picture_on_its_own_line_goes_to_word_and_back():
         for p in body.iter(qn("w:p"))
         if p.find(f".//{qn('wp:wrapTopAndBottom')}") is not None
     ]
-    assert held == ["under", ""]
+    # With no words under it in its paragraph, it keeps that, and its space.
+    assert held == ["under", "", ""]
+    alone = [p for p in docx.Document(io.BytesIO(out)).paragraphs if not p.text]
+    assert [
+        (round(f.space_before.pt / 11 * 16), round(f.space_after.pt / 11 * 16))
+        for f in (p.paragraph_format for p in alone)
+    ] == [(0, 6), (30, 40)]
+    assert {p.paragraph_format.line_spacing.pt for p in alone} == {1}
 
     read = read_document(FileType.docx, out).xhtml
     tags = re.findall(r"<ac:image [^>]*>", read)
@@ -2005,6 +2018,7 @@ def test_a_picture_on_its_own_line_goes_to_word_and_back():
     ] == [
         {"x": 48, "dist-t": 8, "dist-r": 16, "dist-b": 24, "dist-l": 16},
         {"x": 588, "dist-t": 0, "dist-r": 16, "dist-b": 16, "dist-l": 16},
+        {"x": 48, "dist-t": 8, "dist-r": 16, "dist-b": 24, "dist-l": 16},
     ]
 
 
