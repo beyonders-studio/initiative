@@ -242,6 +242,18 @@ class CollaborationRoom:
             self.writers.add(user_id)
             self.editors.add(user_id)
 
+    def merge(self, update: bytes, user_id: int) -> bool:
+        """Apply an update that may hold only what this room already has.
+        Returns whether it added anything: one that did not is nobody's edit."""
+        before = self.get_state()
+        self.doc.apply_update(update)
+        if self.get_state() == before:
+            return False
+        self._revision += 1
+        self.writers.add(user_id)
+        self.editors.add(user_id)
+        return True
+
     async def rendering(self) -> dict | None:
         """What this body reads as now, rendered from its live document."""
         assert self.body is not None

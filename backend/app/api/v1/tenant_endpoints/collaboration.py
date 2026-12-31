@@ -3,7 +3,8 @@ Live editing of a collaborative body (a file, a wiki page).
 
 The socket carries the Yjs sync protocol, updates and awareness; entry and
 continuous re-authorization are ``app.api.content_socket``'s. The POST beside
-each socket hands over edits a tab made while its socket was closed.
+each socket hands over the edits a tab holds and saves the body: as a tab leaves
+with its socket closed, and before a tab prints what it shows.
 """
 
 # NOT ``from __future__ import annotations``: the handlers are built per kind
@@ -324,12 +325,14 @@ async def _hand_over(
     resource_id: int,
     handover: CollaborationHandover,
 ) -> None:
-    """Hand a leaving tab's unsent edits to the body's room.
+    """Hand a tab's edits to the body's room, and save it.
 
     Called as a page unloads with its socket already gone, so what the tab did
-    offline is not lost with it. The edits go through the room — merged into
-    whatever the room holds, live or loaded for the purpose — and are saved the
-    way the room always saves, with the content rendered from the merged state.
+    offline is not lost with it, and by an open tab about to read the stored
+    body (printing it), whose edits may be in no room this process holds. The
+    edits go through the room — merged into whatever the room holds, live or
+    loaded for the purpose — and are saved the way the room always saves, with
+    the content rendered from the merged state, by the time this answers.
 
     Authenticates as every other write does (the session cookie on web, the
     Authorization header on native), and is admitted exactly as the socket is,
@@ -351,22 +354,26 @@ async def _hand_over(
     room.hold()
     try:
         try:
-            room.apply_update(handover.update, user_id=user.id)
+            added = room.merge(handover.update, user.id)
         except Exception:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=FileMessages.COLLABORATION_UPDATE_INVALID,
             ) from None
-        sockets.emit_bytes(
-            resource_room(guild_id, spec.resource_type, resource_id),
-            bytes([MSG_UPDATE]) + handover.update,
-        )
-        record_privileged_edit(
-            guild_id=guild_id,
-            resource_type=spec.resource_type,
-            resource_id=resource_id,
-            actor_user_id=user.id,
-        )
+        if added:
+            sockets.emit_bytes(
+                resource_room(guild_id, spec.resource_type, resource_id),
+                bytes([MSG_UPDATE]) + handover.update,
+            )
+            record_privileged_edit(
+                guild_id=guild_id,
+                resource_type=spec.resource_type,
+                resource_id=resource_id,
+                actor_user_id=user.id,
+            )
+        # A room people are in is otherwise saved by the next sweep.
+        if room.is_dirty and room.connection_count() > 0:
+            await collaboration_manager.save(room)
     finally:
         room.release()
         if room.is_empty():
@@ -433,9 +440,7 @@ def _mount(spec: CollaborativeResource) -> None:
                 404: [KindMessages.NOT_FOUND],
             }
         ),
-        description=(
-            f"Merge edits a tab made while its socket was closed into the {name}."
-        ),
+        description=(f"Merge the edits a tab holds into the {name}, and save it."),
     )
 
 
