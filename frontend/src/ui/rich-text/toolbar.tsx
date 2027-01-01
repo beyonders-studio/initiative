@@ -90,7 +90,7 @@ const $linking = (): Linking => ({
 
 /** Where a link goes, asked under the toolbar. */
 function LinkForm({ linking, onDone }: { linking: Linking; onDone: () => void }) {
-  const { t } = useTranslation("editor");
+  const { t } = useTranslation(["editor", "ui"]);
   const [editor] = useLexicalComposerContext();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
