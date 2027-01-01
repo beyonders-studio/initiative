@@ -142,19 +142,20 @@ describe("a page does not point at itself", () => {
 });
 
 describe("the Insert tab on a phone", () => {
-  it("holds the pickers, chips, embeds and widgets in one menu", async () => {
+  it("holds links, chips, embeds and widgets in one menu", async () => {
     server.use(communityHttp.get("/search/suggest", () => HttpResponse.json({ items: [] })));
     renderPage(() => <Harness toolbar />);
     editor = await drawnEditor();
     await userEvent.click(await screen.findByRole("tab", { name: "Insert" }));
     await userEvent.click(screen.getByRole("button", { name: "Add from Initiative" }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Mention someone",
-      "Link an item",
-      "Status",
+      "Smart link",
       "Smart chip",
       "Embed",
       "Widget",
     ]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Smart link" }));
+    expect(await screen.findByRole("menuitem", { name: "Mention someone" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Link an item" })).toBeInTheDocument();
   });
 });

@@ -15,6 +15,7 @@ import {
   pictureActions,
   useInsertMenu,
   useLinkActions,
+  useSmartLinkAction,
 } from "@/components/editor/host-actions";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import {
@@ -149,7 +150,8 @@ export function Editor({
     : undefined;
   const linkActions = useLinkActions(initiativeId, subject ?? null);
   const writes = supportsEntityMentions && !readOnly;
-  const insertMenu = useInsertMenu(writes && initiativeId !== null);
+  const insertMenu = useInsertMenu();
+  const smartLink = useSmartLinkAction();
 
   return (
     // Outside the composer on purpose: embeds render as Lexical decorators,
@@ -230,7 +232,11 @@ export function Editor({
               : []),
             ...(aiWriting ? [ContinueWritingPickerPlugin(t)] : []),
           ]}
-          insertActions={writes ? insertActions(t, initiativeId) : []}
+          insertActions={
+            writes
+              ? [...(initiativeId === null ? [] : [smartLink]), ...insertActions(t, initiativeId)]
+              : []
+          }
           insertMenu={insertMenu}
           pictureActions={readOnly ? [] : pictureActions(t, initiativeId)}
           linkActions={writes ? linkActions : []}

@@ -42,6 +42,24 @@ const SAMPLE_TONES: Partial<Record<SmartChipKind, SmartChipTone>> = {
   [SmartChipKind["task:checklist"]]: SmartChipTone.good,
 };
 
+/** A link to a person or a thing by name, which the picker finds. */
+export const useSmartLinkAction = (): HostAction => {
+  const { t } = useTranslation("comments");
+  const pickers = useMentionPickers();
+  return {
+    id: "smart-link",
+    label: t("insertSmartLink"),
+    icon: <RibbonIcon name="link" />,
+    run: () => undefined,
+    choices: pickers.map(({ id, trigger, label, Icon }) => ({
+      id,
+      label,
+      icon: <Icon aria-hidden />,
+      run: (editor) => askForMention(editor, trigger),
+    })),
+  };
+};
+
 /** A chip, an embed and a widget: what shows something of this initiative. */
 export const insertActions = (
   t: TFunction<"editor">,
@@ -97,23 +115,10 @@ export const insertActions = (
   widgetInsertAction(t),
 ];
 
-/** What holds those on a phone, after the pickers, which a phone's keyboard
- *  hides the triggers of. `mentions` where the document can hold them. */
-export const useInsertMenu = (mentions: boolean): HostInsertMenu => {
+/** What holds those on a phone. */
+export const useInsertMenu = (): HostInsertMenu => {
   const { t } = useTranslation("comments");
-  const pickers = useMentionPickers();
-  return {
-    label: t("insertFromInitiative"),
-    icon: <LogoOutlineIcon />,
-    actions: mentions
-      ? pickers.map(({ id, trigger, label, Icon }) => ({
-          id,
-          label,
-          icon: <Icon aria-hidden />,
-          run: (editor) => askForMention(editor, trigger),
-        }))
-      : [],
-  };
+  return { label: t("insertFromInitiative"), icon: <LogoOutlineIcon /> };
 };
 
 /** Where a picture can come from besides this device: the initiative's Files,

@@ -18,7 +18,6 @@ import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-ext
 import { $takesFootnote, INSERT_FOOTNOTE_COMMAND } from "@/ui/editor/extensions/footnote-extension";
 import { INSERT_IMAGE_COMMAND } from "@/ui/editor/extensions/images-extension";
 import { INSERT_SHAPE_COMMAND } from "@/ui/editor/extensions/shapes-extension";
-import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
 import { dateFormats, writeDate } from "@/ui/editor/field-date";
 import { CALLOUT_VARIANTS } from "@/ui/editor/nodes/callout-node";
 import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
@@ -27,6 +26,7 @@ import type { ComponentPickerOption } from "@/ui/editor/plugins/picker/component
 import { DiagramPickerPlugin } from "@/ui/editor/plugins/picker/diagram-picker-plugin";
 import { DividerPickerPlugin } from "@/ui/editor/plugins/picker/divider-picker-plugin";
 import { QuotePickerPlugin } from "@/ui/editor/plugins/picker/quote-picker-plugin";
+import { StatusPickerPlugin } from "@/ui/editor/plugins/picker/status-picker-plugin";
 import { InsertSymbolGallery } from "@/ui/editor/plugins/picker/symbol-picker-plugin";
 import {
   $insertField,
@@ -48,7 +48,6 @@ import {
   RibbonButton,
   RibbonChoices,
   type RibbonGroup,
-  type RibbonLook,
   RibbonMenu,
   RibbonPanel,
   RibbonSubmenu,
@@ -126,9 +125,7 @@ const Insert = ({
   icon,
   label,
   command,
-  look,
 }: {
-  look?: RibbonLook;
   icon: RibbonIconName;
   label: string;
   command: LexicalCommand<void>;
@@ -136,7 +133,6 @@ const Insert = ({
   const { activeEditor } = useToolbarContext();
   return (
     <RibbonButton
-      look={look}
       icon={<RibbonIcon name={icon} />}
       label={label}
       onClick={() => activeEditor.dispatchCommand(command, undefined)}
@@ -175,28 +171,9 @@ const HostInserts = ({ actions }: { actions: readonly HostAction[] }) =>
 
 /** All of it in the host's menu, on a phone's one row. */
 const LiveMenu = ({ actions, menu }: { actions: readonly HostAction[]; menu: HostInsertMenu }) => {
-  const { t } = useTranslation("editor");
-  const { activeEditor } = useToolbarContext();
-  const pickers = useHostActions(menu.actions);
   const inserts = useHostActions(actions);
   return (
     <RibbonMenu look="icon" icon={menu.icon} label={menu.label}>
-      {pickers.length > 0 && (
-        <>
-          <RibbonChoices choices={pickers} />
-          <DropdownMenuSeparator />
-        </>
-      )}
-      <RibbonChoices
-        choices={[
-          {
-            id: "status",
-            label: t("status"),
-            icon: <RibbonIcon name="status" />,
-            run: () => activeEditor.dispatchCommand(INSERT_STATUS_COMMAND, undefined),
-          },
-        ]}
-      />
       {inserts.map((action) =>
         action.choices ? (
           <RibbonSubmenu key={action.id} icon={action.icon} label={action.label}>
@@ -219,15 +196,9 @@ const LiveInserts = ({
   actions: readonly HostAction[];
   menu?: HostInsertMenu;
 }) => {
-  const { t } = useTranslation("editor");
   const { compact } = useRibbon();
   if (compact && menu) return <LiveMenu actions={actions} menu={menu} />;
-  const commands = (
-    <>
-      <Insert look="small" icon="status" label={t("status")} command={INSERT_STATUS_COMMAND} />
-      <HostInserts actions={actions} />
-    </>
-  );
+  const commands = <HostInserts actions={actions} />;
   return compact ? (
     commands
   ) : (
@@ -363,6 +334,7 @@ const BlocksMenu = ({
           picked("codeBlock", CodePickerPlugin(t)),
           picked("diagram", DiagramPickerPlugin(t)),
           picked("divider", DividerPickerPlugin(t)),
+          picked("status", StatusPickerPlugin(t)),
         ]}
       />
       <DateMenu />
@@ -375,8 +347,6 @@ const BlocksMenu = ({
 export interface HostInsertMenu {
   label: string;
   icon: ReactNode;
-  /** What is only in the menu, ahead of the rest. */
-  actions: readonly HostAction[];
 }
 
 /** What the host offers to put in a document. */

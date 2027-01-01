@@ -58,7 +58,7 @@ The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a di
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.webp#only-light)
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.dark.webp#only-dark)
 
-The **Insert** tab has the same things for people who'd rather click. Columns are on the **Layout** tab. In a post, **Insert** at the end of the toolbar holds pictures, tables, videos, smart chips, embeds and widgets.
+The **Insert** tab has the same things for people who'd rather click. Columns are on the **Layout** tab. In a post, **Insert** at the end of the toolbar holds pictures, tables, videos, smart links, smart chips, embeds and widgets.
 
 ## Change a list's bullets { #bullets }
 
@@ -96,7 +96,7 @@ Click the callout's icon to change its kind, or choose **Remove callout** to tak
 
 A status is a word in a colored pill, set by hand: *Done*, *Blocked*, *Waiting on the HOA*.
 
-1. Type `/status` and pick **Status**.
+1. Type `/status` and pick **Status**, or choose **Insert** › **Blocks** › **Status**.
 2. Click the new pill.
 3. Type the **Status text** and pick a color (**Grey**, **Blue**, **Green**, **Yellow**, **Red** or **Purple**).
 
@@ -533,4 +533,4 @@ Where your community has AI switched on, select some text for **Writing help** (
 
 ## Mention people and link to things
 
-Type `@` for a person, `#` for anything in the initiative, and `[[` to link to a tool or make one on the spot. They work in the Markdown source too, and write the Markdown for you. See [Mentions & links](mentions-and-links.md).
+Type `@` for a person, `#` for anything in the initiative, and `[[` to link to a tool or make one on the spot. Or choose **Insert** › **Smart link**, then **Mention someone** or **Link an item**. They work in the Markdown source too, and write the Markdown for you. See [Mentions & links](mentions-and-links.md).
