@@ -49,6 +49,7 @@
     "@capacitor/splash-screen": "^9.0.3",
     "@capawesome/capacitor-electron": "^0.1.1",
     "@capawesome/capacitor-passkeys": "^9.0.0",
+    "@capgo/capacitor-printer": "9.0.2",
     "@capgo/capacitor-share-target": "^9.0.0",
     "@capgo/capacitor-updater": "^9.0.6",
     "@dnd-kit/core": "^6.3.1",

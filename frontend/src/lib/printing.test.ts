@@ -1,13 +1,30 @@
 import { Capacitor } from "@capacitor/core";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/__tests__/helpers/msw-server";
 
 const previewPdf = vi.hoisted(() => vi.fn(async (_shown: { pdf: ArrayBuffer }) => {}));
 vi.mock("@/plugins/desktop", () => ({ default: { previewPdf } }));
 
+const printBase64 = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@capgo/capacitor-printer", () => ({ Printer: { printBase64 } }));
+
 import { printPdf } from "./printing";
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("printing a PDF in the phone apps", () => {
+  it("hands the file to the phone's own print window", async () => {
+    vi.spyOn(Capacitor, "getPlatform").mockReturnValue("android");
+    await printPdf(new Blob(["%PDF"]), "Notes");
+    expect(printBase64).toHaveBeenCalledWith({
+      data: btoa("%PDF"),
+      mimeType: "application/pdf",
+      name: "Notes",
+    });
+  });
+});
 
 describe("printing a PDF in the desktop app", () => {
   it("hands the file to the preview window, and never an error page", async () => {

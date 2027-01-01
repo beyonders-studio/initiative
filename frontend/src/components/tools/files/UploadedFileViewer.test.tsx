@@ -50,6 +50,7 @@ vi.mock("@/hooks/useFiles", () => ({
 
 const printed = vi.hoisted(() => ({
   canPrint: vi.fn(() => true),
+  canPrintPages: vi.fn(() => true),
   printElement: vi.fn(async () => {}),
   printMessage: vi.fn(async () => {}),
   printPdf: vi.fn(async () => {}),
@@ -317,6 +318,7 @@ describe("UploadedFileViewer print", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     printed.canPrint.mockReturnValue(true);
+    printed.canPrintPages.mockReturnValue(true);
   });
 
   const showing = (fileType: FileType, contentType: string, name: string) => {
@@ -350,8 +352,7 @@ describe("UploadedFileViewer print", () => {
     expect(printed.printPdf).toHaveBeenCalledTimes(1);
     unmount();
 
-    printed.canPrint.mockReturnValue(false);
-    showing(FileType.pdf, "application/pdf", "old.pdf");
+    showing(FileType.zip, "application/zip", "all.zip");
     expect(fireEvent.keyDown(window, { key: "p", ctrlKey: true })).toBe(true);
     expect(printed.printPdf).toHaveBeenCalledTimes(1);
   });
@@ -459,5 +460,15 @@ describe("UploadedFileViewer print", () => {
     printed.canPrint.mockReturnValue(false);
     showing(FileType.pdf, "application/pdf", "doc.pdf");
     expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [FileType.pdf, "application/pdf", "doc.pdf", 1],
+    [FileType.png, "image/png", "map.png", 1],
+    [FileType.txt, "text/plain", "notes.txt", 0],
+  ])("offers it in the phone apps for a PDF or a picture alone: %s", (type, mime, name, count) => {
+    printed.canPrintPages.mockReturnValue(false);
+    showing(type, mime, name);
+    expect(screen.queryAllByRole("button", { name: "Print" })).toHaveLength(count);
   });
 });

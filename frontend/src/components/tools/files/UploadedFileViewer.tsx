@@ -31,6 +31,7 @@ import { toast } from "@/lib/mascotToast";
 import { PDF_OPTIONS } from "@/lib/pdfjs";
 import {
   canPrint,
+  canPrintPages,
   printElement,
   printMessage,
   printPdf,
@@ -312,6 +313,7 @@ export const UploadedFileViewer = ({
     if (!inlineUrl || !canPrint()) return null;
     const name = displayFilename || t("viewer.file");
     if (isPdf) return pdfError ? null : () => printPdf(inlineUrl, name);
+    if (!isImage && !canPrintPages()) return null;
     if (previewed) {
       return preview
         ? () =>

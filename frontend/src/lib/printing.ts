@@ -6,14 +6,23 @@
  * content policy lets no frame show a `blob:` file, and a stored one is served
  * in a sandbox the browser's own PDF viewer won't open in. The desktop app
  * shows it in a window that can, and prints from there.
+ *
+ * The phone apps' web views have no print window: a PDF or a picture goes to
+ * the phone's own.
  */
 
 import { Capacitor } from "@capacitor/core";
+import { Printer } from "@capgo/capacitor-printer";
 
 import Desktop from "@/plugins/desktop";
 
-/** The phone apps' web views have no print window. */
-export const canPrint = () => !["android", "ios"].includes(Capacitor.getPlatform());
+const onPhone = () => ["android", "ios"].includes(Capacitor.getPlatform());
+
+/** Whether a PDF or a picture prints here: not in a phone app from before the plug-in. */
+export const canPrint = () => !onPhone() || Capacitor.isPluginAvailable("Printer");
+
+/** Whether anything but a PDF or a picture prints here. */
+export const canPrintPages = () => !onPhone();
 
 /** Dots per inch a PDF's pages are drawn at, and the most pixels one holds:
  *  iOS draws nothing on a bigger canvas. */
@@ -95,9 +104,55 @@ const printFrame = async (
   }
 };
 
+const readFile = async (source: string | Blob) => {
+  if (typeof source !== "string") return source;
+  const response = await fetch(source, { credentials: "include" });
+  if (!response.ok) throw new Error(`Reading the file answered ${response.status}`);
+  return response.blob();
+};
+
+/** Opens the phone's own print window on a file. */
+const printOnPhone = async (file: Blob, mimeType: string, name: string) => {
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  await Printer.printBase64({ data: url.slice(url.indexOf(",") + 1), mimeType, name });
+};
+
+/** A picture as a PNG: phones print fewer kinds than they show. */
+const drawPng = async (picture: Blob) => {
+  const url = URL.createObjectURL(picture);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    // A drawing has no pixels of its own, so it is drawn as large as fits.
+    const fits = Math.sqrt(CANVAS_AREA / (img.naturalWidth * img.naturalHeight));
+    const scale = picture.type.startsWith("image/svg") ? fits : Math.min(1, fits);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(img.naturalWidth * scale);
+    canvas.height = Math.floor(img.naturalHeight * scale);
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const png = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve);
+    });
+    if (!png) throw new Error("The picture did not draw");
+    return png;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
 /** A picture, whole on one page. */
-export const printPicture = (source: string | Blob, title: string) =>
-  printFrame(title, async ({ page, addStyle, urlFor }) => {
+export const printPicture = async (source: string | Blob, title: string) => {
+  if (onPhone()) {
+    await printOnPhone(await drawPng(await readFile(source)), "image/png", title);
+    return;
+  }
+  await printFrame(title, async ({ page, addStyle, urlFor }) => {
     addStyle(
       "@page{margin:1cm}html,body{margin:0;height:100%}" +
         "img{display:block;margin:auto;max-width:100%;max-height:100%;object-fit:contain}"
@@ -107,6 +162,7 @@ export const printPicture = (source: string | Blob, title: string) =>
     page.body.append(img);
     await img.decode();
   });
+};
 
 /** Plain text, its lines kept and the long ones wrapped. */
 export const printText = (text: string, title: string) =>
@@ -186,17 +242,14 @@ export const printMessage = (
     html
   );
 
-const readBytes = async (source: string | Blob) => {
-  if (typeof source !== "string") return source.arrayBuffer();
-  const response = await fetch(source, { credentials: "include" });
-  if (!response.ok) throw new Error(`Reading the file answered ${response.status}`);
-  return response.arrayBuffer();
-};
-
 /** A PDF, from its address or held in memory. */
 export const printPdf = async (source: string | Blob, title: string) => {
   if (Capacitor.getPlatform() === "electron") {
-    await Desktop.previewPdf({ pdf: await readBytes(source), title });
+    await Desktop.previewPdf({ pdf: await (await readFile(source)).arrayBuffer(), title });
+    return;
+  }
+  if (onPhone()) {
+    await printOnPhone(await readFile(source), "application/pdf", title);
     return;
   }
   // pdf.js is heavy, and only a PDF needs it.

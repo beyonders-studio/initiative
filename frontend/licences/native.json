@@ -66,6 +66,10 @@
       "ios": [],
       "android": ["androidx", "google-play-services"]
     },
+    "@capgo/capacitor-printer": {
+      "ios": [],
+      "android": ["androidx"]
+    },
     "@capgo/capacitor-share-target": {
       "ios": [],
       "android": ["androidx"]
@@ -151,7 +155,7 @@
       "notice": "native/cordova-android.NOTICE.txt"
     },
     "androidx": {
-      "name": "AndroidX libraries (appcompat, core, core-ktx, core-splashscreen, activity, fragment, coordinatorlayout, webkit, browser, exifinterface, credentials, work-runtime, lifecycle-process)",
+      "name": "AndroidX libraries (appcompat, core, core-ktx, core-splashscreen, activity, fragment, coordinatorlayout, webkit, browser, documentfile, print, exifinterface, credentials, work-runtime, lifecycle-process)",
       "platform": "Android",
       "version": "android/variables.gradle and each plug-in's build.gradle",
       "source": "https://android.googlesource.com/platform/frameworks/support",
