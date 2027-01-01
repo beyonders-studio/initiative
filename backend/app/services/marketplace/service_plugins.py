@@ -460,6 +460,11 @@ MAX_ENDPOINT_ID_LENGTH = contract.cap("endpointIdLength")
 MAX_CACHE_TTL_SECONDS = contract.cap("cacheTtlSeconds")
 #: Returns that may be joined into one address. An address, not a record.
 MAX_IDENTITY_KEY_PARTS = contract.cap("identityKeyParts")
+#: The languages every word of an automation step is written in.
+STEP_LANGUAGES: frozenset[str] = contract.enum("stepLanguage")
+MAX_STEP_SOURCES = contract.cap("stepSources")
+#: The return an endpoint says it has no answer in, which no step hands on.
+UNAVAILABLE_RETURN = "unavailable"
 #: A declarative plug-in's requests.
 MAX_HOSTS = contract.cap("hosts")
 MAX_HOST_LENGTH = contract.cap("hostLength")
@@ -661,6 +666,13 @@ def _field(
         source = _options_from(field.get("options_from"), what=f"{what} {key!r}")
         if source is not None:
             cleaned["options_from"] = source
+        # Whether a caller may send null for it, to empty what it sets.
+        if field.get("clearable") is not None and _flag(
+            field["clearable"], what=f"{what} {key!r} clearable"
+        ):
+            if cleaned["required"]:
+                fail(f"{what} {key!r}: a required parameter is never cleared")
+            cleaned["clearable"] = True
     # Keys the plug-in writes back itself, rather than the admin typing them: a
     # vendor flow returns its result through the plug-in's own write path.
     if allow_managed and field.get("managed") is True:
@@ -708,7 +720,36 @@ def _options_from(raw: Any, *, what: str) -> dict[str, Any] | None:
     needs = source.get("needs")
     if needs is not None:
         cleaned["needs"] = _option_source_needs(needs, what=what)
+    fixed = source.get("with")
+    if fixed is not None:
+        cleaned["with"] = _fixed_values(fixed, what=f"{what} options_from with")
     return cleaned
+
+
+def _fixed_values(raw: Any, *, what: str) -> dict[str, str]:
+    """Values always sent beside an answer, by parameter name. That each names
+    a parameter that takes it is checked where every endpoint is known
+    (:func:`_check_fixed`)."""
+    supplied = require_mapping(raw, what)
+    if len(supplied) > MAX_PARAMS_PER_ENDPOINT:
+        fail(f"{what} names more than {MAX_PARAMS_PER_ENDPOINT} parameters")
+    return {
+        check_identifier(key, what=f"{what} key"): str(
+            clean_text(value, what=f"{what} {key!r}", limit=MAX_PARAM_VALUE_LENGTH)
+        )
+        for key, value in supplied.items()
+    }
+
+
+def _check_fixed(param: Mapping[str, Any] | None, value: str, *, what: str) -> None:
+    """A fixed value is one text, sent as a parameter that takes it."""
+    if (
+        param is None
+        or param.get("list")
+        or param["type"] not in ("string", "select")
+        or value not in param.get("options", [value])
+    ):
+        fail(f"{what}: {value!r} is not a value that parameter takes")
 
 
 def _option_source_needs(raw: Any, *, what: str) -> dict[str, str]:
@@ -3856,63 +3897,309 @@ def _check_option_sources(
       has nowhere to put;
     * every ``needs`` entry joins a parameter that endpoint takes to one this
       endpoint declares — and never to this parameter itself, which would ask
-      for the answer being filled in.
+      for the answer being filled in, and every ``with`` one to a parameter
+      that takes that value.
     """
-    returns_by_id = {
-        endpoint["id"]: {value["key"]: value for value in endpoint.get("returns") or []}
-        for endpoint in endpoints
-    }
-    params_by_id = {
-        endpoint["id"]: {param["key"] for param in endpoint.get("params") or []}
-        for endpoint in endpoints
-    }
-
+    by_id = {endpoint["id"]: endpoint for endpoint in endpoints}
     for endpoint in endpoints:
-        for param in endpoint.get("params") or []:
-            source = param.get("options_from")
-            if not source:
-                continue
-            what = f"service plug-in: endpoint {endpoint['id']!r} parameter {param['key']!r}"
-            named = source["endpoint"]
-
-            if named not in returns_by_id:
-                fail(
-                    f"{what}: options_from names {named!r}, which is not declared here"
+        params = endpoint.get("params") or []
+        for param in params:
+            if param.get("options_from"):
+                _check_option_source(
+                    param["options_from"],
+                    own=param["key"],
+                    siblings={one["key"] for one in params},
+                    by_id=by_id,
+                    readable_ids=readable_ids,
+                    what=f"service plug-in: endpoint {endpoint['id']!r} "
+                    f"parameter {param['key']!r}",
                 )
-            if named not in readable_ids:
-                fail(f"{what}: options_from names {named!r}, which does not read")
 
-            for field in ("key", "label_key"):
-                key = source.get(field)
-                if key is None:
-                    continue
-                value = returns_by_id[named].get(key)
-                if value is None:
-                    fail(
-                        f"{what}: options_from {field} {key!r} is not returned by {named!r}"
-                    )
-                if value.get("list") is not True:
-                    fail(
-                        f"{what}: options_from {field} {key!r} is a single value — "
-                        "options come from a list"
-                    )
 
-            for theirs, ours in (source.get("needs") or {}).items():
-                if theirs not in params_by_id.get(named, set()):
-                    fail(
-                        f"{what}: options_from needs {theirs!r}, "
-                        f"which {named!r} does not take"
-                    )
-                if ours == param["key"]:
-                    fail(
-                        f"{what}: options_from needs {ours!r}, "
-                        "which is the parameter being filled in"
-                    )
-                if ours not in params_by_id.get(endpoint["id"], set()):
-                    fail(
-                        f"{what}: options_from needs {ours!r}, "
-                        "which this endpoint does not declare"
-                    )
+def _check_option_source(
+    source: dict[str, Any],
+    *,
+    own: str,
+    siblings: set[str],
+    by_id: Mapping[str, dict[str, Any]],
+    readable_ids: set[str],
+    what: str,
+) -> None:
+    """One ``options_from``, a parameter's or an automation step's field's.
+    ``siblings`` are the answers collected beside it, ``own`` among them."""
+    named = source["endpoint"]
+    if named not in by_id:
+        fail(f"{what}: options_from names {named!r}, which is not declared here")
+    if named not in readable_ids:
+        fail(f"{what}: options_from names {named!r}, which does not read")
+    returns = {value["key"]: value for value in by_id[named].get("returns") or []}
+    params = {param["key"]: param for param in by_id[named].get("params") or []}
+
+    for field in ("key", "label_key"):
+        key = source.get(field)
+        if key is None:
+            continue
+        value = returns.get(key)
+        if value is None:
+            fail(f"{what}: options_from {field} {key!r} is not returned by {named!r}")
+        if value.get("list") is not True:
+            fail(
+                f"{what}: options_from {field} {key!r} is a single value — "
+                "options come from a list"
+            )
+
+    needs = source.get("needs") or {}
+    for theirs, ours in needs.items():
+        if theirs not in params:
+            fail(
+                f"{what}: options_from needs {theirs!r}, which {named!r} does not take"
+            )
+        if ours == own:
+            fail(
+                f"{what}: options_from needs {ours!r}, "
+                "which is the parameter being filled in"
+            )
+        if ours not in siblings:
+            fail(
+                f"{what}: options_from needs {ours!r}, "
+                "which this endpoint does not declare"
+            )
+    for theirs, value in (source.get("with") or {}).items():
+        if theirs in needs:
+            fail(f"{what}: options_from sends {theirs!r} twice")
+        _check_fixed(
+            params.get(theirs), value, what=f"{what}: options_from with {theirs!r}"
+        )
+
+
+# --- automation steps -------------------------------------------------------
+
+
+def _step_words(raw: Any, *, what: str) -> dict[str, str]:
+    """A step's words, in every language a step is written in."""
+    label = _label(raw, what=what)
+    missing = STEP_LANGUAGES - label.keys()
+    if missing:
+        fail(f"{what} has no words in {', '.join(sorted(missing))}")
+    return label
+
+
+def _automations(
+    raw: Any, *, by_id: Mapping[str, dict[str, Any]], readable_ids: set[str]
+) -> dict[str, Any] | None:
+    """What a plug-in brings to automations: the endpoints that are steps.
+
+    Checked here and read by the automation service, which is answered it by
+    :func:`app.services.marketplace.plugin_hub.installed_automations`.
+    """
+    if raw is None:
+        return None
+    what = "service plug-in: automations"
+    entries = require_list(
+        require_mapping(raw, what).get("steps"), f"{what} steps", MAX_ENDPOINTS
+    )
+    if not entries:
+        fail(f"{what} must declare at least one step")
+    steps = [
+        _automation_step(entry, by_id=by_id, readable_ids=readable_ids)
+        for entry in entries
+    ]
+    if len({step["endpoint"] for step in steps}) != len(steps):
+        fail(f"{what}: two steps share an endpoint")
+    return {"steps": steps}
+
+
+def _automation_step(
+    raw: Any, *, by_id: Mapping[str, dict[str, Any]], readable_ids: set[str]
+) -> dict[str, Any]:
+    """One endpoint as a step. An emission is a trigger, whose fields narrow it
+    by what it returns; a read or a write is called with its parameters."""
+    step = require_mapping(raw, "automation step")
+    named = step.get("endpoint")
+    endpoint = by_id.get(named) if isinstance(named, str) else None
+    if endpoint is None:
+        fail(f"automation step: {named!r} is not an endpoint declared here")
+    what = f"automation step {named!r}"
+    trigger = endpoint["direction"] == "emit"
+    if not trigger and not endpoint.get("public"):
+        fail(f"{what}: its endpoint is not public")
+    for value in endpoint.get("returns") or []:
+        if value["key"] != UNAVAILABLE_RETURN:
+            _step_words(value.get("label"), what=f"{what} result {value['key']!r}")
+
+    cleaned: dict[str, Any] = {
+        "endpoint": named,
+        "label": _step_words(step.get("label"), what=what),
+    }
+    if step.get("description") is not None:
+        cleaned["description"] = _step_words(
+            step["description"], what=f"{what} description"
+        )
+
+    fields = [
+        _automation_field(entry, endpoint=endpoint, trigger=trigger, what=what)
+        for entry in require_list(
+            step.get("fields"), f"{what} fields", MAX_RETURNS_PER_ENDPOINT
+        )
+    ]
+    keys = {field["key"] for field in fields}
+    if len(keys) != len(fields):
+        fail(f"{what}: two fields share a key")
+    params = {param["key"]: param for param in endpoint.get("params") or []}
+    for param in params.values():
+        if param["required"] and param["key"] not in keys:
+            fail(f"{what}: the endpoint requires {param['key']!r}, which is no field")
+    for field in fields:
+        at = f"{what} field {field['key']!r}"
+        param = params.get(field["key"], {})
+        source = field.get("options_from")
+        if source is not None:
+            _check_option_source(
+                source,
+                own=field["key"],
+                siblings=keys,
+                by_id=by_id,
+                readable_ids=readable_ids,
+                what=at,
+            )
+        source = source or param.get("options_from")
+        if source is not None:
+            # The automation service asks for a menu through the hub.
+            if not by_id[source["endpoint"]].get("public"):
+                fail(f"{at}: its menu comes from an endpoint that is not public")
+            if not set((source.get("needs") or {}).values()) <= keys:
+                fail(f"{at}: its menu depends on an answer that is no field")
+        pair = field.get("paired_with")
+        if pair is not None and (
+            pair == field["key"]
+            or pair not in keys
+            or not param.get("list")
+            or not params[pair].get("list")
+        ):
+            fail(f"{at}: paired_with names another field, and both are lists")
+        for above in field.get("from_above") or []:
+            for key, value in (above.get("with") or {}).items():
+                _check_fixed(
+                    params.get(key) if key != field["key"] else None,
+                    value,
+                    what=f"{at}: from_above with {key!r}",
+                )
+    if fields:
+        cleaned["fields"] = fields
+
+    one_of = [
+        check_identifier(key, what=f"{what} at_least_one")
+        for key in require_list(
+            step.get("at_least_one"), f"{what} at_least_one", MAX_PARAMS_PER_ENDPOINT
+        )
+    ]
+    if one_of:
+        optional = {
+            field["key"]
+            for field in fields
+            if not field.get("required")
+            and not params.get(field["key"], {}).get("required")
+        }
+        if len(set(one_of)) < max(2, len(one_of)) or not set(one_of) <= optional:
+            fail(f"{what}: at_least_one names two or more of its optional fields")
+        cleaned["at_least_one"] = one_of
+    return cleaned
+
+
+def _automation_field(
+    raw: Any, *, endpoint: Mapping[str, Any], trigger: bool, what: str
+) -> dict[str, Any]:
+    """One setting of a step: a parameter of its endpoint, or a return of its
+    event, and what its form says of it beyond that. What names another field
+    is checked once every field is known."""
+    field = require_mapping(raw, f"{what} field")
+    key = check_identifier(field.get("key"), what=f"{what} field key")
+    what = f"{what} field {key!r}"
+    declared = {
+        one["key"]: one
+        for one in endpoint.get("returns" if trigger else "params") or []
+    }.get(key)
+    if declared is None:
+        fail(f"{what}: {endpoint['id']!r} declares no such value")
+    for term, allowed in (
+        ("options_from", trigger),
+        ("list", trigger),
+        ("from_above", not trigger),
+        ("paired_with", not trigger),
+        ("min", declared["type"] == "int"),
+        ("max", declared["type"] == "int"),
+        ("multiline", declared["type"] == "string"),
+    ):
+        if field.get(term) is not None and not allowed:
+            fail(f"{what}: {term} does not fit it")
+
+    cleaned: dict[str, Any] = {"key": key}
+    words = field.get("label")
+    _step_words(declared.get("label") if words is None else words, what=what)
+    for term in ("label", "hint"):
+        if field.get(term) is not None:
+            cleaned[term] = _step_words(field[term], what=f"{what} {term}")
+    for term in ("required", "list", "multiline"):
+        if field.get(term) is not None and _flag(field[term], what=f"{what} {term}"):
+            cleaned[term] = True
+    for term in ("min", "max"):
+        if field.get(term) is not None:
+            if isinstance(field[term], bool) or not isinstance(field[term], int):
+                fail(f"{what}: {term} is a whole number")
+            cleaned[term] = field[term]
+    if "min" in cleaned and "max" in cleaned and cleaned["min"] > cleaned["max"]:
+        fail(f"{what}: min is greater than max")
+    if field.get("paired_with") is not None:
+        cleaned["paired_with"] = check_identifier(
+            field["paired_with"], what=f"{what} paired_with"
+        )
+
+    source = _options_from(field.get("options_from"), what=what)
+    if source is not None:
+        cleaned["options_from"] = source
+    options = []
+    for entry in require_list(
+        field.get("options"), f"{what} options", MAX_SELECT_OPTIONS
+    ):
+        option = require_mapping(entry, f"{what} option")
+        value = clean_text(
+            option.get("value"), what=f"{what} option", limit=MAX_LABEL_LENGTH
+        )
+        if value not in declared.get("options", [value]):
+            fail(f"{what}: {value!r} is not one of its options")
+        options.append(
+            {
+                "value": value,
+                "label": _step_words(
+                    option.get("label"), what=f"{what} option {value!r}"
+                ),
+            }
+        )
+    if len({option["value"] for option in options}) != len(options):
+        fail(f"{what}: two options share a value")
+    if options and (source or declared.get("options_from")):
+        fail(f"{what}: its values come from options or from options_from, not both")
+    if options:
+        cleaned["options"] = options
+    elif declared["type"] == "select":
+        fail(f"{what}: a select's options need words")
+
+    above = []
+    for entry in require_list(
+        field.get("from_above"), f"{what} from_above", MAX_STEP_SOURCES
+    ):
+        taken = require_mapping(entry, f"{what} from_above")
+        one: dict[str, Any] = {
+            "output": check_identifier(
+                taken.get("output"), what=f"{what} from_above output"
+            )
+        }
+        if taken.get("with") is not None:
+            one["with"] = _fixed_values(taken["with"], what=f"{what} from_above with")
+        above.append(one)
+    if above:
+        cleaned["from_above"] = above
+    return cleaned
 
 
 #: The terms :func:`listing_terms` reads.
@@ -4122,6 +4409,9 @@ def normalize_service_plugin_definition(
     # deployment to resolve it, no such return is found, and the form offers
     # nothing — which is indistinguishable from a vendor being slow.
     _check_option_sources(endpoints, readable_ids=readable_ids)
+    automations = _automations(
+        body.get("automations"), by_id=by_id, readable_ids=readable_ids
+    )
 
     # After the endpoints, because a connection's summary names one.
     for connection in connections:
@@ -4258,6 +4548,8 @@ def normalize_service_plugin_definition(
         cleaned["parts"] = parts
     if actions:
         cleaned["actions"] = actions
+    if automations is not None:
+        cleaned["automations"] = automations
     if settings:
         cleaned["settings"] = settings
     if permissions:

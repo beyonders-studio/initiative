@@ -459,6 +459,76 @@ async def test_an_installation_call_is_checked_made_and_audited(
     assert len(upstream.calls) == made
 
 
+async def test_a_caller_reads_the_steps_of_the_plugins_it_may_call(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session
+):
+    """The steps come with the endpoints they use, and none of how Initiative
+    makes the call. They are answered as a call would be: not without the
+    scope, not where the plug-in isn't placed, and not once it is switched
+    off. An answer that still stands is a 304."""
+    definition = _target_definition()
+    definition["automations"] = {
+        "steps": [
+            {
+                "endpoint": ISSUES,
+                "label": {"en": "Find issues"},
+                "fields": [{"key": "repo"}],
+            }
+        ]
+    }
+    definition["endpoints"][0]["params"][0]["options_from"] = {
+        "endpoint": PRIVATE,
+        "key": "names",
+    }
+    definition["endpoints"][0]["request"] = {"method": "GET", "url": '"secret"'}
+    installed, target = await _hub(
+        session, acting_user, role_session, definition=definition
+    )
+    url = "/api/v1/plugin-platform/automations"
+    headers = _installation_headers(installed)
+
+    async def answered(headers) -> list[dict[str, Any]]:
+        response = await client.get(url, headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()["items"]
+
+    response = await client.get(url, headers=headers)
+    [item] = response.json()["items"]
+    assert item["public_id"] == TARGET
+    assert item["version"] == target.listing_version
+    assert item["automations"] == definition["automations"]
+    assert [endpoint["id"] for endpoint in item["endpoints"]] == [ISSUES, PRIVATE]
+    assert set(item["endpoints"][0]) == {"id", "direction", "params", "actors"}
+
+    known = {**headers, "If-None-Match": f"W/{response.headers['etag']}"}
+    assert (await client.get(url, headers=known)).status_code == 304
+
+    placed = _installation_headers(installed, initiative_id=installed.placed.id)
+    assert len(await answered(placed)) == 1
+    assert (
+        await answered(_installation_headers(installed, scopes=("files:read",))) == []
+    )
+    assert (await client.get(url)).status_code == 401
+
+    await route_session_to_guild(session, installed.guild.id)
+    await session.exec(
+        delete(PluginPlacement).where(col(PluginPlacement.install_id) == target.id)
+    )
+    await session.commit()
+    assert await answered(placed) == []
+
+    await route_session_to_guild(session, installed.guild.id)
+    target = (
+        await session.exec(select(GuildPlugin).where(GuildPlugin.id == target.id))
+    ).one()
+    target.enabled = False
+    session.add(target)
+    await session.commit()
+    gone = await client.get(url, headers=known)
+    assert gone.status_code == 200
+    assert gone.json()["items"] == []
+
+
 async def test_a_member_call_acts_for_the_member_as_far_as_they_let_it(
     client: AsyncClient, session: AsyncSession, acting_user, role_session, upstream
 ):

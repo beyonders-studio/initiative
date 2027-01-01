@@ -264,6 +264,22 @@ def test_parameters_are_held_to_the_schema_and_rendered_for_the_wire():
     values, _ = service.validate_params(source, '{"shop": "acme"}')
     assert values == {"shop": "acme"}
 
+    # Null empties a parameter that says so, and is refused for any other.
+    source = {
+        **SOURCE,
+        "params": [
+            {"key": "note", "type": "string", "clearable": True, "label": {}},
+            {"key": "tags", "type": "string", "list": True, "label": {}},
+        ],
+    }
+    assert service.validate_params(source, '{"note": null}') == (
+        {"note": None},
+        '{"note":null}',
+    )
+    for raw in ('{"tags": null}', '{"note": ""}'):
+        with pytest.raises(service.PluginDataError):
+            service.validate_params(source, raw)
+
     # A date is a calendar day, written one way only.
     source = {**SOURCE, "params": [{"key": "day", "type": "date", "label": {}}]}
     values, _ = service.validate_params(source, '{"day": "2026-12-07"}')

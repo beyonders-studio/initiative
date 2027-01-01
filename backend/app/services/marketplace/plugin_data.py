@@ -392,13 +392,15 @@ def _coerce_scalar(field_spec: Mapping[str, Any], value: Any) -> str:
 
 def validate_params(
     endpoint: Mapping[str, Any], raw: str | None
-) -> tuple[dict[str, str | list[str]], str]:
+) -> tuple[dict[str, str | list[str] | None], str]:
     """Check a request's parameters against the ones the endpoint declares.
 
     Returns the values to send upstream and their canonical form for the cache
     key. A parameter the endpoint does not declare is refused rather than
     forwarded: the schema is the whole of what a widget may vary, and anything
-    else would be a caller shaping the plug-in's request directly.
+    else would be a caller shaping the plug-in's request directly. Null is a
+    value only of a parameter declared ``clearable``, and reaches the plug-in
+    as null.
     """
     if raw is None or not raw.strip():
         supplied: dict[str, Any] = {}
@@ -419,12 +421,16 @@ def validate_params(
         if isinstance(entry, dict) and isinstance(entry.get("key"), str)
     }
 
-    values: dict[str, str | list[str]] = {}
+    values: dict[str, str | list[str] | None] = {}
     for key, value in supplied.items():
         field_spec = declared.get(key)
         if field_spec is None:
             raise PluginDataError(PluginDataMessages.INVALID_PARAMS, 400)
-        values[key] = _coerce_param(field_spec, value)
+        values[key] = (
+            None
+            if value is None and field_spec.get("clearable") is True
+            else _coerce_param(field_spec, value)
+        )
 
     for key, field_spec in declared.items():
         if field_spec.get("required") is True and key not in values:
@@ -1577,7 +1583,7 @@ async def resolve_param_options(
     supplied = _supplied_siblings(endpoint, raw_params)
 
     needs = source.get("needs")
-    asked: dict[str, Any] = {}
+    asked: dict[str, Any] = dict(source.get("with") or {})
     for theirs, ours in (needs if isinstance(needs, dict) else {}).items():
         answer = supplied.get(ours)
         # Absent, blank and empty-list are one state: the form has not answered
