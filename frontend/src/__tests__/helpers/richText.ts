@@ -17,13 +17,16 @@ Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 export const editorOf = (box: HTMLElement): LexicalEditor =>
   (box as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
 
-/** Type `text` at the end of a rich text, which jsdom's own keys don't reach. */
-export const typeRich = (box: HTMLElement, text: string) =>
+/** Type `text` at the end of a rich text, or `over` all of it, which jsdom's
+ *  own keys don't reach. */
+export const typeRich = (box: HTMLElement, text: string, over = false) =>
   act(async () => {
     const editor = editorOf(box);
     box.tabIndex = -1;
     box.focus();
-    editor.update(() => void $getRoot().selectEnd(), { discrete: true });
+    editor.update(() => void (over ? $getRoot().select(0) : $getRoot().selectEnd()), {
+      discrete: true,
+    });
     for (const char of text) {
       editor.update(
         () => {
