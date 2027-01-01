@@ -218,7 +218,49 @@
       "resize": "Auf Auswahl anpassen",
       "toCells": "In Zellen umwandeln",
       "sortMergedBlocked": "Hebe vor dem Sortieren die Zellverbindungen in der Tabelle auf.",
-      "cap": "Ein Blatt fasst {{max}} Tabellen."
+      "cap": "Ein Blatt fasst {{max}} Tabellen.",
+      "name": "Tabellenname",
+      "nameRules": "Ein Tabellenname beginnt mit einem Buchstaben, enthält keine Leerzeichen und darf nicht wie eine Zelle aussehen."
+    },
+    "filter": {
+      "group": "Filter",
+      "buttons": "Filterschaltflächen",
+      "button": "{{name}} filtern",
+      "filtered": "{{name}} ist gefiltert",
+      "clear": "Filter löschen",
+      "blanks": "(Leere)",
+      "anyValue": "Beliebiger Wert",
+      "value": "Wert",
+      "condition": "Bedingung",
+      "secondCondition": "Zweite Bedingung",
+      "join": "Verknüpfung der Bedingungen",
+      "and": "Und",
+      "or": "Oder",
+      "search": "Werte suchen",
+      "all": "Alle auswählen",
+      "apply": "Anwenden",
+      "tests": {
+        "equals": "Ist gleich",
+        "notEquals": "Ist nicht gleich",
+        "contains": "Enthält",
+        "notContains": "Enthält nicht",
+        "beginsWith": "Beginnt mit",
+        "endsWith": "Endet mit",
+        "greater": "Größer als",
+        "greaterOrEqual": "Größer oder gleich",
+        "less": "Kleiner als",
+        "lessOrEqual": "Kleiner oder gleich"
+      }
+    },
+    "filterPanel": {
+      "insert": "Filterfeld",
+      "several": "Mehrere auswählen",
+      "remove": "Feld entfernen",
+      "cap": "Ein Blatt kann {{max}} Filterfelder enthalten."
+    },
+    "dataBars": {
+      "label": "Datenbalken",
+      "cap": "Ein Blatt kann {{max}} Bereiche mit Datenbalken enthalten."
     },
     "widget": {
       "insert": "Widget"

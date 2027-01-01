@@ -17,6 +17,8 @@ interface UseSpreadsheetFillArgs {
   setSel: (sel: SpreadsheetSelection) => void;
   bulkUpdate: SpreadsheetCellsStore["bulkUpdate"];
   formatting: SpreadsheetFormattingStore;
+  /** Rows a filter hides, which a fill passes over. */
+  filtered: ReadonlySet<number>;
 }
 
 /** The fill handle: drag it to extend the selection's pattern, or
@@ -29,6 +31,7 @@ export const useSpreadsheetFill = ({
   setSel,
   bulkUpdate,
   formatting,
+  filtered,
 }: UseSpreadsheetFillArgs) => {
   // ``sourceRef`` is the rectangle captured when the drag began, ``targetRef``
   // the latest extended rectangle. Both live in refs so the once-registered
@@ -46,6 +49,9 @@ export const useSpreadsheetFill = ({
     (source: CellRange, target: CellRange) => {
       if (readOnly) return;
       const writes = computeFillWrites((r, c) => cells.get(keyOf(r, c)) ?? null, source, target);
+      for (const key of [...writes.keys()]) {
+        if (filtered.has(Number(key.split(":")[0]))) writes.delete(key);
+      }
       if (writes.size === 0) return;
       // Each filled cell takes the look the source cell it repeats shows, its
       // row's and column's included, so a run of dates stays dates and a run
@@ -83,7 +89,7 @@ export const useSpreadsheetFill = ({
         mode: "range",
       });
     },
-    [readOnly, cells, bulkUpdate, formatting, setSel]
+    [readOnly, cells, bulkUpdate, formatting, filtered, setSel]
   );
   const commitRef = useRef(commit);
   commitRef.current = commit;

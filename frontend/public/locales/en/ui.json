@@ -413,7 +413,8 @@
       "firstColumn": "First column",
       "lastColumn": "Last column",
       "columnStripes": "Striped columns"
-    }
+    },
+    "own": "From this file"
   },
   "cellStyles": {
     "label": "Cell styles",

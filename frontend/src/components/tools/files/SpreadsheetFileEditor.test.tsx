@@ -17,7 +17,7 @@
  * body does, so it shows whether a keystroke redrew more than the input.
  */
 
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/__tests__/helpers/render";
@@ -50,6 +50,7 @@ vi.mock("@tanstack/react-virtual", () => ({
     return {
       getVirtualItems: () => items,
       getTotalSize: () => start,
+      measurementsCache: items,
       measure: () => {},
       scrollToIndex: () => {},
       scrollToOffset: () => {},
@@ -258,5 +259,33 @@ describe("a table", () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
     fireEvent.mouseDown(screen.getByText("x"), { button: 0 });
     expect(toolbarRenders.table.current).toMatchObject({ rows: 2 });
+  });
+});
+
+describe("a table's filters", () => {
+  const withTable = {
+    ...content({}).sheets[0],
+    cells: { "0:0": "Item", "1:0": "Tea", "2:0": "Coffee", "3:0": "Tea" },
+    tables: {
+      t1: { cell: "0:0", rows: 4, cols: 1, name: "Loot", headerRow: true, filterButtons: true },
+    },
+    filterPanels: { p1: { cell: "5:1", rows: 5, cols: 2, table: "t1", column: 0, title: "Pick" } },
+  };
+  const rowsWith = (text: string) => screen.queryAllByText(text, { ignore: "button" }).length;
+
+  it("hide the rows a value's tick is taken from, and a panel's button brings them back", async () => {
+    await renderSheet({}, { initialContent: { ...content({}), sheets: [withTable] } as any });
+    expect(rowsWith("Coffee")).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter Item" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Coffee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(rowsWith("Coffee")).toBe(0);
+    expect(rowsWith("Tea")).toBe(2);
+
+    const panel = within(screen.getByRole("region", { name: "Pick" }));
+    fireEvent.click(panel.getByRole("button", { name: "Coffee" }));
+    expect(rowsWith("Coffee")).toBe(1);
+    expect(rowsWith("Tea")).toBe(0);
   });
 });

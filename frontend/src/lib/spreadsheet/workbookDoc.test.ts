@@ -368,14 +368,16 @@ describe("tables", () => {
   it("are kept, grow as rows are inserted in them, and go with their cells", () => {
     const doc = seeded([{ id: "s1", name: "One" }]);
     writeTable(doc, "s1", "t1", { range: { r1: 1, c1: 1, r2: 3, c2: 2 }, format }, TABLE);
-    const table = { cell: "1:1", rows: 3, cols: 2, ...format };
+    const table = { cell: "1:1", rows: 3, cols: 2, name: "Table1", ...format };
     expect(renderContent(doc).sheets[0].tables).toEqual({ t1: table });
     expect(view(seeded(renderContent(doc).sheets)).tables).toEqual({ t1: table });
 
     insertLines(doc, "s1", "row", 2, 2, STRUCTURE);
     expect(view(doc).tables).toEqual({ t1: { ...table, rows: 5 } });
     copySheet(doc, "s1", "s2");
-    expect(Object.values(view(doc, "s2").tables)).toEqual([{ ...table, rows: 5 }]);
+    expect(Object.values(view(doc, "s2").tables)).toEqual([
+      { ...table, rows: 5, name: "Table1_2" },
+    ]);
 
     deleteLines(doc, "s1", "row", 1, 5, STRUCTURE);
     expect(view(doc).tables).toEqual({});
@@ -389,8 +391,68 @@ describe("tables", () => {
     writeTable(b, "s1", "t1", { format: { headerRow: false } }, TABLE);
     sync(a, b);
     expect(view(a).tables).toEqual({
-      t1: { cell: "0:0", rows: 4, cols: 3, style: "header-gray", rowStripes: true },
+      t1: {
+        cell: "0:0",
+        rows: 4,
+        cols: 3,
+        name: "Table1",
+        style: "header-gray",
+        rowStripes: true,
+      },
     });
     expect(view(b).tables).toEqual(view(a).tables);
+  });
+
+  const sales = (formula: string) =>
+    seeded([
+      {
+        id: "s1",
+        name: "One",
+        cells: { "0:0": "Who", "0:1": "Amount", "1:0": "Ada", "1:1": 4, "4:0": formula },
+        tables: {
+          t1: {
+            cell: "0:0",
+            rows: 2,
+            cols: 2,
+            name: "Sales",
+            ...format,
+            filterButtons: true,
+            filters: { 1: { values: ["4"] } },
+          },
+        },
+        filterPanels: { p1: { cell: "0:3", rows: 4, cols: 2, table: "t1", column: 1 } },
+        dataBars: { b1: { cell: "1:1", rows: 1, cols: 1, color: "#123456" } },
+      },
+    ]);
+  const formulaOf = (doc: Y.Doc, sheet = "s1") => view(doc, sheet).cells.get("4:0");
+
+  it("carry their names and headings into formulas", () => {
+    const doc = sales("=SUM(Sales[Amount])");
+    writeCells(doc, "s1", new Map([["0:1", "Paid"]]), "edit");
+    expect(formulaOf(doc)).toBe("=SUM(Sales[Paid])");
+    writeTable(doc, "s1", "t1", { format: { name: "Orders" } }, TABLE);
+    expect(formulaOf(doc)).toBe("=SUM(Orders[Paid])");
+
+    copySheet(doc, "s1", "s2");
+    const [name] = Object.values(view(doc, "s2").tables).map((table) => table.name);
+    expect(name).not.toBe("Orders");
+    expect(formulaOf(doc, "s2")).toBe(`=SUM(${name}[Paid])`);
+
+    writeTable(doc, "s1", "t1", null, TABLE);
+    expect(formulaOf(doc)).toBe("=SUM($B$2)");
+  });
+
+  it("keep filters, panels and bars with their columns", () => {
+    const doc = sales("x");
+    expect(renderContent(doc)).toEqual(renderContent(seeded(renderContent(doc).sheets)));
+    insertLines(doc, "s1", "column", 1, 1, STRUCTURE);
+    const moved = view(doc);
+    expect(moved.tables.t1.filters).toEqual({ 2: { values: ["4"] } });
+    expect(moved.filterPanels.p1).toMatchObject({ cell: "0:4", column: 2 });
+    expect(moved.dataBars.b1).toMatchObject({ cell: "1:2" });
+    // A filter is its header's button.
+    writeTable(doc, "s1", "t1", { format: { headerRow: false } }, TABLE);
+    expect(view(doc).tables.t1.filters).toBeUndefined();
+    expect(view(doc).filterPanels).toEqual({});
   });
 });

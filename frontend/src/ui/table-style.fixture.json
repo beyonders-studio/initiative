@@ -1,6 +1,43 @@
 {
   "$comment": "What a table's style draws on a cell. Read by frontend/src/ui/table-style.test.ts and backend/app/core/table_styles_test.py, which hold the two to the same rules.",
+  "own": {
+    "Bands": {
+      "rowStripe": {
+        "fill": "#0000ff",
+        "size": 2,
+        "border": { "bottom": { "style": "thin", "color": "#111111" } }
+      },
+      "rowStripe2": { "fill": "#888888" }
+    }
+  },
   "cases": [
+    {
+      "note": "a stripe of two rows, its line under the second",
+      "style": "Bands",
+      "shape": { "rows": 7, "cols": 2, "header_rows": 1, "row_stripes": true },
+      "spot": [2, 0],
+      "look": {
+        "fill": "#0000ff",
+        "border": { "bottom": { "style": "thin", "color": "#111111" } }
+      }
+    },
+    {
+      "note": "no line inside a stripe of two rows",
+      "style": "Bands",
+      "shape": { "rows": 7, "cols": 2, "header_rows": 1, "row_stripes": true },
+      "spot": [4, 1],
+      "look": { "fill": "#0000ff" }
+    },
+    {
+      "note": "the second stripe of a pair, under the first's line",
+      "style": "Bands",
+      "shape": { "rows": 7, "cols": 2, "header_rows": 1, "row_stripes": true },
+      "spot": [3, 0],
+      "look": {
+        "fill": "#888888",
+        "border": { "top": { "style": "thin", "color": "#111111" } }
+      }
+    },
     {
       "note": "the header's fill, no line between its cells",
       "style": "header-primary",

@@ -5,13 +5,15 @@ import { DEFAULT_COLS, DEFAULT_ROWS } from "@/lib/spreadsheet/bounds";
 import { widgetRange } from "@/lib/spreadsheet/content";
 import { type CellValue, keyOf, parseKey, rangeContains } from "@/lib/spreadsheet/coords";
 import type { CellInput } from "@/lib/spreadsheet/csv";
+import { dataBarsRange } from "@/lib/spreadsheet/dataBars";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
-import { resolveCellFormat, sanitizeCellFmt } from "@/lib/spreadsheet/styles";
-import { grownTables } from "@/lib/spreadsheet/tables";
+import { type CellFmt, resolveCellFormat, sanitizeCellFmt } from "@/lib/spreadsheet/styles";
+import { grownTables, tableRange } from "@/lib/spreadsheet/tables";
 import {
   type SheetView,
   writeCells,
+  writeDataBars,
   writeFormats,
   writeTable,
 } from "@/lib/spreadsheet/workbookDoc";
@@ -152,6 +154,7 @@ export const useSpreadsheetCells = ({
           list.map(([key, input]) => [key, input.value]),
           origin
         );
+        const grownLooks = new Map<string, CellFmt>();
         const filled = list.filter(([, { value }]) => value !== null && value !== "");
         for (const [id, range] of grownTables(
           view.tables,
@@ -159,10 +162,30 @@ export const useSpreadsheetCells = ({
           filled.map(([key]) => key)
         )) {
           writeTable(yDoc, target, id, { range }, origin);
+          // Its new rows look as its last one does, and the data bars that
+          // reached it reach them.
+          const last = tableRange(view.tables[id]).r2;
+          for (const [barsId, bars] of Object.entries(view.dataBars)) {
+            const over = dataBarsRange(bars);
+            if (over.r2 !== last || over.c1 < range.c1 || over.c2 > range.c2) continue;
+            writeDataBars(yDoc, target, barsId, { range: { ...over, r2: range.r2 } }, origin);
+          }
+          for (let col = range.c1; col <= range.c2; col++) {
+            const look = view.formatting.cellStyles[keyOf(last, col)];
+            if (!look) continue;
+            const below = Array.from({ length: range.r2 - last }, (_, n) =>
+              keyOf(last + 1 + n, col)
+            );
+            writeFormats(yDoc, target, "cellStyles", below, (prev) => prev ?? look, origin);
+            for (const key of below) grownLooks.set(key, look);
+          }
         }
         for (const [key, { format }] of list) {
           const [row, col] = parseKey(key) ?? [-1, -1];
-          const shown = resolveCellFormat(row, col, view.formatting);
+          const own = view.formatting.cellStyles[key];
+          const shown =
+            (own ? undefined : grownLooks.get(key)?.format) ??
+            resolveCellFormat(row, col, view.formatting);
           // The kind of value the cell already shows keeps its own way of
           // showing it (a day-first date stays day-first); a currency typed
           // is that currency.

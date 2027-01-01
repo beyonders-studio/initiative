@@ -18,6 +18,8 @@ import { useTranslation } from "react-i18next";
 import * as Y from "yjs";
 
 import { type CellHandlers, CellView } from "@/components/tools/files/spreadsheet/SpreadsheetCell";
+import { SpreadsheetFilterMenu } from "@/components/tools/files/spreadsheet/SpreadsheetFilterMenu";
+import { SpreadsheetFilterPanels } from "@/components/tools/files/spreadsheet/SpreadsheetFilterPanels";
 import { SpreadsheetFormulaBar } from "@/components/tools/files/spreadsheet/SpreadsheetFormulaBar";
 import {
   COL_HEADER_HEIGHT,
@@ -36,16 +38,26 @@ import { useSpreadsheetCells } from "@/components/tools/files/spreadsheet/useSpr
 import { useSpreadsheetClipboard } from "@/components/tools/files/spreadsheet/useSpreadsheetClipboard";
 import { useSpreadsheetEditing } from "@/components/tools/files/spreadsheet/useSpreadsheetEditing";
 import { useSpreadsheetFill } from "@/components/tools/files/spreadsheet/useSpreadsheetFill";
+import {
+  columnValues,
+  useSpreadsheetFilters,
+} from "@/components/tools/files/spreadsheet/useSpreadsheetFilters";
 import { useSpreadsheetFind } from "@/components/tools/files/spreadsheet/useSpreadsheetFind";
 import { useSpreadsheetFormatting } from "@/components/tools/files/spreadsheet/useSpreadsheetFormatting";
 import { useSpreadsheetHistory } from "@/components/tools/files/spreadsheet/useSpreadsheetHistory";
-import { useSpreadsheetResize } from "@/components/tools/files/spreadsheet/useSpreadsheetResize";
+import {
+  ROW_HEIGHT,
+  useSpreadsheetResize,
+} from "@/components/tools/files/spreadsheet/useSpreadsheetResize";
 import {
   ORIGIN_SELECTION,
   type SpreadsheetSelection,
   useSpreadsheetSelection,
 } from "@/components/tools/files/spreadsheet/useSpreadsheetSelection";
-import { useSpreadsheetSheets } from "@/components/tools/files/spreadsheet/useSpreadsheetSheets";
+import {
+  type ImportedSheets,
+  useSpreadsheetSheets,
+} from "@/components/tools/files/spreadsheet/useSpreadsheetSheets";
 import { useSpreadsheetStructure } from "@/components/tools/files/spreadsheet/useSpreadsheetStructure";
 import { useSpreadsheetTables } from "@/components/tools/files/spreadsheet/useSpreadsheetTables";
 import type { CellTints } from "@/components/tools/history/bodies";
@@ -59,7 +71,6 @@ import {
   parseSpreadsheetContent,
   type SheetWidget,
   type SpreadsheetContent,
-  type SpreadsheetSheetContent,
   widgetRange,
 } from "@/lib/spreadsheet/content";
 import {
@@ -71,8 +82,12 @@ import {
   parseKey,
   rangeContains,
 } from "@/lib/spreadsheet/coords";
+import { barCss, type DataBars, drawnBars } from "@/lib/spreadsheet/dataBars";
+import type { FilterPanel } from "@/lib/spreadsheet/filterPanels";
+import { filteredRows, filterKey } from "@/lib/spreadsheet/filters";
 import { type EvaluatorWorkbook, isFormula } from "@/lib/spreadsheet/formula";
 import { showFormula } from "@/lib/spreadsheet/formula-refs";
+import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import { joinRange } from "@/lib/spreadsheet/range";
 import {
   MAX_SHEETS,
@@ -89,8 +104,9 @@ import {
   resolveCellStyle,
   type StylePreview,
 } from "@/lib/spreadsheet/styles";
-import type { SheetTable } from "@/lib/spreadsheet/tables";
-import { extentOf, workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
+import { columnNames } from "@/lib/spreadsheet/table-refs";
+import { type SheetTable, tableBody, tableOver, tableRange } from "@/lib/spreadsheet/tables";
+import { extentOf, workbookFormulas, writeFilterPanel } from "@/lib/spreadsheet/workbookDoc";
 import { cellInk, styleToCss } from "@/ui/cell-format";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
@@ -128,7 +144,7 @@ interface SpreadsheetFileEditorProps {
   hasSynced?: boolean;
   /** Read a file into sheets. Supplied by the host, which knows the file
    *  and community this editor is showing; absent when import is unavailable. */
-  onImportFile?: (file: File) => Promise<SpreadsheetSheetContent[]>;
+  onImportFile?: (file: File) => Promise<ImportedSheets>;
   /** Awareness handle from the same provider as ``yDoc``. Used to
    *  publish / observe selected-cell presence rings. */
   awareness?: ProviderAwareness | null;
@@ -185,6 +201,8 @@ const AGGREGATE_FUNCTIONS = new Set(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "C
 const EMPTY_CELLS: ReadonlyMap<string, CellValue> = new Map();
 const NO_WIDGETS: Record<string, SheetWidget> = {};
 const NO_TABLES: Record<string, SheetTable> = {};
+const NO_PANELS: Record<string, FilterPanel> = {};
+const NO_BARS: Record<string, DataBars> = {};
 
 export const SpreadsheetFileEditor = ({
   initialContent,
@@ -252,6 +270,8 @@ export const SpreadsheetFileEditor = ({
   const cells = activeView?.cells ?? EMPTY_CELLS;
   const widgets = activeView?.widgets ?? NO_WIDGETS;
   const tables = activeView?.tables ?? NO_TABLES;
+  const filterPanels = activeView?.filterPanels ?? NO_PANELS;
+  const dataBars = activeView?.dataBars ?? NO_BARS;
   // The workbook's, not the sheet's: at most so many in a file.
   const widgetCount = useMemo(
     () => [...views.values()].reduce((sum, view) => sum + Object.keys(view.widgets).length, 0),
@@ -297,21 +317,6 @@ export const SpreadsheetFileEditor = ({
     return () => window.removeEventListener("mouseup", onUp);
   }, []);
 
-  const { drag, colWidth, rowHeight, startResize, resetSize } = useSpreadsheetResize({
-    readOnly,
-    formatting,
-  });
-
-  // Stable refs the virtualizer's estimateSize reads, so its callback
-  // identity never changes (a changing estimateSize fights the cache);
-  // we explicitly ``measure()`` below when sizes actually change.
-  const colWidthRef = useRef(colWidth);
-  const rowHeightRef = useRef(rowHeight);
-  useEffect(() => {
-    colWidthRef.current = colWidth;
-    rowHeightRef.current = rowHeight;
-  }, [colWidth, rowHeight]);
-
   // The workbook's formulas, worked out again whenever any sheet's cells
   // change (a local edit, a peer's, and undo and redo all yield fresh maps).
   const evaluator = useEvaluator(
@@ -323,12 +328,37 @@ export const SpreadsheetFileEditor = ({
           cells: cellsBySheet.get(sheet.id) ?? EMPTY_CELLS,
           cached: views.get(sheet.id)?.cached,
           merges: views.get(sheet.id)?.merges,
+          tables: views.get(sheet.id)?.tables,
         })),
         activeSheetId: activeSheetId ?? "",
       }),
       [sheets, cellsBySheet, views, activeSheetId]
     )
   );
+
+  const { valueAt, filtered, rows, keepRow } = useSpreadsheetFilters({
+    sheetId: activeSheetId,
+    tables,
+    cells,
+    evaluator,
+    rows: formatting.rows,
+  });
+
+  const { drag, colWidth, rowHeight, startResize, resetSize } = useSpreadsheetResize({
+    readOnly,
+    formatting,
+    rows,
+  });
+
+  // Stable refs the virtualizer's estimateSize reads, so its callback
+  // identity never changes (a changing estimateSize fights the cache);
+  // we explicitly ``measure()`` below when sizes actually change.
+  const colWidthRef = useRef(colWidth);
+  const rowHeightRef = useRef(rowHeight);
+  useEffect(() => {
+    colWidthRef.current = colWidth;
+    rowHeightRef.current = rowHeight;
+  }, [colWidth, rowHeight]);
 
   // Auto-grow dimensions when the cells, a widget or a formula's results
   // reach past the canvas.
@@ -455,7 +485,7 @@ export const SpreadsheetFileEditor = ({
   // virtualizer keeps stale cached sizes.
   useEffect(() => {
     rowVirtualizer.measure();
-  }, [formatting.rows, drag, rowVirtualizer]);
+  }, [rows, drag, rowVirtualizer]);
   useEffect(() => {
     colVirtualizer.measure();
   }, [formatting.columns, drag, colVirtualizer]);
@@ -489,10 +519,7 @@ export const SpreadsheetFileEditor = ({
   // draws at zero size. Every "where can the cursor go", "which cells does
   // this range cover" and "what is the next cell" question goes through it,
   // so there is one answer rather than one per call site.
-  const isRowHidden = useCallback(
-    (r: number) => formatting.rows[String(r)]?.hidden === true,
-    [formatting.rows]
-  );
+  const isRowHidden = useCallback((r: number) => rows[String(r)]?.hidden === true, [rows]);
   const isColHidden = useCallback(
     (c: number) => formatting.columns[String(c)]?.hidden === true,
     [formatting.columns]
@@ -537,6 +564,7 @@ export const SpreadsheetFileEditor = ({
   // something moved the cursor.
   const focusRow = sel.focus.row;
   const focusCol = sel.focus.col;
+  keepRow(focusRow);
   useEffect(() => {
     scrollCellIntoView(focusRow, focusCol);
   }, [focusRow, focusCol, scrollCellIntoView]);
@@ -579,6 +607,7 @@ export const SpreadsheetFileEditor = ({
     setSel,
     bulkUpdate,
     formatting,
+    filtered,
   });
 
   // Merging keeps the top-left cell's value, as other spreadsheets do: the
@@ -619,19 +648,35 @@ export const SpreadsheetFileEditor = ({
     publishLocal: !readOnly,
   });
 
-  const { looks: tableLookAt, tools: tableTools } = useSpreadsheetTables({
+  const {
+    looks: tableLookAt,
+    tools: tableTools,
+    setFilter,
+  } = useSpreadsheetTables({
     yDoc: docForData,
     sheetId: activeSheetId,
     tables,
     cells,
     extent: activeView?.extent,
-    rows: formatting.rows,
+    rows,
     sel,
     selBox,
+    own: workbook.tableStyles,
+    filterPanels,
+    dataBars,
   });
+  // Each block of data bars is as long as its largest number.
+  const barAt = useMemo(() => {
+    const literals = [...cells].filter(([, value]) => typeof value === "number");
+    const worked = [...evaluator.results(activeSheetId ?? "")].map(
+      ([key, { value }]) => [key, value] as const
+    );
+    return drawnBars(dataBars, Object.keys(dataBars).length > 0 ? [...literals, ...worked] : []);
+  }, [dataBars, cells, evaluator, activeSheetId]);
 
   const clipboard = useSpreadsheetClipboard({
     tableLookAt,
+    filtered,
     readOnly,
     doc: docForData,
     activeSheet,
@@ -722,21 +767,26 @@ export const SpreadsheetFileEditor = ({
     if (readOnly) return;
     dropCut();
     const { r1, r2, c1, c2 } = selBox;
+    // What a filter hides is left alone.
     bulkUpdate((draft) => {
       if (sel.mode === "range") {
-        for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) draft.delete(keyOf(r, c));
+        for (let r = r1; r <= r2; r++) {
+          if (filtered.has(r)) continue;
+          for (let c = c1; c <= c2; c++) draft.delete(keyOf(r, c));
+        }
         return;
       }
       for (const key of Array.from(draft.keys())) {
         const p = parseKey(key);
         if (!p) continue;
         const [r, c] = p;
+        if (filtered.has(r)) continue;
         if (sel.mode === "columns" ? c >= c1 && c <= c2 : r >= r1 && r <= r2) {
           draft.delete(key);
         }
       }
     });
-  }, [readOnly, sel.mode, selBox, bulkUpdate, dropCut]);
+  }, [readOnly, sel.mode, selBox, bulkUpdate, dropCut, filtered]);
 
   const find = useSpreadsheetFind({
     readOnly,
@@ -863,6 +913,10 @@ export const SpreadsheetFileEditor = ({
       formatting,
       widgets,
       tables,
+      filterPanels,
+      dataBars,
+      rows,
+      filtered,
       focus: sel.anchor,
       grid,
       setSel,
@@ -940,6 +994,15 @@ export const SpreadsheetFileEditor = ({
     top: COL_HEADER_HEIGHT + rowStart(block.r1),
     ...blockSize(block),
   });
+  // A filter panel's own filter hides rows beside it, and it keeps its size.
+  const panelBoxOf = (block: CellRange) => {
+    const box = boxOf(block);
+    for (const row of filtered) {
+      const { hidden, height = ROW_HEIGHT } = formatting.rows[row] ?? {};
+      if (row >= block.r1 && row <= block.r2 && !hidden) box.height += height;
+    }
+    return box;
+  };
   const offView = (where: "body" | "rows" | "cols"): CellRange[] => {
     const reaches = (lines: typeof visibleRows, from: number, to: number) =>
       lines.length > 0 && to >= lines[0].index && from <= lines[lines.length - 1].index;
@@ -957,6 +1020,37 @@ export const SpreadsheetFileEditor = ({
         (where !== "cols" && !drawn(visibleCols, block.c1));
       return rows && cols && anchorOff;
     });
+  };
+
+  // The header cell whose filter menu is open.
+  const [filterMenu, setFilterMenu] = useState<{
+    row: number;
+    col: number;
+    button: HTMLElement;
+  } | null>(null);
+  const closeFilterMenu = () => {
+    setFilterMenu(null);
+    requestAnimationFrame(focusGrid);
+  };
+  const menuTable = filterMenu ? tableOver(tables, filterMenu.row, filterMenu.col) : undefined;
+  const columnOf = (table: SheetTable, column: number) =>
+    columnNames(tableRange(table), table.headerRow, cells)[column];
+  /** A value as the first cell of a table's column shows its own. */
+  const showIn = (table: SheetTable, column: number, value: CellValue) => {
+    const { r1, c1 } = tableBody(table);
+    return formatCellValue(value, resolveCellFormat(r1, c1 + column, formatting));
+  };
+
+  const filterMenuOf = (table: SheetTable, col: number) => {
+    const body = tableBody(table);
+    const column = col - body.c1;
+    const others = new Set(filteredRows(body, table.filters, valueAt, column));
+    return {
+      name: columnOf(table, column),
+      filter: table.filters?.[column],
+      values: columnValues(body, col, others, valueAt, filterKey),
+      show: (value: CellValue) => showIn(table, column, value),
+    };
   };
 
   // The cell a cell's menu was opened on, which it acts on: inside a
@@ -996,6 +1090,10 @@ export const SpreadsheetFileEditor = ({
       selectCell(r, c);
       setCell(r, c, !value);
     },
+    openFilter: (r, c, button) => {
+      selectCell(r, c);
+      setFilterMenu({ row: r, col: c, button });
+    },
     draftChange: cellInput.onChange,
     editingKeyDown: onEditorKeyDown,
     editingBlur: onEditorBlur,
@@ -1010,6 +1108,7 @@ export const SpreadsheetFileEditor = ({
       doubleClick: (r, c) => cellHandlersRef.current?.doubleClick(r, c),
       contextMenu: (r, c) => cellHandlersRef.current?.contextMenu(r, c),
       toggleBoolean: (r, c) => cellHandlersRef.current?.toggleBoolean(r, c),
+      openFilter: (r, c, button) => cellHandlersRef.current?.openFilter(r, c, button),
       draftChange: (text) => cellHandlersRef.current?.draftChange(text),
       editingKeyDown: (e) => cellHandlersRef.current?.editingKeyDown(e),
       editingBlur: (e) => cellHandlersRef.current?.editingBlur(e),
@@ -1085,6 +1184,12 @@ export const SpreadsheetFileEditor = ({
       // explicit text color (Excel's numFmt color section overrides font).
       if (error || negativeRendersRed(resolved, numberFormat)) cellCss.color = "#dc2626";
       if (tint) cellCss.backgroundColor = tint;
+      const bar = isEditing || tint ? null : barAt(r, c, resolved ?? undefined);
+      if (bar) cellCss.backgroundImage = barCss(bar);
+      const table = tableOver(tables, r, c);
+      const headed = table && tables[table].filterButtons && tables[table].headerRow;
+      const filterAt =
+        headed && tableRange(tables[table]).r1 === r ? c - tableRange(tables[table]).c1 : null;
       // The fill handle sits on the bottom-right corner of a cell-range
       // selection; the preview tint covers the live drag extent.
       const isFillCorner =
@@ -1112,6 +1217,9 @@ export const SpreadsheetFileEditor = ({
           title={evaluated?.saved ? t("spreadsheet.savedValue") : (error ?? undefined)}
           booleanValue={isBoolean ? (value as boolean) : null}
           readOnly={readOnly}
+          filtered={
+            filterAt === null ? undefined : Boolean(tables[table as string].filters?.[filterAt])
+          }
           editor={isEditing ? { draft, inputRef: attachCellInput, isRefOnScreen } : null}
           peerColor={peer?.selection.color ?? null}
           peerName={peer?.user.name ?? null}
@@ -1127,6 +1235,8 @@ export const SpreadsheetFileEditor = ({
       formatting,
       stylePreview,
       tableLookAt,
+      tables,
+      barAt,
       sel.focus,
       sel.mode,
       selBox,
@@ -1421,7 +1531,7 @@ export const SpreadsheetFileEditor = ({
           // An edit's input handles its own clipboard.
           onPaste={editing ? undefined : clipboard.paste}
           onCopy={editing ? undefined : clipboard.copy}
-          className="relative min-h-0 flex-1 select-none overflow-auto focus:outline-none focus-visible:outline-2 focus-visible:outline-primary"
+          className="relative min-h-0 flex-1 select-none overflow-auto [--data-bar:100%] focus:outline-none focus-visible:outline-2 focus-visible:outline-primary dark:[--data-bar:45%]"
         >
           <div
             ref={setWidgetLayer}
@@ -1618,6 +1728,41 @@ export const SpreadsheetFileEditor = ({
             onInserted={insertedWidget}
           />
         </Suspense>
+      )}
+
+      {activeSheetId && (
+        <SpreadsheetFilterPanels
+          panels={filterPanels}
+          tables={tables}
+          nameOf={columnOf}
+          valueAt={valueAt}
+          show={showIn}
+          canEdit={!readOnly}
+          layer={widgetLayer}
+          onFilter={setFilter}
+          onMove={(id, range) =>
+            writeFilterPanel(docForData, activeSheetId, id, { range }, SPREADSHEET_ORIGINS.TABLE)
+          }
+          onRemove={(id) =>
+            writeFilterPanel(docForData, activeSheetId, id, null, SPREADSHEET_ORIGINS.TABLE)
+          }
+          boxOf={panelBoxOf}
+          colWidth={colWidth}
+          rowHeight={rowHeight}
+          bounds={dimensions}
+        />
+      )}
+      {filterMenu && menuTable && (
+        <SpreadsheetFilterMenu
+          key={keyOf(filterMenu.row, filterMenu.col)}
+          anchor={filterMenu.button}
+          {...filterMenuOf(tables[menuTable], filterMenu.col)}
+          onSort={(direction) => sortColumn(filterMenu.col, direction)}
+          onFilter={(filter) =>
+            setFilter(menuTable, filterMenu.col - tableRange(tables[menuTable]).c1, filter)
+          }
+          onClose={closeFilterMenu}
+        />
       )}
 
       <SpreadsheetSheetTabs

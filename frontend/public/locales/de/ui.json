@@ -413,7 +413,8 @@
       "firstColumn": "Erste Spalte",
       "lastColumn": "Letzte Spalte",
       "columnStripes": "Gebänderte Spalten"
-    }
+    },
+    "own": "Aus dieser Datei"
   },
   "cellStyles": {
     "label": "Zellenformatvorlagen",

@@ -22,8 +22,9 @@ export const isFormula = (value: CellValue | undefined): value is string =>
 
 // A1-style cell reference: optional ``$`` before the column letters and
 // before the row digits (``A1``, ``$A1``, ``A$1``, ``$A$1``). Anchored so
-// we can probe a single position in the scan below.
-const CELL_AT_START = /^(\$?)([A-Za-z]+)(\$?)(\d+)/;
+// we can probe a single position in the scan below. More letters than a
+// column has are a name (``Table1``).
+const CELL_AT_START = /^(\$?)([A-Za-z]{1,3})(\$?)(\d+)/;
 // One end of a whole-column (``A:C``) or whole-row (``2:5``) range.
 const COLUMN_AT_START = /^(\$?)([A-Za-z]{1,3})/;
 const ROW_AT_START = /^(\$?)(\d+)/;
@@ -149,9 +150,33 @@ const asWritten = (match: RefMatch, prefix?: string): string => {
   return match.end ? `${start}:${endpointText(match.end, match.end.row, match.end.col)}` : start;
 };
 
+/** Where the quoted run that opens at ``at`` ends: past its closing quote, a
+ *  doubled one being the quote itself. */
+export const quoteEnd = (formula: string, at: number): number => {
+  for (let i = at + 1; i < formula.length; i++) {
+    if (formula[i] !== formula[at]) continue;
+    if (formula[i + 1] !== formula[at]) return i + 1;
+    i++;
+  }
+  return formula.length;
+};
+
+/** Where the bracket that opens at ``at`` ends: past the one that closes it,
+ *  an apostrophe taking the next character as it is. */
+export const bracketEnd = (formula: string, at: number): number => {
+  let open = 0;
+  for (let i = at; i < formula.length; i++) {
+    if (formula[i] === "'") i++;
+    else if (formula[i] === "[") open++;
+    else if (formula[i] === "]" && --open === 0) return i + 1;
+  }
+  return formula.length;
+};
+
 /** A formula's body (after ``=``) in runs: code, where references are, and
- *  string literals (``""`` escaping), where they aren't. A quoted sheet name
- *  (``'Q1 "Actuals"'!``, ``''`` escaping) is code, quotes and all. */
+ *  string literals (``""`` escaping) and what a table's name has in brackets
+ *  (``Sales[Amount]``, ``table-refs.ts``), where they aren't. A quoted sheet
+ *  name (``'Q1 "Actuals"'!``, ``''`` escaping) is code, quotes and all. */
 const formulaRuns = (formula: string): { code: boolean; text: string; at: number }[] => {
   const runs: { code: boolean; text: string; at: number }[] = [];
   let start = 1;
@@ -160,20 +185,12 @@ const formulaRuns = (formula: string): { code: boolean; text: string; at: number
     start = end;
   };
   for (let i = 1; i < formula.length; ) {
-    const quote = formula[i];
-    if (quote !== '"' && quote !== "'") {
-      i++;
-      continue;
-    }
-    if (quote === '"') cut(i, true);
-    // To the closing quote; a doubled one is the quote itself.
-    for (i++; i < formula.length; i++) {
-      if (formula[i] !== quote) continue;
-      if (formula[i + 1] !== quote) break;
-      i++;
-    }
-    i++;
-    if (quote === '"') cut(i, false);
+    if (formula[i] === "'") i = quoteEnd(formula, i);
+    else if (formula[i] === '"' || formula[i] === "[") {
+      cut(i, true);
+      i = (formula[i] === '"' ? quoteEnd : bracketEnd)(formula, i);
+      cut(i, false);
+    } else i++;
   }
   cut(formula.length, true);
   return runs;

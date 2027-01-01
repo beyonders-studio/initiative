@@ -218,7 +218,49 @@
       "resize": "Ajustar a la selección",
       "toCells": "Convertir en celdas",
       "sortMergedBlocked": "Separa las celdas combinadas de la tabla antes de ordenarla.",
-      "cap": "Una hoja admite {{max}} tablas."
+      "cap": "Una hoja admite {{max}} tablas.",
+      "name": "Nombre de la tabla",
+      "nameRules": "El nombre de una tabla empieza por una letra, no lleva espacios y no puede parecer una celda."
+    },
+    "filter": {
+      "group": "Filtros",
+      "buttons": "Botones de filtro",
+      "button": "Filtrar {{name}}",
+      "filtered": "{{name}} está filtrada",
+      "clear": "Borrar filtro",
+      "blanks": "(Vacías)",
+      "anyValue": "Cualquier valor",
+      "value": "Valor",
+      "condition": "Condición",
+      "secondCondition": "Segunda condición",
+      "join": "Cómo se combinan las condiciones",
+      "and": "Y",
+      "or": "O",
+      "search": "Buscar valores",
+      "all": "Seleccionar todo",
+      "apply": "Aplicar",
+      "tests": {
+        "equals": "Es igual a",
+        "notEquals": "No es igual a",
+        "contains": "Contiene",
+        "notContains": "No contiene",
+        "beginsWith": "Empieza por",
+        "endsWith": "Termina en",
+        "greater": "Mayor que",
+        "greaterOrEqual": "Mayor o igual que",
+        "less": "Menor que",
+        "lessOrEqual": "Menor o igual que"
+      }
+    },
+    "filterPanel": {
+      "insert": "Panel de filtro",
+      "several": "Elegir varios",
+      "remove": "Quitar panel",
+      "cap": "Una hoja puede tener {{max}} paneles de filtro."
+    },
+    "dataBars": {
+      "label": "Barras de datos",
+      "cap": "Una hoja puede tener {{max}} bloques de barras de datos."
     },
     "widget": {
       "insert": "Widget"

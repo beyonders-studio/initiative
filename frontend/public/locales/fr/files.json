@@ -218,7 +218,49 @@
       "resize": "Ajuster à la sélection",
       "toCells": "Convertir en cellules",
       "sortMergedBlocked": "Annulez la fusion des cellules du tableau avant de le trier.",
-      "cap": "Une feuille accepte {{max}} tableaux."
+      "cap": "Une feuille accepte {{max}} tableaux.",
+      "name": "Nom du tableau",
+      "nameRules": "Le nom d'un tableau commence par une lettre, ne contient pas d'espace et ne peut pas ressembler à une cellule."
+    },
+    "filter": {
+      "group": "Filtres",
+      "buttons": "Boutons de filtre",
+      "button": "Filtrer {{name}}",
+      "filtered": "{{name}} est filtrée",
+      "clear": "Effacer le filtre",
+      "blanks": "(Vides)",
+      "anyValue": "Toute valeur",
+      "value": "Valeur",
+      "condition": "Condition",
+      "secondCondition": "Deuxième condition",
+      "join": "Combinaison des conditions",
+      "and": "Et",
+      "or": "Ou",
+      "search": "Rechercher des valeurs",
+      "all": "Tout sélectionner",
+      "apply": "Appliquer",
+      "tests": {
+        "equals": "Est égal à",
+        "notEquals": "N'est pas égal à",
+        "contains": "Contient",
+        "notContains": "Ne contient pas",
+        "beginsWith": "Commence par",
+        "endsWith": "Se termine par",
+        "greater": "Supérieur à",
+        "greaterOrEqual": "Supérieur ou égal à",
+        "less": "Inférieur à",
+        "lessOrEqual": "Inférieur ou égal à"
+      }
+    },
+    "filterPanel": {
+      "insert": "Panneau de filtre",
+      "several": "En choisir plusieurs",
+      "remove": "Retirer le panneau",
+      "cap": "Une feuille peut contenir {{max}} panneaux de filtre."
+    },
+    "dataBars": {
+      "label": "Barres de données",
+      "cap": "Une feuille peut contenir {{max}} blocs de barres de données."
     },
     "widget": {
       "insert": "Widget"

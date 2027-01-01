@@ -6,11 +6,13 @@ import { host } from "@/ui/host";
 import { cn } from "@/ui/lib/utils";
 import { RibbonButton, RibbonPanel, RibbonRows, useRibbon } from "@/ui/ribbon";
 import {
+  type OwnTableStyles,
   TABLE_SWITCHES,
   type TableFormat,
   type TableStyleSpec,
   type TableSwitch,
   tableCellLook,
+  tableStyleOf,
 } from "@/ui/table-style";
 
 const TILE_ROWS = 5;
@@ -77,6 +79,7 @@ export const TableStyleGallery = ({
   format,
   label,
   big,
+  own = {},
   onPick,
   onPreview,
 }: {
@@ -85,6 +88,8 @@ export const TableStyleGallery = ({
   label?: string;
   /** One big command that opens the gallery, with no styles beside it. */
   big?: boolean;
+  /** Styles of the file's own, shown before the others. */
+  own?: OwnTableStyles;
   /** The style picked, or undefined for none. */
   onPick: (style: string | undefined) => void;
   /** The format a style pointed at would give, or null when none is. */
@@ -94,13 +99,15 @@ export const TableStyleGallery = ({
   const { compact } = useRibbon();
   const tile = (spec: TableStyleSpec | undefined, done?: () => void) => {
     const name = spec
-      ? t("tableStyles.name", {
-          look: t(`tableStyles.looks.${spec.look}` as never) as string,
-          color:
-            spec.role === "gray"
-              ? t("tableStyles.gray")
-              : (t(`themeRole.${spec.role}` as never) as string),
-        })
+      ? spec.look === "own"
+        ? spec.name
+        : t("tableStyles.name", {
+            look: t(`tableStyles.looks.${spec.look}` as never) as string,
+            color:
+              spec.role === "gray"
+                ? t("tableStyles.gray")
+                : (t(`themeRole.${spec.role}` as never) as string),
+          })
       : t("tableStyles.none");
     const preview = () => onPreview({ ...format, style: spec?.name });
     const pressed = format.style === spec?.name;
@@ -132,6 +139,7 @@ export const TableStyleGallery = ({
       </button>
     );
   };
+  const ownNames = Object.keys(own);
   const looks = [...new Set(host.tableStyles.map(({ look }) => look))];
   const colors = new Set(host.tableStyles.map(({ role }) => role)).size;
   const quick =
@@ -150,6 +158,15 @@ export const TableStyleGallery = ({
       >
         {(close) => (
           <div className="flex flex-col gap-3">
+            {ownNames.length ? (
+              <div
+                role="group"
+                aria-label={t("tableStyles.own")}
+                className="flex max-w-96 flex-wrap gap-1.5"
+              >
+                {ownNames.map((name) => tile(tableStyleOf(name, own), close))}
+              </div>
+            ) : null}
             {looks.map((look) => (
               <div
                 key={look}

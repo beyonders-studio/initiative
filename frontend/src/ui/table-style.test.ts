@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { overTable, type TableStyleSpec, tableCellLook, tableStyleOf } from "@/ui/table-style";
+import {
+  overTable,
+  sanitizeTableStyles,
+  type TableStyleSpec,
+  tableCellLook,
+  tableStyleOf,
+} from "@/ui/table-style";
 
 import fixture from "./table-style.fixture.json";
 
@@ -11,7 +17,7 @@ describe("tableCellLook", () => {
     const span = "row_span" in each ? (each.row_span as number) : 1;
     const on = shape as Record<string, number | boolean | undefined>;
     const drawn = tableCellLook(
-      tableStyleOf(each.style) as TableStyleSpec,
+      tableStyleOf(each.style, sanitizeTableStyles(fixture.own)) as TableStyleSpec,
       {
         rows: shape.rows,
         cols: shape.cols,

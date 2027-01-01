@@ -1,11 +1,18 @@
 /**
- * A sheet's tables: blocks of cells with one style (`ui/table-style.ts`).
+ * A sheet's tables: blocks of cells with one style (`ui/table-style.ts`), a
+ * name formulas know them by (`table-refs.ts`) and filters (`filters.ts`).
  *
  * Pure, as `styles.ts` is. Mirrors ``_normalize_tables`` in
  * ``backend/app/services/tenant/files_spreadsheet.py``.
  */
 import type { CellStyle } from "@/ui/cell-format";
-import { TABLE_SWITCHES, type TableFormat, tableCellLook, tableStyleOf } from "@/ui/table-style";
+import {
+  type OwnTableStyles,
+  TABLE_SWITCHES,
+  type TableFormat,
+  tableCellLook,
+  tableStyleOf,
+} from "@/ui/table-style";
 
 import { MAX_COLS, MAX_ROWS } from "./bounds";
 import {
@@ -16,13 +23,32 @@ import {
   rangeContains,
   rangesOverlap,
 } from "./coords";
+import { sanitizeFilters, type TableFilters } from "./filters";
 import { isFormula, translateFormula } from "./formula-refs";
+import type { SheetId } from "./sheets";
 import { type SortDirection, sortedOrder } from "./sort";
 import type { CellFmt, RowFmt } from "./styles";
+import {
+  columnNames,
+  freeTableName,
+  isTableName,
+  type NamedTable,
+  newTableName,
+  tableNameKey,
+} from "./table-refs";
+
+/** What a table is, past the cells it covers. */
+export interface TableSettings extends TableFormat {
+  /** What formulas know it by, unlike any other table's in the workbook. */
+  name?: string;
+  /** Its header has a button on each column, which filters by it. */
+  filterButtons?: boolean;
+  filters?: TableFilters;
+}
 
 /** A table over ``rows`` x ``cols`` cells from ``cell``: its style, and the
  *  parts of it that are on. */
-export interface SheetTable extends TableFormat {
+export interface SheetTable extends TableSettings {
   cell: string;
   rows: number;
   cols: number;
@@ -43,19 +69,28 @@ export const tableRange = ({ cell, rows, cols }: SheetTable): CellRange => {
   return { r1, c1, r2: r1 + rows - 1, c2: c1 + cols - 1 };
 };
 
-export const tableAt = (range: CellRange, format: TableFormat): SheetTable => ({
-  ...format,
+export const tableAt = (range: CellRange, settings: TableSettings): SheetTable => ({
+  ...settings,
   cell: keyOf(range.r1, range.c1),
   rows: range.r2 - range.r1 + 1,
   cols: range.c2 - range.c1 + 1,
 });
 
-/** What a table says of its look: a style there is, and the parts that are
- *  on. A part that is off is left out. */
-export const sanitizeTableFormat = (raw: Record<string, unknown>): TableFormat => {
-  const out: TableFormat = {};
-  if (typeof raw.style === "string" && tableStyleOf(raw.style)) out.style = raw.style;
+/** The longest name a style may have, as the backend allows. */
+const MAX_STYLE_NAME = 255;
+
+/** What a table ``cols`` wide says of itself. A part that is off is left out,
+ *  and filters are for a table with a header to have their buttons on. */
+const sanitizeSettings = (raw: Record<string, unknown>, cols: number): TableSettings => {
+  const out: TableSettings = {};
+  if (typeof raw.style === "string" && raw.style && raw.style.length <= MAX_STYLE_NAME) {
+    out.style = raw.style;
+  }
   for (const key of TABLE_SWITCHES) if (raw[key] === true) out[key] = true;
+  if (isTableName(raw.name)) out.name = raw.name;
+  if (raw.filterButtons === true) out.filterButtons = true;
+  const filters = out.headerRow && out.filterButtons ? sanitizeFilters(raw.filters, cols) : {};
+  if (Object.keys(filters).length > 0) out.filters = filters;
   return out;
 };
 
@@ -63,7 +98,7 @@ export const sanitizeTableFormat = (raw: Record<string, unknown>): TableFormat =
  *  row, column, size and id, is left out. */
 export const sanitizeTables = (raw: unknown): Record<string, SheetTable> => {
   if (!isRecord(raw)) return {};
-  const found: { id: string; range: CellRange; format: TableFormat }[] = [];
+  const found: { id: string; range: CellRange; settings: TableSettings }[] = [];
   for (const [id, entry] of Object.entries(raw)) {
     if (!TABLE_ID_RE.test(id) || !isRecord(entry)) continue;
     const at = typeof entry.cell === "string" ? parseKey(entry.cell) : null;
@@ -71,7 +106,7 @@ export const sanitizeTables = (raw: unknown): Record<string, SheetTable> => {
     if (!at || !Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) continue;
     if (at[0] + rows > MAX_ROWS || at[1] + cols > MAX_COLS) continue;
     const range = { r1: at[0], c1: at[1], r2: at[0] + rows - 1, c2: at[1] + cols - 1 };
-    found.push({ id, range, format: sanitizeTableFormat(entry) });
+    found.push({ id, range, settings: sanitizeSettings(entry, cols) });
   }
   found.sort(
     ({ id: a, range: p }, { id: b, range: q }) =>
@@ -82,7 +117,76 @@ export const sanitizeTables = (raw: unknown): Record<string, SheetTable> => {
     if (kept.length >= MAX_TABLES) break;
     if (!kept.some(({ range }) => rangesOverlap(range, table.range))) kept.push(table);
   }
-  return Object.fromEntries(kept.map(({ id, range, format }) => [id, tableAt(range, format)]));
+  return Object.fromEntries(kept.map(({ id, range, settings }) => [id, tableAt(range, settings)]));
+};
+
+/** Sheets with their tables' names made unlike each other's and unlike those
+ *  in ``taken`` (by {@link tableNameKey}), a table without one getting one.
+ *  ``renamed`` is each name that changed, by the one it had. */
+export const nameTables = <T extends { tables?: Record<string, SheetTable> }>(
+  sheets: readonly T[],
+  taken = new Set<string>()
+): { sheets: T[]; renamed: Map<string, string> } => {
+  const renamed = new Map<string, string>();
+  const held = new Set<string>();
+  const names = new Map<SheetTable, string>();
+  const all = sheets.flatMap((sheet) => Object.values(sheet.tables ?? {}));
+  for (const table of all) {
+    if (!table.name) continue;
+    const name = freeTableName(table.name, taken);
+    names.set(table, name);
+    // Formulas go by the first table of a name.
+    if (name !== table.name && !held.has(tableNameKey(table.name))) renamed.set(table.name, name);
+    held.add(tableNameKey(table.name));
+  }
+  for (const table of all) if (!table.name) names.set(table, newTableName(taken));
+  return {
+    sheets: sheets.map((sheet) =>
+      sheet.tables
+        ? {
+            ...sheet,
+            tables: Object.fromEntries(
+              Object.entries(sheet.tables).map(([id, table]) => [
+                id,
+                { ...table, name: names.get(table) },
+              ])
+            ),
+          }
+        : sheet
+    ),
+    renamed,
+  };
+};
+
+/** The tables formulas can name, on every sheet of a workbook. */
+export const namedTables = (
+  sheets: Iterable<{
+    id: SheetId;
+    name: string;
+    tables?: Record<string, SheetTable>;
+    cells: ReadonlyMap<string, CellValue>;
+  }>
+): NamedTable[] => {
+  const out = new Map<string, NamedTable>();
+  for (const { id, name: sheetName, tables, cells } of sheets) {
+    for (const table of Object.values(tables ?? {})) {
+      const { name, headerRow = false, totalRow = false } = table;
+      // Two made at once by one name: formulas mean the first.
+      if (!name || out.has(tableNameKey(name))) continue;
+      const range = tableRange(table);
+      const columns = columnNames(range, headerRow, cells);
+      out.set(tableNameKey(name), {
+        name,
+        sheet: id,
+        sheetName,
+        range,
+        headerRow,
+        totalRow,
+        columns,
+      });
+    }
+  }
+  return [...out.values()];
 };
 
 /** The id of the table a cell is in. */
@@ -101,14 +205,15 @@ export const tableOver = (
  */
 export const tableLooks = (
   tables: Record<string, SheetTable>,
-  rows: Record<string, RowFmt>
+  rows: Record<string, RowFmt>,
+  own: OwnTableStyles = {}
 ): ((row: number, col: number, block?: CellRange | null) => CellStyle | undefined) => {
   const hidden = Object.keys(rows)
     .filter((row) => rows[row].hidden)
     .map(Number);
   const isHidden = new Set(hidden);
   const drawn = Object.values(tables).flatMap((table) => {
-    const spec = tableStyleOf(table.style);
+    const spec = tableStyleOf(table.style, own);
     if (!spec) return [];
     const range = tableRange(table);
     const headerRows = table.headerRow ? 1 : 0;
