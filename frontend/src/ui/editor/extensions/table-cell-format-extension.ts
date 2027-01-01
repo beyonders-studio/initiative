@@ -4,10 +4,14 @@ import {
   $getTableCellNodeRect,
   $getTableNodeFromLexicalNodeOrThrow,
   $isTableCellNode,
+  $isTableNode,
+  $isTableRowNode,
   $isTableSelection,
   TableCellNode,
+  TableNode,
+  TableRowNode,
 } from "@lexical/table";
-import { $findMatchingParent } from "@lexical/utils";
+import { $findMatchingParent, mergeRegister } from "@lexical/utils";
 import {
   $getNodeByKey,
   $getSelection,
@@ -17,9 +21,12 @@ import {
   createState,
   type DOMConversion,
   defineExtension,
+  type EditorState,
   isHTMLElement,
   type LexicalEditor,
   type LexicalNode,
+  type NodeKey,
+  type NodeMutation,
 } from "lexical";
 import type { CSSProperties } from "react";
 
@@ -40,6 +47,8 @@ import {
   styleFromCss,
   styleToCss,
 } from "@/ui/cell-format";
+import { $tableLooks } from "@/ui/editor/extensions/table-style";
+import { overTable, type TableFormat } from "@/ui/table-style";
 
 /**
  * A document table cell's format: the kit's {@link CellStyle}, kept on the
@@ -232,6 +241,19 @@ const importCell =
     };
   };
 
+/** What each table draws on its cells in the document last exported from, so a
+ *  table's cells, which go out one by one, work it out once. */
+const exportedLooks = new WeakMap<EditorState, Map<NodeKey, ReturnType<typeof $tableLooks>>>();
+
+function $exportedLooks(editor: LexicalEditor, cell: TableCellNode) {
+  const state = editor.getEditorState();
+  const table = $getTableNodeFromLexicalNodeOrThrow(cell);
+  const tables = exportedLooks.get(state) ?? new Map();
+  exportedLooks.set(state, tables);
+  if (!tables.has(table.getKey())) tables.set(table.getKey(), $tableLooks(table));
+  return tables.get(table.getKey());
+}
+
 /** A cell copied out: Lexical's `td`, carrying the cell's format and nothing
  *  of Lexical's own look (its black grid, a header's grey, a default width),
  *  so it pastes back, here or into a spreadsheet, as it was. */
@@ -247,7 +269,8 @@ function exportCell(editor: LexicalEditor, node: LexicalNode) {
     // lacks: it goes out as the page has it.
     const root = editor.getRootElement();
     const page = root && getComputedStyle(root);
-    const css = styleToCss(portableStyle({ ...$stateStyle(cell), fill: $fill(cell) }));
+    const look = $exportedLooks(editor, cell)?.get(cell.getKey());
+    const css = styleToCss(portableStyle(overTable(look, $ownStyle(cell))));
     Object.assign(
       element.style,
       Object.fromEntries(
@@ -273,13 +296,27 @@ const withVariables = (value: string, page: CSSStyleDeclaration): string =>
 /** The CSS last drawn on each cell, so a format taken off is undrawn. */
 const drawn = new WeakMap<HTMLElement, CSSProperties>();
 
-/** Draw a cell's format on it. Text on its fill is drawn to be read there,
+/** What is drawn of a cell's own format: its place down the cell is Lexical's
+ *  to draw. The fill is here too, since Lexical draws its field as written, and
+ *  a preset is drawn in the theme's color for it. */
+const $ownStyle = (cell: TableCellNode): CellStyle => ({
+  ...$stateStyle(cell),
+  fill: $fill(cell),
+});
+
+/** Draw a cell's format on it, over its table's `look`, whose header is filled
+ *  only where the look fills it. Text on its fill is drawn to be read there,
  *  unless the cell says its color, and the cell marked `data-ink` for what in
  *  it has a background of its own. A side with its line taken off is marked
  *  too, for the gridlines an editor may show there (`editor-theme.css`). */
-function drawCell(dom: HTMLElement, style: CellStyle) {
+function drawCell(dom: HTMLElement, own: CellStyle, look?: CellStyle) {
+  const style = overTable(look, own);
   const ink = cellInk(style);
-  const css = { ...(ink ? { color: ink } : {}), ...styleToCss(style) };
+  const css = {
+    ...(look && !style.fill ? { backgroundColor: "transparent" } : {}),
+    ...(ink ? { color: ink } : {}),
+    ...styleToCss(style),
+  };
   if (ink) dom.style.setProperty("--cell-ink", ink);
   else dom.style.removeProperty("--cell-ink");
   dom.toggleAttribute("data-ink", Boolean(ink && !style.color));
@@ -295,37 +332,80 @@ function drawCell(dom: HTMLElement, style: CellStyle) {
  *  the document; null draws them as they are. */
 export function previewCellStyle(editor: LexicalEditor, patch: Partial<CellStyle> | null) {
   editor.getEditorState().read(() => {
-    for (const cell of $selectedCells()) {
+    const cells = $selectedCells();
+    if (!cells[0]) return;
+    const looks = $tableLooks($getTableNodeFromLexicalNodeOrThrow(cells[0]));
+    for (const cell of cells) {
       const dom = editor.getElementByKey(cell.getKey());
-      if (dom) drawCell(dom, { ...$stateStyle(cell), fill: $fill(cell), ...patch });
+      if (dom) drawCell(dom, { ...$ownStyle(cell), ...patch }, looks?.get(cell.getKey()));
     }
   });
 }
 
-/** Table cells' formats: kept on the cell, drawn on it, and carried through
- *  copy and paste. */
+/** Draw a table's cells, as `format` would have them where it is given; with
+ *  no style to draw, only the cells in `changed`. */
+function $drawTable(
+  editor: LexicalEditor,
+  table: TableNode,
+  { format, changed }: { format?: TableFormat; changed?: ReadonlySet<NodeKey> } = {}
+) {
+  const looks = $tableLooks(table, format);
+  for (const row of table.getChildren().filter($isTableRowNode)) {
+    for (const cell of row.getChildren()) {
+      const key = cell.getKey();
+      if (!$isTableCellNode(cell) || (!looks && changed && !changed.has(key))) continue;
+      const dom = editor.getElementByKey(key);
+      if (dom) drawCell(dom, $ownStyle(cell), looks?.get(key));
+    }
+  }
+}
+
+/** Draw the selected table as `format` would leave it, writing nothing to the
+ *  document; null draws it as it is. */
+export function previewTableFormat(editor: LexicalEditor, format: TableFormat | null) {
+  editor.getEditorState().read(() => {
+    const [cell] = $selectedCells();
+    if (!cell) return;
+    $drawTable(editor, $getTableNodeFromLexicalNodeOrThrow(cell), { format: format ?? undefined });
+  });
+}
+
+/** Table cells' formats: kept on the cell, drawn on it over its table's style,
+ *  and carried through copy and paste. What a style draws on a cell depends on
+ *  where it is, so a cell or a row added, moved or changed draws its table. */
 export const TableCellFormatExtension = defineExtension({
   name: "@initiative/table-cell-format",
   html: {
     export: new Map([[TableCellNode, exportCell]]),
     import: { td: importCell("td"), th: importCell("th") },
   },
-  register: (editor) =>
-    editor.registerMutationListener(
-      TableCellNode,
-      (mutations) => {
+  register: (editor) => {
+    const drawChanged = (mutations: Map<NodeKey, NodeMutation>) =>
+      editor.getEditorState().read(() => {
+        const changed = new Set<NodeKey>();
+        const tables = new Map<NodeKey, TableNode>();
+        for (const [key, mutation] of mutations) {
+          const node = mutation === "destroyed" ? null : $getNodeByKey(key);
+          const table = node && $findMatchingParent(node, $isTableNode);
+          if (!table) continue;
+          changed.add(key);
+          tables.set(table.getKey(), table);
+        }
+        for (const table of tables.values()) $drawTable(editor, table, { changed });
+      });
+    return mergeRegister(
+      editor.registerMutationListener(TableCellNode, drawChanged, { skipInitialization: false }),
+      editor.registerMutationListener(TableRowNode, drawChanged),
+      // A style taken off is undrawn from every cell. A new table's cells are
+      // new too, and drawn as such.
+      editor.registerMutationListener(TableNode, (mutations) =>
         editor.getEditorState().read(() => {
           for (const [key, mutation] of mutations) {
-            const cell = $getNodeByKey(key);
-            const dom = editor.getElementByKey(key);
-            if (mutation !== "destroyed" && $isTableCellNode(cell) && dom) {
-              // The fill too: Lexical draws its field as written, and a
-              // preset is drawn in the theme's color for it.
-              drawCell(dom, { ...$stateStyle(cell), fill: $fill(cell) });
-            }
+            const table = mutation === "updated" ? $getNodeByKey(key) : null;
+            if ($isTableNode(table)) $drawTable(editor, table);
           }
-        });
-      },
-      { skipInitialization: false }
-    ),
+        })
+      )
+    );
+  },
 });

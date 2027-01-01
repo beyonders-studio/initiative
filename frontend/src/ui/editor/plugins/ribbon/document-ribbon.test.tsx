@@ -139,6 +139,19 @@ describe("the document's tabs", () => {
     await user.click(header);
     await waitFor(() => expect(body()?.querySelectorAll("th")).toHaveLength(2));
 
+    // A style stripes the rows, and leaves the cells when it goes.
+    const striped = () => body()?.querySelector("td")?.style.backgroundColor;
+    await user.click(screen.getByRole("button", { name: "Table styles" }));
+    await user.click(await screen.findByRole("button", { name: "Lines, Gray" }));
+    await waitFor(() => expect(striped()).toMatch(/^(rgb|var|color)/));
+    expect(screen.getByRole("button", { name: "Striped rows" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await user.click(screen.getByRole("button", { name: "Table styles" }));
+    await user.click(await screen.findByRole("button", { name: "None" }));
+    await waitFor(() => expect(striped()).toBe(""));
+
     await openTab(user, "Table layout");
     await user.click(screen.getByRole("button", { name: "Sort" }));
     await choose(user, await screen.findByRole("menuitem", { name: /A → Z/ }));

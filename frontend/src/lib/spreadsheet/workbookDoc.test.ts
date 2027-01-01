@@ -28,12 +28,13 @@ import {
   writeCells,
   writeFrozen,
   writeMerge,
+  writeTable,
   writeWidget,
   writeWorkbook,
   Y_SHEETS_KEY,
 } from "./workbookDoc";
 
-const { EDIT, STRUCTURE, WIDGET } = SPREADSHEET_ORIGINS;
+const { EDIT, STRUCTURE, TABLE, WIDGET } = SPREADSHEET_ORIGINS;
 
 const storedCells = (doc: Y.Doc, id = "s1"): Record<string, unknown> =>
   (sheetPart(sheetContainer(doc, id), SHEET_CELLS)?.toJSON() ?? {}) as Record<string, unknown>;
@@ -358,5 +359,38 @@ describe("widgets", () => {
       wb: { ...placed, cell: "4:2" },
     });
     expect(view(b).widgets).toEqual(view(a).widgets);
+  });
+});
+
+describe("tables", () => {
+  const format = { style: "header-gray", headerRow: true };
+
+  it("are kept, grow as rows are inserted in them, and go with their cells", () => {
+    const doc = seeded([{ id: "s1", name: "One" }]);
+    writeTable(doc, "s1", "t1", { range: { r1: 1, c1: 1, r2: 3, c2: 2 }, format }, TABLE);
+    const table = { cell: "1:1", rows: 3, cols: 2, ...format };
+    expect(renderContent(doc).sheets[0].tables).toEqual({ t1: table });
+    expect(view(seeded(renderContent(doc).sheets)).tables).toEqual({ t1: table });
+
+    insertLines(doc, "s1", "row", 2, 2, STRUCTURE);
+    expect(view(doc).tables).toEqual({ t1: { ...table, rows: 5 } });
+    copySheet(doc, "s1", "s2");
+    expect(Object.values(view(doc, "s2").tables)).toEqual([{ ...table, rows: 5 }]);
+
+    deleteLines(doc, "s1", "row", 1, 5, STRUCTURE);
+    expect(view(doc).tables).toEqual({});
+  });
+
+  it("keep what two people change at once", () => {
+    const [a, b] = peers([{ id: "s1", name: "One" }]);
+    writeTable(a, "s1", "t1", { range: { r1: 0, c1: 0, r2: 3, c2: 2 }, format }, TABLE);
+    sync(a, b);
+    writeTable(a, "s1", "t1", { format: { rowStripes: true } }, TABLE);
+    writeTable(b, "s1", "t1", { format: { headerRow: false } }, TABLE);
+    sync(a, b);
+    expect(view(a).tables).toEqual({
+      t1: { cell: "0:0", rows: 4, cols: 3, style: "header-gray", rowStripes: true },
+    });
+    expect(view(b).tables).toEqual(view(a).tables);
   });
 });

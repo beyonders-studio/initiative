@@ -1,0 +1,37 @@
+"""The table styles draw a cell as the editors do."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from app.core.table_styles import (
+    TABLE_PARTS,
+    TABLE_STYLES,
+    TABLE_STYLES_BY_NAME,
+    TableShape,
+    table_cell_look,
+)
+
+CASES = json.loads(
+    (Path(__file__).parents[3] / "frontend/src/ui/table-style.fixture.json").read_text()
+)["cases"]
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case["note"] for case in CASES])
+def test_a_cell_looks_as_the_editors_draw_it(case: dict) -> None:
+    look = table_cell_look(
+        TABLE_STYLES_BY_NAME[case["style"]],
+        TableShape(**case["shape"]),
+        *case["spot"],
+        row_span=case.get("row_span", 1),
+        stripe=case.get("stripe"),
+    )
+
+    assert look == case["look"]
+
+
+def test_each_style_has_its_own_name_and_known_parts() -> None:
+    assert len(TABLE_STYLES_BY_NAME) == len(TABLE_STYLES)
+    for spec in TABLE_STYLES:
+        assert set(spec.parts) <= set(TABLE_PARTS)

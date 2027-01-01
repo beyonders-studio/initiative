@@ -42,6 +42,7 @@ from app.core.file_types import FileType, export_formats
 from app.core.fonts import FONTS
 from app.core.palette import COLOR_PALETTE, PRESET_COLORS, PRESET_RAINBOW
 from app.core.references import TRIGGER_WORD
+from app.core.table_styles import TABLE_STYLES
 from app.core.tool_set import BUILTIN_TOOLS
 from app.core.tools import KINDS, TOOL_SPECS
 from app.db.blocking import OPEN_FOR, OPEN_WHEN, UNSTARTED_WHEN
@@ -104,6 +105,9 @@ def build() -> dict[str, object]:
         # The cell styles a spreadsheet offers, in the gallery's order, each
         # with its group and the look it sets.
         "cell_styles": [dataclasses.asdict(style) for style in CELL_STYLES],
+        # The table styles documents and spreadsheets offer, each with its look,
+        # its color and what it sets on each part of a table.
+        "table_styles": [dataclasses.asdict(style) for style in TABLE_STYLES],
         # The typefaces the font menus offer, in order, each with the CSS that
         # draws it.
         "fonts": [{"name": name, "family": family} for name, family in FONTS.items()],

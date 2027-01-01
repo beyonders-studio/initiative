@@ -21,12 +21,17 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/__tests__/helpers/render";
+import type { TableTools } from "@/components/tools/files/spreadsheet/useSpreadsheetTables";
 import { FakeWorker, startEngineForTests } from "@/lib/spreadsheet/formula-engine.testing";
 
-const toolbarRenders = vi.hoisted(() => ({ count: 0 }));
+const toolbarRenders = vi.hoisted(() => ({
+  count: 0,
+  table: null as unknown as TableTools,
+}));
 vi.mock("@/components/tools/files/spreadsheet/SpreadsheetToolbar", () => ({
-  SpreadsheetToolbar: () => {
+  SpreadsheetToolbar: ({ table }: { table: TableTools }) => {
     toolbarRenders.count += 1;
+    toolbarRenders.table = table;
     return null;
   },
 }));
@@ -170,5 +175,50 @@ describe("a cell's history", () => {
 
     expect(screen.getByText("Test2").parentElement).toHaveStyle({ backgroundColor: tint });
     expect(screen.getByText("Test3").parentElement).not.toHaveStyle({ backgroundColor: tint });
+  });
+});
+
+describe("a table", () => {
+  const fillOf = (text: string) =>
+    (screen.getAllByText(text).at(-1)?.closest("[style*=background]") as HTMLElement | null)?.style
+      .backgroundColor;
+
+  it("is made of the filled cells round the active one, previewed first, and taken off", async () => {
+    await renderSheet({});
+    fireEvent.mouseDown(screen.getByText("Test2"), { button: 0 });
+    expect(toolbarRenders.table.current).toBeNull();
+
+    act(() =>
+      toolbarRenders.table.preview({ ...toolbarRenders.table.format, style: "header-gray" })
+    );
+    const previewed = fillOf("Test3");
+    act(() => toolbarRenders.table.preview(null));
+    expect(toolbarRenders.table.current).toBeNull();
+
+    act(() => toolbarRenders.table.pick("header-gray"));
+    expect(toolbarRenders.table.current).toMatchObject({
+      cell: "0:0",
+      rows: 3,
+      cols: 1,
+      style: "header-gray",
+      headerRow: true,
+      rowStripes: true,
+    });
+    expect(fillOf("Test3")).toBe(previewed);
+
+    act(() => toolbarRenders.table.remove());
+    expect(toolbarRenders.table.current).toBeNull();
+    expect(screen.getByText("Test3")).toBeInTheDocument();
+  });
+
+  it("takes in a row typed right under it", async () => {
+    await renderSheet({});
+    act(() => toolbarRenders.table.pick("header-gray"));
+    fireEvent.mouseDown(screen.getByText("Test3"), { button: 0 });
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "ArrowDown" });
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "x" });
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
+    fireEvent.mouseDown(screen.getByText("x"), { button: 0 });
+    expect(toolbarRenders.table.current).toMatchObject({ rows: 4 });
   });
 });

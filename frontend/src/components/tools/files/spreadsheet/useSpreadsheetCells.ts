@@ -8,7 +8,13 @@ import type { CellInput } from "@/lib/spreadsheet/csv";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
 import { resolveCellFormat, sanitizeCellFmt } from "@/lib/spreadsheet/styles";
-import { type SheetView, writeCells, writeFormats } from "@/lib/spreadsheet/workbookDoc";
+import { grownTables } from "@/lib/spreadsheet/tables";
+import {
+  type SheetView,
+  writeCells,
+  writeFormats,
+  writeTable,
+} from "@/lib/spreadsheet/workbookDoc";
 
 /**
  * Write access to one sheet's cells by position, plus its grid dimensions.
@@ -40,7 +46,8 @@ export interface SpreadsheetCellsStore {
   /** Write what was typed or pasted, by ``"r:c"``: each value, and the number
    *  format it was written in (a date, an amount) unless the cell already
    *  shows that kind of value, so a date typed into a day-first column keeps
-   *  the column's order. */
+   *  the column's order. A table takes in the empty row under it as it is
+   *  written in. */
   setInputsOn: (sheetId: SheetId, inputs: Iterable<[string, CellInput]>, origin?: string) => void;
 }
 
@@ -145,6 +152,14 @@ export const useSpreadsheetCells = ({
           list.map(([key, input]) => [key, input.value]),
           origin
         );
+        const filled = list.filter(([, { value }]) => value !== null && value !== "");
+        for (const [id, range] of grownTables(
+          view.tables,
+          view.cells,
+          filled.map(([key]) => key)
+        )) {
+          writeTable(yDoc, target, id, { range }, origin);
+        }
         for (const [key, { format }] of list) {
           const [row, col] = parseKey(key) ?? [-1, -1];
           const shown = resolveCellFormat(row, col, view.formatting);

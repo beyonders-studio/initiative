@@ -63,6 +63,8 @@ interface SortSheetOptions {
   /** First row included in the sort; rows above stay pinned (e.g. frozen
    *  header rows). Defaults to 0. */
   startRow?: number;
+  /** Last row included, such as a table's. Defaults to the last one in use. */
+  endRow?: number;
 }
 
 /**
@@ -89,7 +91,7 @@ const sortedOrder = (
 
 /**
  * The rows of a sheet sorted by one column: the band from ``startRow`` to
- * the last row holding any data or formatting, as the positions they hold
+ * ``endRow`` or the last row holding any data or formatting, as the positions they hold
  * now, in their new order. ``null`` when the sort changes nothing.
  */
 export const sortSheetByColumn = (
@@ -107,6 +109,7 @@ export const sortSheetByColumn = (
     if (p && p[0] > maxRow) maxRow = p[0];
   }
   for (const key of Object.keys(rowFmt)) maxRow = Math.max(maxRow, Number(key));
+  maxRow = Math.min(maxRow, options.endRow ?? maxRow);
   if (maxRow < startRow) return null;
 
   const values = Array.from({ length: maxRow - startRow + 1 }, (_, i) =>

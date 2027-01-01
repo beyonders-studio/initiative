@@ -1,8 +1,10 @@
 import {
   Bold,
   Eraser,
+  Grid2x2X,
   Italic,
   Redo2,
+  Scaling,
   Snowflake,
   Strikethrough,
   Underline,
@@ -50,9 +52,11 @@ import {
 } from "@/ui/ribbon";
 import { RibbonIcon } from "@/ui/ribbon-icons";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
+import { TableStyleGallery, TableSwitches } from "@/ui/table-style-controls";
 import { useFileTheme } from "@/ui/theme";
 
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
+import type { TableTools } from "./useSpreadsheetTables";
 
 export type SelectionMode = "range" | "columns" | "rows";
 
@@ -101,6 +105,8 @@ interface SpreadsheetToolbarProps {
   /** A cell style pointed at, to draw on the selection before it is picked;
    *  null when none is. */
   onPreviewStyle?: (preview: StylePreview | null) => void;
+  /** The sheet's tables, for the active cell's. */
+  table: TableTools;
 }
 
 /** The number formats, each with a value that shows what it does. */
@@ -133,6 +139,7 @@ export const SpreadsheetToolbar = ({
   menus,
   returnFocus,
   onPreviewStyle,
+  table,
 }: SpreadsheetToolbarProps) => {
   const { t } = useTranslation(["files", "editor", "ui"]);
   const fileTheme = useFileTheme();
@@ -467,6 +474,51 @@ export const SpreadsheetToolbar = ({
     </div>
   );
 
+  const tableGallery = (label: string) => (
+    <TableStyleGallery
+      big
+      label={label}
+      format={table.format}
+      onPick={table.pick}
+      onPreview={table.preview}
+    />
+  );
+  const tableDesign = [
+    {
+      id: "options",
+      label: t("editor:ribbon.options"),
+      node: table.current && <TableSwitches format={table.current} onToggle={table.toggle} />,
+    },
+    {
+      id: "tableStyles",
+      label: t("ui:tableStyles.label"),
+      node: (
+        <TableStyleGallery format={table.format} onPick={table.pick} onPreview={table.preview} />
+      ),
+    },
+    {
+      id: "table",
+      label: t("editor:table"),
+      node: (
+        <RibbonRows>
+          <RibbonButton
+            look="small"
+            icon={<Scaling />}
+            label={t("files:spreadsheet.table.resize")}
+            disabled={!table.resize}
+            onClick={() => table.resize?.()}
+          />
+          <RibbonButton
+            look="small"
+            icon={<Grid2x2X />}
+            label={t("files:spreadsheet.table.toCells")}
+            onClick={table.remove}
+          />
+        </RibbonRows>
+      ),
+    },
+  ];
+
   const home = [
     {
       id: "font",
@@ -519,16 +571,20 @@ export const SpreadsheetToolbar = ({
       id: "styles",
       label: t("ui:cellStyles.label"),
       node: (
-        <CellStyleGallery
-          style={focusStyle}
-          onChange={applyStyle}
-          onPreview={(patch) => onPreviewStyle?.(patch && fits ? { mode, patch } : null)}
-        />
+        <>
+          {tableGallery(t("files:spreadsheet.table.format"))}
+          <CellStyleGallery
+            style={focusStyle}
+            onChange={applyStyle}
+            onPreview={(patch) => onPreviewStyle?.(patch && fits ? { mode, patch } : null)}
+          />
+        </>
       ),
     },
   ];
 
   const insert = [
+    { id: "tables", label: t("editor:ribbon.tables"), node: tableGallery(t("editor:table")) },
     {
       id: "functions",
       label: t("files:spreadsheet.formula.menu"),
@@ -612,6 +668,12 @@ export const SpreadsheetToolbar = ({
             id: "design",
             label: t("editor:ribbon.design"),
             groups: editing ? (menus?.design ?? []) : [],
+          },
+          {
+            id: "tableDesign",
+            label: t("editor:ribbon.tableDesign"),
+            contextual: true,
+            groups: editing && table.current ? tableDesign : [],
           },
           {
             id: "tools",

@@ -213,6 +213,11 @@
     "sortMergedBlocked": "Unmerge the cells that span more than one row before sorting.",
     "savedValue": "This formula uses a function we don't have. It can show the value saved in the file it came from, which doesn't update.",
     "cutUnderWidget": "Move the widget off these cells before moving them.",
+    "table": {
+      "format": "Format as Table",
+      "resize": "Resize to selection",
+      "toCells": "Make plain cells"
+    },
     "widget": {
       "insert": "Widget"
     },

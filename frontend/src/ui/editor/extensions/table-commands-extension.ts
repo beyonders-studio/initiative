@@ -27,6 +27,7 @@ import {
 } from "lexical";
 
 import { $cellBlock, $selectedCells } from "@/ui/editor/extensions/table-cell-format-extension";
+import { $hasTotalRow } from "@/ui/editor/extensions/table-style";
 import { rowHeight } from "@/ui/editor/page-flow";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { host } from "@/ui/host";
@@ -142,7 +143,8 @@ export function $selectedTable() {
 }
 
 /** Sort a table's rows by what one column holds, as the app's spreadsheet
- *  sorts (`host.sortCells`). Its header rows stay on top. */
+ *  sorts (`host.sortCells`). Its header rows stay on top, and its total row
+ *  last. */
 export function $sortTable(table: TableNode, column: number, descending: boolean) {
   const rows = table.getChildren().filter($isTableRowNode);
   const header = rows.findIndex(
@@ -152,9 +154,11 @@ export function $sortTable(table: TableNode, column: number, descending: boolean
         .every((cell) => $isTableCellNode(cell) && cell.hasHeaderState(TableCellHeaderStates.ROW))
   );
   if (header < 0) return;
+  const total = $hasTotalRow(table) ? rows.splice(Math.max(header, rows.length - 1)) : [];
   const body = rows.slice(header);
   const texts = body.map((row) => row.getChildAtIndex(column)?.getTextContent() ?? "");
   for (const index of host.sortCells(texts, descending)) table.append(body[index]);
+  table.append(...total);
 }
 
 /** Give columns `left` to `right` one width between them, keeping the
