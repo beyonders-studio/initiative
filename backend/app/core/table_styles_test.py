@@ -18,6 +18,9 @@ CASES = json.loads(
 )["cases"]
 
 
+# The cases are the frontend's file, which picking tests by what changed
+# doesn't see.
+@pytest.mark.always
 @pytest.mark.parametrize("case", CASES, ids=[case["note"] for case in CASES])
 def test_a_cell_looks_as_the_editors_draw_it(case: dict) -> None:
     look = table_cell_look(

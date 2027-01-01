@@ -53,7 +53,13 @@ import {
   writeFormats,
   writeMerge,
 } from "@/lib/spreadsheet/workbookDoc";
-import { portableStyle, sanitizeStyle, styleFromCss, styleToCss } from "@/ui/cell-format";
+import {
+  type CellStyle,
+  portableStyle,
+  sanitizeStyle,
+  styleFromCss,
+  styleToCss,
+} from "@/ui/cell-format";
 import { useFileTheme } from "@/ui/theme";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
@@ -153,8 +159,14 @@ export const useSpreadsheetClipboard = ({
   // What leaves the editor is what the cells show: a formula's result (or
   // error token) in the cell's number format, never raw ``=...`` text whose
   // relative refs wouldn't survive the trip.
-  const clipReader = useMemo<ClipReader & HtmlReader>(
-    () => ({
+  const clipReader = useMemo<ClipReader & HtmlReader>(() => {
+    // Other apps have no theme to draw a preset, a theme color or a cell
+    // style in: they get the look spelled out, in hexes.
+    const lookCss = (row: number, col: number, table?: CellStyle) =>
+      cssText(
+        styleToCss(portableStyle(resolveCellStyle(row, col, formatting, undefined, table), theme))
+      );
+    return {
       raw: (row, col) => cells.get(keyOf(row, col)) ?? null,
       style: (row, col) => resolveCellFmt(row, col, formatting),
       display: (row, col) => {
@@ -165,23 +177,8 @@ export const useSpreadsheetClipboard = ({
         if (error) return error;
         return value == null ? null : formatCellValue(value, format);
       },
-      // Other apps have no theme to draw a preset, a theme color or a cell
-      // style in: they get the look spelled out, in hexes.
-      css: (row, col) =>
-        cssText(
-          styleToCss(
-            portableStyle(
-              resolveCellStyle(
-                row,
-                col,
-                formatting,
-                undefined,
-                tableLookAt(row, col, grid.blockAt(row, col))
-              ),
-              theme
-            )
-          )
-        ),
+      css: (row, col) => lookCss(row, col, tableLookAt(row, col, grid.blockAt(row, col))),
+      ownCss: (row, col) => (tableLookAt(row, col) ? lookCss(row, col) : null),
       span: (row, col) => {
         const block = grid.blockAt(row, col);
         if (!block) return { rows: 1, cols: 1 };
@@ -190,9 +187,8 @@ export const useSpreadsheetClipboard = ({
       },
       width: colWidth,
       height: rowHeight,
-    }),
-    [cells, formatting, evaluator, grid, colWidth, rowHeight, theme, tableLookAt]
-  );
+    };
+  }, [cells, formatting, evaluator, grid, colWidth, rowHeight, theme, tableLookAt]);
 
   // A whole-column or whole-row selection has no bounded rectangle, so it
   // takes the focus cell.

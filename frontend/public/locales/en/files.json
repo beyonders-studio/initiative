@@ -216,7 +216,9 @@
     "table": {
       "format": "Format as Table",
       "resize": "Resize to selection",
-      "toCells": "Make plain cells"
+      "toCells": "Make plain cells",
+      "sortMergedBlocked": "Unmerge the table's cells before sorting it.",
+      "cap": "A sheet can hold {{max}} tables."
     },
     "widget": {
       "insert": "Widget"

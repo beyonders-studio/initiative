@@ -110,10 +110,16 @@ export const rangeToTsv = (range: CellRange, display: ClipReader["display"]): st
 export interface HtmlReader {
   display: ClipReader["display"];
   css: (row: number, col: number) => string;
+  /** The look without what the cell's table draws on it, for a paste into
+   *  another of our sheets; ``null`` where the two are the same. */
+  ownCss: (row: number, col: number) => string | null;
   span: (row: number, col: number) => { rows: number; cols: number } | null;
   width: (col: number) => number;
   height: (row: number) => number;
 }
+
+/** Holds a cell's own look where its table draws more on it. */
+const OWN_STYLE = "data-own-style";
 
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -143,8 +149,10 @@ export const rangeToHtml = (range: CellRange, read: HtmlReader): string => {
         (span.rows > 1 ? ` rowspan="${span.rows}"` : "") +
         (span.cols > 1 ? ` colspan="${span.cols}"` : "");
       const css = read.css(r, c);
+      const own = read.ownCss(r, c);
+      const ownAttr = own === null ? "" : ` ${OWN_STYLE}="${escapeHtml(own)}"`;
       tds.push(
-        `<td${spans}${css ? ` style="${escapeHtml(css)}"` : ""}>${htmlText(value == null ? "" : String(value))}</td>`
+        `<td${spans}${ownAttr}${css ? ` style="${escapeHtml(css)}"` : ""}>${htmlText(value == null ? "" : String(value))}</td>`
       );
     }
     rows.push(`<tr style="height:${read.height(r)}px">${tds.join("")}</tr>`);
@@ -259,9 +267,11 @@ export const readHtmlTable = (
           .replace(/ *\n */g, "\n")
           .replace(/^[ \n]+|[ \n]+$/g, "")
           .replaceAll("\u00a0", " "),
-        css: [...fromClasses, td.getAttribute("style") ?? "", ...wrapperCss(td)]
-          .filter(Boolean)
-          .join(";"),
+        css:
+          td.getAttribute(OWN_STYLE) ??
+          [...fromClasses, td.getAttribute("style") ?? "", ...wrapperCss(td)]
+            .filter(Boolean)
+            .join(";"),
         rows: rowSpan,
         cols: colSpan,
       });
