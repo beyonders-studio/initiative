@@ -21,15 +21,8 @@ import {
 import { $patchStyleText, $setBlocksType } from "@lexical/selection";
 import {
   $computeTableMapSkipCellCheck,
-  $deleteTableColumnAtSelection,
-  $deleteTableRowAtSelection,
-  $insertTableColumnAtSelection,
-  $insertTableRowAtSelection,
-  $isSimpleTable,
   $isTableSelection,
   $mergeCells,
-  $moveTableColumn,
-  $moveTableRow,
   $setTableColumnIsHeader,
   $setTableRowIsHeader,
   $unmergeCell,
@@ -76,16 +69,6 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalDistributeCenterIcon,
-  ArrowDownAZIcon,
-  ArrowDownIcon,
-  ArrowDownToLine,
-  ArrowDownZAIcon,
-  ArrowLeftIcon,
-  ArrowLeftToLine,
-  ArrowRightIcon,
-  ArrowRightToLine,
-  ArrowUpIcon,
-  ArrowUpToLine,
   BoldIcon,
   BringToFrontIcon,
   ChevronsDownIcon,
@@ -95,7 +78,6 @@ import {
   IndentDecreaseIcon,
   IndentIncreaseIcon,
   ItalicIcon,
-  type LucideIcon,
   MergeIcon,
   PanelLeftIcon,
   PanelTopIcon,
@@ -105,7 +87,6 @@ import {
   SubscriptIcon,
   SuperscriptIcon,
   TableIcon,
-  Trash2Icon,
   UnderlineIcon,
   UngroupIcon,
 } from "lucide-react";
@@ -128,8 +109,6 @@ import {
 import {
   $distributeColumns,
   $distributeRows,
-  $selectedTable,
-  $sortTable,
 } from "@/ui/editor/extensions/table-commands-extension";
 import {
   $arrange,
@@ -161,7 +140,7 @@ import {
   UPDATE_LAYOUT_COMMAND,
 } from "@/ui/editor/plugins/layout-plugin";
 import { MERMAID_LANGUAGE } from "@/ui/editor/plugins/mermaid-preview-plugin";
-import { InsertTableDialog, TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
+import { InsertTableDialog } from "@/ui/editor/plugins/table-plugin";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
 import { $editFormatting } from "@/ui/editor/suggestions/suggestions-extension";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
@@ -169,6 +148,14 @@ import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
 import { isThemeColor, themeVariable } from "@/ui/lib/theme-colors";
 import type { RibbonChoice } from "@/ui/ribbon";
+import { $selectedTable, type SelectedTable } from "@/ui/table-editing";
+import {
+  $tableEdits,
+  onSelectedTable,
+  TABLE_EDIT_GROUPS,
+  type TableEdit,
+  TableSizeGrid,
+} from "@/ui/table-menu";
 
 /**
  * One thing the toolbar can do, as data rather than as a rendered control, so
@@ -736,17 +723,16 @@ export const useApplyFontSize = () => {
 /** The table's commands by group, in the order every menu shows them. Each
  *  is also its words' key under `tableCommands`. */
 export const TABLE_ACTION_GROUPS = [
-  ["insertRowsAbove", "insertRowsBelow", "insertColumnsLeft", "insertColumnsRight"],
-  ["deleteRows", "deleteColumns", "deleteTable"],
+  TABLE_EDIT_GROUPS.insert,
+  TABLE_EDIT_GROUPS.delete,
   ["mergeCells", "unmergeCells"],
   ["headerRow", "headerColumn"],
-  ["sortAscending", "sortDescending"],
+  TABLE_EDIT_GROUPS.sort,
   ["distributeRows", "distributeColumns"],
-  ["moveRowUp", "moveRowDown", "moveColumnLeft", "moveColumnRight"],
+  TABLE_EDIT_GROUPS.move,
 ] as const;
 
 export type TableActionId = (typeof TABLE_ACTION_GROUPS)[number][number];
-type SelectedTable = NonNullable<ReturnType<typeof $selectedTable>>;
 
 /**
  * What can be done to the table the selection is in, by group, for as many
@@ -761,57 +747,17 @@ export function $tableActions(
 ): EditorAction[][] | null {
   const selected = $selectedTable();
   if (!selected) return null;
-  const { table, first, spans, top, left, bottom, right } = selected;
+  const { table, first, spans } = selected;
   const [map] = $computeTableMapSkipCellCheck(table, null, null);
-  const rows = bottom - top + 1;
-  const columns = right - left + 1;
-  const simple = $isSimpleTable(table);
   // The table's own, as Word's ticks are, wherever in it the selection is:
   // its first row or column, or as many of the first as are selected.
   const corner = map[0][0].cell;
   const headerRow = corner.hasHeaderState(TableCellHeaderStates.ROW);
   const headerColumn = corner.hasHeaderState(TableCellHeaderStates.COLUMN);
-  const onTable = (act: (now: SelectedTable) => void) => () =>
-    editor.update(() => {
-      const now = $selectedTable();
-      if (now) act(now);
-    });
-  const times = (count: number, act: () => void) => () =>
-    editor.update(() => {
-      for (let i = 0; i < count; i++) act();
-    });
+  const onTable = (act: (now: SelectedTable) => void) => onSelectedTable(editor, act);
 
-  const all: Record<
-    TableActionId,
-    { Icon: LucideIcon; run: () => void; count?: number; active?: boolean; shown?: boolean }
-  > = {
-    insertRowsAbove: {
-      Icon: ArrowUpToLine,
-      count: rows,
-      run: times(rows, () => $insertTableRowAtSelection(false)),
-    },
-    insertRowsBelow: {
-      Icon: ArrowDownToLine,
-      count: rows,
-      run: times(rows, () => $insertTableRowAtSelection(true)),
-    },
-    insertColumnsLeft: {
-      Icon: ArrowLeftToLine,
-      count: columns,
-      run: times(columns, () => $insertTableColumnAtSelection(false)),
-    },
-    insertColumnsRight: {
-      Icon: ArrowRightToLine,
-      count: columns,
-      run: times(columns, () => $insertTableColumnAtSelection(true)),
-    },
-    deleteRows: { Icon: Trash2Icon, count: rows, run: times(1, $deleteTableRowAtSelection) },
-    deleteColumns: {
-      Icon: Trash2Icon,
-      count: columns,
-      run: times(1, $deleteTableColumnAtSelection),
-    },
-    deleteTable: { Icon: Trash2Icon, run: onTable(({ table }) => table.remove()) },
+  const all: Record<TableActionId, TableEdit> = {
+    ...$tableEdits(editor, selected),
     mergeCells: {
       Icon: MergeIcon,
       shown: spans.length > 1,
@@ -820,7 +766,7 @@ export function $tableActions(
     unmergeCells: {
       Icon: SplitIcon,
       shown: spans.length === 1 && (first.getColSpan() > 1 || first.getRowSpan() > 1),
-      run: times(1, $unmergeCell),
+      run: () => editor.update($unmergeCell),
     },
     headerRow: {
       Icon: PanelTopIcon,
@@ -840,16 +786,6 @@ export function $tableActions(
         }
       }),
     },
-    sortAscending: {
-      Icon: ArrowDownAZIcon,
-      shown: simple,
-      run: onTable(({ table, left }) => $sortTable(table, left, false)),
-    },
-    sortDescending: {
-      Icon: ArrowDownZAIcon,
-      shown: simple,
-      run: onTable(({ table, left }) => $sortTable(table, left, true)),
-    },
     // Within one row or column, the whole table, as a word processor does.
     distributeRows: {
       Icon: AlignVerticalDistributeCenterIcon,
@@ -862,27 +798,6 @@ export function $tableActions(
       run: onTable(({ table, left, right }) =>
         $distributeColumns(editor, table, right > left ? left : 0, right > left ? right : Infinity)
       ),
-    },
-    // The selected rows or columns move as one block, past the one beside it.
-    moveRowUp: {
-      Icon: ArrowUpIcon,
-      shown: simple && top > 0,
-      run: onTable(({ table, top, bottom }) => $moveTableRow(table, top - 1, bottom)),
-    },
-    moveRowDown: {
-      Icon: ArrowDownIcon,
-      shown: simple && bottom < map.length - 1,
-      run: onTable(({ table, top, bottom }) => $moveTableRow(table, bottom + 1, top)),
-    },
-    moveColumnLeft: {
-      Icon: ArrowLeftIcon,
-      shown: simple && left > 0,
-      run: onTable(({ table, left, right }) => $moveTableColumn(table, left - 1, right)),
-    },
-    moveColumnRight: {
-      Icon: ArrowRightIcon,
-      shown: simple && right < (map[0]?.length ?? 0) - 1,
-      run: onTable(({ table, left, right }) => $moveTableColumn(table, right + 1, left)),
     },
   };
 

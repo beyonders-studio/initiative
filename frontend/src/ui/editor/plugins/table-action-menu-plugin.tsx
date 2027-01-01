@@ -15,7 +15,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dro
 import {
   $borderCells,
   $getCellStyle,
-  $selectedCells,
   $setCellStyle,
   previewCellStyle,
 } from "@/ui/editor/extensions/table-cell-format-extension";
@@ -24,6 +23,7 @@ import { useTableActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { FontSizePicker } from "@/ui/font-size-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Separator } from "@/ui/separator";
+import { $selectedCells } from "@/ui/table-editing";
 import { themeVariables, useFileTheme } from "@/ui/theme";
 
 interface MenuPosition {

@@ -1,22 +1,14 @@
 import { effect } from "@lexical/extension";
 import {
   $computeTableMapSkipCellCheck,
-  $findCellNode,
-  $getTableNodeFromLexicalNodeOrThrow,
-  $insertTableRowAtSelection,
-  $isTableCellNode,
   $isTableNode,
   $isTableRowNode,
-  TableCellHeaderStates,
   TableNode,
 } from "@lexical/table";
 import { mergeRegister } from "@lexical/utils";
 import {
   $getNodeByKey,
-  $getSelection,
   $getState,
-  $isElementNode,
-  $isRangeSelection,
   $setState,
   COMMAND_PRIORITY_CRITICAL,
   createState,
@@ -26,10 +18,9 @@ import {
   type NodeKey,
 } from "lexical";
 
-import { $cellBlock, $selectedCells } from "@/ui/editor/extensions/table-cell-format-extension";
 import { rowHeight } from "@/ui/editor/page-flow";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
-import { host } from "@/ui/host";
+import { $tabAddsRow } from "@/ui/table-editing";
 
 /**
  * How a table's columns take their widths, under Word's names: as wide as
@@ -132,31 +123,6 @@ export function columnDragLimits(widths: number[], index: number, page: number) 
   };
 }
 
-/** The table the selection is in, and the block of its grid the selection
- *  covers. */
-export function $selectedTable() {
-  const cells = $selectedCells();
-  const [first] = cells;
-  if (!first) return null;
-  return { table: $getTableNodeFromLexicalNodeOrThrow(first), first, ...$cellBlock(cells) };
-}
-
-/** Sort a table's rows by what one column holds, as the app's spreadsheet
- *  sorts (`host.sortCells`). Its header rows stay on top. */
-export function $sortTable(table: TableNode, column: number, descending: boolean) {
-  const rows = table.getChildren().filter($isTableRowNode);
-  const header = rows.findIndex(
-    (row) =>
-      !row
-        .getChildren()
-        .every((cell) => $isTableCellNode(cell) && cell.hasHeaderState(TableCellHeaderStates.ROW))
-  );
-  if (header < 0) return;
-  const body = rows.slice(header);
-  const texts = body.map((row) => row.getChildAtIndex(column)?.getTextContent() ?? "");
-  for (const index of host.sortCells(texts, descending)) table.append(body[index]);
-}
-
 /** Give columns `left` to `right` one width between them, keeping the
  *  width they take together. */
 export function $distributeColumns(
@@ -206,28 +172,7 @@ export const TableCommandsExtension = defineExtension({
     const tab = effect(() =>
       mode.value !== "editing"
         ? undefined
-        : editor.registerCommand(
-            KEY_TAB_COMMAND,
-            (event) => {
-              const selection = $getSelection();
-              if (event.shiftKey || !$isRangeSelection(selection) || !selection.isCollapsed()) {
-                return false;
-              }
-              const cell = $findCellNode(selection.anchor.getNode());
-              if (!cell) return false;
-              const [map] = $computeTableMapSkipCellCheck(
-                $getTableNodeFromLexicalNodeOrThrow(cell),
-                null,
-                null
-              );
-              if (!map.at(-1)?.at(-1)?.cell.is(cell)) return false;
-              event.preventDefault();
-              const first = $insertTableRowAtSelection(true)?.getFirstChild();
-              if ($isElementNode(first)) first.selectStart();
-              return true;
-            },
-            COMMAND_PRIORITY_CRITICAL
-          )
+        : editor.registerCommand(KEY_TAB_COMMAND, $tabAddsRow, COMMAND_PRIORITY_CRITICAL)
     );
     return mergeRegister(
       tab,

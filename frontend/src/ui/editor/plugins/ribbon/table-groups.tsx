@@ -15,14 +15,12 @@ import { PAGE_LIMITS } from "@/ui/editor/extensions/page-setup-extension";
 import {
   $borderCells,
   $getCellStyle,
-  $selectedCells,
   $setCellStyle,
   previewCellStyle,
 } from "@/ui/editor/extensions/table-cell-format-extension";
 import {
   $columnWidths,
   $getAutoFit,
-  $selectedTable,
   $setAutoFit,
   $setColumnWidth,
   AUTO_FITS,
@@ -44,6 +42,7 @@ import {
   RibbonRows,
 } from "@/ui/ribbon";
 import { RibbonIcon, type RibbonIconName } from "@/ui/ribbon-icons";
+import { $selectedCells, $selectedTable } from "@/ui/table-editing";
 
 /** The table's commands by id. One that cannot be used where the selection
  *  is, such as merging a single cell, is there but disabled. */

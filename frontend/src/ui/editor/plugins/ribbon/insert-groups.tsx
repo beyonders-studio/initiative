@@ -35,7 +35,6 @@ import {
 } from "@/ui/editor/plugins/ribbon/header-footer-groups";
 import { type HostPicture, usePictureChoices } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { CommentButton } from "@/ui/editor/plugins/ribbon/review-groups";
-import { TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import {
   type HostAction,
@@ -56,6 +55,7 @@ import {
   useRibbon,
 } from "@/ui/ribbon";
 import { RibbonIcon, type RibbonIconName } from "@/ui/ribbon-icons";
+import { TableSizeGrid } from "@/ui/table-menu";
 
 const TableMenu = () => {
   const { t } = useTranslation("editor");
