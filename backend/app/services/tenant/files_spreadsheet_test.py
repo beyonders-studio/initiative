@@ -259,6 +259,6 @@ def test_tables_keep_the_first_of_two_that_overlap_and_only_what_is_on() -> None
     [sheet] = normalize_spreadsheet_content(content)["sheets"]
 
     assert sheet["tables"] == {
-        "a": {**table, "headerRow": True},
-        "c": {"cell": "4:1", "rows": 3, "cols": 2},
+        "a": {**table, "headerRow": True, "name": "Table1"},
+        "c": {"cell": "4:1", "rows": 3, "cols": 2, "name": "Table2"},
     }
