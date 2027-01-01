@@ -24,10 +24,18 @@ import re
 import tempfile
 import threading
 import zipfile
+from itertools import product
 from pathlib import Path
 from typing import Any
 
 from app.core.messages import FileMessages
+from app.core.table_styles import (
+    TABLE_STYLES_BY_NAME,
+    TableShape,
+    TableStyleSpec,
+    over_table,
+    table_cell_look,
+)
 from app.schemas.color import SLOTS_BY_OFFICE
 from app.schemas.tenant.brand import Theme
 from app.services.export.office_theme import EXCEL_ORDER
@@ -64,6 +72,9 @@ MAX_IMPORT_SCAN: int = 2_000_000
 # The most a workbook's parts may add up to once decompressed, read from the
 # sizes its zip directory declares before the workbook is opened.
 MAX_IMPORT_XLSX_BYTES: int = 100 * 1024 * 1024
+
+#: At most this many of a sheet's cells are given their table's look.
+_MAX_DRAWN_CELLS = 200_000
 
 #: A table of text, read as one sheet. Such a file becomes a spreadsheet
 #: rather than an uploaded file, which cannot hold it.
@@ -107,6 +118,8 @@ def parse_workbook(
     if not raw:
         raise FileContentError(FileMessages.SPREADSHEET_UNREADABLE_FILE)
 
+    for sheet in raw:
+        _draw_tables(sheet)
     # One trip through the normalizer the create/patch paths use, so an
     # imported sheet is the same kind of object as any other.
     sheets = normalize_spreadsheet_content(
@@ -118,6 +131,36 @@ def parse_workbook(
             if isinstance(value, str) and value.startswith("="):
                 sheet["cells"][key] = _FORMULA_PARTS.sub(renamed.rewrite, value)
     return sheets, theme
+
+
+def _draw_tables(sheet: dict[str, Any]) -> None:
+    """A sheet's cells in the look of the tables around them whose style was
+    made in the workbook, each under its own format: the grid keeps a table in
+    one of its own styles alone."""
+    room = _MAX_DRAWN_CELLS
+    for table in (sheet.get("tables") or {}).values():
+        look = table.pop("look", None)
+        rows, cols = table["rows"], table["cols"]
+        if not look or table["style"] in TABLE_STYLES_BY_NAME or rows * cols > room:
+            continue
+        room -= rows * cols
+        spec = TableStyleSpec(table["style"], "", "", look)
+        shape = TableShape(
+            rows=rows,
+            cols=cols,
+            header_rows=int("headerRow" in table),
+            total_row="totalRow" in table,
+            first_column="firstColumn" in table,
+            last_column="lastColumn" in table,
+            row_stripes="rowStripes" in table,
+            column_stripes="columnStripes" in table,
+        )
+        top, left = (int(at) for at in table["cell"].split(":"))
+        for row, col in product(range(rows), range(cols)):
+            entry = sheet["cellStyles"].setdefault(f"{top + row}:{left + col}", {})
+            entry["style"] = over_table(
+                table_cell_look(spec, shape, row, col), entry.get("style") or {}
+            )
 
 
 # ── formulas ─────────────────────────────────────────────────────────────────

@@ -41,15 +41,17 @@ import warnings
 import zipfile
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, time, timedelta
+from functools import partial
 from itertools import product
-from typing import Any
+from typing import Any, NamedTuple
 
 from defusedxml.ElementTree import fromstring, iterparse
 from openpyxl import load_workbook
 from openpyxl.cell.read_only import ReadOnlyCell
 from openpyxl.packaging.relationship import get_dependents, get_rels_path
-from openpyxl.utils.cell import range_boundaries
+from openpyxl.utils.cell import get_column_letter, range_boundaries
 from openpyxl.utils.datetime import MAC_EPOCH, to_excel
+from openpyxl.utils.escape import unescape
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 from openpyxl.worksheet._reader import VALUE_TAG, WorkSheetParser
 from openpyxl.worksheet.formula import ArrayFormula
@@ -437,11 +439,31 @@ _TABLE_COLORS = (
 )
 
 
+#: Excel's names for the parts of a table style the grid draws, and for the
+#: lines between its cells.
+_TABLE_PARTS = {
+    "wholeTable": "whole",
+    "firstColumnStripe": "columnStripe",
+    "firstRowStripe": "rowStripe",
+    "headerRow": "headerRow",
+    "totalRow": "totalRow",
+    "firstColumn": "firstColumn",
+    "lastColumn": "lastColumn",
+}
+_INSIDE = {"horizontal": "insideH", "vertical": "insideV"}
+#: The longest formula Excel takes.
+_MAX_FORMULA = 8192
+
+
 class _Theme:
     """A workbook's theme, and the colors cells take from it."""
 
-    def __init__(self, part: bytes | None, slots: list[Any]) -> None:
+    def __init__(
+        self, part: bytes | None, slots: list[Any], palette: list[Any]
+    ) -> None:
         self.slots = slots
+        #: The workbook's numbered colors.
+        self.palette = palette
         self.name = ""
         self.fonts: dict[str, str] = {}
         #: Its colors, by Office's names for them.
@@ -473,6 +495,9 @@ class _Theme:
         """A cell's color as the grid keeps it: ``theme:<role>`` or a step of
         it, or its hex; ``None`` for none, for one with no literal color, and
         for the theme's own color ``default`` names, which is the page's."""
+        if getattr(color, "type", None) == "indexed":
+            known = color.indexed < len(self.palette)
+            return _hex(self.palette[color.indexed]) if known else None
         if getattr(color, "type", None) != "theme":
             return _hex(getattr(color, "rgb", None))
         if not 0 <= color.theme < len(self.slots):
@@ -676,6 +701,201 @@ def _table_parts(ws: ReadOnlyWorksheet) -> Iterator[Any]:
             yield fromstring(package.read(link.target))
 
 
+def _own_look(workbook: Any, name: str | None, theme: _Theme) -> dict[str, Any] | None:
+    """What a table style made in the workbook sets on each part of a table;
+    ``None`` for one that isn't there, as Excel's own are not."""
+    styles = getattr(workbook._table_styles, "tableStyle", None) or []
+    style = next((style for style in styles if style.name == name), None)
+    if style is None:
+        return None
+    kept = getattr(workbook._differential_styles, "styles", None) or []
+    return {
+        _TABLE_PARTS[element.type]: _part_look(kept[element.dxfId], theme)
+        for element in style.tableStyleElement or ()
+        if element.type in _TABLE_PARTS
+        and element.dxfId is not None
+        and element.dxfId < len(kept)
+    }
+
+
+def _part_look(drawn: Any, theme: _Theme) -> dict[str, Any]:
+    """What a table style sets on one part of a table."""
+    look: dict[str, Any] = {}
+    font, fill, border = drawn.font, drawn.fill, drawn.border
+    for key in ("bold", "italic", "underline", "strike"):
+        if font is not None and getattr(font, key, None) not in (None, False, "none"):
+            look[key] = True
+    color = theme.color(font.color, default="dk1") if font is not None else None
+    if color and color != "#000000":
+        look["color"] = color
+    if getattr(fill, "fill_type", "none") in (None, "solid"):
+        # A table style's solid fill is its background; one never set is clear.
+        for side in (fill.bgColor, fill.fgColor) if fill is not None else ():
+            if getattr(side, "rgb", None) == "00000000":
+                continue
+            if color := theme.color(side):
+                look["fill"] = color
+                break
+    sides = {}
+    for edge in ("top", "right", "bottom", "left", "horizontal", "vertical"):
+        side = getattr(border, edge, None)
+        if side is not None and side.style and side.style != "none":
+            sides[_INSIDE.get(edge, edge)] = {
+                "style": _LINES.get(side.style, side.style),
+                "color": theme.color(side.color) or "#000000",
+            }
+    if sides:
+        look["border"] = sides
+    return look
+
+
+class _Table(NamedTuple):
+    """Where a table is, in rows and columns from one."""
+
+    sheet: str
+    left: int
+    top: int
+    right: int
+    bottom: int
+    #: Its first and last row under the header and above the total.
+    first: int
+    last: int
+    columns: dict[str, int]
+
+
+#: A table's part as a formula names it, and the parts of a formula that may be
+#: a name: a string and a quoted sheet are passed over whole. Every repeat takes
+#: all it can and gives none back, so a formula is read once.
+_ITEM = r"\[(?:'.|[^'\[\]])*+\]"
+_SPECIFIER = rf"\[(?:\s*+{_ITEM}(?:\s*+[,:]\s*+{_ITEM})*+\s*+|(?:'.|[^'\[\]])*+)\]"
+_NAMED = re.compile(
+    r""""[^"]*+(?:""[^"]*+)*+"?|'[^']*+(?:''[^']*+)*+'?!?"""
+    r"|(?<![\w.!$\\\]])(?P<name>[^\W\d][\w.\\?]*+)"
+    rf"(?P<within>{_SPECIFIER})?+(?P<then>[(!])?+",
+    re.DOTALL,
+)
+_ITEMS = re.compile(r"([,:]?)\s*+\[((?:'.|[^'\[\]])*+)\]", re.DOTALL)
+#: What a name may stand for here: cells that stay put, a number or a text.
+_FIXED = re.compile(
+    r"(?:(?P<sheet>'(?:[^']|'')++'|[\w.]++)!)?"
+    r"(?P<cells>\$[A-Z]{1,3}\$\d+(?::\$[A-Z]{1,3}\$\d+)?"
+    r"|\$[A-Z]{1,3}:\$[A-Z]{1,3}|\$\d+:\$\d+)"
+    r'''|-?\d+(?:\.\d+)?|"(?:[^"]|"")*+"'''
+)
+
+
+class _Names:
+    """What a workbook's formulas name rather than point at: its defined names
+    and its tables' columns, neither of which the grid has."""
+
+    def __init__(self, workbook: Any) -> None:
+        self.tables: dict[str, _Table] = {}
+        #: By the sheet whose formulas alone see them, ``None`` for every one's.
+        self.defined = {
+            title: {name.lower(): named.value for name, named in names.items()}
+            for title, names in (
+                (None, workbook.defined_names),
+                *((ws.title, ws.defined_names) for ws in workbook.worksheets),
+            )
+        }
+
+    def add_table(self, sheet: str, part: Any, ref: tuple[int, int, int, int]) -> None:
+        left, top, right, bottom = ref
+        columns = part.iterfind(f"{_MAIN}tableColumns/{_MAIN}tableColumn")
+        self.tables[(part.get("displayName") or "").lower()] = _Table(
+            sheet,
+            left,
+            top,
+            right,
+            bottom,
+            top + int(part.get("headerRowCount", "1")),
+            bottom - int(part.get("totalsRowCount", "0")),
+            {
+                unescape(column.get("name") or "").lower(): left + index
+                for index, column in enumerate(columns)
+            },
+        )
+
+    def spell_out(self, sheets: list[dict[str, Any]]) -> None:
+        """Each sheet's formulas with the cells their names stand for. A name
+        for anything else is left as it is."""
+        if not self.tables and not any(self.defined.values()):
+            return
+        for sheet in sheets:
+            title = sheet["name"]
+            for key, value in sheet["cells"].items():
+                if not isinstance(value, str) or not value.startswith("="):
+                    continue
+                row = int(key.partition(":")[0]) + 1
+                spelled = _NAMED.sub(partial(self._cells, title, row), value)
+                if len(spelled) <= _MAX_FORMULA:
+                    sheet["cells"][key] = spelled
+
+    def _cells(self, sheet: str, row: int, part: re.Match[str]) -> str:
+        """The cells a part of a formula on ``row`` of ``sheet`` names, or the
+        part as it is."""
+        name = (part["name"] or "").lower()
+        value = None if part["within"] else self._defined(sheet, name)
+        if not name or part["then"]:
+            return part.group()
+        # A name may stand for a table's cells too.
+        named = (value and _NAMED.fullmatch(value)) or part
+        if table := self.tables.get((named["name"] or "").lower()):
+            cells = self._within(table, named["within"] or "[]", sheet, row)
+            return cells or part.group()
+        fixed = value and _FIXED.fullmatch(value)
+        if not fixed:
+            return part.group()
+        on = (fixed["sheet"] or "").strip("'").replace("''", "'")
+        return fixed["cells"] if on == sheet else fixed.group()
+
+    def _defined(self, sheet: str, name: str) -> str | None:
+        return self.defined.get(sheet, {}).get(name) or self.defined[None].get(name)
+
+    def _within(self, table: _Table, within: str, sheet: str, row: int) -> str | None:
+        """The cells a formula on ``row`` names in a table, ``Table[Column]`` or
+        ``Table[[#Headers],[First]:[Last]]``; ``None`` where it has none."""
+        inner = within[1:-1]
+        items = _ITEMS.findall(inner) if inner.strip()[:1] == "[" else [("", inner)]
+        rows: list[tuple[int, int]] = []
+        columns: list[int] = []
+        this_row = False
+        for joined, item in items:
+            if item.startswith("#"):
+                this_row = this_row or item.lower() == "#this row"
+                span = {
+                    "#all": (table.top, table.bottom),
+                    "#headers": (table.top, table.first - 1),
+                    "#data": (table.first, table.last),
+                    "#totals": (table.last + 1, table.bottom),
+                    "#this row": (row, row),
+                }.get(item.lower())
+                if span is None or span[0] > span[1]:
+                    return None
+                rows.append(span)
+            elif item:
+                column = table.columns.get(re.sub(r"'(.)", r"\1", item).lower())
+                if column is None or (columns and joined != ":"):
+                    return None
+                columns.append(column)
+        top = min((first for first, _ in rows), default=table.first)
+        bottom = max((last for _, last in rows), default=table.last)
+        if top > bottom or (this_row and not table.first <= row <= table.last):
+            return None
+        left, right = (
+            min(columns, default=table.left),
+            max(columns, default=table.right),
+        )
+        # A row of its own moves with the formula; the rest stays put.
+        fixed = "" if this_row else "$"
+        first, last = (
+            f"${get_column_letter(col)}{fixed}{line}"
+            for col, line in ((left, top), (right, bottom))
+        )
+        prefix = "" if table.sheet == sheet else sheet_prefix(table.sheet)
+        return f"{prefix}{first}" if first == last else f"{prefix}{first}:{last}"
+
+
 def _table_style(name: str | None, theme: _Theme) -> str | None:
     """A table's style as the grid names it: one written by an export is under
     that name, and one of Excel's own is the nearest look in the same color.
@@ -703,6 +923,7 @@ def _xlsx_sheet(
     look: Callable[[int], tuple[dict[str, Any] | None, str | None, bool]],
     days_behind: int,
     theme: _Theme,
+    names: _Names,
 ) -> tuple[dict[str, Any], int]:
     """One worksheet, read a row at a time, and the budget it leaves."""
     found: dict[str, Any] = {}
@@ -838,9 +1059,13 @@ def _xlsx_sheet(
             "rows": last_row - top + 1,
             "cols": last_col - left + 1,
             "style": _table_style(on.get("name"), theme),
+            # For the server, which draws it on the cells of a style that
+            # isn't the grid's.
+            "look": _own_look(ws.parent, on.get("name"), theme),
             **{part: True for part, is_on in switches.items() if is_on},
         }
         bottom, right = max(bottom, last_row - 1), max(right, last_col - 1)
+        names.add_table(ws.title, part, (left, top, last_col, last_row))
     sheet = {
         "name": ws.title,
         "hidden": ws.sheet_state != "visible",
@@ -868,7 +1093,8 @@ def _xlsx(
     try:
         default_font = workbook._fonts[0] if workbook._fonts else None
         days_behind = _DAYS_FROM_1904 if workbook.epoch == MAC_EPOCH else 0
-        theme = _Theme(workbook.loaded_theme, slots)
+        theme = _Theme(workbook.loaded_theme, slots, list(workbook._colors))
+        names = _Names(workbook)
         # Styles belong to the workbook, and most cells share a few of them.
         looks: dict[int, tuple[dict[str, Any] | None, str | None, bool]] = {}
 
@@ -883,9 +1109,10 @@ def _xlsx(
         sheets = []
         for ws in workbook.worksheets:
             sheet, budget = _xlsx_sheet(
-                ws, budget, rows, cols, look, days_behind, theme
+                ws, budget, rows, cols, look, days_behind, theme, names
             )
             sheets.append(sheet)
+        names.spell_out(sheets)
         if not theme.used:
             return sheets, None
         # A cell in no font of its own is in the workbook's, which may not be

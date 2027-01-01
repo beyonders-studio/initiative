@@ -12,6 +12,12 @@ from typing import Any
 
 import numbers_parser
 import pytest
+from openpyxl import Workbook
+from openpyxl.styles import Color, Font, PatternFill
+from openpyxl.styles.differential import DifferentialStyle
+from openpyxl.styles.table import TableStyle, TableStyleElement
+from openpyxl.workbook.defined_name import DefinedName
+from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from app.core.messages import FileMessages
 from app.services.export.spreadsheet import render_xlsx
@@ -653,3 +659,84 @@ def test_a_numbers_file_from_before_2013_is_read_as_its_values() -> None:
     (sheet,) = parse_spreadsheet_file("old.numbers", out.getvalue())
     assert sheet["name"] == "Budget"
     assert sheet["cells"] == {"0:0": "Item", "0:1": "Cost", "1:0": "Tea", "1:1": 3.5}
+
+
+def _bank_book() -> bytes:
+    """A workbook as Excel's own templates are made: a table in a style of the
+    workbook's, formulas that name its columns and other cells, and colors
+    numbered in the workbook's palette."""
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Deposits"
+    for row in (
+        ["No.", "Amount", "Note"],
+        ["=ROW()-ROW(Deposits[[#Headers],[No.]])", 1500, "Amount"],
+        ["=Deposits[[#This Row],[Amount]]*2", 1200, None],
+        ["Total", "=SUBTOTAL(109,Deposits[Amount])", None],
+    ):
+        sheet.append(row)
+    table = Table(displayName="Deposits", ref="A1:C4", totalsRowCount=1)
+    table._initialise_columns()
+    for column, name in zip(table.tableColumns, ("No.", "Amount", "Note"), strict=True):
+        column.name = name
+    table.tableStyleInfo = TableStyleInfo(name="Bank teal")
+    sheet.add_table(table)
+    parts = {
+        "wholeTable": DifferentialStyle(
+            font=Font(b=True), fill=PatternFill("solid", bgColor="FFCCEEEE")
+        ),
+        "headerRow": DifferentialStyle(fill=PatternFill("solid", bgColor="FF88CCCC")),
+    }
+    book._table_styles.tableStyle = [
+        TableStyle(
+            name="Bank teal",
+            tableStyleElement=[
+                TableStyleElement(type=part, dxfId=book._differential_styles.add(look))
+                for part, look in parts.items()
+            ],
+        )
+    ]
+    sheet["B3"].fill = PatternFill("solid", fgColor=Color(indexed=10))
+    other = book.create_sheet("Summary")
+    other["A1"] = 100
+    other["A2"] = '=IFERROR(Opening+Total_in-Offset_name,"Opening")'
+    other["A3"] = "=SUM(deposits[[No.]:[Amount]])+COUNTA(Deposits[#All])+Opening(1)"
+    for name, value in (
+        ("Opening", "Summary!$A$1"),
+        ("Total_in", "Deposits[[#Totals],[Amount]]"),
+        ("Offset_name", "OFFSET(Summary!A1,1,0)"),
+    ):
+        book.defined_names[name] = DefinedName(name, attr_text=value)
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def test_a_workbooks_names_are_read_as_the_cells_they_stand_for() -> None:
+    """A name for anything but cells is left, as are a text and a function that
+    are spelled like one."""
+    deposits, summary = parse_spreadsheet_file("bank.xlsx", _bank_book())
+
+    assert deposits["cells"]["1:0"] == "=ROW()-ROW($A$1)"
+    assert deposits["cells"]["2:0"] == "=$B3*2"
+    assert deposits["cells"]["3:1"] == "=SUBTOTAL(109,$B$2:$B$3)"
+    assert summary["cells"]["1:0"] == (
+        '=IFERROR($A$1+Deposits!$B$4-Offset_name,"Opening")'
+    )
+    assert summary["cells"]["2:0"] == (
+        "=SUM(Deposits!$A$2:$B$3)+COUNTA(Deposits!$A$1:$C$4)+Opening(1)"
+    )
+
+
+def test_a_style_made_in_the_workbook_is_drawn_on_its_tables_cells() -> None:
+    """Blank ones too, each cell's own format over it; a numbered color is the
+    one the palette has."""
+    deposits, _ = parse_spreadsheet_file("bank.xlsx", _bank_book())
+
+    looks = {key: entry["style"] for key, entry in deposits["cellStyles"].items()}
+    assert looks["0:0"] == {"bold": True, "fill": "#88cccc"}
+    assert looks["2:2"] == {"bold": True, "fill": "#cceeee"}
+    assert looks["2:1"] == {"bold": True, "fill": "#ff0000"}
+    (table,) = deposits["tables"].values()
+    assert (table["rows"], table["totalRow"]) == (4, True)
+    assert "style" not in table and "look" not in table
