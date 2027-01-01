@@ -269,7 +269,7 @@ export const cellInk = ({ fill }: CellStyle): string | undefined => {
   if (!fill?.startsWith("#") || fill.length !== 9) return colorInk(fill);
   const opacity = Math.round((Number.parseInt(fill.slice(7), 16) / 255) * 100);
   const shown = `color-mix(in srgb, ${fill.slice(0, 7)} ${opacity}%, var(--background))`;
-  return `oklch(from ${shown} clamp(0.2, (0.6 - l) * 1000, 1) 0 0)`;
+  return `oklch(from ${shown} clamp(0.2, (0.6 - l) * 1000000, 1) 0 0)`;
 };
 
 /** ``style`` for HTML that leaves the app, which has no theme to draw it in:
