@@ -3,7 +3,8 @@
  * click hands back, what the computer is told about opening at sign-in, when
  * the page hears that the person is at the computer, the window a vendor
  * page opens in, the windows Home widgets pop out into, reloading a page
- * whose process ended, and the menu a right click on the page opens.
+ * whose process ended, the menu a right click on the page opens, and the
+ * window a PDF to print shows in.
  */
 import type { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -57,6 +58,7 @@ const { FakeWindow, FakeVendorWindow, FakeNotification, Emitter } = vi.hoisted((
       setWindowOpenHandler: (handler: (details: { url: string }) => { action: string }) => {
         this.openHandler = handler;
       },
+      print: vi.fn(),
     });
     loadURL = vi.fn(async (_url: string) => undefined);
     close = vi.fn(() => this.emit("closed"));
@@ -94,6 +96,10 @@ const electron = vi.hoisted(() => ({
   idle: 0,
   /** What the vendor pages' session does with each request. */
   vendorRequests: null as RequestListener | null,
+  /** What the print previews' session does with each request. */
+  previewRequests: null as RequestListener | null,
+  /** What the print previews' own address answers. */
+  previewAnswer: null as (() => Response) | null,
   partition: "",
   openedExternally: [] as string[],
   copied: [] as string[],
@@ -120,6 +126,20 @@ vi.mock("./app.mjs", () => {
     BrowserWindow: Object.assign(FakeVendorWindow, { getAllWindows: () => electron.windows }),
     session: {
       fromPartition: (name: string) => {
+        if (name === "print-preview") {
+          return {
+            protocol: {
+              handle: (_scheme: string, answer: () => Response) => {
+                electron.previewAnswer = answer;
+              },
+            },
+            webRequest: {
+              onBeforeRequest: (listener: RequestListener) => {
+                electron.previewRequests = listener;
+              },
+            },
+          };
+        }
         electron.partition = name;
         return {
           webRequest: {
@@ -479,6 +499,78 @@ describe("a vendor page", () => {
       desktop.openVendorPage({ url: "file:///etc/passwd", returnPath: RETURN })
     ).resolves.toEqual({ returned: null });
     expect(FakeVendorWindow.made).toEqual([]);
+  });
+});
+
+describe("a PDF to print", () => {
+  const opened = async (desktop: Desktop, words = "one", title = "Minutes.pdf") => {
+    await desktop.previewPdf({ pdf: new TextEncoder().encode(words).buffer, title });
+    return FakeVendorWindow.made.at(-1) as FakeVendorWindow;
+  };
+  const shown = async () => electron.previewAnswer?.().text();
+
+  it("shows in a window with no way to the app, and is forgotten once it closes", async () => {
+    const { desktop, window } = started();
+    const page = await opened(desktop);
+
+    expect(page.options).toMatchObject({
+      parent: window,
+      webPreferences: { partition: "print-preview", sandbox: true, plugins: true },
+    });
+    expect(page.options).not.toHaveProperty("webPreferences.preload");
+    expect(page.loadURL).toHaveBeenCalledWith("print-preview://pdf/Minutes.pdf");
+    expect(await shown()).toBe("one");
+
+    const newer = await opened(desktop, "two", "a/b");
+    expect(page.close).toHaveBeenCalled();
+    expect(newer.loadURL).toHaveBeenCalledWith("print-preview://pdf/a%2Fb.pdf");
+    expect(await shown()).toBe("two");
+
+    newer.close();
+    expect(await shown()).toBe("");
+  });
+
+  it("reaches no network, and opens a link in the browser", async () => {
+    const { desktop } = started();
+    const page = await opened(desktop);
+    const cancelled = (url: string) => {
+      let answer: { cancel?: boolean } = {};
+      electron.previewRequests?.({ url, resourceType: "image" }, (response) => {
+        answer = response;
+      });
+      return answer.cancel;
+    };
+    expect(cancelled("print-preview://pdf/Minutes.pdf")).toBe(false);
+    expect(cancelled("https://tracker.test/")).toBe(true);
+    expect(cancelled("file:///etc/passwd")).toBe(true);
+
+    const leave = { url: "https://example.test/", preventDefault: vi.fn() };
+    page.webContents.emit("will-navigate", leave);
+    expect(leave.preventDefault).toHaveBeenCalled();
+    expect(page.openHandler?.({ url: "file:///etc/passwd" })).toEqual({ action: "deny" });
+    expect(electron.openedExternally).toEqual(["https://example.test/"]);
+  });
+
+  it("prints on Ctrl+P, or Cmd+P on a Mac", async () => {
+    const press = (page: FakeVendorWindow, control: boolean, meta: boolean) =>
+      page.webContents.emit(
+        "before-input-event",
+        { preventDefault: vi.fn() },
+        { type: "keyDown", key: "p", control, meta }
+      );
+    onPlatform("win32");
+    const { desktop } = started();
+    const page = await opened(desktop);
+    press(page, false, false);
+    expect(page.webContents.print).not.toHaveBeenCalled();
+    press(page, true, false);
+    expect(page.webContents.print).toHaveBeenCalledTimes(1);
+
+    onPlatform("darwin");
+    press(page, true, false);
+    expect(page.webContents.print).toHaveBeenCalledTimes(1);
+    press(page, false, true);
+    expect(page.webContents.print).toHaveBeenCalledTimes(2);
   });
 });
 

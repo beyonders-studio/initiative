@@ -6,6 +6,7 @@ import { FileType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useExportFormat } from "@/components/exports/ExportButton";
 import { type ExportableItem, useWidgetPictures } from "@/components/exports/ItemExportButton";
 import { loadWhiteboardSceneFromContent } from "@/components/tools/files/whiteboardSceneCache";
+import { usePrintShortcut } from "@/hooks/usePrintShortcut";
 import { toast } from "@/lib/mascotToast";
 import { canPrint, printPdf, printPicture } from "@/lib/printing";
 import { toolExportEndpoint } from "@/lib/tools";
@@ -77,11 +78,15 @@ export function usePrintFile(
   };
 
   const isDocument = file?.file_type === FileType.lexical;
-  if (!file?.can.export || !canPrint()) return { item: null, button: null };
-  if (!isDocument && file.file_type !== FileType.excalidraw) return { item: null, button: null };
-
+  const printable =
+    file?.can.export && canPrint() && (isDocument || file.file_type === FileType.excalidraw);
   const busy = exporting || preparing;
-  const print = () => void (isDocument ? printDocument() : printWhiteboard());
+  const print = () => {
+    if (!busy) void (isDocument ? printDocument() : printWhiteboard());
+  };
+  usePrintShortcut(printable ? print : null);
+  if (!printable) return { item: null, button: null };
+
   return {
     item: (
       <DropdownMenuItem key="print" disabled={busy} onSelect={print}>

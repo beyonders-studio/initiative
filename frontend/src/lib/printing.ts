@@ -4,10 +4,13 @@
  *
  * A PDF is drawn page by page as pictures, on paper its own size: the app's
  * content policy lets no frame show a `blob:` file, and a stored one is served
- * in a sandbox the browser's own PDF viewer won't open in.
+ * in a sandbox the browser's own PDF viewer won't open in. The desktop app
+ * shows it in a window that can, and prints from there.
  */
 
 import { Capacitor } from "@capacitor/core";
+
+import Desktop from "@/plugins/desktop";
 
 /** The phone apps' web views have no print window. */
 export const canPrint = () => !["android", "ios"].includes(Capacitor.getPlatform());
@@ -183,8 +186,19 @@ export const printMessage = (
     html
   );
 
+const readBytes = async (source: string | Blob) => {
+  if (typeof source !== "string") return source.arrayBuffer();
+  const response = await fetch(source, { credentials: "include" });
+  if (!response.ok) throw new Error(`Reading the file answered ${response.status}`);
+  return response.arrayBuffer();
+};
+
 /** A PDF, from its address or held in memory. */
 export const printPdf = async (source: string | Blob, title: string) => {
+  if (Capacitor.getPlatform() === "electron") {
+    await Desktop.previewPdf({ pdf: await readBytes(source), title });
+    return;
+  }
   // pdf.js is heavy, and only a PDF needs it.
   const { pdfjs, PDF_OPTIONS } = await import("@/lib/pdfjs");
   const task = pdfjs.getDocument({

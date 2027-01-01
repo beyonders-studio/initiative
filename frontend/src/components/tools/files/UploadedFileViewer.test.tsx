@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -341,6 +341,19 @@ describe("UploadedFileViewer print", () => {
     renderViewer({ versionId: 1 });
     await print();
     expect(printed.printPdf).toHaveBeenCalledWith("/dl/5/v/1?inline=1", "old.pdf");
+  });
+
+  it("prints on Ctrl+P, and leaves the shortcut alone where it prints nothing", () => {
+    const { unmount } = showing(FileType.pdf, "application/pdf", "old.pdf");
+    // False once the page has taken the key from the browser.
+    expect(fireEvent.keyDown(window, { key: "p", ctrlKey: true })).toBe(false);
+    expect(printed.printPdf).toHaveBeenCalledTimes(1);
+    unmount();
+
+    printed.canPrint.mockReturnValue(false);
+    showing(FileType.pdf, "application/pdf", "old.pdf");
+    expect(fireEvent.keyDown(window, { key: "p", ctrlKey: true })).toBe(true);
+    expect(printed.printPdf).toHaveBeenCalledTimes(1);
   });
 
   it("prints a picture", async () => {
