@@ -7,18 +7,21 @@ import {
   $getRoot,
   $getSelection,
   $isRangeSelection,
+  $isTextNode,
   DecoratorNode,
   defineExtension,
   INSERT_PARAGRAPH_COMMAND,
+  KEY_DOWN_COMMAND,
   type LexicalEditor,
   PASTE_COMMAND,
 } from "lexical";
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Field } from "@/ui/field";
 
-import { RichText, type RichTextProps } from "./rich-text";
+import { MORE_FORMATS, RICH_TEXT_FORMATS } from "./markdown";
+import { RichText, type RichTextHandle, type RichTextProps } from "./rich-text";
 import { linkAddress } from "./toolbar";
 
 // jsdom lays nothing out, which Lexical asks of a range.
@@ -63,11 +66,15 @@ const open = async (value: string, props: Partial<RichTextProps> = {}) => {
   return { said, text, set: (next: string) => act(() => set(next)) };
 };
 const update = (change: () => void) => act(async () => editor.update(change, { discrete: true }));
-const paste = (data: Record<string, string>) =>
+const paste = (data: Record<string, string>, files: File[] = []) =>
   act(async () => {
     const event = new Event("paste", { cancelable: true });
     Object.assign(event, {
-      clipboardData: { getData: (type: string) => data[type] ?? "", types: Object.keys(data) },
+      clipboardData: {
+        getData: (type: string) => data[type] ?? "",
+        types: [...Object.keys(data), ...(files.length ? ["Files"] : [])],
+        files,
+      },
     });
     editor.update(() => void $getRoot().selectEnd());
     editor.dispatchCommand(PASTE_COMMAND, event as ClipboardEvent);
@@ -260,6 +267,206 @@ describe("RichText", () => {
     expect(said).not.toHaveBeenCalled();
     await update(() => void $getRoot().selectEnd().insertText("! a_b"));
     expect(said).toHaveBeenLastCalledWith("Hi {{first_name}}, _hi_ {{last_name}}! a\\_b");
+  });
+});
+
+describe("the formats an app asks for", () => {
+  const formats = [...RICH_TEXT_FORMATS, ...MORE_FORMATS];
+  // In one go: jsdom's own selection, heard of in between, isn't the editor's.
+  const type = (text: string) =>
+    act(async () => {
+      for (const char of text) {
+        editor.update(
+          () => {
+            const selection = $getSelection();
+            if (!$isRangeSelection(selection)) return;
+            if (char === "\n") editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
+            else selection.insertText(char);
+          },
+          { discrete: true }
+        );
+      }
+    });
+  const press = (code: string, init: KeyboardEventInit = {}) =>
+    act(async () => {
+      const event = new KeyboardEvent("keydown", {
+        code,
+        ctrlKey: true,
+        cancelable: true,
+        ...init,
+      });
+      editor.dispatchCommand(KEY_DOWN_COMMAND, event);
+    });
+  const end = () => update(() => void $getRoot().selectEnd());
+
+  it("are written by typing their marks", async () => {
+    const { said } = await open("", { formats });
+    await end();
+    await type("~~a~~ `b` \n> c\nd\n\n- [ ] e\nf");
+    expect(said).toHaveBeenLastCalledWith("~~a~~ `b`\n\n> c\n>\n> d\n\n- [ ] e\n- [ ] f");
+    await press("BracketRight");
+    expect(said).toHaveBeenLastCalledWith("~~a~~ `b`\n\n> c\n>\n> d\n\n- [ ] e\n  - [ ] f");
+    await press("BracketLeft");
+    expect(said).toHaveBeenLastCalledWith("~~a~~ `b`\n\n> c\n>\n> d\n\n- [ ] e\n- [ ] f");
+  });
+
+  it("have buttons and keys", async () => {
+    const { said } = await open("a", { formats });
+    await update(() => void $getRoot().getFirstDescendant()?.selectStart());
+    await userEvent.click(button("Quote"));
+    expect(said).toHaveBeenLastCalledWith("> a");
+    expect(button("Quote")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(button("Quote"));
+    expect(said).toHaveBeenLastCalledWith("a");
+    await userEvent.click(button("Code block"));
+    expect(said).toHaveBeenLastCalledWith("```\na\n```");
+    expect(button("Code block")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(button("Code block"));
+    expect(said).toHaveBeenLastCalledWith("a");
+    await press("Digit9", { shiftKey: true });
+    expect(said).toHaveBeenLastCalledWith("- [ ] a");
+    expect(button("Checklist")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it.each(["a", "- [ ] a"])("have keys for the marks: %j", async (markdown) => {
+    const { said } = await open(markdown, { formats });
+    await act(async () => {
+      editor.update(
+        () => {
+          const text = $getRoot().getFirstDescendant();
+          if ($isTextNode(text)) text.select(0, 1);
+        },
+        { discrete: true }
+      );
+      for (const init of [{ code: "KeyE" }, { code: "KeyX", shiftKey: true }]) {
+        const event = new KeyboardEvent("keydown", { ctrlKey: true, cancelable: true, ...init });
+        editor.dispatchCommand(KEY_DOWN_COMMAND, event);
+        editor.update(() => {}, { discrete: true });
+      }
+    });
+    expect(said).toHaveBeenLastCalledWith(markdown.replace("a", "~~`a`~~"));
+  });
+
+  it("have boxes that tick from the keyboard", async () => {
+    const { said } = await open("- [ ] a\n- [x] b", { formats });
+    const [a, b] = screen.getAllByRole("checkbox");
+    expect(a).toHaveAttribute("aria-checked", "false");
+    expect(b).toHaveAttribute("aria-checked", "true");
+    act(() => a.focus());
+    await userEvent.keyboard(" ");
+    expect(said).toHaveBeenLastCalledWith("- [x] a\n- [x] b");
+  });
+
+  it("are kept of what is pasted", async () => {
+    const { said } = await open("", { formats });
+    await paste({
+      "text/html": `<p><s>a</s> <code>b</code></p><blockquote><p>c</p><ul><li>d</li></ul></blockquote>
+        <pre><code>e\n  f\n</code></pre>
+        <ul><li><input type="checkbox" checked> g<ul><li>h</li></ul></li></ul>`,
+    });
+    expect(said).toHaveBeenLastCalledWith(
+      "~~a~~ `b`\n\n> c\n>\n> - d\n\n```\ne\n  f\n```\n\n- [x] g\n  - h"
+    );
+  });
+
+  it("read pasted text as Markdown where asked, and not in code", async () => {
+    const { said } = await open("", { formats, pasteMarkdown: true });
+    await paste({ "text/plain": "**a**\n\n- b" });
+    expect(said).toHaveBeenLastCalledWith("**a**\n\n- b");
+  });
+  it("keep what is pasted in code as it is", async () => {
+    const { said } = await open("```\na\n```", { formats, pasteMarkdown: true });
+    await paste({ "text/plain": "**b**\n- c", "text/html": "<b>no</b>" });
+    expect(said).toHaveBeenLastCalledWith("```\na**b**\n- c\n```");
+  });
+
+  it("have a bare address as a link, written as it was", async () => {
+    const { said } = await open("see (https://a.test/b_c)", { formats });
+    expect(screen.getByRole("link")).toHaveAttribute("href", "https://a.test/b_c");
+    expect(said).not.toHaveBeenCalled();
+    await end();
+    await type(" so");
+    expect(said).toHaveBeenLastCalledWith("see (https://a.test/b_c) so");
+  });
+});
+
+describe("what the app has in it", () => {
+  const file = new File(["x"], "my cat.png", { type: "image/png" });
+
+  it("shows pictures from where the app says, and the rest by name", async () => {
+    const { said } = await open('![a](/uploads/1.png "t") ![b](https://else.test/b.png)', {
+      pictures: { show: (src) => (src.startsWith("/uploads/") ? `${src}?x` : null) },
+    });
+    expect(await screen.findByRole("img", { name: "a" })).toHaveAttribute(
+      "src",
+      "/uploads/1.png?x"
+    );
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    expect(screen.getByText("b")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Image" })).toBeNull();
+    await update(() => void $getRoot().selectEnd().insertText("!"));
+    expect(said).toHaveBeenLastCalledWith(
+      '![a](/uploads/1.png "t") ![b](https://else.test/b.png)!'
+    );
+  });
+
+  it("keeps a pasted picture, and lets its words be changed", async () => {
+    let keep: (address: string) => void = () => {};
+    const upload = vi.fn(() => new Promise<string>((done) => (keep = done)));
+    const { said } = await open("a", { pictures: { show: (src) => src, upload } });
+    await paste({ "text/html": '<img src="https://else.test/b.png">' }, [file]);
+    expect(upload).toHaveBeenCalledWith(file);
+    expect(await screen.findByText("Uploading my cat…")).toBeInTheDocument();
+    await act(async () => keep("/uploads/2.png"));
+    expect(said).toHaveBeenLastCalledWith("a\n![my cat](/uploads/2.png)");
+
+    await userEvent.click(screen.getByRole("img", { name: "my cat" }));
+    const words = screen.getByLabelText("Alt text");
+    await userEvent.clear(words);
+    await userEvent.type(words, "Tom");
+    expect(said).toHaveBeenLastCalledWith("a\n![Tom](/uploads/2.png)");
+    await userEvent.type(words, "{Enter}");
+    expect(screen.queryByLabelText("Alt text")).toBeNull();
+  });
+
+  it("takes away a picture that can't be kept", async () => {
+    const { text } = await open("a", {
+      pictures: { show: (src) => src, upload: () => Promise.reject(new Error()) },
+    });
+    await userEvent.upload(document.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await waitFor(() => expect(text).toHaveTextContent(/^a$/));
+  });
+
+  it("has the app's buttons, keys and words", async () => {
+    const ref = createRef<RichTextHandle>();
+    const onSelect = vi.fn();
+    const { said } = await open("a", {
+      ref,
+      tools: [{ id: "x", label: "Name somebody", icon: () => null, onSelect }],
+      onKeyDown: (event) => {
+        if (event.key === "Enter" && event.ctrlKey) event.preventDefault();
+      },
+    });
+    await userEvent.click(button("Name somebody"));
+    expect(onSelect).toHaveBeenCalled();
+    await act(async () => ref.current?.insert(" **b**"));
+    expect(said).toHaveBeenLastCalledWith("a**b**");
+    let taken: boolean | undefined;
+    await act(async () => {
+      taken = editor.dispatchCommand(
+        KEY_DOWN_COMMAND,
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, cancelable: true })
+      );
+    });
+    expect(taken).toBe(true);
+  });
+
+  it("can be off for now, and says what is too long", async () => {
+    const { text } = await open("abcd", { disabled: true, maxLength: 3 });
+    expect(text).toHaveAttribute("contenteditable", "false");
+    expect(button("Bold")).toBeDisabled();
+    expect(text).toBeInvalid();
+    expect(text).toHaveAccessibleDescription(/1 character too many/);
   });
 });
 

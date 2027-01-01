@@ -751,6 +751,11 @@
     "badAddress": "Gib eine Webadresse oder eine E-Mail-Adresse ein.",
     "addLink": "Link hinzufügen",
     "saveLink": "Link speichern",
-    "removeLink": "Link entfernen"
+    "removeLink": "Link entfernen",
+    "code": "Code im Text",
+    "uploadPicture": "Bild hochladen",
+    "uploadingPicture": "{{name}} wird hochgeladen…",
+    "tooLong_one": "{{count}} Zeichen zu viel.",
+    "tooLong_other": "{{count}} Zeichen zu viel."
   }
 }

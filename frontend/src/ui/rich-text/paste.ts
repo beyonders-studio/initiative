@@ -1,6 +1,11 @@
+import { $createCodeNode } from "@lexical/code";
 import { $createLinkNode } from "@lexical/link";
-import { $createListItemNode, $createListNode } from "@lexical/list";
-import { $createHeadingNode, type HeadingTagType } from "@lexical/rich-text";
+import { $createListItemNode, $createListNode, $setTaskListItemChecked } from "@lexical/list";
+import {
+  $createHeadingNode,
+  $createQuoteContainerNode,
+  type HeadingTagType,
+} from "@lexical/rich-text";
 import {
   $createLineBreakNode,
   $createParagraphNode,
@@ -8,29 +13,51 @@ import {
   type ElementNode,
 } from "lexical";
 
-import type { Reading } from "@/ui/rich-text/markdown";
+import { $append, $appendBlocks, type Reading } from "@/ui/rich-text/markdown";
+
+const MARKS = ["bold", "italic", "strikethrough", "code"] as const;
+type Mark = (typeof MARKS)[number];
 
 /** Text of one look. A line break in it is `\n`. */
 interface Run {
   text: string;
-  bold: boolean;
-  italic: boolean;
+  marks: readonly Mark[];
   url?: string;
 }
 
-/** What was pasted of one kind: a list's items, or the one thing any other holds. */
-export interface Block {
-  kind: "paragraph" | "bullet" | "number" | HeadingTagType;
-  items: Run[][];
+interface Item {
+  runs: Run[];
+  checked?: boolean;
+  lists: ListBlock[];
 }
+interface ListBlock {
+  kind: "bullet" | "number";
+  items: Item[];
+}
+
+/** What was pasted of one kind. */
+export type Block =
+  | { kind: "paragraph" | HeadingTagType; runs: Run[] }
+  | ListBlock
+  | { kind: "quote"; blocks: Block[] }
+  | { kind: "code"; text: string };
 
 const UNREAD = new Set(["HEAD", "SCRIPT", "STYLE", "TEMPLATE", "TITLE"]);
 const BLOCKS =
   /^(?:ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|BODY|CAPTION|DD|DETAILS|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TABLE|TBODY|TFOOT|THEAD|TR|UL)$/;
+const MARK_TAGS: Partial<Record<string, Mark>> = {
+  B: "bold",
+  STRONG: "bold",
+  I: "italic",
+  EM: "italic",
+  S: "strikethrough",
+  DEL: "strikethrough",
+  STRIKE: "strikethrough",
+  CODE: "code",
+};
 
 interface Look {
-  bold: boolean;
-  italic: boolean;
+  marks: readonly Mark[];
   url?: string;
   /** Spaces and line breaks are kept as they are. */
   spaced: boolean;
@@ -39,20 +66,20 @@ interface Look {
 const lookOf = (element: HTMLElement, look: Look, { formats, safe }: Reading): Look => {
   const { tagName, style } = element;
   const weight = style.fontWeight;
-  const bold = weight
-    ? weight === "bold" || weight === "bolder" || Number(weight) >= 600
-    : look.bold || tagName === "B" || tagName === "STRONG";
-  const italic = style.fontStyle
-    ? style.fontStyle !== "normal"
-    : look.italic || tagName === "I" || tagName === "EM";
+  const said: Partial<Record<Mark, boolean>> = {
+    bold: weight ? weight === "bold" || weight === "bolder" || Number(weight) >= 600 : undefined,
+    italic: style.fontStyle ? style.fontStyle !== "normal" : undefined,
+    strikethrough: /line-through/.test(style.textDecoration) || undefined,
+  };
   const href = tagName === "A" ? element.getAttribute("href") : null;
-  const url = formats.has("link") && href && safe(href) ? href : look.url;
-  const spaced = look.spaced || tagName === "PRE" || /^(?:pre|break-spaces)/.test(style.whiteSpace);
   return {
-    bold: bold && formats.has("bold"),
-    italic: italic && formats.has("italic"),
-    url,
-    spaced,
+    marks: MARKS.filter(
+      (mark) =>
+        formats.has(mark) &&
+        (said[mark] ?? (look.marks.includes(mark) || MARK_TAGS[tagName] === mark))
+    ),
+    url: formats.has("link") && href && safe(href) ? href : look.url,
+    spaced: look.spaced || tagName === "PRE" || /^(?:pre|break-spaces)/.test(style.whiteSpace),
   };
 };
 
@@ -78,15 +105,14 @@ const trimmed = (runs: readonly Run[]): Run[] => {
   return kept;
 };
 
-const $append = (parent: ElementNode, runs: readonly Run[]) => {
-  for (const { text, bold, italic, url } of runs) {
+const $withRuns = <T extends ElementNode>(parent: T, runs: readonly Run[]): T => {
+  for (const { text, marks, url } of runs) {
     const into = url ? $createLinkNode(url) : parent;
     for (const [at, line] of text.split("\n").entries()) {
       if (at > 0) into.append($createLineBreakNode());
       if (!line) continue;
       const node = $createTextNode(line);
-      if (bold) node.toggleFormat("bold");
-      if (italic) node.toggleFormat("italic");
+      for (const mark of marks) node.toggleFormat(mark);
       into.append(node);
     }
     if (into !== parent) parent.append(into);
@@ -94,52 +120,113 @@ const $append = (parent: ElementNode, runs: readonly Run[]) => {
   return parent;
 };
 
+const $listOf = ({ kind, items }: ListBlock): ElementNode => {
+  const tasks = items.length > 0 && items.every((item) => item.checked !== undefined);
+  const list = $createListNode(tasks && kind === "bullet" ? "check" : kind);
+  for (const { runs, checked, lists } of items) {
+    const item = $withRuns($createListItemNode(), runs);
+    list.append(item);
+    if (checked !== undefined) $setTaskListItemChecked(item, checked);
+    for (const inner of lists) list.append($createListItemNode().append($listOf(inner)));
+  }
+  return list;
+};
+
 /** The editor's nodes for `blocks`. */
 export const $nodesOf = (blocks: readonly Block[]): ElementNode[] =>
-  blocks.map(({ kind, items }) => {
-    if (kind === "bullet" || kind === "number") {
-      return $createListNode(kind).append(
-        ...items.map((item) => $append($createListItemNode(), item))
-      );
+  blocks.map((block) => {
+    switch (block.kind) {
+      case "bullet":
+      case "number":
+        return $listOf(block);
+      case "quote": {
+        const quote = $createQuoteContainerNode();
+        $appendBlocks(quote, $nodesOf(block.blocks));
+        return quote;
+      }
+      case "code": {
+        const code = $createCodeNode();
+        $append(code, block.text);
+        return code;
+      }
+      case "paragraph":
+        return $withRuns($createParagraphNode(), block.runs);
+      default:
+        return $withRuns($createHeadingNode(block.kind), block.runs);
     }
-    const node = kind === "paragraph" ? $createParagraphNode() : $createHeadingNode(kind);
-    return $append(node, items[0]);
   });
+
+const runsOf = (block: Block): Run[][] => {
+  if (block.kind === "code") return [[{ text: block.text, marks: [] }]];
+  if (block.kind === "quote") return block.blocks.flatMap(runsOf);
+  if (!("items" in block)) return [block.runs];
+  return block.items.flatMap((item) => [item.runs, ...item.lists.flatMap(runsOf)]);
+};
+
+/** The blocks as one line of text, a space where each ended. */
+export const inOneLine = (blocks: readonly Block[]): Block[] =>
+  blocks.length
+    ? [
+        {
+          kind: "paragraph",
+          runs: blocks
+            .flatMap(runsOf)
+            .flatMap((runs, at) => [
+              ...(at ? [{ text: " ", marks: [] }] : []),
+              ...runs.map((run) => ({ ...run, text: run.text.replace(/\s*\n\s*/g, " ") })),
+            ]),
+        },
+      ]
+    : [];
+
+/** What `element` shows as text, its line breaks kept. */
+const plainText = (element: HTMLElement) => {
+  const copy = element.cloneNode(true) as HTMLElement;
+  for (const end of copy.querySelectorAll("br")) end.replaceWith("\n");
+  return (copy.textContent ?? "").replace(/\r\n?/g, "\n").replace(/^\n|\n$/g, "");
+};
+
+/** Whether a list's item is a box that is ticked; undefined for no box. */
+const tickOf = (item: HTMLElement): boolean | undefined => {
+  if (item.getAttribute("role") === "checkbox") return item.getAttribute("aria-checked") === "true";
+  const box = item.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  return box?.closest("li") === item ? box.hasAttribute("checked") : undefined;
+};
 
 /**
  * The blocks a pasted page's HTML holds, in the formats offered. Everything
- * else is its plain words: a table's rows are lines, a list in a list is
- * more of its items, and code and quotes are text.
+ * else is its plain words: a table's rows are lines, and where they aren't
+ * offered, a list in a list is more of its items, and code and quotes are text.
  */
 export const readPasted = (html: string, reading: Reading): Block[] => {
   const { formats } = reading;
-  const blocks: Block[] = [];
+  let blocks: Block[] = [];
   let runs: Run[] = [];
   // The list whose item is being read, and the item.
-  let list: { block: Block; item: Run[] } | null = null;
+  let list: { block: ListBlock; item: Item } | null = null;
 
-  const finish = (kind: Block["kind"] = "paragraph") => {
+  const finish = (kind: "paragraph" | HeadingTagType = "paragraph") => {
     const words = trimmed(runs);
     runs = [];
     if (!words.length) return;
     if (!list) {
-      blocks.push({ kind, items: [words] });
+      blocks.push({ kind, runs: words });
       return;
     }
     // What a list's item holds on lines of its own stays on them.
-    if (list.item.length) list.item.push({ text: "\n", bold: false, italic: false });
-    else list.block.items.push(list.item);
-    list.item.push(...words);
+    const { item, block } = list;
+    if (item.runs.length) item.runs.push({ text: "\n", marks: [] });
+    else if (!block.items.includes(item)) block.items.push(item);
+    item.runs.push(...words);
   };
 
   const read = (node: Node, look: Look) => {
     if (node.nodeType === Node.TEXT_NODE) {
       const text = node.nodeValue ?? "";
-      const { bold, italic, url, spaced } = look;
+      const { marks, url, spaced } = look;
       runs.push({
         text: spaced ? text.replace(/\r\n?/g, "\n") : text.replace(/[ \t\r\n]+/g, " "),
-        bold,
-        italic,
+        marks,
         url,
       });
       return;
@@ -147,7 +234,7 @@ export const readPasted = (html: string, reading: Reading): Block[] => {
     if (!(node instanceof HTMLElement) || UNREAD.has(node.tagName)) return;
     const { tagName } = node;
     if (tagName === "BR") {
-      runs.push({ text: "\n", bold: false, italic: false });
+      runs.push({ text: "\n", marks: [] });
       return;
     }
     const within = lookOf(node, look, reading);
@@ -157,24 +244,47 @@ export const readPasted = (html: string, reading: Reading): Block[] => {
     if (!BLOCKS.test(tagName)) {
       children();
       // A table's cells, side by side on a line.
-      if (tagName === "TD" || tagName === "TH")
-        runs.push({ text: " ", bold: false, italic: false });
+      if (tagName === "TD" || tagName === "TH") runs.push({ text: " ", marks: [] });
       return;
     }
     finish();
     const outer = list;
-    if ((tagName === "UL" || tagName === "OL") && formats.has("list") && !outer) {
-      const block: Block = { kind: tagName === "OL" ? "number" : "bullet", items: [] };
-      list = { block, item: [] };
+    if (tagName === "PRE" && formats.has("codeBlock") && !outer) {
+      const text = plainText(node);
+      if (text) blocks.push({ kind: "code", text });
+      return;
+    }
+    if (tagName === "BLOCKQUOTE" && formats.has("quote") && !outer) {
+      const around = blocks;
+      blocks = [];
       children();
       finish();
-      list = null;
-      if (block.items.length) blocks.push(block);
+      const quoted = blocks;
+      blocks = around;
+      if (quoted.length) blocks.push({ kind: "quote", blocks: quoted });
+      return;
+    }
+    const nested = formats.has("nestedList") && Boolean(outer?.block.items.length);
+    if ((tagName === "UL" || tagName === "OL") && formats.has("list") && (!outer || nested)) {
+      const block: ListBlock = { kind: tagName === "OL" ? "number" : "bullet", items: [] };
+      // A list may be in the item, or beside it in its list.
+      const holder = outer?.block.items.at(-1);
+      list = { block, item: { runs: [], lists: [] } };
+      children();
+      finish();
+      list = outer;
+      if (!block.items.length) return;
+      if (holder) holder.lists.push(block);
+      else blocks.push(block);
       return;
     }
     if (tagName === "LI" && outer) {
       const around = outer.item;
-      outer.item = [];
+      outer.item = {
+        runs: [],
+        checked: formats.has("checklist") ? tickOf(node) : undefined,
+        lists: [],
+      };
       children();
       finish();
       // What follows a list in an item is the item's own.
@@ -184,7 +294,7 @@ export const readPasted = (html: string, reading: Reading): Block[] => {
     children();
     if (/^H[1-6]$/.test(tagName) && formats.has("heading") && !list) {
       // A heading is drawn bold, which its words are not.
-      runs = runs.map((run) => ({ ...run, bold: false }));
+      runs = runs.map((run) => ({ ...run, marks: run.marks.filter((mark) => mark !== "bold") }));
       finish(tagName.toLowerCase() as HeadingTagType);
     } else {
       finish();
@@ -192,7 +302,7 @@ export const readPasted = (html: string, reading: Reading): Block[] => {
   };
 
   const page = new DOMParser().parseFromString(html, "text/html");
-  read(page.body, { bold: false, italic: false, spaced: false });
+  read(page.body, { marks: [], spaced: false });
   finish();
   return blocks;
 };

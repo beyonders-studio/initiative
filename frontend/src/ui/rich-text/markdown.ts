@@ -1,6 +1,6 @@
 /**
  * The Markdown a rich text holds: paragraphs, headings, flat lists, links,
- * bold and italic.
+ * bold and italic, and the formats an app asks for beyond those.
  *
  * Lexical reads and writes what is within a line: the marks, links, escapes
  * and characters' codes. Its reading of whole documents leaves out line breaks
@@ -8,16 +8,19 @@
  * each one's words given to Lexical.
  *
  * **What can't be held** (a table, a picture, code, a quote, a list in a list,
- * or a format the editor doesn't offer) is shown as the characters it is
+ * or any other format the editor doesn't offer) is shown as the characters it is
  * written in. Nothing is dropped.
  */
 
+import { $createCodeNode, $isCodeNode } from "@lexical/code";
 import { $isLinkNode, type LinkNode } from "@lexical/link";
 import {
   $createListItemNode,
   $createListNode,
+  $getTaskListItemChecked,
   $isListItemNode,
   $isListNode,
+  $setTaskListItemChecked,
   type ListNode,
 } from "@lexical/list";
 import {
@@ -28,13 +31,22 @@ import {
   BOLD_STAR,
   BOLD_UNDERSCORE,
   type ElementTransformer,
+  INLINE_CODE,
   ITALIC_STAR,
   ITALIC_UNDERSCORE,
   LINK,
+  STRIKETHROUGH,
+  type TextFormatTransformer,
   type TextMatchTransformer,
   type Transformer,
 } from "@lexical/markdown";
-import { $createHeadingNode, $isHeadingNode, type HeadingTagType } from "@lexical/rich-text";
+import {
+  $createHeadingNode,
+  $createQuoteContainerNode,
+  $isHeadingNode,
+  $isQuoteContainerNode,
+  type HeadingTagType,
+} from "@lexical/rich-text";
 import {
   $createLineBreakNode,
   $createParagraphNode,
@@ -47,8 +59,21 @@ import {
   type NodeKey,
 } from "lexical";
 
+/** What an editor offers unless it is told. */
 export const RICH_TEXT_FORMATS = ["bold", "italic", "link", "heading", "list"] as const;
-export type RichTextFormat = (typeof RICH_TEXT_FORMATS)[number];
+/** What one offers only where it is asked to. `nestedList` is lists in lists,
+ *  and ones numbered from elsewhere than 1; `autolink` has a bare address be a
+ *  link, as it is where the text is shown. */
+export const MORE_FORMATS = [
+  "strikethrough",
+  "code",
+  "codeBlock",
+  "quote",
+  "checklist",
+  "nestedList",
+  "autolink",
+] as const;
+export type RichTextFormat = (typeof RICH_TEXT_FORMATS)[number] | (typeof MORE_FORMATS)[number];
 
 export interface Reading {
   formats: ReadonlySet<RichTextFormat>;
@@ -56,7 +81,12 @@ export interface Reading {
   transformers: readonly TextMatchTransformer[];
   /** Whether a link may go to an address. */
   safe: (url: string) => boolean;
+  /** Words that are as they were typed, whatever marks they hold: faces, say. */
+  plain?: readonly string[];
 }
+
+/** `~a~`, which is read as `~~a~~` is. */
+const SINGLE_TILDE: TextFormatTransformer = { ...STRIKETHROUGH, tag: "~" };
 
 /** The marks for the formats offered, the longest first. */
 export const marksFor = (formats: ReadonlySet<RichTextFormat>): Transformer[] => [
@@ -66,6 +96,8 @@ export const marksFor = (formats: ReadonlySet<RichTextFormat>): Transformer[] =>
   ...(formats.has("bold") ? [BOLD_STAR, BOLD_UNDERSCORE] : []),
   // The first of a format's is what it is written with.
   ...(formats.has("italic") ? [ITALIC_UNDERSCORE, ITALIC_STAR] : []),
+  ...(formats.has("strikethrough") ? [STRIKETHROUGH, SINGLE_TILDE] : []),
+  ...(formats.has("code") ? [INLINE_CODE] : []),
   ...(formats.has("link") ? [LINK] : []),
 ];
 
@@ -93,6 +125,12 @@ const FIRST = new RegExp(
   "y"
 );
 
+/** A bare address, which holds no marks. */
+const ADDRESS = new RegExp(
+  `${WORDS}(?<![a-zA-Z\\d])(?:https?:\\/\\/|www\\.)[^\\s<[\\]\`]*[\\p{L}\\p{N}/]`,
+  "uy"
+);
+
 const escaped = (text: string) => text.replace(/[!-/:-@[-`{-~]/g, "\\$&");
 const sticky = ({ importRegExp, regExp }: TextMatchTransformer) => {
   const { source, flags } = importRegExp ?? regExp;
@@ -101,7 +139,7 @@ const sticky = ({ importRegExp, regExp }: TextMatchTransformer) => {
 
 /** `text` as Lexical reads it right: on one line, with what it would take for
  *  marks, and isn't, escaped. */
-const prepared = (text: string, { formats, transformers }: Reading) => {
+const prepared = (text: string, { formats, transformers, plain = [] }: Reading) => {
   const tokens = transformers.map(sticky);
   let ready = "";
   for (let at = 0; at < text.length; ) {
@@ -110,11 +148,16 @@ const prepared = (text: string, { formats, transformers }: Reading) => {
       return each.exec(text);
     };
     const token = tokens.map(find).find((each) => each?.[0])?.[0];
-    const found = token ? null : find(FIRST);
+    const typed = token
+      ? undefined
+      : (plain.find((word) => text.startsWith(word, at)) ??
+        (formats.has("autolink") ? find(ADDRESS)?.[0] : undefined));
+    const found = token || typed ? null : find(FIRST);
     const groups: Partial<Record<string, string>> = found?.groups ?? {};
-    const { code, picture, tag, address, name, end } = groups;
-    const taken = token ?? found?.[0] ?? text[at];
+    const { code, ticks, picture, tag, address, name, end } = groups;
+    const taken = token ?? typed ?? found?.[0] ?? text[at];
     if (end) ready += BREAK;
+    else if (ticks && formats.has("code")) ready += taken.replace(/\n[ \t]*/g, " ");
     else if (name) {
       const area = document.createElement("textarea");
       area.innerHTML = name;
@@ -122,13 +165,14 @@ const prepared = (text: string, { formats, transformers }: Reading) => {
     } else if (address && formats.has("link")) {
       const url = address.includes(":") ? address : `mailto:${address}`;
       ready += `[${escaped(address)}](<${url}>)`;
-    } else ready += code || picture || tag || address ? escaped(taken) : taken;
+    } else ready += typed || code || picture || tag || address ? escaped(taken) : taken;
     at += taken.length;
   }
   return ready;
 };
 
-const $append = (parent: ElementNode, text: string) => {
+/** Put `text` in as it is, each of its line ends a break. */
+export const $append = (parent: ElementNode, text: string) => {
   for (const [at, line] of text.split("\n").entries()) {
     if (at > 0) parent.append($createLineBreakNode());
     if (line) parent.append($createTextNode(line));
@@ -181,7 +225,7 @@ const $appendWords = <T extends ElementNode>(parent: T, text: string, reading: R
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
-const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})[ \t]*(.*?)[ \t]*$/;
 const QUOTE = /^ {0,3}>/;
 const HTML = new RegExp(`^ {0,3}<(?!${SCHEME}|[^<>\\s]+@)[a-zA-Z/!?]`);
 /** The HTML that ends a paragraph: a block's. Any other, as `<em>`, runs on in it. */
@@ -189,6 +233,9 @@ const HTML_BLOCK =
   /^ {0,3}<(?:[!?]|\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?=[\s/>]|$))/i;
 const ITEM = /^( {0,3})([-+*]|(\d{1,9})([.)]))(?:([ \t]+)(.*))?$/;
 const COLUMNS = /^ {0,3}(?=.*[|:])\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
+/** What starts an item that is a box to tick. */
+const TASK = /^\[([ xX])\](?:\s+|$)/;
 
 const blank = (line: string) => !line.trim();
 const indented = (line: string) => /^(?: {4}| {0,3}\t)/.test(line);
@@ -203,84 +250,229 @@ const interrupts = (line: string) => {
   );
 };
 
-/** What a block is, and the words it holds: a list's, each item's. */
-interface Found {
-  kind: "paragraph" | "literal" | "bullet" | "number" | HeadingTagType;
-  words: string[];
-  end: number;
+interface Item {
+  words: string;
+  checked?: boolean;
+  /** The lines of the lists in it. */
+  lists: string[];
 }
 
-/** The list at `at`: `literal` where it isn't a flat one from 1. */
-const findList = (lines: string[], at: number, first: RegExpExecArray): Found => {
+/** What a block is, and the words it holds. */
+interface Found {
+  kind: "paragraph" | "literal" | "bullet" | "number" | "quote" | "code" | HeadingTagType;
+  words: string;
+  end: number;
+  items?: Item[];
+  /** What a numbered list starts from. */
+  start?: number;
+  /** A quote's lines, without its marks. */
+  lines?: string[];
+  language?: string;
+}
+
+/** An item of other than one paragraph: its words, those of paragraphs after
+ *  the first under an empty line, and the lists after them. Null for one that
+ *  holds anything else. */
+const findItem = (lines: string[], reading: Reading): Item | null => {
+  const words: string[] = [];
+  let lists: number | null = null;
+  for (let at = 0; at < lines.length; ) {
+    if (blank(lines[at])) {
+      at += 1;
+      continue;
+    }
+    const found = findBlock(lines, at, reading);
+    if (found.kind === "bullet" || found.kind === "number") {
+      // Words come first, or nothing does on the item's own line.
+      if (!at) return null;
+      lists ??= at;
+    } else if (found.kind === "paragraph" && lists === null) words.push(found.words);
+    else return null;
+    at = found.end;
+  }
+  return { words: words.join("\n\\\n"), lists: lines.slice(lists ?? lines.length) };
+};
+
+/** The list at `at`: `literal` where it holds what the editor can't. */
+const findList = (lines: string[], at: number, first: RegExpExecArray, reading: Reading): Found => {
+  const nested = reading.formats.has("nestedList");
   const sign = first[4] ?? first[2];
-  const items: string[][] = [];
-  let holds = !first[3] || Number(first[3]) === 1;
+  const start = first[3] ? Number(first[3]) : 1;
+  const items: { lines: string[]; flat: boolean }[] = [];
   let end = at;
   let offset = 0;
   for (let pos = at; pos < lines.length; pos += 1) {
-    const line = lines[pos];
+    const line = lines[pos].replace(/^[ \t]+/, (space) => space.replace(/\t/g, "    "));
     if (blank(line)) continue;
     const gap = pos > end;
-    const indent = /^ */.exec(line.replace(/\t/g, "    "))?.[0].length ?? 0;
-    const item = ITEM.exec(line);
+    const indent = line.length - line.trimStart().length;
+    const item = ITEM.exec(lines[pos]);
     const last = items.at(-1);
-    const empty = !last?.some(Boolean);
+    const empty = !last?.lines.some(Boolean);
     if (last && indent >= offset && !(gap && empty)) {
       // Within the item: more of its text, or a block of its own.
       const inner = line.trimStart();
-      if (gap || interrupts(inner) || UNDERLINE.test(inner)) holds = false;
-      last.push(inner);
+      if (gap || interrupts(inner) || UNDERLINE.test(inner)) last.flat = false;
+      last.lines.push(...Array<string>(pos - end).fill(""), line.slice(offset));
     } else if (item && !RULE.test(line) && (item[4] ?? item[2]) === sign) {
       const text = item[6] ?? "";
       const spaces = (item[5] ?? " ").replace(/\t/g, "    ").length;
-      if (text && (spaces > 4 || interrupts(text) || ITEM.test(text))) holds = false;
+      const code = Boolean(text) && spaces > 4;
       offset = item[1].length + item[2].length + (text ? spaces : 1);
-      items.push([text]);
+      items.push({
+        lines: [code ? `    ${text}` : text],
+        flat: !code && !(text && (interrupts(text) || ITEM.test(text))),
+      });
     } else if (last && !gap && !empty && !interrupts(line)) {
       // A line of the item's that isn't indented with it.
-      last.push(line.trim());
+      last.lines.push(line.trim());
     } else break;
     end = pos + 1;
   }
-  const words = items.map((item) => item.join("\n").trim());
-  return { kind: !holds ? "literal" : first[3] ? "number" : "bullet", words, end };
+  const held = items.map((item): Item | null => {
+    if (!item.flat) return nested ? findItem(item.lines, reading) : null;
+    const words = item.lines.map((line) => line.trimStart()).join("\n");
+    return { words: words.trim(), lists: [] };
+  });
+  if ((start !== 1 && !nested) || held.includes(null)) return { kind: "literal", words: "", end };
+  return {
+    kind: first[3] ? "number" : "bullet",
+    words: "",
+    end,
+    start,
+    items: held.flatMap((item) => {
+      if (!item) return [];
+      const task = reading.formats.has("checklist") ? TASK.exec(item.words) : null;
+      if (!task) return [item];
+      return [{ ...item, words: item.words.slice(task[0].length), checked: task[1] !== " " }];
+    }),
+  };
 };
 
-const findBlock = (lines: string[], at: number): Found => {
+const findBlock = (lines: string[], at: number, reading: Reading): Found => {
+  const { formats, plain = [] } = reading;
   const line = lines[at];
   const until = (ends: (each: string) => boolean) => {
     const found = lines.findIndex((each, index) => index > at && ends(each));
     return found < 0 ? lines.length : found;
   };
-  const literal = (end: number): Found => ({ kind: "literal", words: [], end });
+  const literal = (end: number): Found => ({ kind: "literal", words: "", end });
 
-  if (indented(line)) return literal(until((each) => !blank(each) && !indented(each)));
-  const fence = FENCE.exec(line)?.[1];
+  if (indented(line)) {
+    const end = until((each) => !blank(each) && !indented(each));
+    if (!formats.has("codeBlock")) return literal(end);
+    const code = lines.slice(at, end).map((each) => each.replace(/^(?: {4}| {0,3}\t)/, ""));
+    return { kind: "code", words: code.join("\n").trimEnd(), end };
+  }
+  const [, space = "", fence, language] = FENCE.exec(line) ?? [];
   if (fence) {
     const closes = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`);
-    return literal(Math.min(lines.length, until((each) => closes.test(each)) + 1));
+    const last = until((each) => closes.test(each));
+    const end = Math.min(lines.length, last + 1);
+    if (!formats.has("codeBlock")) return literal(end);
+    const code = lines
+      .slice(at + 1, last)
+      .map((each) => each.replace(new RegExp(`^ {0,${space.length}}`), ""));
+    return { kind: "code", words: code.join("\n"), end, language };
   }
   const heading = HEADING.exec(line);
   if (heading) {
     const kind = `h${heading[1].length}` as HeadingTagType;
-    return { kind, words: [(heading[2] ?? "").trim()], end: at + 1 };
+    return { kind, words: (heading[2] ?? "").trim(), end: at + 1 };
   }
   if (RULE.test(line)) return literal(at + 1);
-  if (QUOTE.test(line)) {
-    return literal(until((each) => blank(each) || (!QUOTE.test(each) && interrupts(each))));
+  // A face that starts with `>` is a line's words.
+  const face = plain.some((word) => word.startsWith(">") && line.trimStart().startsWith(word));
+  if (QUOTE.test(line) && !face) {
+    const end = until((each) => blank(each) || (!QUOTE.test(each) && interrupts(each)));
+    if (!formats.has("quote")) return literal(end);
+    const inner = lines.slice(at, end).map((each) => each.replace(/^ {0,3}> ?/, ""));
+    return { kind: "quote", words: "", end, lines: inner };
   }
   if (HTML.test(line)) return literal(until(blank));
   const item = ITEM.exec(line);
-  if (item) return findList(lines, at, item);
+  if (item) return findList(lines, at, item, reading);
   if (line.includes("|") && COLUMNS.test(lines[at + 1] ?? "")) {
     return literal(until((each) => blank(each) || interrupts(each)));
   }
   const end = until((each) => blank(each) || interrupts(each) || UNDERLINE.test(each));
-  const words = [lines.slice(at, end).join("\n").trim()];
+  const words = lines.slice(at, end).join("\n").trim();
   const under = UNDERLINE.exec(lines[end] ?? "")?.[1];
   return under
     ? { kind: under[0] === "=" ? "h1" : "h2", words, end: end + 1 }
     : { kind: "paragraph", words, end };
+};
+
+const $listNode = ({ kind, start, items = [] }: Found, reading: Reading): ListNode => {
+  const tasks = items.length > 0 && items.every((item) => item.checked !== undefined);
+  const type = kind === "number" ? "number" : tasks ? "check" : "bullet";
+  const list = $createListNode(type, start);
+  for (const { words, checked, lists } of items) {
+    const item = $appendWords($createListItemNode(), words, reading);
+    list.append(item);
+    if (checked !== undefined) $setTaskListItemChecked(item, checked);
+    // A list in an item is held by one of its own, after it.
+    for (const { node } of $blocksIn(lists, reading)) {
+      list.append($createListItemNode().append(node));
+    }
+  }
+  return list;
+};
+
+const $nodeFor = (lines: string[], at: number, found: Found, reading: Reading): ElementNode => {
+  const { kind, words, end, language } = found;
+  const { formats } = reading;
+  if (kind === "paragraph") return $appendWords($createParagraphNode(), words, reading);
+  if (kind === "quote") {
+    const quote = $createQuoteContainerNode();
+    $appendBlocks(
+      quote,
+      $blocksIn(found.lines ?? [], reading).map(({ node }) => node)
+    );
+    return quote;
+  }
+  if (kind === "code") {
+    const code = $createCodeNode(language || undefined);
+    $append(code, words);
+    return code;
+  }
+  const listed = kind === "bullet" || kind === "number";
+  if (kind !== "literal" && formats.has(listed ? "list" : "heading")) {
+    return listed
+      ? $listNode(found, reading)
+      : $appendWords($createHeadingNode(kind), words, reading);
+  }
+  const node = $createParagraphNode();
+  $append(node, lines.slice(at, end).join("\n"));
+  return node;
+};
+
+/** The blocks `lines` hold, each as a node with where it is from. */
+const $blocksIn = (lines: string[], reading: Reading) => {
+  const blocks: { node: ElementNode; at: number; end: number }[] = [];
+  for (let at = 0; at < lines.length; ) {
+    if (blank(lines[at])) {
+      at += 1;
+      continue;
+    }
+    const found = findBlock(lines, at, reading);
+    blocks.push({ node: $nodeFor(lines, at, found, reading), at, end: found.end });
+    at = found.end;
+  }
+  return blocks;
+};
+
+/** Put `nodes` at the end of `parent`, which always holds something. */
+export const $appendBlocks = (parent: ElementNode, nodes: readonly ElementNode[]) => {
+  for (const node of nodes) {
+    const last = parent.getLastChild();
+    // The editor joins two lists of a kind in a row, without a line between.
+    if ($isListNode(last) && $isListNode(node) && last.getListType() === node.getListType()) {
+      parent.append($createParagraphNode());
+    }
+    parent.append(node);
+  }
+  if (!nodes.length) parent.append($createParagraphNode());
 };
 
 /** `markdown`'s lines, each but the last followed by what ends it. */
@@ -290,31 +482,10 @@ const linesIn = (markdown: string) => withEnds(markdown).filter((_, at) => at % 
 /** The blocks `markdown` holds, each as a node with the Markdown it is from. */
 export const $readMarkdown = (markdown: string, reading: Reading) => {
   const parts = withEnds(markdown);
-  const lines = linesIn(markdown);
-  const blocks: { node: ElementNode; source: string }[] = [];
-  for (let at = 0; at < lines.length; ) {
-    if (blank(lines[at])) {
-      at += 1;
-      continue;
-    }
-    const { kind, words, end } = findBlock(lines, at);
-    const text = lines.slice(at, end).join("\n");
-    const source = parts.slice(at * 2, end * 2 - 1).join("");
-    at = end;
-    let node: ElementNode;
-    const listed = kind === "bullet" || kind === "number";
-    if (kind === "paragraph") node = $appendWords($createParagraphNode(), words[0], reading);
-    else if (kind === "literal" || !reading.formats.has(listed ? "list" : "heading")) {
-      node = $createParagraphNode();
-      $append(node, text);
-    } else if (listed) {
-      node = $createListNode(kind).append(
-        ...words.map((each) => $appendWords($createListItemNode(), each, reading))
-      );
-    } else node = $appendWords($createHeadingNode(kind), words[0], reading);
-    blocks.push({ node, source });
-  }
-  return blocks;
+  return $blocksIn(linesIn(markdown), reading).map(({ node, at, end }) => ({
+    node,
+    source: parts.slice(at * 2, end * 2 - 1).join(""),
+  }));
 };
 
 // Writing.
@@ -351,26 +522,55 @@ const lined = (text: string) => {
   return held + coded("\n").repeat(after);
 };
 
-const listText = (items: readonly string[], list: ListNode, other: boolean) =>
-  items
-    .map((text, index) => {
-      const bullet = other ? "*" : "-";
-      const marker = list.getListType() === "number" ? `${index + 1}${other ? ")" : "."}` : bullet;
-      return `${marker} ${text}`.trimEnd().replace(/\n/g, `\n${" ".repeat(marker.length + 1)}`);
-    })
-    .join("\n");
-
 interface Written {
   node: LexicalNode;
   /** Its Markdown; a list's with its `other` mark where it follows one of its
    *  kind, which would run on into it. Empty for one holding nothing. */
   text: (other?: boolean) => string;
+  /** What it was read from, where it still says that. */
+  kept?: string;
 }
 
+/** What `blocks` are as one text. Two lists in a row are told apart by their
+ *  marks. */
+const joined = (blocks: readonly Written[], reading: Reading) => {
+  const signOf = (list: string) => /^ {0,3}\d*([-+*.)])/.exec(list)?.[1];
+  let before = "";
+  return blocks
+    .map(({ node, text, kept }, at) => {
+      let written =
+        kept !== undefined && (at === blocks.length - 1 || !runsOn(kept, reading)) ? kept : text();
+      if ($isListNode(node)) {
+        if (before && signOf(written) === signOf(before)) {
+          written = text(signOf(text()) === signOf(before));
+        }
+        before = written;
+      } else before = "";
+      return written;
+    })
+    .join("\n\n");
+};
+
+/** What Lexical leaves that would read as something else. */
+const MISREAD = [
+  "\\\\[^]",
+  "(?<code>(?<ticks>`+)(?!`)[^]*?[^`]\\k<ticks>(?!`))",
+  "(?<name>&(?=[a-zA-Z][a-zA-Z\\d]{1,31};))",
+  "(?<picture>!(?=\\[))",
+];
+/** A bare address as Lexical writes it, with its marks escaped. */
+const WRITTEN_ADDRESS =
+  "(?<address>(?<![\\w[]|\\]\\(<?)(?:(?:https?:\\/\\/|www\\.)(?:\\\\[*_~]|[^\\s\\\\<*_~`[\\]])*[\\p{L}\\p{N}/]|[a-zA-Z\\d](?:\\\\_|[a-zA-Z\\d.+-])*@[a-zA-Z\\d-]+(?:\\.[a-zA-Z\\d-]+)+))";
+
 /** The editor's blocks as Markdown. */
-const $writeBlocks = ({ formats, transformers }: Reading): Written[] => {
+const $writeBlocks = (reading: Reading): Written[] => {
+  const { formats, transformers } = reading;
   // What the app wrote for its own nodes, left as it is.
   const own = new Set<string>();
+  const misread = new RegExp(
+    [...MISREAD, ...(formats.has("autolink") ? [WRITTEN_ADDRESS] : [])].join("|"),
+    "gu"
+  );
   const mended = (text: string) => {
     let rest = text;
     let done = "";
@@ -379,17 +579,82 @@ const $writeBlocks = ({ formats, transformers }: Reading): Written[] => {
         .map((each) => ({ each, at: rest.indexOf(each) }))
         .filter(({ at }) => at >= 0)
         .sort((a, b) => a.at - b.at || b.each.length - a.each.length)[0];
-      // Lexical leaves a character's name, and a `!` before a link, as they
-      // are: they would read as the character, and as a picture.
-      done += rest
-        .slice(0, next?.at)
-        .replace(/&(?=[a-zA-Z][a-zA-Z\d]{1,31};)/g, "\\&")
-        .replace(/!(?=\[)/g, "\\!");
+      done += rest.slice(0, next?.at).replace(misread, (found: string, ...more: unknown[]) => {
+        const { name, picture, address } = more.at(-1) as Partial<Record<string, string>>;
+        if (address) return found.replace(/\\([*_~])/g, "$1");
+        return name || picture ? `\\${found}` : found;
+      });
       done += next?.each ?? "";
       rest = next ? rest.slice(next.at + next.each.length) : "";
     }
     return done;
   };
+
+  const $listText = (list: ListNode, $words: (node: ElementNode) => string): Written["text"] => {
+    const items: { words: string; lists: Written[] }[] = [];
+    for (const item of list.getChildren().filter($isListItemNode)) {
+      const inner = item.getChildren().filter($isListNode);
+      const last = items.at(-1);
+      if (inner.length && last) {
+        last.lists.push(...inner.map((each) => $written(each, $words)));
+        continue;
+      }
+      const checked = $getTaskListItemChecked(item);
+      const words = lined(mended($words(item)));
+      if (checked !== undefined)
+        items.push({ words: `[${checked ? "x" : " "}] ${words}`, lists: [] });
+      else {
+        const text = formats.has("checklist") ? words.replace(TASK, "\\$&") : words;
+        items.push({ words: text, lists: [] });
+      }
+    }
+    const numbered = list.getListType() === "number";
+    const start = list.getStart();
+    const texts = items.map(({ words, lists }) => {
+      const under = joined(lists, reading);
+      // A list runs on from words only where it starts as most do.
+      const gap = !words || /^(?:[-*]|1[.)]) \S/.test(under) ? "\n" : "\n\n";
+      return `${words.trimEnd()}${under && gap + under}`;
+    });
+    return (other = false) =>
+      texts
+        .map((text, index) => {
+          const number = `${start + index}${other ? ")" : "."}`;
+          const marker = numbered ? number : other ? "*" : "-";
+          return `${marker} ${text}`
+            .trimEnd()
+            .replace(/\n(?=[^\n])/g, `\n${" ".repeat(marker.length + 1)}`);
+        })
+        .join("\n");
+  };
+
+  /** How `node` is written, its words by Lexical. */
+  const $written = (node: LexicalNode, $words: (node: ElementNode) => string): Written => {
+    if ($isListNode(node)) return { node, text: $listText(node, $words) };
+    let text: string;
+    if ($isQuoteContainerNode(node)) {
+      const blocks = node.getChildren().map((each) => $written(each, $words));
+      const inner = joined(
+        blocks.filter((each) => each.text()),
+        reading
+      );
+      text = inner ? inner.replace(/^/gm, "> ").replace(/^> $/gm, ">") : "";
+    } else if ($isCodeNode(node)) {
+      const code = node.getTextContent();
+      const runs = code.match(/`{3,}/g) ?? [];
+      const fence = "`".repeat(Math.max(2, ...runs.map((run) => run.length)) + 1);
+      const language = (node.getLanguage() ?? "").replaceAll("`", "");
+      text = code && `${fence}${language}\n${code}\n${fence}`;
+    } else {
+      const words = $isElementNode(node) ? mended($words(node)) : node.getTextContent();
+      const heading = $isHeadingNode(node) && `${"#".repeat(Number(node.getTag().slice(1)))} `;
+      const line = edged(linesOf(words).join(coded("\n")));
+      const closed = line.replace(/(?<=^|\s)#+$/, (signs) => "\\#".repeat(signs.length));
+      text = heading ? closed && heading + closed : lined(words);
+    }
+    return { node, text: () => text };
+  };
+
   const blocks: Written[] = [];
   const write: ElementTransformer = {
     type: "element",
@@ -397,20 +662,7 @@ const $writeBlocks = ({ formats, transformers }: Reading): Written[] => {
     regExp: /$^/,
     replace: () => false,
     export: (node, $words) => {
-      let text: Written["text"];
-      if ($isListNode(node)) {
-        const items = node.getChildren().filter($isListItemNode);
-        const words = items.map((item) => lined(mended($words(item))));
-        text = (other = false) => listText(words, node, other);
-      } else {
-        const words = $isElementNode(node) ? mended($words(node)) : node.getTextContent();
-        const heading = $isHeadingNode(node) && `${"#".repeat(Number(node.getTag().slice(1)))} `;
-        const line = edged(linesOf(words).join(coded("\n")));
-        const closed = line.replace(/(?<=^|\s)#+$/, (signs) => "\\#".repeat(signs.length));
-        const all = heading ? closed && heading + closed : lined(words);
-        text = () => all;
-      }
-      blocks.push({ node, text });
+      blocks.push($written(node, $words));
       return "";
     },
   };
@@ -428,9 +680,9 @@ const $writeBlocks = ({ formats, transformers }: Reading): Written[] => {
 
 /** Whether what follows `source` would be read as more of it: code that isn't
  *  closed, say. */
-const runsOn = (source: string) => {
+const runsOn = (source: string, reading: Reading) => {
   const lines = linesIn(source);
-  return findBlock([...lines, "", "a"], 0).end > lines.length;
+  return findBlock([...lines, "", "a"], 0, reading).end > lines.length;
 };
 
 /**
@@ -445,17 +697,11 @@ export class RichTextDocument {
 
   /** Show `markdown`, in place of what is there. */
   $show(markdown: string) {
-    const root = $getRoot().clear();
     const blocks = $readMarkdown(markdown, this.reading);
-    for (const { node } of blocks) {
-      const last = root.getLastChild();
-      // The editor joins two lists of a kind in a row, without a line between.
-      if ($isListNode(last) && $isListNode(node) && last.getListType() === node.getListType()) {
-        root.append($createParagraphNode());
-      }
-      root.append(node);
-    }
-    if (!blocks.length) root.append($createParagraphNode());
+    $appendBlocks(
+      $getRoot().clear(),
+      blocks.map(({ node }) => node)
+    );
     this.markdown = markdown;
     this.blocks = blocks.map(({ node, source }) => ({ key: node.getKey(), source }));
   }
@@ -476,29 +722,14 @@ export class RichTextDocument {
     const held = $writeBlocks(this.reading).flatMap(({ node, text }) => {
       const block = from.get(node.getKey());
       const kept = block?.says === text() ? block : undefined;
-      return kept || text() ? [{ node, text, kept }] : [];
+      return kept || text() ? [{ node, text, kept: kept?.source, block: kept }] : [];
     });
     if (
       held.length === this.blocks.length &&
-      held.every(({ kept }, at) => kept === this.blocks[at])
+      held.every(({ block }, at) => block === this.blocks[at])
     ) {
       return this.markdown;
     }
-    let before = "";
-    return held
-      .map(({ node, text, kept }, at) => {
-        let written =
-          kept && (at === held.length - 1 || !runsOn(kept.source)) ? kept.source : text();
-        if ($isListNode(node)) {
-          // Two lists in a row are told apart by their marks.
-          const signOf = (list: string) => /^ {0,3}\d*([-+*.)])/.exec(list)?.[1];
-          if (before && signOf(written) === signOf(before)) {
-            written = text(signOf(text()) === signOf(before));
-          }
-          before = written;
-        } else before = "";
-        return written;
-      })
-      .join("\n\n");
+    return joined(held, this.reading);
   }
 }

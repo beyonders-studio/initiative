@@ -1,12 +1,55 @@
 import type { TextMatchTransformer } from "@lexical/markdown";
 import type { AnyLexicalExtension } from "lexical";
-import { type AriaAttributes, lazy, type ReactNode, Suspense } from "react";
+import {
+  type AriaAttributes,
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  type Ref,
+  Suspense,
+  type SVGProps,
+} from "react";
 
 import { cn } from "@/ui/lib/utils";
 import type { RichTextFormat } from "@/ui/rich-text/markdown";
 import { Skeleton } from "@/ui/skeleton";
 
 export type { RichTextFormat } from "@/ui/rich-text/markdown";
+
+/** One thing a tool of the app's does. */
+export interface RichTextChoice {
+  id: string;
+  label: string;
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  onSelect: () => void;
+}
+
+/** A button of the app's in the toolbar: one that does a thing, or opens a
+ *  menu of `choices`. */
+export interface RichTextTool extends RichTextChoice {
+  choices?: readonly RichTextChoice[];
+}
+
+export interface RichTextPictures {
+  /** What draws the picture at an address; null for one shown by its name,
+   *  and never fetched. */
+  show: (address: string) => string | null;
+  /** Keeps a picture pasted, dropped or chosen and says its address. Without
+   *  it no picture can be added. */
+  upload?: (file: File) => Promise<string>;
+  /** What to say where one couldn't be kept. */
+  failed?: (error: unknown) => string;
+  /** Other places to take one from, beside the device: each puts it in with
+   *  `insert`. */
+  choices?: readonly RichTextChoice[];
+}
+
+/** What the app can do to an editor, from `ref`. */
+export interface RichTextHandle {
+  focus: () => void;
+  /** Put Markdown in where the caret is, or last where it has been nowhere. */
+  insert: (markdown: string) => void;
+}
 
 export interface RichTextProps
   extends Pick<
@@ -23,12 +66,33 @@ export interface RichTextProps
   onBlur?: () => void;
   /** Read, with no toolbar and no box around it. */
   readOnly?: boolean;
-  /** What can be written, and is kept of what is pasted: all of them unless
-   *  given. Read when the editor is made, as `singleLine` is; others make it
+  /** Shown as it is, and not to be changed for now. */
+  disabled?: boolean;
+  /** What can be written, and is kept of what is pasted: `RICH_TEXT_FORMATS`
+   *  (bold, italic, links, headings and flat lists) unless given. Strikethrough,
+   *  code, quotes, checklists, lists in lists and bare addresses as links
+   *  (`MORE_FORMATS`) have to be asked for. Read when the editor is made, as `singleLine` is; others make it
    *  again. */
   formats?: readonly RichTextFormat[];
   /** One line: Enter adds none, and pasted lines are joined. */
   singleLine?: boolean;
+  /** Pictures in the text. Without it one is shown as it is written. Whether
+   *  it is given is read once, when the editor is made. */
+  pictures?: RichTextPictures;
+  /** Buttons of the app's own, last in the toolbar. */
+  tools?: readonly RichTextTool[];
+  /** Words kept as they were typed whatever marks they hold, as `>_<`. Read
+   *  once, as above. */
+  plain?: readonly string[];
+  /** Read plain text that is pasted as Markdown. Read once, as above. */
+  pasteMarkdown?: boolean;
+  /** The most the Markdown may be. More can be written, and is said to be too
+   *  much: the app is what doesn't take it. */
+  maxLength?: number;
+  /** A key pressed in the text, ahead of the editor: `preventDefault` keeps it
+   *  from it. */
+  onKeyDown?: (event: KeyboardEvent) => void;
+  ref?: Ref<RichTextHandle>;
   placeholder?: string;
   autoFocus?: boolean;
   /** For the text, as its height. */
@@ -51,9 +115,10 @@ const RichTextEditor = lazy(() => import("@/ui/rich-text/rich-text-editor"));
 
 /**
  * Text with a little formatting, kept as Markdown: bold, italic, links,
- * headings and flat lists, or fewer of them. Nobody writes or reads the marks.
+ * headings and flat lists, fewer of them, or more. Nobody writes or reads the
+ * marks.
  *
- * What a value holds beyond that (a table, a picture, a format not offered)
+ * What a value holds beyond that (a table, HTML, a format not offered)
  * is shown as it is written. It is kept to the letter until its own paragraph
  * is changed, and as plain words after.
  */

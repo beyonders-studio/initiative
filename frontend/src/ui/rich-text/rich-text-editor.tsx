@@ -1,16 +1,44 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
-import { CLEAR_HISTORY_COMMAND, HISTORY_MERGE_TAG, type LexicalEditor } from "lexical";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  CLEAR_HISTORY_COMMAND,
+  COMMAND_PRIORITY_CRITICAL,
+  defineExtension,
+  HISTORY_MERGE_TAG,
+  KEY_DOWN_COMMAND,
+  type LexicalEditor,
+} from "lexical";
+import {
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useTranslation } from "react-i18next";
 
 import { useFieldControl } from "@/ui/field";
 import { host } from "@/ui/host";
 import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
 import { cn } from "@/ui/lib/utils";
-import { inText, richTextExtension } from "@/ui/rich-text/extension";
-import { type Reading, RICH_TEXT_FORMATS, RichTextDocument } from "@/ui/rich-text/markdown";
-import type { RichTextProps } from "@/ui/rich-text/rich-text";
+import { $insertMarkdown, inText, richTextExtension } from "@/ui/rich-text/extension";
+import {
+  MORE_FORMATS,
+  type Reading,
+  RICH_TEXT_FORMATS,
+  RichTextDocument,
+} from "@/ui/rich-text/markdown";
+import {
+  Pictures,
+  PicturesContext,
+  pictureExtension,
+  pictureTransformer,
+} from "@/ui/rich-text/picture";
+import type { RichTextHandle, RichTextProps } from "@/ui/rich-text/rich-text";
 import { RichTextToolbar } from "@/ui/rich-text/toolbar";
 
 const SHOWN = "rich-text-shown";
@@ -55,6 +83,47 @@ function Sync({
   return null;
 }
 
+/** What the app does to the editor, and the keys it hears first. */
+function Host({
+  handle,
+  reading,
+  onKeyDown,
+}: {
+  handle?: Ref<RichTextHandle>;
+  reading: Reading;
+  onKeyDown?: (event: KeyboardEvent) => void;
+}) {
+  const [editor] = useLexicalComposerContext();
+  useImperativeHandle(
+    handle,
+    () => ({
+      focus: () => editor.focus(),
+      insert: (markdown) => {
+        if (!editor.isEditable()) return;
+        editor.update(() => $insertMarkdown(markdown, reading));
+        editor.focus();
+      },
+    }),
+    [editor, reading]
+  );
+  const heard = useEffectEvent((event: KeyboardEvent) => onKeyDown?.(event));
+  useEffect(
+    () =>
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          // Escape on a box to tick goes back to the text.
+          if (event.key === "Escape" && event.target !== editor.getRootElement()) return false;
+          heard(event);
+          return event.defaultPrevented;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      ),
+    [editor]
+  );
+  return null;
+}
+
 /** Names the text by the `<label>` for its id, as a form's own control is:
  *  the label names it, and pressing the label goes to it. */
 const useLabelled = (id: string | undefined, editor: LexicalEditor, named: boolean) => {
@@ -73,6 +142,7 @@ const useLabelled = (id: string | undefined, editor: LexicalEditor, named: boole
 
 function Text({
   readOnly = false,
+  disabled = false,
   singleLine = false,
   placeholder,
   autoFocus,
@@ -82,6 +152,7 @@ function Text({
   RichTextProps,
   | "id"
   | "readOnly"
+  | "disabled"
   | "singleLine"
   | "placeholder"
   | "autoFocus"
@@ -95,7 +166,7 @@ function Text({
   const named = Boolean(aria["aria-label"] || aria["aria-labelledby"]);
   const label = useLabelled(aria.id, editor, named);
 
-  useEffect(() => editor.setEditable(!readOnly), [editor, readOnly]);
+  useEffect(() => editor.setEditable(!readOnly && !disabled), [editor, readOnly, disabled]);
   // Only as it opens.
   const focusing = useRef(autoFocus && !readOnly);
   useEffect(() => {
@@ -134,6 +205,7 @@ function Text({
           {...shared}
           role="textbox"
           aria-multiline={!singleLine}
+          aria-disabled={disabled || undefined}
           aria-invalid={aria["aria-invalid"] ? true : undefined}
           aria-placeholder={placeholder ?? ""}
           placeholder={
@@ -153,8 +225,16 @@ export default function RichTextEditor({
   onChange,
   onBlur,
   readOnly = false,
+  disabled = false,
   formats = RICH_TEXT_FORMATS,
   singleLine = false,
+  pictures,
+  tools,
+  plain,
+  pasteMarkdown,
+  maxLength,
+  onKeyDown,
+  ref,
   placeholder,
   autoFocus,
   className,
@@ -163,81 +243,128 @@ export default function RichTextEditor({
   children,
   ...own
 }: RichTextProps) {
-  const control = useFieldControl(own);
+  const { t } = useTranslation("editor");
+  const over = maxLength === undefined ? 0 : Math.max(0, value.length - maxLength);
+  const overId = useId();
+  const field = useFieldControl(own);
+  const control = over
+    ? {
+        ...field,
+        "aria-invalid": true,
+        "aria-describedby": [field["aria-describedby"], overId].filter(Boolean).join(" "),
+      }
+    : field;
   // An editor has its nodes from when it is made: other formats make another.
-  const offered = RICH_TEXT_FORMATS.filter((format) => formats.includes(format)).join(" ");
-  const first = useRef({ value, readOnly, extension, transformers });
+  const offered = [...RICH_TEXT_FORMATS, ...MORE_FORMATS]
+    .filter((format) => formats.includes(format))
+    .join(" ");
+  const first = useRef({
+    editable: !readOnly && !disabled,
+    extension,
+    transformers,
+    plain,
+    pasteMarkdown,
+    pictured: pictures !== undefined,
+  });
   const shown = useRef(value);
   shown.current = value;
   const made = useMemo(() => {
-    const { readOnly, extension, transformers = [] } = first.current;
-    const held = new Set(RICH_TEXT_FORMATS.filter((each) => offered.split(" ").includes(each)));
+    const {
+      editable,
+      extension,
+      transformers = [],
+      plain,
+      pasteMarkdown,
+      pictured,
+    } = first.current;
+    const safe = (url: string) => sanitizeUrl(url) !== BLOCKED_URL;
     const reading: Reading = {
-      formats: held,
-      transformers,
-      safe: (url) => sanitizeUrl(url) !== BLOCKED_URL,
+      formats: new Set(
+        [...RICH_TEXT_FORMATS, ...MORE_FORMATS].filter((each) => offered.split(" ").includes(each))
+      ),
+      transformers: pictured ? [...transformers, pictureTransformer(safe)] : transformers,
+      safe,
+      plain,
     };
     const document = new RichTextDocument(reading);
+    const more = [...(extension ? [extension] : []), ...(pictured ? [pictureExtension] : [])];
     return {
-      formats: held,
+      reading,
       document,
       extension: richTextExtension({
         document,
         markdown: shown.current,
         reading,
         singleLine,
-        editable: !readOnly,
-        extension,
+        editable,
+        extension:
+          more.length > 1
+            ? defineExtension({ name: "@initiative/rich-text/app", dependencies: more })
+            : more[0],
+        pasteMarkdown,
       }),
     };
   }, [offered, singleLine]);
-  const menu = useRef(false);
+  const menus = useRef(0);
 
   return (
-    <div
-      data-slot="rich-text"
-      className={cn(
-        "text-base sm:text-sm",
-        !readOnly && [
-          "rounded-md border border-input shadow-sm focus-within:ring-1 focus-within:ring-ring",
-          control["aria-invalid"] && "border-destructive ring-destructive",
-        ]
-      )}
-      onBlur={(event) => {
-        // Moving between the text, its toolbar and its menus stays in it.
-        if (menu.current || event.currentTarget.contains(event.relatedTarget)) return;
-        onBlur?.();
-      }}
-      onKeyDown={(event) => {
-        // Escape in a control goes back to the text; only there is it the host's.
-        if (event.key === "Escape" && !inText(event.target)) event.stopPropagation();
-      }}
-    >
-      <LexicalExtensionComposer
-        key={`${offered} ${singleLine}`}
-        extension={made.extension}
-        contentEditable={null}
-      >
-        {!readOnly && made.formats.size > 0 && (
-          <RichTextToolbar
-            formats={made.formats}
-            onMenu={(open) => {
-              menu.current = open;
-            }}
-          />
+    <PicturesContext value={pictures}>
+      <div
+        data-slot="rich-text"
+        className={cn(
+          "text-base sm:text-sm",
+          !readOnly && [
+            "rounded-md border border-input shadow-sm focus-within:ring-1 focus-within:ring-ring",
+            control["aria-invalid"] && "border-destructive ring-destructive",
+            disabled && "opacity-60",
+          ]
         )}
-        <Text
-          {...own}
-          {...control}
-          readOnly={readOnly}
-          singleLine={singleLine}
-          placeholder={placeholder}
-          autoFocus={autoFocus}
-          className={className}
-        />
-        <Sync document={made.document} value={value} onChange={onChange} />
-        {children}
-      </LexicalExtensionComposer>
-    </div>
+        onBlur={(event) => {
+          // Moving between the text, its toolbar and its menus stays in it.
+          if (menus.current || event.currentTarget.contains(event.relatedTarget)) return;
+          onBlur?.();
+        }}
+        onKeyDown={(event) => {
+          // Escape in a control goes back to the text; only there is it the host's.
+          if (event.key === "Escape" && !inText(event.target)) event.stopPropagation();
+        }}
+      >
+        <LexicalExtensionComposer
+          key={`${offered} ${singleLine}`}
+          extension={made.extension}
+          contentEditable={null}
+        >
+          {!readOnly && (made.reading.formats.size > 0 || tools || pictures) && (
+            <RichTextToolbar
+              formats={made.reading.formats}
+              tools={tools}
+              disabled={disabled}
+              onMenu={(open) => {
+                menus.current = Math.max(0, menus.current + (open ? 1 : -1));
+              }}
+            />
+          )}
+          <Text
+            {...own}
+            {...control}
+            readOnly={readOnly}
+            disabled={disabled}
+            singleLine={singleLine}
+            placeholder={placeholder}
+            autoFocus={autoFocus}
+            className={className}
+          />
+          {over > 0 && (
+            <p id={overId} role="status" className="px-3 pb-2 text-destructive text-xs">
+              {t("richText.tooLong", { count: over })}
+            </p>
+          )}
+          {pictures && !readOnly && <Pictures />}
+          <Sync document={made.document} value={value} onChange={onChange} />
+          <Host handle={ref} reading={made.reading} onKeyDown={onKeyDown} />
+          {children}
+        </LexicalExtensionComposer>
+      </div>
+    </PicturesContext>
   );
 }

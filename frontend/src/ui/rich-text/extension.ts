@@ -1,30 +1,56 @@
+import { $createCodeNode, $isCodeNode, CodeNode } from "@lexical/code";
 import { HistoryExtension } from "@lexical/history";
-import { $isLinkNode, LinkNode } from "@lexical/link";
 import {
+  $isLinkNode,
+  AutoLinkNode,
+  autoLinkEmailMatcher,
+  autoLinkUrlMatcher,
+  LinkNode,
+  registerAutoLink,
+} from "@lexical/link";
+import {
+  $getTaskListItemChecked,
   $insertList,
   $isListItemNode,
   $isListNode,
   $removeList,
+  $setTaskListItemChecked,
   ListItemNode,
   ListNode,
+  registerCheckList,
   registerList,
+  registerListStrictIndentTransform,
 } from "@lexical/list";
 import {
+  CODE,
   HEADING,
   ORDERED_LIST,
+  QUOTE_CONTAINER,
   registerMarkdownShortcuts,
   type Transformer,
   UNORDERED_LIST,
 } from "@lexical/markdown";
-import { $isHeadingNode, HeadingNode, registerRichText } from "@lexical/rich-text";
+import {
+  $createQuoteContainerNode,
+  $isHeadingNode,
+  $isQuoteContainerNode,
+  DRAG_DROP_PASTE,
+  HeadingNode,
+  QuoteContainerNode,
+  registerRichText,
+} from "@lexical/rich-text";
 import { $findMatchingParent, IS_APPLE, mergeRegister } from "@lexical/utils";
 import {
+  $createParagraphNode,
+  $getRoot,
   $getSelection,
   $insertNodes,
   $isRangeSelection,
+  $isRootNode,
   type AnyLexicalExtension,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_LOW,
   defineExtension,
   type ElementNode,
   FORMAT_ELEMENT_COMMAND,
@@ -37,22 +63,27 @@ import {
   type Klass,
   type LexicalEditor,
   type LexicalNode,
+  OUTDENT_CONTENT_COMMAND,
   PASTE_COMMAND,
   ParagraphNode,
+  type TextFormatType,
   TextNode,
 } from "lexical";
 
 import {
+  $append,
+  $readMarkdown,
   $unlink,
   marksFor,
   type Reading,
   type RichTextDocument,
   type RichTextFormat,
 } from "@/ui/rich-text/markdown";
-import { $nodesOf, type Block, readPasted } from "@/ui/rich-text/paste";
+import { $nodesOf, type Block, inOneLine, readPasted } from "@/ui/rich-text/paste";
 
 /** What the caret is in: a text style, or a list. */
-export type BlockStyle = "paragraph" | `h${1 | 2 | 3 | 4 | 5 | 6}` | "bullet" | "number";
+export type BlockStyle = "paragraph" | `h${1 | 2 | 3 | 4 | 5 | 6}` | ListKind;
+export type ListKind = "bullet" | "number" | "check";
 
 /** The style of the block the selection starts in. */
 export const $blockStyle = (): BlockStyle => {
@@ -62,13 +93,78 @@ export const $blockStyle = (): BlockStyle => {
     selection.anchor.getNode(),
     (each) => $isListNode(each) || $isHeadingNode(each)
   );
-  if ($isListNode(node)) return node.getListType() === "number" ? "number" : "bullet";
+  if ($isListNode(node)) return node.getListType();
   return $isHeadingNode(node) ? node.getTag() : "paragraph";
 };
 
 /** Make the selection a list, or text again where it is that list. */
-export const $toggleList = (type: "bullet" | "number") =>
+export const $toggleList = (type: ListKind) =>
   $blockStyle() === type ? $removeList() : $insertList(type);
+
+/** What the selection starts in that `is` finds. */
+const $around = <T extends LexicalNode>(
+  is: (node: LexicalNode | null | undefined) => node is T
+): T | null => {
+  const selection = $getSelection();
+  return $isRangeSelection(selection) ? $findMatchingParent(selection.anchor.getNode(), is) : null;
+};
+export const $inQuote = () => $around($isQuoteContainerNode) !== null;
+export const $inCode = () => $around($isCodeNode) !== null;
+
+/** The blocks the selection is in, side by side: each the whole of what it
+ *  holds, as a list is. */
+const $blocksSelected = (): LexicalNode[] => {
+  const tops = (nodes: readonly (LexicalNode | null)[]) => [
+    ...new Map(nodes.flatMap((node) => (node ? [[node.getKey(), node]] : []))).values(),
+  ];
+  const nodes = $getSelection()?.getNodes() ?? [];
+  const within = tops(nodes.map((node) => node.getTopLevelElement()));
+  const together = within.every((node) => node.getParent()?.is(within[0].getParent()));
+  if (together) return within;
+  return tops(
+    nodes.map((node) => $findMatchingParent(node, (each) => $isRootNode(each.getParent())))
+  );
+};
+
+/** Quote the blocks selected, or take them out of their quote. */
+export const $toggleQuote = () => {
+  const quote = $around($isQuoteContainerNode);
+  if (quote) {
+    for (const child of quote.getChildren()) quote.insertBefore(child);
+    quote.remove();
+    return;
+  }
+  const blocks = $blocksSelected();
+  const made = $createQuoteContainerNode();
+  blocks[0]?.insertBefore(made);
+  made.append(...blocks);
+};
+
+/** Enter in an empty line at a quote's end leaves the quote. */
+const $leaveQuote = (): boolean => {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
+  const line = selection.anchor.getNode();
+  const quote = line.getParent();
+  if (!(line instanceof ParagraphNode) || !line.isEmpty()) return false;
+  if (!$isQuoteContainerNode(quote) || line.getNextSibling()) return false;
+  quote.insertAfter(line);
+  if (quote.isEmpty()) quote.remove();
+  line.select();
+  return true;
+};
+
+/** Make the blocks selected one of code, or the code text again. */
+export const $toggleCode = () => {
+  const code = $around($isCodeNode);
+  const blocks = code ? [code] : $blocksSelected();
+  if (!blocks.length) return;
+  const made = code ? $createParagraphNode() : $createCodeNode();
+  $append(made, blocks.map((block) => block.getTextContent()).join("\n"));
+  blocks[0].insertBefore(made);
+  for (const block of blocks) block.remove();
+  made.selectEnd();
+};
 
 /** The link the selection starts in. */
 export const $selectedLink = (): LinkNode | null => {
@@ -96,61 +192,135 @@ const shortcutsFor = (formats: ReadonlySet<RichTextFormat>): Transformer[] => [
   ...(formats.has("heading") ? [HEADING] : []),
   // Only from 1, where a numbered list starts: a year starting a line is text.
   ...(formats.has("list") ? [UNORDERED_LIST, { ...ORDERED_LIST, regExp: /^(\s*)(1)\.\s/ }] : []),
-  ...marksFor(formats),
+  ...(formats.has("quote") ? [QUOTE_CONTAINER] : []),
+  ...(formats.has("codeBlock") ? [CODE] : []),
+  // `~a~` is about a's as often as not.
+  ...marksFor(formats).filter((mark) => !("tag" in mark) || mark.tag !== "~"),
 ];
 
-const LIST_KEYS = { Digit7: "number", Digit8: "bullet" } as const;
+const TEXT_FORMATS = ["bold", "italic", "strikethrough", "code"] as const;
+const isOffered = (format: TextFormatType, formats: ReadonlySet<RichTextFormat>) =>
+  TEXT_FORMATS.some((each) => each === format && formats.has(each));
 
-/** The blocks as one line of text, a space where each ended. */
-const inOneLine = (blocks: readonly Block[]): Block => ({
-  kind: "paragraph",
-  items: [
-    blocks
-      .flatMap((block) => block.items)
-      .flatMap((runs, at) => [
-        ...(at ? [{ text: " ", bold: false, italic: false }] : []),
-        ...runs.map((run) => ({ ...run, text: run.text.replace(/\s*\n\s*/g, " ") })),
-      ]),
+/** What the keys with Ctrl or ⌘ do, by where they are on the keyboard: the
+ *  format each needs, whether Shift is held too, and the doing. */
+const KEYS: Record<string, [RichTextFormat, boolean, (editor: LexicalEditor) => void]> = {
+  Digit7: ["list", true, () => $toggleList("number")],
+  Digit8: ["list", true, () => $toggleList("bullet")],
+  Digit9: ["checklist", true, () => $toggleList("check")],
+  KeyX: [
+    "strikethrough",
+    true,
+    (editor) => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "strikethrough"),
   ],
-});
+  KeyE: ["code", false, (editor) => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "code")],
+  BracketRight: [
+    "nestedList",
+    false,
+    (editor) => editor.dispatchCommand(INDENT_CONTENT_COMMAND, undefined),
+  ],
+  BracketLeft: [
+    "nestedList",
+    false,
+    (editor) => editor.dispatchCommand(OUTDENT_CONTENT_COMMAND, undefined),
+  ],
+};
 
-/** Put in what a page's HTML holds of the formats offered. The editor's own
- *  copies, and plain text, it takes itself. */
+/** `[ ] ` typed at the start of a list's item makes it a box to tick. */
+const $typedBox = (node: TextNode) => {
+  const item = node.getParent();
+  const typed = /^\[([ xX]?)\] /.exec(node.getTextContent());
+  const selection = $getSelection();
+  if (
+    !typed ||
+    !$isListItemNode(item) ||
+    !item.getFirstChild()?.is(node) ||
+    $getTaskListItemChecked(item) !== undefined ||
+    !$isRangeSelection(selection) ||
+    !selection.isCollapsed() ||
+    selection.anchor.key !== node.getKey() ||
+    selection.anchor.offset !== typed[0].length
+  ) {
+    return;
+  }
+  node.spliceText(0, typed[0].length, "", true);
+  $setTaskListItemChecked(item, typed[1].trim() !== "");
+  const list = item.getParent();
+  if ($isListNode(list) && list.getListType() === "bullet" && list.getChildrenSize() === 1) {
+    list.setListType("check");
+  }
+};
+
+/** Put `nodes` in where the caret is: one paragraph's words, in its line. */
+const $insertBlocks = (nodes: readonly ElementNode[]) => {
+  const [only] = nodes;
+  $insertNodes(
+    nodes.length === 1 && only instanceof ParagraphNode ? only.getChildren() : [...nodes]
+  );
+};
+
+/** Put in what `markdown` holds where the caret is, or last. */
+export const $insertMarkdown = (markdown: string, reading: Reading) => {
+  if (!$getSelection()) $getRoot().selectEnd();
+  $insertBlocks($readMarkdown(markdown, reading).map(({ node }) => node));
+};
+
+/** Put in what is pasted of the formats offered: what a page's HTML holds,
+ *  and plain text as the Markdown it may be where `asMarkdown`. The editor's
+ *  own copies, and any other plain text, it takes itself. */
 const $paste = (
   event: ClipboardEvent,
-  namespace: string,
+  editor: LexicalEditor,
   reading: Reading,
-  singleLine: boolean
+  singleLine: boolean,
+  asMarkdown: boolean
 ): boolean => {
   const data = event.clipboardData;
-  if (!data || !$getSelection()) return false;
+  const selection = $getSelection();
+  if (!data || !selection) return false;
+  const html = data.getData("text/html");
+  const plain = data.getData("text/plain");
+  if ($inCode()) {
+    event.preventDefault();
+    selection.insertRawText(plain);
+    return true;
+  }
+  // A picture copied from a page comes with its HTML too.
+  const files = Array.from(data.files ?? []);
+  if (files.length && !plain.trim() && editor.dispatchCommand(DRAG_DROP_PASTE, files)) {
+    event.preventDefault();
+    return true;
+  }
   const own = data.getData("application/x-lexical-editor");
   if (own && !singleLine) {
     try {
-      if (JSON.parse(own).namespace === namespace) return false;
+      if (JSON.parse(own).namespace === editor._config.namespace) return false;
     } catch {
       // No copy of this editor's.
     }
   }
-  const html = data.getData("text/html");
-  const plain = data.getData("text/plain");
-  if (!html && !(singleLine && plain)) return false;
-  let blocks: Block[] = html
+  if (!html && !(plain && (singleLine || asMarkdown))) return false;
+  if (!html && !singleLine) {
+    event.preventDefault();
+    $insertMarkdown(plain, reading);
+    return true;
+  }
+  const blocks: Block[] = html
     ? readPasted(html, reading)
-    : [{ kind: "paragraph", items: [[{ text: plain, bold: false, italic: false }]] }];
+    : [{ kind: "paragraph", runs: [{ text: plain, marks: [] }] }];
   if (!blocks.length) return false;
-  if (singleLine) blocks = [inOneLine(blocks)];
   event.preventDefault();
-  const nodes = $nodesOf(blocks);
-  const [only] = nodes;
-  // One paragraph's words go in where the caret is.
-  $insertNodes(nodes.length === 1 && blocks[0].kind === "paragraph" ? only.getChildren() : nodes);
+  $insertBlocks($nodesOf(singleLine ? inOneLine(blocks) : blocks));
   return true;
 };
 
+/** A box to tick, drawn where the bullet would be. */
+const BOX =
+  "relative -ms-6 list-none ps-6 outline-none before:absolute before:start-0 before:top-0.5 before:size-4 before:cursor-pointer before:rounded before:border before:border-primary focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-offset-1 before:content-[''] after:cursor-pointer";
+
 /**
- * An editor of paragraphs, headings, flat lists, links, bold and italic, and
- * of the app's own nodes: only the formats offered have a node, and nothing
+ * An editor of paragraphs, and of the formats and the app's own nodes it is
+ * given: only the formats offered have a node, and nothing
  * else typed, pasted or dropped stays.
  */
 export const richTextExtension = ({
@@ -160,6 +330,7 @@ export const richTextExtension = ({
   singleLine,
   editable,
   extension,
+  pasteMarkdown = false,
 }: {
   document: RichTextDocument;
   markdown: string;
@@ -167,6 +338,7 @@ export const richTextExtension = ({
   singleLine: boolean;
   editable: boolean;
   extension?: AnyLexicalExtension;
+  pasteMarkdown?: boolean;
 }) => {
   const { formats, transformers } = reading;
   // A copy carries its nodes only to an editor that has them all.
@@ -174,6 +346,12 @@ export const richTextExtension = ({
   const headings: Klass<LexicalNode>[] = formats.has("heading") ? [HeadingNode] : [];
   const lists: Klass<LexicalNode>[] = formats.has("list") ? [ListNode, ListItemNode] : [];
   const links: Klass<LexicalNode>[] = formats.has("link") ? [LinkNode] : [];
+  const more: Klass<LexicalNode>[] = [
+    ...(formats.has("quote") ? [QuoteContainerNode] : []),
+    ...(formats.has("codeBlock") ? [CodeNode] : []),
+    ...(formats.has("autolink") ? [AutoLinkNode] : []),
+  ];
+  const nested = formats.has("nestedList");
 
   const register = (editor: LexicalEditor) => {
     const $plain = (node: ElementNode) => {
@@ -186,10 +364,10 @@ export const richTextExtension = ({
       registerMarkdownShortcuts(editor, [...transformers, ...shortcutsFor(formats)]),
       ...blocks.map((block) => editor.registerNodeTransform(block as Klass<ElementNode>, $plain)),
       editor.registerNodeTransform(TextNode, (node) => {
+        const coded = $isCodeNode(node.getParent());
         for (const format of [
+          ...TEXT_FORMATS,
           "underline",
-          "strikethrough",
-          "code",
           "subscript",
           "superscript",
           "highlight",
@@ -197,10 +375,9 @@ export const richTextExtension = ({
           "uppercase",
           "capitalize",
         ] as const) {
-          if (node.hasFormat(format)) node.toggleFormat(format);
-        }
-        for (const format of ["bold", "italic"] as const) {
-          if (!formats.has(format) && node.hasFormat(format)) node.toggleFormat(format);
+          if (node.hasFormat(format) && (coded || !isOffered(format, formats))) {
+            node.toggleFormat(format);
+          }
         }
         if (node.getStyle()) node.setStyle("");
       }),
@@ -215,36 +392,66 @@ export const richTextExtension = ({
         ? [
             registerList(editor),
             editor.registerNodeTransform(ListNode, (node) => {
-              if (node.getListType() === "check") node.setListType("bullet");
+              if (node.getListType() === "check" && !formats.has("checklist")) {
+                node.setListType("bullet");
+              }
+              if (nested) return;
               if (node.getStart() !== 1) node.setStart(1);
               $flatten(node);
             }),
+            ...(nested ? [registerListStrictIndentTransform(editor)] : []),
+            // Ticking a box opens no keyboard.
+            ...(formats.has("checklist")
+              ? [
+                  registerCheckList(editor, { disableTakeFocusOnClick: true }),
+                  editor.registerNodeTransform(TextNode, $typedBox),
+                ]
+              : []),
             editor.registerNodeTransform(ListItemNode, (node) => {
               // A list item's indent is the list in it, which is taken apart.
               if (node.getFormat()) node.setFormat("");
             }),
-            editor.registerCommand(
-              KEY_DOWN_COMMAND,
-              (event) => {
-                const type = LIST_KEYS[event.code as keyof typeof LIST_KEYS];
-                const modifier = IS_APPLE ? event.metaKey : event.ctrlKey;
-                if (!type || !modifier || !event.shiftKey || event.altKey) return false;
-                event.preventDefault();
-                $toggleList(type);
-                return true;
-              },
-              COMMAND_PRIORITY_HIGH
-            ),
           ]
         : []),
+      ...(formats.has("quote")
+        ? [editor.registerCommand(INSERT_PARAGRAPH_COMMAND, $leaveQuote, COMMAND_PRIORITY_LOW)]
+        : []),
+      ...(formats.has("autolink")
+        ? [
+            registerAutoLink(editor, {
+              matchers: [autoLinkUrlMatcher, autoLinkEmailMatcher],
+              changeHandlers: [],
+              excludeParents: [$isLinkNode, $isCodeNode],
+              separatorRegex: /[^\p{L}\p{N}]/u,
+            }),
+          ]
+        : []),
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          const [format, shift, run] = KEYS[event.code] ?? [];
+          const modifier = IS_APPLE ? event.metaKey : event.ctrlKey;
+          if (!format || !formats.has(format) || !run) return false;
+          if (!modifier || event.altKey || event.shiftKey !== shift) return false;
+          event.preventDefault();
+          run(editor);
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH
+      ),
       // The browser's own keys for formats that aren't offered do nothing.
       editor.registerCommand(
         FORMAT_TEXT_COMMAND,
-        (format) => !((format === "bold" || format === "italic") && formats.has(format)),
+        (format) => !isOffered(format, formats) || $inCode(),
         COMMAND_PRIORITY_CRITICAL
       ),
       editor.registerCommand(FORMAT_ELEMENT_COMMAND, () => true, COMMAND_PRIORITY_CRITICAL),
-      editor.registerCommand(INDENT_CONTENT_COMMAND, () => true, COMMAND_PRIORITY_CRITICAL),
+      // Only a list's item goes in under another.
+      editor.registerCommand(
+        INDENT_CONTENT_COMMAND,
+        () => !nested || $around($isListNode) === null,
+        COMMAND_PRIORITY_CRITICAL
+      ),
       ...(singleLine
         ? [
             editor.registerCommand(INSERT_PARAGRAPH_COMMAND, () => true, COMMAND_PRIORITY_CRITICAL),
@@ -259,7 +466,7 @@ export const richTextExtension = ({
         PASTE_COMMAND,
         (event) =>
           "clipboardData" in event &&
-          $paste(event as ClipboardEvent, namespace, reading, singleLine),
+          $paste(event as ClipboardEvent, editor, reading, singleLine, pasteMarkdown),
         COMMAND_PRIORITY_HIGH
       )
     );
@@ -269,7 +476,7 @@ export const richTextExtension = ({
     name: "@initiative/rich-text",
     namespace,
     editable,
-    nodes: () => [...headings, ...lists, ...links],
+    nodes: () => [...headings, ...lists, ...links, ...more],
     dependencies: [HistoryExtension, ...(extension ? [extension] : [])],
     $initialEditorState: () => document.$show(markdown),
     theme: {
@@ -286,9 +493,20 @@ export const richTextExtension = ({
         ul: "not-first:mt-2 list-disc pl-6",
         ol: "not-first:mt-2 list-decimal pl-6",
         listitem: "not-first:mt-1",
+        listitemChecked: `${BOX} before:bg-primary after:absolute after:start-1.5 after:top-1 after:h-2 after:w-1 after:rotate-45 after:border-primary-foreground after:border-r-2 after:border-b-2`,
+        listitemUnchecked: BOX,
+        // What holds a list in an item is no item to look at.
+        nested: { listitem: "list-none before:hidden after:hidden [&>ol]:mt-1 [&>ul]:mt-1" },
       },
       link: "text-primary underline underline-offset-4",
-      text: { bold: "font-semibold", italic: "italic" },
+      quote: "not-first:mt-2 border-muted-foreground/30 border-l-2 pl-3 text-muted-foreground",
+      code: "not-first:mt-2 block whitespace-pre-wrap rounded bg-muted p-2 font-mono text-xs",
+      text: {
+        bold: "font-semibold",
+        italic: "italic",
+        strikethrough: "line-through",
+        code: "rounded bg-muted px-1 py-0.5 font-mono text-xs",
+      },
     },
     register,
   });

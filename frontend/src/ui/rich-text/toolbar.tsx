@@ -1,4 +1,4 @@
-import { $createLinkNode, $toggleLink } from "@lexical/link";
+import { $createLinkNode, $isAutoLinkNode, $toggleLink } from "@lexical/link";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $createHeadingNode } from "@lexical/rich-text";
 import { $setBlocksType } from "@lexical/selection";
@@ -14,24 +14,42 @@ import {
   type BaseSelection,
   COMMAND_PRIORITY_HIGH,
   FORMAT_TEXT_COMMAND,
+  INDENT_CONTENT_COMMAND,
   KEY_DOWN_COMMAND,
+  OUTDENT_CONTENT_COMMAND,
 } from "lexical";
 import {
   BoldIcon,
   ChevronDownIcon,
+  CodeIcon,
+  IndentDecreaseIcon,
+  IndentIncreaseIcon,
   ItalicIcon,
   LinkIcon,
   ListIcon,
   ListOrderedIcon,
+  ListTodoIcon,
+  SquareCodeIcon,
+  StrikethroughIcon,
+  TextQuoteIcon,
   UnlinkIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -41,9 +59,21 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { useRovingFocus } from "@/ui/lib/rovingFocus";
 import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
-import { ToolbarDivider } from "@/ui/overflow-toolbar";
-import { $blockStyle, $selectedLink, $toggleList, type BlockStyle } from "@/ui/rich-text/extension";
-import { $unlink, type RichTextFormat } from "@/ui/rich-text/markdown";
+import { OverflowToolbar, type OverflowToolbarItem, ToolbarDivider } from "@/ui/overflow-toolbar";
+import {
+  $blockStyle,
+  $inCode,
+  $inQuote,
+  $selectedLink,
+  $toggleCode,
+  $toggleList,
+  $toggleQuote,
+  type BlockStyle,
+  type ListKind,
+} from "@/ui/rich-text/extension";
+import { $unlink, MORE_FORMATS, type RichTextFormat } from "@/ui/rich-text/markdown";
+import { usePictureTool } from "@/ui/rich-text/picture";
+import type { RichTextTool } from "@/ui/rich-text/rich-text";
 import { Toggle } from "@/ui/toggle";
 
 const TEXT_STYLES = {
@@ -123,7 +153,10 @@ function LinkForm({ linking, onDone }: { linking: Linking; onDone: () => void })
       }
       const link = $selectedLink();
       const selection = $getSelection();
-      if (link) link.setURL(url);
+      if ($isAutoLinkNode(link)) {
+        // A bare address says where it goes: to go elsewhere it is a link of its own.
+        link.replace($createLinkNode(url), true);
+      } else if (link) link.setURL(url);
       else if ($isRangeSelection(selection) && selection.isCollapsed()) {
         // No words to press yet: the address stands for them.
         $insertNodes([$createLinkNode(url).append($createTextNode(typed.trim()))]);
@@ -177,36 +210,78 @@ function LinkForm({ linking, onDone }: { linking: Linking; onDone: () => void })
   );
 }
 
+interface Marks {
+  bold: boolean;
+  italic: boolean;
+  strikethrough: boolean;
+  code: boolean;
+  quote: boolean;
+  codeBlock: boolean;
+  /** In a link that can be taken off: not a bare address, which is always one. */
+  link: boolean;
+  linked: boolean;
+  style: BlockStyle;
+}
+const NONE: Marks = {
+  bold: false,
+  italic: false,
+  strikethrough: false,
+  code: false,
+  quote: false,
+  codeBlock: false,
+  link: false,
+  linked: false,
+  style: "paragraph",
+};
+
 /**
- * The formats offered, as buttons: one Tab stop, the arrow keys between them.
- * Alt+F10 in the text goes to it, and Escape in it goes back.
+ * The formats offered and the app's tools, as buttons: one Tab stop, the arrow
+ * keys between them. Alt+F10 in the text goes to it, and Escape in it goes
+ * back. With more than the usual formats, the row never wraps: what doesn't
+ * fit is behind a button at its end.
  */
 export function RichTextToolbar({
   formats,
+  tools = [],
+  disabled = false,
   onMenu,
 }: {
   formats: ReadonlySet<RichTextFormat>;
+  tools?: readonly RichTextTool[];
+  disabled?: boolean;
   /** A menu of its own opened or closed, which takes focus out of the editor. */
   onMenu: (open: boolean) => void;
 }) {
   const { t } = useTranslation(["editor", "ui"]);
   const [editor] = useLexicalComposerContext();
   const { root, props } = useRovingFocus<HTMLDivElement>();
-  const [bold, setBold] = useState(false);
-  const [italic, setItalic] = useState(false);
-  const [style, setStyle] = useState<BlockStyle>("paragraph");
-  const [linked, setLinked] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const [on, setOn] = useState(NONE);
   const [linking, setLinking] = useState<Linking | null>(null);
+  const picture = usePictureTool();
 
   useEffect(() => {
     const read = () =>
       editor.read(() => {
         const selection = $getSelection();
         if (!$isRangeSelection(selection)) return;
-        setBold(selection.hasFormat("bold"));
-        setItalic(selection.hasFormat("italic"));
-        setStyle($blockStyle());
-        setLinked($selectedLink() !== null);
+        const link = $selectedLink();
+        const now: Marks = {
+          bold: selection.hasFormat("bold"),
+          italic: selection.hasFormat("italic"),
+          strikethrough: selection.hasFormat("strikethrough"),
+          code: selection.hasFormat("code"),
+          quote: $inQuote(),
+          codeBlock: $inCode(),
+          link: link !== null && !$isAutoLinkNode(link),
+          linked: link !== null,
+          style: $blockStyle(),
+        };
+        setOn((before) =>
+          Object.entries(now).every(([name, value]) => before[name as keyof Marks] === value)
+            ? before
+            : now
+        );
       });
     read();
     return editor.registerUpdateListener(read);
@@ -220,7 +295,7 @@ export function RichTextToolbar({
         (event) => {
           if (event.altKey && event.key === "F10") {
             event.preventDefault();
-            root?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+            (bar.current ?? root)?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
             return true;
           }
           const modifier = IS_APPLE ? event.metaKey : event.ctrlKey;
@@ -246,7 +321,7 @@ export function RichTextToolbar({
     );
   const toggle = (
     label: string,
-    shortcut: string,
+    shortcut: string | null,
     icon: ReactNode,
     pressed: boolean,
     run: () => void
@@ -254,8 +329,9 @@ export function RichTextToolbar({
     <Toggle
       size="sm"
       pressed={pressed}
+      disabled={disabled}
       aria-label={label}
-      title={`${label} (${shortcut})`}
+      title={shortcut ? `${label} (${shortcut})` : label}
       // The text keeps the selection this is for.
       onMouseDown={(event) => event.preventDefault()}
       onClick={run}
@@ -263,111 +339,233 @@ export function RichTextToolbar({
       {icon}
     </Toggle>
   );
-  const textStyle = style in TEXT_STYLES ? (style as TextStyle) : "paragraph";
+  const press = (label: string, icon: ReactNode, run: () => void, shortcut?: string) => (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      disabled={disabled}
+      aria-label={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={run}
+    >
+      {icon}
+    </Button>
+  );
+  const mark = (
+    format: "bold" | "italic" | "strikethrough" | "code",
+    label: string,
+    shortcut: string,
+    icon: ReactNode
+  ): OverflowToolbarItem[] =>
+    formats.has(format)
+      ? [
+          {
+            id: format,
+            node: toggle(label, shortcut, icon, on[format], () =>
+              editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)
+            ),
+          },
+        ]
+      : [];
+  const list = (
+    kind: ListKind,
+    label: string,
+    shortcut: string,
+    icon: ReactNode
+  ): OverflowToolbarItem => ({
+    id: kind,
+    startsGroup: kind === "bullet",
+    node: toggle(label, shortcut, icon, on.style === kind, () => change(() => $toggleList(kind))),
+  });
+  const textStyle = on.style in TEXT_STYLES ? (on.style as TextStyle) : "paragraph";
+  const backToText = (event: Event) => {
+    event.preventDefault();
+    editor.focus();
+  };
+
+  const textStyles = (
+    <DropdownMenu onOpenChange={onMenu}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          aria-label={`${t("textStyle")}: ${t(TEXT_STYLES[textStyle])}`}
+        >
+          {t(TEXT_STYLES[textStyle])}
+          <ChevronDownIcon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" onCloseAutoFocus={backToText}>
+        <DropdownMenuRadioGroup value={textStyle} onValueChange={setTextStyle}>
+          {Object.entries(TEXT_STYLES).map(([each, label]) => (
+            <DropdownMenuRadioItem key={each} value={each}>
+              {t(label)}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const unlink = press(t("richText.removeLink"), <UnlinkIcon aria-hidden />, () => {
+    setLinking(null);
+    change(() => {
+      const link = $selectedLink();
+      if (link) $unlink(link);
+    });
+    editor.focus();
+  });
+  const appTool = ({ label, icon: Icon, onSelect, choices }: RichTextTool) =>
+    choices ? (
+      <DropdownMenu onOpenChange={onMenu}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={disabled}
+            aria-label={label}
+            title={label}
+          >
+            <Icon aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onCloseAutoFocus={backToText}>
+          {choices.map((choice) => (
+            <DropdownMenuItem key={choice.id} onSelect={choice.onSelect}>
+              <choice.icon aria-hidden />
+              {choice.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : (
+      press(label, <Icon aria-hidden />, onSelect)
+    );
+
+  const nests = formats.has("nestedList") && on.style in { bullet: 1, number: 1, check: 1 };
+  const items: OverflowToolbarItem[] = [
+    ...(formats.has("heading") ? [{ id: "style", node: textStyles }] : []),
+    ...mark("bold", t("bold"), key("B"), <BoldIcon aria-hidden />),
+    ...mark("italic", t("italic"), key("I"), <ItalicIcon aria-hidden />),
+    ...mark("strikethrough", t("strikethrough"), key("X", true), <StrikethroughIcon aria-hidden />),
+    ...mark("code", t("richText.code"), key("E"), <CodeIcon aria-hidden />),
+    ...(links
+      ? [
+          {
+            id: "link",
+            node: (
+              <>
+                {toggle(t("insertLink"), key("K"), <LinkIcon aria-hidden />, on.linked, () =>
+                  setLinking(editor.read($linking))
+                )}
+                {on.link && unlink}
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(formats.has("list")
+      ? [
+          list("bullet", t("bulletedList"), key("8", true), <ListIcon aria-hidden />),
+          list("number", t("numberedList"), key("7", true), <ListOrderedIcon aria-hidden />),
+        ]
+      : []),
+    ...(formats.has("checklist")
+      ? [list("check", t("checklist"), key("9", true), <ListTodoIcon aria-hidden />)]
+      : []),
+    ...(nests
+      ? [
+          {
+            id: "outdent",
+            node: press(
+              t("outdent"),
+              <IndentDecreaseIcon aria-hidden />,
+              () => editor.dispatchCommand(OUTDENT_CONTENT_COMMAND, undefined),
+              key("[")
+            ),
+          },
+          {
+            id: "indent",
+            node: press(
+              t("indent"),
+              <IndentIncreaseIcon aria-hidden />,
+              () => editor.dispatchCommand(INDENT_CONTENT_COMMAND, undefined),
+              key("]")
+            ),
+          },
+        ]
+      : []),
+    ...(formats.has("quote")
+      ? [
+          {
+            id: "quote",
+            startsGroup: true,
+            node: toggle(t("blockQuote"), null, <TextQuoteIcon aria-hidden />, on.quote, () =>
+              change($toggleQuote)
+            ),
+          },
+        ]
+      : []),
+    ...(formats.has("codeBlock")
+      ? [
+          {
+            id: "codeBlock",
+            node: toggle(t("blockCode"), null, <SquareCodeIcon aria-hidden />, on.codeBlock, () =>
+              change($toggleCode)
+            ),
+          },
+        ]
+      : []),
+    ...[...tools, ...(picture.tool ? [picture.tool] : [])].map((tool, index) => ({
+      id: tool.id,
+      startsGroup: index === 0,
+      node: appTool(tool),
+    })),
+  ];
+  const sheds = tools.length > 0 || picture.tool || MORE_FORMATS.some((each) => formats.has(each));
+  const toText = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) return;
+    event.preventDefault();
+    editor.focus();
+  };
 
   return (
     <>
-      <div
-        role="toolbar"
-        aria-label={t("format")}
-        aria-keyshortcuts="Alt+F10"
-        className="flex flex-wrap items-center gap-1 border-b p-1"
-        {...props}
-        onKeyDown={(event) => {
-          props.onKeyDown(event);
-          if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) return;
-          event.preventDefault();
-          editor.focus();
-        }}
-      >
-        {formats.has("heading") && (
-          <>
-            <DropdownMenu onOpenChange={onMenu}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`${t("textStyle")}: ${t(TEXT_STYLES[textStyle])}`}
-                >
-                  {t(TEXT_STYLES[textStyle])}
-                  <ChevronDownIcon aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                onCloseAutoFocus={(event) => {
-                  event.preventDefault();
-                  editor.focus();
-                }}
-              >
-                <DropdownMenuRadioGroup value={textStyle} onValueChange={setTextStyle}>
-                  {Object.entries(TEXT_STYLES).map(([each, label]) => (
-                    <DropdownMenuRadioItem key={each} value={each}>
-                      {t(label)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <ToolbarDivider />
-          </>
-        )}
-        {formats.has("bold") &&
-          toggle(t("bold"), key("B"), <BoldIcon aria-hidden />, bold, () =>
-            editor.dispatchCommand(FORMAT_TEXT_COMMAND, "bold")
-          )}
-        {formats.has("italic") &&
-          toggle(t("italic"), key("I"), <ItalicIcon aria-hidden />, italic, () =>
-            editor.dispatchCommand(FORMAT_TEXT_COMMAND, "italic")
-          )}
-        {links && (
-          <>
-            {toggle(t("insertLink"), key("K"), <LinkIcon aria-hidden />, linked, () =>
-              setLinking(editor.read($linking))
-            )}
-            {linked && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("richText.removeLink")}
-                title={t("richText.removeLink")}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setLinking(null);
-                  change(() => {
-                    const link = $selectedLink();
-                    if (link) $unlink(link);
-                  });
-                  editor.focus();
-                }}
-              >
-                <UnlinkIcon aria-hidden />
-              </Button>
-            )}
-          </>
-        )}
-        {formats.has("list") && (
-          <>
-            <ToolbarDivider />
-            {toggle(
-              t("bulletedList"),
-              key("8", true),
-              <ListIcon aria-hidden />,
-              style === "bullet",
-              () => change(() => $toggleList("bullet"))
-            )}
-            {toggle(
-              t("numberedList"),
-              key("7", true),
-              <ListOrderedIcon aria-hidden />,
-              style === "number",
-              () => change(() => $toggleList("number"))
-            )}
-          </>
-        )}
-      </div>
+      {sheds ? (
+        <div ref={bar} className="border-b p-1" onKeyDown={toText}>
+          <OverflowToolbar
+            items={items}
+            label={t("format")}
+            moreLabel={t("moreFormatting")}
+            aria-keyshortcuts="Alt+F10"
+            onPanel={onMenu}
+          />
+        </div>
+      ) : (
+        <div
+          role="toolbar"
+          aria-label={t("format")}
+          aria-keyshortcuts="Alt+F10"
+          className="flex flex-wrap items-center gap-1 border-b p-1"
+          {...props}
+          onKeyDown={(event) => {
+            props.onKeyDown(event);
+            toText(event);
+          }}
+        >
+          {items.map(({ id, node, startsGroup }, index) => (
+            <Fragment key={id}>
+              {index > 0 && (startsGroup || items[index - 1].id === "style") && <ToolbarDivider />}
+              {node}
+            </Fragment>
+          ))}
+        </div>
+      )}
+      {picture.field}
       {linking && (
         <LinkForm key={linking.asked} linking={linking} onDone={() => setLinking(null)} />
       )}

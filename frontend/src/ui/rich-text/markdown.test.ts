@@ -1,6 +1,15 @@
+import { CodeNode } from "@lexical/code";
 import { $isLinkNode, LinkNode } from "@lexical/link";
-import { $createListItemNode, $createListNode, ListItemNode, ListNode } from "@lexical/list";
-import { HeadingNode } from "@lexical/rich-text";
+import {
+  $createListItemNode,
+  $createListNode,
+  $getTaskListItemChecked,
+  $isListItemNode,
+  $isListNode,
+  ListItemNode,
+  ListNode,
+} from "@lexical/list";
+import { HeadingNode, QuoteContainerNode } from "@lexical/rich-text";
 import {
   $createLineBreakNode,
   $createParagraphNode,
@@ -15,18 +24,26 @@ import {
 } from "lexical";
 import { describe, expect, it } from "vitest";
 
-import { type Reading, RICH_TEXT_FORMATS, RichTextDocument, type RichTextFormat } from "./markdown";
+import {
+  MORE_FORMATS,
+  type Reading,
+  RICH_TEXT_FORMATS,
+  RichTextDocument,
+  type RichTextFormat,
+} from "./markdown";
 
 const reading = (formats: readonly RichTextFormat[] = RICH_TEXT_FORMATS): Reading => ({
   formats: new Set(formats),
   transformers: [],
   safe: (url) => !url.startsWith("javascript:"),
+  plain: formats.length > RICH_TEXT_FORMATS.length ? [">_<", "¯\\_(ツ)_/¯"] : undefined,
 });
+const ALL = [...RICH_TEXT_FORMATS, ...MORE_FORMATS];
 
 /** An editor shown `markdown`. */
 const open = (markdown: string, formats?: readonly RichTextFormat[]) => {
   const editor = createEditor({
-    nodes: [HeadingNode, LinkNode, ListNode, ListItemNode],
+    nodes: [HeadingNode, LinkNode, ListNode, ListItemNode, QuoteContainerNode, CodeNode],
     onError: (error) => {
       throw error;
     },
@@ -147,8 +164,12 @@ const $append = <T extends ElementNode>(parent: T, runs: readonly Run[]): T => {
   return parent;
 };
 /** The Markdown after `change` in an editor shown `markdown`. */
-const edited = (markdown: string, change: () => void = () => {}) => {
-  const { editor, document } = open(markdown);
+const edited = (
+  markdown: string,
+  change: () => void = () => {},
+  formats?: readonly RichTextFormat[]
+) => {
+  const { editor, document } = open(markdown, formats);
   editor.update(change, { discrete: true });
   return editor.read(() => document.$read());
 };
@@ -304,5 +325,119 @@ describe("Markdown through the editor", () => {
     const more = () => void $getRoot().append($append($createParagraphNode(), [{ text: "b" }]));
     expect(edited("| a |\n|---|", more)).toBe("| a |\n|---|\n\nb");
     expect(edited("```\na", more)).toBe("\\`\\`\\`\na\n\nb");
+  });
+});
+
+/** A node with what it holds, as it is drawn. */
+const $outline = (node: LexicalNode): unknown => {
+  if ($isTextNode(node)) {
+    const looks = (["bold", "italic", "strikethrough", "code"] as const).filter((each) =>
+      node.hasFormat(each)
+    );
+    return looks.length ? { [looks.join(" ")]: node.getTextContent() } : node.getTextContent();
+  }
+  if ($isLineBreakNode(node)) return "\n";
+  if (!$isElementNode(node)) return node.getType();
+  const held = node.getChildren().map($outline);
+  if ($isListNode(node)) {
+    const start = node.getStart();
+    return { [`${node.getListType()}${start === 1 ? "" : ` ${start}`}`]: held };
+  }
+  if ($isListItemNode(node)) {
+    const checked = $getTaskListItemChecked(node);
+    return checked === undefined ? held : [checked, ...held];
+  }
+  return { [node.getType()]: held };
+};
+const outline = (markdown: string) =>
+  open(markdown, ALL).editor.read(() => $getRoot().getChildren().map($outline));
+/** What is written for all of `markdown`'s blocks, as if each had changed. */
+const rewritten = (markdown: string) => {
+  const editor = open(markdown, ALL);
+  const document = new RichTextDocument(reading(ALL));
+  return editor.editor.read(() => document.$read());
+};
+
+describe("the formats an app asks for", () => {
+  it.each([
+    ["~~a~~ ~b~", [{ paragraph: [{ strikethrough: "a" }, " ", { strikethrough: "b" }] }]],
+    ["`**a** &amp;` ``b`c``", [{ paragraph: [{ code: "**a** &amp;" }, " ", { code: "b`c" }] }]],
+    ["**`a`** `b\nc`", [{ paragraph: [{ "bold code": "a" }, " ", { code: "b c" }] }]],
+    ["```ts\na\n\n# b\n```", [{ code: ["a", "\n", "\n", "# b"] }]],
+    ["    a\n      b", [{ code: ["a", "\n", "  b"] }]],
+    ["~~~\n```\n~~~", [{ code: ["```"] }]],
+    [
+      "> a\n> b\n>\n> - c\n>\n> > d",
+      [
+        {
+          "quote-container": [
+            { paragraph: ["a", "\n", "b"] },
+            { bullet: [["c"]] },
+            { "quote-container": [{ paragraph: ["d"] }] },
+          ],
+        },
+      ],
+    ],
+    ["> a\n\n> b", ["a", "b"].map((each) => ({ "quote-container": [{ paragraph: [each] }] }))],
+    [
+      "- [ ] a\n- [x] b\n- [X] c",
+      [
+        {
+          check: [
+            [false, "a"],
+            [true, "b"],
+            [true, "c"],
+          ],
+        },
+      ],
+    ],
+    ["- [ ] a\n- b\n- \\[ ] c", [{ bullet: [[false, "a"], ["b"], ["[ ] c"]] }]],
+    [
+      "- a\n  - b\n    1. c\n- d",
+      [{ bullet: [["a"], [{ bullet: [["b"], [{ number: [["c"]] }]] }], ["d"]] }],
+    ],
+    [
+      "1. [x] a\n   - b\n   1. c",
+      [{ number: [[true, "a"], [{ bullet: [["b"]] }], [{ number: [["c"]] }]] }],
+    ],
+    ["- a\n\n  b\n  - c", [{ bullet: [["a", "\n", "\n", "b"], [{ bullet: [["c"]] }]] }]],
+    ["3. a\n4. b", [{ "number 3": [["a"], ["b"]] }]],
+    ["- a\n\n  3. b", [{ bullet: [["a"], [{ "number 3": [["b"]] }]] }]],
+    [">_< hm ¯\\_(ツ)_/¯", [{ paragraph: [">_< hm ¯\\_(ツ)_/¯"] }]],
+    [
+      "see https://a.test/b_c_d?e=*f* (www.a.test/~g/~h) a_b@c.test",
+      [{ paragraph: ["see https://a.test/b_c_d?e=*f* (www.a.test/~g/~h) a_b@c.test"] }],
+    ],
+  ])("are read, and written to read the same: %j", (markdown, blocks) => {
+    expect(outline(markdown)).toEqual(blocks);
+    expect(outline(rewritten(markdown)), rewritten(markdown)).toEqual(blocks);
+    expect(edited(markdown, undefined, ALL)).toBe(markdown);
+  });
+
+  it.each(["| a | b |\n|---|---|\n| **1** | 2 |", "<details>\nb\n</details>", "---", "- - a"])(
+    "leave the rest as it is written: %j",
+    (markdown) => {
+      expect(read(markdown, ALL)).toEqual([markdown]);
+      expect(read(rewritten(markdown), ALL)).toEqual([markdown]);
+    }
+  );
+
+  it("leave a list with code in it as it is written", () => {
+    const markdown = "- a\n  ```\n  b\n  ```";
+    expect(read(markdown, ALL)).toEqual([markdown]);
+  });
+
+  it("are written as most write them", () => {
+    for (const markdown of [
+      "~~a~~ `b` https://a.test/b_c_d",
+      "> a\n>\n> - b",
+      "- [ ] a\n- [x] b",
+      "- a\n  - b\n    - c\n- d",
+      "1. a\n   1. b\n2. c",
+      "```js\na\n```",
+      "- a\n  - b\n\n  * c",
+    ]) {
+      expect(rewritten(markdown)).toBe(markdown);
+    }
   });
 });
