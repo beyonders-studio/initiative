@@ -753,6 +753,7 @@
     "saveLink": "Enregistrer le lien",
     "removeLink": "Supprimer le lien",
     "code": "Code en ligne",
+    "editMarkdown": "Modifier en Markdown",
     "uploadPicture": "Téléverser une image",
     "uploadingPicture": "Envoi de {{name}}…",
     "tooLong_one": "{{count}} caractère en trop.",

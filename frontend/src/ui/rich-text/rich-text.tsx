@@ -89,6 +89,9 @@ export interface RichTextProps
   /** The most the Markdown may be. More can be written, and is said to be too
    *  much: the app is what doesn't take it. */
   maxLength?: number;
+  /** A button that turns the text into its Markdown to write in, and back.
+   *  Not for a single line. */
+  markdownView?: boolean;
   /** A key pressed in the text, ahead of the editor: `preventDefault` keeps it
    *  from it. */
   onKeyDown?: (event: KeyboardEvent) => void;
@@ -115,8 +118,8 @@ const RichTextEditor = lazy(() => import("@/ui/rich-text/rich-text-editor"));
 
 /**
  * Text with a little formatting, kept as Markdown: bold, italic, links,
- * headings and flat lists, fewer of them, or more. Nobody writes or reads the
- * marks.
+ * headings and flat lists, fewer of them, or more. Nobody has to write
+ * or read the marks; with `markdownView`, whoever wants to can.
  *
  * What a value holds beyond that (a table, HTML, a format not offered)
  * is shown as it is written. It is kept to the letter until its own paragraph

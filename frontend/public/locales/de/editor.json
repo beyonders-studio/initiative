@@ -753,6 +753,7 @@
     "saveLink": "Link speichern",
     "removeLink": "Link entfernen",
     "code": "Code im Text",
+    "editMarkdown": "Als Markdown bearbeiten",
     "uploadPicture": "Bild hochladen",
     "uploadingPicture": "{{name}} wird hochgeladen…",
     "tooLong_one": "{{count}} Zeichen zu viel.",

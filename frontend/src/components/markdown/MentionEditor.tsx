@@ -64,6 +64,7 @@ export default function MentionEditor({
           formats={FORMATS}
           plain={FACES}
           pasteMarkdown
+          markdownView
           className={cn(compact ? "min-h-14" : "min-h-24", className)}
           extension={mentionExtension}
           transformers={TRANSFORMERS}

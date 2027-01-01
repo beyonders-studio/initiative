@@ -24,7 +24,7 @@ Your comment shows straight away for everyone who can see the thing. People who 
 
 A comment looks as it will once it's posted while you write it. The bar above the box has headings, **Bold**, **Italic**, **Strikethrough**, **Inline code**, links, **Bulleted list**, **Numbered list**, **Checklist**, **Quote** and **Code block**. On a narrow screen some of these are behind a button at its end.
 
-Markdown works as you type too: `**` around a word makes it bold, and `- ` starts a list. Paste Markdown and it arrives formatted.
+Markdown works as you type too: `**` around a word makes it bold, and `- ` starts a list. Paste Markdown and it arrives formatted. To write the Markdown itself, press **Edit as Markdown** at the end of the bar, and again to go back.
 
 ## Mention someone or link to something in a comment
 

@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Comments and descriptions look finished as you write.** Bold, lists, checklists, quotes, code, pictures and mentions show as they'll read, with no **Preview** to switch to. Press a task's or event's description to edit it, and tick its boxes without opening it.
+- **Comments and descriptions look finished as you write.** Bold, lists, checklists, quotes, code, pictures and mentions show as they'll read, with no **Preview** to switch to; **Edit as Markdown** in the bar shows the Markdown instead. Press a task's or event's description to edit it, and tick its boxes without opening it.
 - **Built-in themes read on dark pages.** Every accent and link in the built-in themes shows on light and dark pages alike, and links in documents are lighter on dark ones. **Classic**, **Modern**, **Friendly** and **Typewriter** are now **Scholar**, **Beacon**, **Carnival** and **Dispatch**. A file already on one keeps its name and colors.
 - **Invite links in one press.** **Generate invite** makes a link for one person, good for seven days. Its limits and initiatives moved to **Advanced invite**.
 - **Units follow your time zone.** Documents and PDFs use inches and US Letter in the United States, and centimeters and A4 elsewhere. Pick **Metric** or **Imperial** under **My Settings** › **Preferences** › **Units** to always use one; if you had **Metric units** on, you keep metric.

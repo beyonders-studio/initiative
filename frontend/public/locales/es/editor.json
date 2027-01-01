@@ -753,6 +753,7 @@
     "saveLink": "Guardar enlace",
     "removeLink": "Quitar enlace",
     "code": "Código en línea",
+    "editMarkdown": "Editar como Markdown",
     "uploadPicture": "Subir una imagen",
     "uploadingPicture": "Subiendo {{name}}…",
     "tooLong_one": "Sobra {{count}} carácter.",

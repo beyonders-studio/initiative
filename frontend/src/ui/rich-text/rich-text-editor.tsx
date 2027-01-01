@@ -32,6 +32,7 @@ import {
   RICH_TEXT_FORMATS,
   RichTextDocument,
 } from "@/ui/rich-text/markdown";
+import { MarkdownToggle, MarkdownView } from "@/ui/rich-text/markdown-view";
 import {
   Pictures,
   PicturesContext,
@@ -233,6 +234,7 @@ export default function RichTextEditor({
   plain,
   pasteMarkdown,
   maxLength,
+  markdownView = false,
   onKeyDown,
   ref,
   placeholder,
@@ -268,7 +270,34 @@ export default function RichTextEditor({
   });
   const shown = useRef(value);
   shown.current = value;
+  // Whether its Markdown is what is written in, and what turning to it or back
+  // does as it happens: the keyboard goes along, and has not left.
+  const [raw, setRaw] = useState(false);
+  const turnable = markdownView && !readOnly && !singleLine;
+  const written = raw && turnable;
+  const turning = useRef(false);
+  const turn = () => {
+    turning.current = true;
+    setRaw(!raw);
+  };
+  useEffect(() => {
+    turning.current = false;
+  }, [written]);
+  // A picture on its way has its place in the one it was put in.
+  const [arriving, setArriving] = useState(0);
+  const upload = pictures?.upload;
+  const counted = pictures && {
+    ...pictures,
+    upload:
+      upload &&
+      ((file: File) => {
+        setArriving((count) => count + 1);
+        return upload(file).finally(() => setArriving((count) => count - 1));
+      }),
+  };
   const made = useMemo(() => {
+    // Made again from what was written there.
+    if (written) return null;
     const {
       editable,
       extension,
@@ -304,11 +333,16 @@ export default function RichTextEditor({
         pasteMarkdown,
       }),
     };
-  }, [offered, singleLine]);
+  }, [offered, singleLine, written]);
   const menus = useRef(0);
+  const tooLong = over > 0 && (
+    <p id={overId} role="status" className="px-3 pb-2 text-destructive text-xs">
+      {t("richText.tooLong", { count: over })}
+    </p>
+  );
 
   return (
-    <PicturesContext value={pictures}>
+    <PicturesContext value={counted}>
       <div
         data-slot="rich-text"
         className={cn(
@@ -321,49 +355,76 @@ export default function RichTextEditor({
         )}
         onBlur={(event) => {
           // Moving between the text, its toolbar and its menus stays in it.
-          if (menus.current || event.currentTarget.contains(event.relatedTarget)) return;
+          if (menus.current || turning.current || event.currentTarget.contains(event.relatedTarget))
+            return;
           onBlur?.();
         }}
         onKeyDown={(event) => {
           // Escape in a control goes back to the text; only there is it the host's.
-          if (event.key === "Escape" && !inText(event.target)) event.stopPropagation();
+          if (event.key !== "Escape" || inText(event.target)) return;
+          if (!(event.target instanceof HTMLTextAreaElement)) event.stopPropagation();
         }}
       >
-        <LexicalExtensionComposer
-          key={`${offered} ${singleLine}`}
-          extension={made.extension}
-          contentEditable={null}
-        >
-          {!readOnly && (made.reading.formats.size > 0 || tools || pictures) && (
-            <RichTextToolbar
-              formats={made.reading.formats}
-              tools={tools}
+        {made ? (
+          <LexicalExtensionComposer
+            key={`${offered} ${singleLine}`}
+            extension={made.extension}
+            contentEditable={null}
+          >
+            {!readOnly && (made.reading.formats.size > 0 || tools || pictures || turnable) && (
+              <RichTextToolbar
+                formats={made.reading.formats}
+                tools={tools}
+                disabled={disabled}
+                trailing={
+                  turnable && (
+                    <MarkdownToggle
+                      pressed={false}
+                      disabled={disabled || arriving > 0}
+                      onPress={turn}
+                    />
+                  )
+                }
+                onMenu={(open) => {
+                  menus.current = Math.max(0, menus.current + (open ? 1 : -1));
+                }}
+              />
+            )}
+            <Text
+              {...own}
+              {...control}
+              readOnly={readOnly}
               disabled={disabled}
-              onMenu={(open) => {
-                menus.current = Math.max(0, menus.current + (open ? 1 : -1));
-              }}
+              singleLine={singleLine}
+              placeholder={placeholder}
+              autoFocus={autoFocus || turning.current}
+              className={className}
             />
-          )}
-          <Text
-            {...own}
-            {...control}
-            readOnly={readOnly}
-            disabled={disabled}
-            singleLine={singleLine}
-            placeholder={placeholder}
-            autoFocus={autoFocus}
-            className={className}
-          />
-          {over > 0 && (
-            <p id={overId} role="status" className="px-3 pb-2 text-destructive text-xs">
-              {t("richText.tooLong", { count: over })}
-            </p>
-          )}
-          {pictures && !readOnly && <Pictures />}
-          <Sync document={made.document} value={value} onChange={onChange} />
-          <Host handle={ref} reading={made.reading} onKeyDown={onKeyDown} />
-          {children}
-        </LexicalExtensionComposer>
+            {tooLong}
+            {pictures && !readOnly && <Pictures />}
+            <Sync document={made.document} value={value} onChange={onChange} />
+            <Host handle={ref} reading={made.reading} onKeyDown={onKeyDown} />
+            {children}
+          </LexicalExtensionComposer>
+        ) : (
+          <>
+            <MarkdownView
+              {...control}
+              handle={ref}
+              value={value}
+              onChange={onChange}
+              onKeyDown={onKeyDown}
+              onDone={turn}
+              busy={arriving > 0}
+              disabled={disabled}
+              focus={turning.current}
+              pictures={counted}
+              placeholder={placeholder}
+              className={className}
+            />
+            {tooLong}
+          </>
+        )}
       </div>
     </PicturesContext>
   );

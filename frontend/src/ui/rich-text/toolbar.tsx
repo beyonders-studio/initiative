@@ -244,17 +244,20 @@ export function RichTextToolbar({
   formats,
   tools = [],
   disabled = false,
+  trailing,
   onMenu,
 }: {
   formats: ReadonlySet<RichTextFormat>;
   tools?: readonly RichTextTool[];
   disabled?: boolean;
+  /** At the row's end, whatever fits in it. */
+  trailing?: ReactNode;
   /** A menu of its own opened or closed, which takes focus out of the editor. */
   onMenu: (open: boolean) => void;
 }) {
   const { t } = useTranslation(["editor", "ui"]);
   const [editor] = useLexicalComposerContext();
-  const { root, props } = useRovingFocus<HTMLDivElement>();
+  const { props } = useRovingFocus<HTMLDivElement>();
   const bar = useRef<HTMLDivElement>(null);
   const [on, setOn] = useState(NONE);
   const [linking, setLinking] = useState<Linking | null>(null);
@@ -295,7 +298,7 @@ export function RichTextToolbar({
         (event) => {
           if (event.altKey && event.key === "F10") {
             event.preventDefault();
-            (bar.current ?? root)?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+            bar.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
             return true;
           }
           const modifier = IS_APPLE ? event.metaKey : event.ctrlKey;
@@ -307,7 +310,7 @@ export function RichTextToolbar({
         },
         COMMAND_PRIORITY_HIGH
       ),
-    [editor, links, root]
+    [editor, links]
   );
 
   const change = (run: () => void) => editor.update(run);
@@ -536,33 +539,36 @@ export function RichTextToolbar({
   return (
     <>
       {sheds ? (
-        <div ref={bar} className="border-b p-1" onKeyDown={toText}>
+        <div ref={bar} className="flex items-center gap-1 border-b p-1" onKeyDown={toText}>
           <OverflowToolbar
+            className="flex-1"
             items={items}
             label={t("format")}
             moreLabel={t("moreFormatting")}
             aria-keyshortcuts="Alt+F10"
             onPanel={onMenu}
           />
+          {trailing}
         </div>
       ) : (
-        <div
-          role="toolbar"
-          aria-label={t("format")}
-          aria-keyshortcuts="Alt+F10"
-          className="flex flex-wrap items-center gap-1 border-b p-1"
-          {...props}
-          onKeyDown={(event) => {
-            props.onKeyDown(event);
-            toText(event);
-          }}
-        >
-          {items.map(({ id, node, startsGroup }, index) => (
-            <Fragment key={id}>
-              {index > 0 && (startsGroup || items[index - 1].id === "style") && <ToolbarDivider />}
-              {node}
-            </Fragment>
-          ))}
+        <div ref={bar} className="flex items-center gap-1 border-b p-1" onKeyDown={toText}>
+          <div
+            role="toolbar"
+            aria-label={t("format")}
+            aria-keyshortcuts="Alt+F10"
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-1"
+            {...props}
+          >
+            {items.map(({ id, node, startsGroup }, index) => (
+              <Fragment key={id}>
+                {index > 0 && (startsGroup || items[index - 1].id === "style") && (
+                  <ToolbarDivider />
+                )}
+                {node}
+              </Fragment>
+            ))}
+          </div>
+          {trailing}
         </div>
       )}
       {picture.field}

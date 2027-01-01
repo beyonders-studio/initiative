@@ -1,6 +1,6 @@
 import type { TextMatchTransformer } from "@lexical/markdown";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   $create,
@@ -499,4 +499,71 @@ it("makes a typed address one a link can go to", () => {
     "https://a.test",
   ]);
   expect(["", "a", "a b.test", "https://", "data:a"].map(linkAddress)).toEqual(Array(5).fill(null));
+});
+
+describe("the Markdown view", () => {
+  const TABLE = "**a**\n\n| b |\n|---|";
+  const toggle = () => button("Edit as Markdown");
+  const source = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" });
+
+  it("is only there for who asks for it", async () => {
+    await open("a");
+    expect(screen.queryByRole("button", { name: "Edit as Markdown" })).toBeNull();
+  });
+
+  it("writes the Markdown, which the text then shows", async () => {
+    const onBlur = vi.fn();
+    const { said } = await open(TABLE, { markdownView: true, onBlur });
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(toggle());
+
+    expect(source()).toHaveValue(TABLE);
+    expect(source()).toHaveFocus();
+    expect(source()).toHaveAccessibleDescription("Shown to everyone.");
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(said).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}{Enter}_c_");
+    expect(said).toHaveBeenLastCalledWith(`${TABLE}\n\n_c_`);
+
+    said.mockClear();
+    await userEvent.click(toggle());
+    expect(screen.getByText("a").closest("strong")).not.toBeNull();
+    expect(screen.getByText("c").closest("em")).not.toBeNull();
+    expect(said).not.toHaveBeenCalled();
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+
+  it("hears the app's keys, and takes what it puts in", async () => {
+    const ref = createRef<RichTextHandle>();
+    const onKeyDown = vi.fn();
+    const { said } = await open("a", { markdownView: true, ref, onKeyDown });
+    await userEvent.click(toggle());
+
+    act(() => ref.current?.insert("b"));
+    expect(said).toHaveBeenLastCalledWith("ab");
+    await userEvent.keyboard("{Escape}");
+    expect(onKeyDown.mock.lastCall?.[0].key).toBe("Escape");
+    await userEvent.keyboard("{Alt>}{F10}{/Alt}");
+    expect(toggle()).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(source()).toHaveFocus();
+  });
+
+  it("keeps a picture pasted, and waits for it", async () => {
+    let keep: (address: string) => void = () => {};
+    const upload = () => new Promise<string>((done) => (keep = done));
+    const { said } = await open("a", {
+      markdownView: true,
+      pictures: { show: (address) => address, upload },
+    });
+    await userEvent.click(toggle());
+    fireEvent.paste(source(), {
+      clipboardData: { files: [new File(["x"], "cup.png", { type: "image/png" })] },
+    });
+
+    expect(toggle()).toBeDisabled();
+    await act(async () => keep("/cup"));
+    expect(said).toHaveBeenLastCalledWith("a![cup](/cup)");
+    expect(toggle()).toBeEnabled();
+  });
 });
