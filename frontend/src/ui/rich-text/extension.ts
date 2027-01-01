@@ -1,5 +1,6 @@
 import { $createCodeNode, $isCodeNode, CodeNode } from "@lexical/code";
 import { HistoryExtension } from "@lexical/history";
+import { DOMImportExtension } from "@lexical/html";
 import {
   $createLinkNode,
   $isAutoLinkNode,
@@ -61,6 +62,7 @@ import {
   COMMAND_PRIORITY_LOW,
   COPY_COMMAND,
   CUT_COMMAND,
+  configExtension,
   defineExtension,
   type ElementNode,
   FORMAT_ELEMENT_COMMAND,
@@ -106,9 +108,9 @@ import {
   type RichTextDocument,
   type RichTextFormat,
 } from "@/ui/rich-text/markdown";
-import { $nodesOf, type Block, inOneLine, readPasted } from "@/ui/rich-text/paste";
+import { $readPasted, importRules } from "@/ui/rich-text/paste";
 import { $markdownNode, MarkdownNode, SourceNode } from "@/ui/rich-text/source";
-import { registerTables, TABLE_NODES } from "@/ui/rich-text/table";
+import { $oneLine, registerTables, TABLE_NODES } from "@/ui/rich-text/table";
 import { $selectedTable } from "@/ui/table-editing";
 
 /** What the caret is in: a text style, or a list. */
@@ -371,8 +373,7 @@ const shortcutsFor = (formats: ReadonlySet<RichTextFormat>): Transformer[] => [
   ...(formats.has("list") ? [UNORDERED_LIST, { ...ORDERED_LIST, regExp: /^(\s*)(1)\.\s/ }] : []),
   ...(formats.has("quote") ? [QUOTE_CONTAINER] : []),
   ...(formats.has("codeBlock") ? [CODE] : []),
-  // `~a~` is about a's as often as not.
-  ...marksFor(formats).filter((mark) => !("tag" in mark) || mark.tag !== "~"),
+  ...marksFor(formats),
 ];
 
 const TEXT_FORMATS = ["bold", "italic", "strikethrough", "code"] as const;
@@ -429,7 +430,7 @@ const $typedBox = (node: TextNode) => {
 };
 
 /** Put `nodes` in where the caret is: one paragraph's words, in its line. */
-const $insertBlocks = (nodes: readonly ElementNode[]) => {
+const $insertBlocks = (nodes: readonly LexicalNode[]) => {
   const [only] = nodes;
   $insertNodes(
     nodes.length === 1 && only instanceof ParagraphNode ? only.getChildren() : [...nodes]
@@ -492,12 +493,12 @@ const $paste = (
     $insertMarkdown(plain, reading);
     return true;
   }
-  const blocks: Block[] = html
-    ? readPasted(html, reading)
-    : [{ kind: "paragraph", runs: [{ text: plain, marks: [] }] }];
-  if (!blocks.length) return false;
+  const nodes = html
+    ? $readPasted(html, reading.formats)
+    : [$createTextNode(plain.replace(/\s*\n\s*/g, " "))];
+  if (!nodes.length) return false;
   event.preventDefault();
-  $insertBlocks($nodesOf(singleLine ? inOneLine(blocks) : blocks));
+  $insertBlocks(singleLine ? [$oneLine(nodes)] : nodes);
   return true;
 };
 
@@ -697,7 +698,11 @@ export const richTextExtension = ({
     namespace,
     editable,
     nodes: () => [...headings, ...lists, ...links, ...more],
-    dependencies: [HistoryExtension, ...(extension ? [extension] : [])],
+    dependencies: [
+      HistoryExtension,
+      configExtension(DOMImportExtension, { rules: importRules(formats) }),
+      ...(extension ? [extension] : []),
+    ],
     $initialEditorState: () => document.$show(markdown),
     theme: {
       paragraph: "not-first:mt-2",

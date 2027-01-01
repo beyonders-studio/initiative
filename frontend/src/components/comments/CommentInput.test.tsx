@@ -4,6 +4,7 @@ import { $getRoot } from "lexical";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { chooseFile } from "@/__tests__/helpers/chooseFile";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import { editorOf, pressRich, typeRich } from "@/__tests__/helpers/richText";
 import { uploadPastedImage } from "@/lib/attachmentUtils";
@@ -87,8 +88,11 @@ describe("the comment field", () => {
     const box = await field();
     act(() => editorOf(box).update(() => void $getRoot().selectEnd(), { discrete: true }));
 
-    await userEvent.upload(
-      document.querySelector('input[type="file"]') as HTMLInputElement,
+    await chooseFile(
+      async () => {
+        await userEvent.click(screen.getByRole("button", { name: "Image" }));
+        await userEvent.click(screen.getByRole("menuitem", { name: "My computer" }));
+      },
       new File(["x"], "shot.png", { type: "image/png" })
     );
     expect(screen.getByRole("button", { name: "Post Comment" })).toBeDisabled();

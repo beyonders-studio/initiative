@@ -40,7 +40,7 @@ describe("the picture button on the app", () => {
     const box = await screen.findByRole("textbox");
     act(() => editorOf(box).update(() => void $getRoot().selectEnd(), { discrete: true }));
     await user.click(screen.getByRole("button", { name: "Image" }));
-    expect(await screen.findByRole("menuitem", { name: "Choose from library" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Photo library" })).toBeVisible();
     await user.click(screen.getByRole("menuitem", { name: "Take a photo" }));
 
     await waitFor(() => expect(upload).toHaveBeenCalledWith(photo));

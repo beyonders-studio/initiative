@@ -207,21 +207,21 @@ const letters = (runs: readonly Run[]) => {
     ([char], at) => char !== " " || (beside(at, -1) !== "\n" && beside(at, 1) !== "\n")
   );
 };
-const lettersOf = (markdown: string) =>
-  open(markdown).editor.read(() => {
-    const blocks = $getRoot().getChildren().filter($isElementNode);
-    expect(
-      blocks.map((node) => node.getType()),
-      markdown
-    ).toEqual(["paragraph"]);
-    return letters(
-      blocks[0].getChildren().map((node) => ({
-        text: node.getTextContent(),
-        bold: $isTextNode(node) && node.hasFormat("bold"),
-        italic: $isTextNode(node) && node.hasFormat("italic"),
-      }))
-    );
-  });
+const $letters = (markdown: string) => {
+  const blocks = $getRoot().getChildren().filter($isElementNode);
+  expect(
+    blocks.map((node) => node.getType()),
+    markdown
+  ).toEqual(["paragraph"]);
+  return letters(
+    blocks[0].getChildren().map((node) => ({
+      text: node.getTextContent(),
+      bold: $isTextNode(node) && node.hasFormat("bold"),
+      italic: $isTextNode(node) && node.hasFormat("italic"),
+    }))
+  );
+};
+const lettersOf = (markdown: string) => open(markdown).editor.read(() => $letters(markdown));
 
 it("ends a quote at a block after it, and not at a line that runs on", () => {
   expect(read("> a\nb\n> c\n# d")).toEqual(["> a\nb\n> c", ["h1", "d"]]);
@@ -229,24 +229,46 @@ it("ends a quote at a block after it, and not at a line that runs on", () => {
 });
 
 describe("Markdown as it is written", () => {
-  it("reads back the same wherever marks meet", () => {
-    const looks = [{}, { bold: true }, { italic: true }, { bold: true, italic: true }];
-    const pieces = ["a", " a", "a ", "(a)", ":", " ", "a\n", "*", "&", "amp;", "1. ", "~~", "é"];
+  const looks = [{}, { bold: true }, { italic: true }, { bold: true, italic: true }];
+  it.each(looks)("reads back the same wherever marks meet, from %j", (one) => {
+    const pieces = [
+      "a",
+      " a",
+      "a ",
+      "(a)",
+      ":",
+      " ",
+      "a\n",
+      "*",
+      "&",
+      "amp;",
+      "1. ",
+      "~~",
+      "é",
+      "🍵",
+    ];
     const wrong: string[] = [];
-    for (const one of looks) {
-      for (const two of looks) {
-        for (const three of looks) {
-          for (const first of pieces) {
-            for (const second of pieces) {
-              const runs = [
-                { text: first, ...one },
-                { text: second, ...two },
-                { text: "b", ...three },
-              ];
-              const markdown = write(...runs);
-              if (JSON.stringify(lettersOf(markdown)) !== JSON.stringify(letters(runs))) {
-                wrong.push(`${JSON.stringify(runs)} as ${JSON.stringify(markdown)}`);
-              }
+    // One editor for them all: there are thousands.
+    const { editor, document } = open("");
+    const now = { discrete: true } as const;
+    for (const two of looks) {
+      for (const three of looks) {
+        for (const first of pieces) {
+          for (const second of pieces) {
+            const runs = [
+              { text: first, ...one },
+              { text: second, ...two },
+              { text: "b", ...three },
+            ];
+            editor.update(
+              () => void $getRoot().clear().append($append($createParagraphNode(), runs)),
+              now
+            );
+            const markdown = editor.read(() => document.$read());
+            editor.update(() => document.$show(markdown), now);
+            const read = editor.read(() => $letters(markdown));
+            if (JSON.stringify(read) !== JSON.stringify(letters(runs))) {
+              wrong.push(`${JSON.stringify(runs)} as ${JSON.stringify(markdown)}`);
             }
           }
         }

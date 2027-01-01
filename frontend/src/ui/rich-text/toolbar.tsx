@@ -487,13 +487,13 @@ export function RichTextToolbar({
         ]
       : []),
     ...(formats.has("table") ? [{ id: "table", startsGroup: true, node: table }] : []),
-    ...[...tools, ...(picture.tool ? [picture.tool] : [])].map((tool, index) => ({
+    ...[...tools, ...(picture ? [picture] : [])].map((tool, index) => ({
       id: tool.id,
       startsGroup: index === 0,
       node: appTool(tool),
     })),
   ];
-  const sheds = tools.length > 0 || picture.tool || MORE_FORMATS.some((each) => formats.has(each));
+  const sheds = tools.length > 0 || picture || MORE_FORMATS.some((each) => formats.has(each));
   const toText = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) return;
     event.preventDefault();
@@ -535,7 +535,6 @@ export function RichTextToolbar({
           {trailing}
         </div>
       )}
-      {picture.field}
       {linking && (
         <LinkForm key={linking.asked} linking={linking} onDone={() => setLinking(null)} />
       )}

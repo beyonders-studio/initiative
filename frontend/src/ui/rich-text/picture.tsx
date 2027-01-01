@@ -37,12 +37,12 @@ import { useTranslation } from "react-i18next";
 
 import { FieldContext } from "@/ui/field";
 import { host } from "@/ui/host";
-import { usePhotoCapture } from "@/ui/image-picker";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { cn } from "@/ui/lib/utils";
 import { $replaceInSource } from "@/ui/markdown/source";
-import type { RichTextChoice, RichTextPictures, RichTextTool } from "@/ui/rich-text/rich-text";
+import { usePictureSources } from "@/ui/picture-sources";
+import type { RichTextPictures, RichTextTool } from "@/ui/rich-text/rich-text";
 import { $markdownNode } from "@/ui/rich-text/source";
 
 export const PicturesContext = createContext<RichTextPictures | undefined>(undefined);
@@ -230,58 +230,24 @@ const useAddPictures = () => {
   };
 };
 
-/** The toolbar's picture button, and the file field it opens. */
-export const usePictureTool = (): { tool: RichTextTool | null; field: ReactNode } => {
-  const { t } = useTranslation(["editor", "ui"]);
-  const pictures = useContext(PicturesContext);
-  const add = useAddPictures();
-  const input = useRef<HTMLInputElement>(null);
-  const { capture } = usePhotoCapture((file) => add([file]));
-  if (!pictures?.upload) return { tool: null, field: null };
+const SOURCE_ICONS = { camera: CameraIcon, library: ImagesIcon, computer: UploadIcon };
 
-  const choose = () => input.current?.click();
-  const own: RichTextChoice[] = host.camera
-    ? [
-        {
-          id: "camera",
-          label: t("ui:imagePicker.takePhoto"),
-          icon: CameraIcon,
-          onSelect: () => void capture("camera"),
-        },
-        {
-          id: "library",
-          label: t("ui:imagePicker.chooseFromLibrary"),
-          icon: ImagesIcon,
-          onSelect: () => void capture("library"),
-        },
-      ]
-    : [{ id: "upload", label: t("richText.uploadPicture"), icon: UploadIcon, onSelect: choose }];
-  const choices = [...own, ...(pictures.choices ?? [])];
+/** The toolbar's picture button. */
+export const usePictureTool = (): RichTextTool | null => {
+  const { t } = useTranslation("editor");
+  const pictures = useContext(PicturesContext);
+  const device = usePictureSources(useAddPictures());
+  if (!pictures?.upload) return null;
+  const choices = [
+    ...device.map(({ id, label, run }) => ({ id, label, icon: SOURCE_ICONS[id], onSelect: run })),
+    ...(pictures.choices ?? []),
+  ];
   return {
-    tool: {
-      id: "picture",
-      label: t("image"),
-      icon: ImagePlusIcon,
-      onSelect: choose,
-      choices: choices.length > 1 ? choices : undefined,
-    },
-    field: (
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        tabIndex={-1}
-        aria-hidden
-        onChange={(event) => {
-          const files = Array.from(event.target.files ?? []);
-          // Cleared, so the same picture chosen twice still comes here.
-          event.target.value = "";
-          add(files);
-        }}
-      />
-    ),
+    id: "picture",
+    label: t("image"),
+    icon: ImagePlusIcon,
+    onSelect: choices[0].onSelect,
+    choices: choices.length > 1 ? choices : undefined,
   };
 };
 

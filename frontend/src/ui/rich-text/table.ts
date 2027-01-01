@@ -92,6 +92,13 @@ const $inLine = (node: LexicalNode): LexicalNode[] => {
   });
 };
 
+/** `nodes` as one line of words. */
+export const $oneLine = (nodes: readonly LexicalNode[]) => {
+  const line = $createParagraphNode().append(...nodes);
+  const words = $inLine(line);
+  return line.clear().append(...words);
+};
+
 /** A cell holds one line, which is all a row of Markdown has room for. */
 const $keepLine = (cell: TableCellNode) => {
   const [first, ...more] = cell.getChildren();
@@ -102,8 +109,7 @@ const $keepLine = (cell: TableCellNode) => {
   ) {
     return;
   }
-  const line = $createParagraphNode().append(...$inLine(cell));
-  cell.clear().append(line);
+  cell.append($oneLine(cell.getChildren()));
 };
 
 /** Enter goes to the cell below, and from the last row out of the table. */

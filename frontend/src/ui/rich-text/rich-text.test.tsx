@@ -18,6 +18,7 @@ import {
 import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { chooseFile } from "@/__tests__/helpers/chooseFile";
 import { Field } from "@/ui/field";
 import { $selectSource } from "@/ui/markdown/source";
 
@@ -192,9 +193,12 @@ describe("RichText", () => {
     const { said } = await open("");
     await paste({
       "text/html": `<p><br>First <br> <br>Second<br></p>
-        <ul><li>Parent<ul><li>Child</li></ul>more</li><li>Next</li></ul>`,
+        <ul><li>Parent<ul><li>Child</li></ul>more</li>
+        <li>Next<blockquote><p>one</p><p>two</p></blockquote></li></ul>`,
     });
-    expect(said).toHaveBeenLastCalledWith("First\n\\\nSecond\n\n- Parent\n  more\n- Child\n- Next");
+    expect(said).toHaveBeenLastCalledWith(
+      "\\\nFirst\n\\\nSecond\n\n- Parent\n  more\n- Child\n- Next\n  one\n  two"
+    );
   });
 
   it("adds a link at the end of text nobody has been in", async () => {
@@ -389,10 +393,11 @@ describe("the formats an app asks for", () => {
     await paste({
       "text/html": `<p><s>a</s> <code>b</code></p><blockquote><p>c</p><ul><li>d</li></ul></blockquote>
         <pre><code>e\n  f\n</code></pre>
-        <ul><li><input type="checkbox" checked> g<ul><li>h</li></ul></li></ul>`,
+        <ul><li><input type="checkbox" checked> g<ul><li>h</li></ul></li></ul>
+        <ol><li>i</li><li><input type="checkbox"> j</li></ol>`,
     });
     expect(said).toHaveBeenLastCalledWith(
-      "~~a~~ `b`\n\n> c\n>\n> - d\n\n```\ne\n  f\n```\n\n- [x] g\n  - h"
+      "~~a~~ `b`\n\n> c\n>\n> - d\n\n```\ne\n  f\n```\n\n- [x] g\n  - h\n\n1. i\n2. [ ] j"
     );
   });
 
@@ -460,7 +465,7 @@ describe("what the app has in it", () => {
     const { text } = await open("a", {
       pictures: { show: (src) => src, upload: () => Promise.reject(new Error()) },
     });
-    await userEvent.upload(document.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await chooseFile(() => userEvent.click(button("Image")), file);
     await waitFor(() => expect(text).toHaveTextContent(/^a$/));
   });
 

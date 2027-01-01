@@ -2,10 +2,9 @@
  * The Markdown a rich text holds: paragraphs, headings, flat lists, links,
  * bold and italic, and the formats an app asks for beyond those.
  *
- * Lexical reads and writes what is within a line: the marks, links, escapes
- * and characters' codes. Its reading of whole documents leaves out line breaks
- * and takes a table, code or a quote apart, so the blocks are found here, and
- * each one's words given to Lexical.
+ * It is read by the parser the pages that show it use, so that what the editor
+ * draws is what they do. What is within a line is written by Lexical, and the
+ * blocks here.
  *
  * **What can't be held** (HTML, a picture, code, a quote, a list in a list, or
  * any other format the editor doesn't offer) is shown as the characters it is
@@ -17,7 +16,7 @@
  */
 
 import { $createCodeNode, $isCodeNode } from "@lexical/code";
-import { $isLinkNode, type LinkNode } from "@lexical/link";
+import { $createLinkNode, type LinkNode } from "@lexical/link";
 import {
   $createListItemNode,
   $createListNode,
@@ -40,7 +39,6 @@ import {
   ITALIC_UNDERSCORE,
   LINK,
   STRIKETHROUGH,
-  type TextFormatTransformer,
   type TextMatchTransformer,
   type Transformer,
 } from "@lexical/markdown";
@@ -49,12 +47,12 @@ import {
   $createQuoteContainerNode,
   $isHeadingNode,
   $isQuoteContainerNode,
-  type HeadingTagType,
 } from "@lexical/rich-text";
 import { $isTableNode } from "@lexical/table";
 import {
   $createLineBreakNode,
   $createParagraphNode,
+  $createTabNode,
   $createTextNode,
   $getRoot,
   $getSelection,
@@ -64,15 +62,12 @@ import {
   type LexicalNode,
   type NodeKey,
 } from "lexical";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
 
 import { $replaceInSource } from "@/ui/markdown/source";
-import {
-  type ColumnAlign,
-  escapeCell,
-  readDivider,
-  rowCells,
-  writeDivider,
-} from "@/ui/markdown/table";
+import { escapeCell, writeDivider } from "@/ui/markdown/table";
 import {
   $createMarkdownNode,
   $createSourceNode,
@@ -108,9 +103,6 @@ export interface Reading {
   plain?: readonly string[];
 }
 
-/** `~a~`, which is read as `~~a~~` is. */
-const SINGLE_TILDE: TextFormatTransformer = { ...STRIKETHROUGH, tag: "~" };
-
 /** The marks for the formats offered, the longest first. */
 export const marksFor = (formats: ReadonlySet<RichTextFormat>): Transformer[] => [
   ...(formats.has("bold") && formats.has("italic")
@@ -119,86 +111,102 @@ export const marksFor = (formats: ReadonlySet<RichTextFormat>): Transformer[] =>
   ...(formats.has("bold") ? [BOLD_STAR, BOLD_UNDERSCORE] : []),
   // The first of a format's is what it is written with.
   ...(formats.has("italic") ? [ITALIC_UNDERSCORE, ITALIC_STAR] : []),
-  ...(formats.has("strikethrough") ? [STRIKETHROUGH, SINGLE_TILDE] : []),
+  ...(formats.has("strikethrough") ? [STRIKETHROUGH] : []),
   ...(formats.has("code") ? [INLINE_CODE] : []),
   ...(formats.has("link") ? [LINK] : []),
 ];
 
-// Reading the words in a block.
+// Reading.
 
-/** A line break while Lexical reads the words on both its sides as one line:
- *  a space to Markdown, and no character a text has. */
-const BREAK = "\f";
+type Root = ReturnType<typeof fromMarkdown>;
+type Parsed = Root["children"][number];
+type Of<T extends Parsed["type"]> = Extract<Parsed, { type: T }>;
 
-const SCHEME = "[a-zA-Z][a-zA-Z\\d+.-]{1,31}:";
-/** Not where a link's own address starts. */
-const WORDS = "(?<!\\]\\([ \\t\\n]*<?)";
-/** What is read before the marks are: an escape, code, a picture, an address
- *  between `<>`, a tag, a character's name and a line's end. */
-const FIRST = new RegExp(
-  [
-    "\\\\[!-/:-@[-`{-~]",
-    "(?<code>(?<ticks>`+)(?!`)[^]*?[^`]\\k<ticks>(?!`)|`+)",
-    "(?<picture>!\\[(?:\\\\.|[^\\]\\\\])*\\]\\((?:\\\\.|[^()\\\\]|\\([^()]*\\))*\\))",
-    `${WORDS}<(?<address>${SCHEME}[^<>\\s]*|[^\\s<>@]+@[a-zA-Z\\d-]+(?:\\.[a-zA-Z\\d-]+)*)>`,
-    `${WORDS}(?<tag><(?:/?[a-zA-Z]|[!?])[^<>]*>)`,
-    "(?<name>&[a-zA-Z][a-zA-Z\\d]{1,31};)",
-    "(?<end> *\\\\?\\n[ \\t]*)",
-  ].join("|"),
-  "y"
-);
+/** What the parser would read and no editor offers: a footnote, an address
+ *  kept elsewhere, and a box, which `TASK` finds where there are no words. */
+const UNREAD = [
+  "definition",
+  "gfmFootnoteCall",
+  "gfmFootnoteDefinition",
+  "gfmPotentialFootnoteCall",
+  "tasklistCheck",
+];
+const ADDRESSES = ["emailAutolink", "protocolAutolink", "wwwAutolink"];
 
-/** A bare address, which holds no marks. */
-const ADDRESS = new RegExp(
-  `${WORDS}(?<![a-zA-Z\\d])(?:https?:\\/\\/|www\\.)[^\\s<[\\]\`]*[\\p{L}\\p{N}/]`,
-  "uy"
-);
+/** `text` as the pages that show it read it. */
+const parse = (text: string, formats: Reading["formats"]) =>
+  fromMarkdown(text, {
+    extensions: [
+      gfm(),
+      {
+        disable: {
+          null: [
+            ...UNREAD,
+            ...(formats.has("autolink") ? [] : ADDRESSES),
+            ...(formats.has("strikethrough") ? [] : ["strikethrough"]),
+          ],
+        },
+      },
+    ],
+    // Its transforms make nodes that don't say where they are from.
+    mdastExtensions: gfmFromMarkdown().map((each) => ({ ...each, transforms: [] })),
+  });
 
-const escaped = (text: string) => text.replace(/[!-/:-@[-`{-~]/g, "\\$&");
-const sticky = ({ importRegExp, regExp }: TextMatchTransformer) => {
-  const { source, flags } = importRegExp ?? regExp;
-  return new RegExp(source, `${flags.replace(/[gy]/g, "")}y`);
-};
+const MARKS = { strong: "bold", emphasis: "italic", delete: "strikethrough" } as const;
+type Mark = (typeof MARKS)[keyof typeof MARKS] | "code";
+const markOf = (type: string): Mark | undefined => MARKS[type as keyof typeof MARKS];
 
-/** `text` as Lexical reads it right: on one line, with what it would take for
- *  marks, and isn't, escaped. */
-const prepared = (text: string, { formats, transformers, plain = [] }: Reading) => {
-  const tokens = transformers.map(sticky);
-  let ready = "";
-  for (let at = 0; at < text.length; ) {
-    const find = (each: RegExp) => {
-      each.lastIndex = at;
-      return each.exec(text);
-    };
-    const token = tokens.map(find).find((each) => each?.[0])?.[0];
-    const typed = token
-      ? undefined
-      : (plain.find((word) => text.startsWith(word, at)) ??
-        (formats.has("autolink") ? find(ADDRESS)?.[0] : undefined));
-    const found = token || typed ? null : find(FIRST);
-    const groups: Partial<Record<string, string>> = found?.groups ?? {};
-    const { code, ticks, picture, tag, address, name, end } = groups;
-    const taken = token ?? typed ?? found?.[0] ?? text[at];
-    if (end) ready += BREAK;
-    else if (ticks && formats.has("code")) ready += taken.replace(/\n[ \t]*/g, " ");
-    else if (name) {
-      const area = document.createElement("textarea");
-      area.innerHTML = name;
-      ready += area.value === name ? escaped(name) : `&#${area.value.codePointAt(0)};`;
-    } else if (address && formats.has("link")) {
-      const url = address.includes(":") ? address : `mailto:${address}`;
-      ready += `[${escaped(address)}](<${url}>)`;
-    } else ready += typed || code || picture || tag || address ? escaped(taken) : taken;
-    at += taken.length;
+/** What starts an item that is a box to tick. */
+const TASK = /^\[([ xX])\](?:\s+|$)/;
+
+/** What stands for an app's own words while Markdown is read: as long as they
+ *  are, and a symbol at either end, as a mark beside them sees them. */
+const HIDDEN = /\uFFFC([\uE000-\uF8FF])\uFDD0*\uFFFC/;
+
+/** `markdown` with what the app writes for its own nodes, and the words that
+ *  are as they were typed, hidden from the parser. */
+const hide = (markdown: string, { transformers, plain = [] }: Reading) => {
+  const tokens = transformers.map(({ importRegExp, regExp }) => {
+    const { source, flags } = importRegExp ?? regExp;
+    return new RegExp(source, `${flags.replace(/[gy]/g, "")}y`);
+  });
+  const held: string[] = [];
+  let text = "";
+  for (let at = 0; at < markdown.length; ) {
+    const found =
+      plain.find((word) => markdown.startsWith(word, at)) ??
+      tokens
+        .map((token) => {
+          token.lastIndex = at;
+          return token.exec(markdown)?.[0];
+        })
+        .find(Boolean);
+    if (found && found.length > 2 && !/[\r\n]/.test(found)) {
+      if (!held.includes(found)) held.push(found);
+      const sign = String.fromCharCode(0xe000 + held.indexOf(found));
+      text += `\uFFFC${sign.padEnd(found.length - 2, "\uFDD0")}\uFFFC`;
+      at += found.length;
+    } else {
+      const length = markdown[at] === "\\" ? 2 : 1;
+      text += markdown.slice(at, at + length);
+      at += length;
+    }
   }
-  return ready;
+  return { text, heldAs: (sign: string) => held[sign.charCodeAt(0) - 0xe000] ?? "" };
 };
+
+const withLf = (text: string) => text.replace(/\r\n?/g, "\n");
 
 /** Put `text` in as it is, each of its line ends a break. */
-export const $append = (parent: ElementNode, text: string) => {
-  for (const [at, line] of text.split("\n").entries()) {
-    if (at > 0) parent.append($createLineBreakNode());
-    if (line) parent.append($createTextNode(line));
+export const $append = (parent: ElementNode, text: string, marks: readonly Mark[] = []) => {
+  for (const part of text.split(/(\n|\t)/)) {
+    if (part === "\n") parent.append($createLineBreakNode());
+    else if (part === "\t") parent.append($createTabNode());
+    else if (part) {
+      const words = $createTextNode(part);
+      for (const mark of marks) words.toggleFormat(mark);
+      parent.append(words);
+    }
   }
 };
 
@@ -208,319 +216,184 @@ export const $unlink = (link: LinkNode) => {
   link.remove();
 };
 
-/** Make each line break within `parent` one, and a link that can't be one the
- *  characters it is written in. */
-const $settleWords = (parent: ElementNode, safe: Reading["safe"]) => {
-  for (const node of parent.getChildren()) {
-    if ($isTextNode(node) && node.isSimpleText() && /[\f\n]/.test(node.getTextContent())) {
-      for (const [at, line] of node
-        .getTextContent()
-        .split(/[\f\n]/)
-        .entries()) {
-        if (at > 0) node.insertBefore($createLineBreakNode());
-        if (!line) continue;
-        node.insertBefore($createTextNode(line).setFormat(node.getFormat()));
-      }
-      node.remove();
-    } else if ($isLinkNode(node)) {
-      $settleWords(node, safe);
-      if (node.getTitle()?.includes(BREAK)) {
-        node.setTitle((node.getTitle() ?? "").replaceAll(BREAK, "\n"));
-      }
-      if (safe(node.getURL()) && node.getTextContent().trim()) continue;
-      node.insertBefore($createTextNode("["));
-      node.insertAfter($createTextNode(`](${node.getURL()})`));
-      $unlink(node);
-    }
-  }
-};
+/** The blocks `markdown` holds, each as a node with the Markdown it is from. */
+export const $readMarkdown = (markdown: string, reading: Reading) => {
+  const { formats, transformers, plain = [], safe } = reading;
+  const nested = formats.has("nestedList");
+  const { text, heldAs } = hide(markdown, reading);
+  // What is read now: how many quotes it is in, and whether it is a cell's.
+  let quotes = 0;
+  let inCell = false;
 
-const $appendWords = <T extends ElementNode>(parent: T, text: string, reading: Reading): T => {
-  const transformers = [...reading.transformers, ...marksFor(reading.formats)];
-  const [line] = $generateNodesFromMarkdownString(prepared(text, reading), transformers);
-  if ($isElementNode(line)) parent.append(...line.getChildren());
-  $settleWords(parent, reading.safe);
-  return parent;
-};
-
-// Reading the blocks.
-
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/;
-const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
-const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
-const FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})[ \t]*(.*?)[ \t]*$/;
-const QUOTE = /^ {0,3}>/;
-const HTML = new RegExp(`^ {0,3}<(?!${SCHEME}|[^<>\\s]+@)[a-zA-Z/!?]`);
-/** The HTML that ends a paragraph: a block's. Any other, as `<em>`, runs on in it. */
-const HTML_BLOCK =
-  /^ {0,3}<(?:[!?]|\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?=[\s/>]|$))/i;
-const ITEM = /^( {0,3})([-+*]|(\d{1,9})([.)]))(?:([ \t]+)(.*))?$/;
-const COLUMNS = /^ {0,3}(?=.*[|:])\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-
-/** What starts an item that is a box to tick. */
-const TASK = /^\[([ xX])\](?:\s+|$)/;
-
-const blank = (line: string) => !line.trim();
-const indented = (line: string) => /^(?: {4}| {0,3}\t)/.test(line);
-
-/** Whether `line` starts a block of its own where a paragraph is under way. */
-const interrupts = (line: string) => {
-  if (indented(line)) return false;
-  const item = ITEM.exec(line);
-  return (
-    [HEADING, RULE, FENCE, QUOTE, HTML_BLOCK].some((each) => each.test(line)) ||
-    (item !== null && Boolean(item[6]?.trim()) && (!item[3] || Number(item[3]) === 1))
-  );
-};
-
-interface Item {
-  words: string;
-  checked?: boolean;
-  /** The lines of the lists in it. */
-  lists: string[];
-}
-
-/** What a block is, and the words it holds. */
-interface Found {
-  kind: "paragraph" | "literal" | "bullet" | "number" | "quote" | "code" | "table" | HeadingTagType;
-  words: string;
-  end: number;
-  items?: Item[];
-  /** What a numbered list starts from. */
-  start?: number;
-  /** A quote's lines, without its marks. */
-  lines?: string[];
-  language?: string;
-  /** A table's rows, its header first, and where its columns' words are. */
-  rows?: string[][];
-  aligns?: ColumnAlign[];
-}
-
-/** An item of other than one paragraph: its words, those of paragraphs after
- *  the first under an empty line, and the lists after them. Null for one that
- *  holds anything else. */
-const findItem = (lines: string[], reading: Reading): Item | null => {
-  const words: string[] = [];
-  let lists: number | null = null;
-  for (let at = 0; at < lines.length; ) {
-    if (blank(lines[at])) {
-      at += 1;
-      continue;
-    }
-    const found = findBlock(lines, at, reading);
-    if (found.kind === "bullet" || found.kind === "number") {
-      // Words come first, or nothing does on the item's own line.
-      if (!at) return null;
-      lists ??= at;
-    } else if (found.kind === "paragraph" && lists === null) words.push(found.words);
-    else return null;
-    at = found.end;
-  }
-  return { words: words.join("\n\\\n"), lists: lines.slice(lists ?? lines.length) };
-};
-
-/** The list at `at`: `literal` where it holds what the editor can't. */
-const findList = (lines: string[], at: number, first: RegExpExecArray, reading: Reading): Found => {
-  const nested = reading.formats.has("nestedList");
-  const sign = first[4] ?? first[2];
-  const start = first[3] ? Number(first[3]) : 1;
-  const items: { lines: string[]; flat: boolean }[] = [];
-  let end = at;
-  let offset = 0;
-  for (let pos = at; pos < lines.length; pos += 1) {
-    const line = lines[pos].replace(/^[ \t]+/, (space) => space.replace(/\t/g, "    "));
-    if (blank(line)) continue;
-    const gap = pos > end;
-    const indent = line.length - line.trimStart().length;
-    const item = ITEM.exec(lines[pos]);
-    const last = items.at(-1);
-    const empty = !last?.lines.some(Boolean);
-    if (last && indent >= offset && !(gap && empty)) {
-      // Within the item: more of its text, or a block of its own.
-      const inner = line.trimStart();
-      if (gap || interrupts(inner) || UNDERLINE.test(inner)) last.flat = false;
-      last.lines.push(...Array<string>(pos - end).fill(""), line.slice(offset));
-    } else if (item && !RULE.test(line) && (item[4] ?? item[2]) === sign) {
-      const text = item[6] ?? "";
-      const spaces = (item[5] ?? " ").replace(/\t/g, "    ").length;
-      const code = Boolean(text) && spaces > 4;
-      offset = item[1].length + item[2].length + (text ? spaces : 1);
-      items.push({
-        lines: [code ? `    ${text}` : text],
-        flat: !code && !(text && (interrupts(text) || ITEM.test(text))),
-      });
-    } else if (last && !gap && !empty && !interrupts(line)) {
-      // A line of the item's that isn't indented with it.
-      last.lines.push(line.trim());
-    } else break;
-    end = pos + 1;
-  }
-  const held = items.map((item): Item | null => {
-    if (!item.flat) return nested ? findItem(item.lines, reading) : null;
-    const words = item.lines.map((line) => line.trimStart()).join("\n");
-    return { words: words.trim(), lists: [] };
-  });
-  if ((start !== 1 && !nested) || held.includes(null)) return { kind: "literal", words: "", end };
-  return {
-    kind: first[3] ? "number" : "bullet",
-    words: "",
-    end,
-    start,
-    items: held.flatMap((item) => {
-      if (!item) return [];
-      const task = reading.formats.has("checklist") ? TASK.exec(item.words) : null;
-      if (!task) return [item];
-      return [{ ...item, words: item.words.slice(task[0].length), checked: task[1] !== " " }];
-    }),
+  const shown = (words: string) =>
+    words
+      .split(HIDDEN)
+      .map((part, at) => (at % 2 ? heldAs(part) : part))
+      .join("");
+  const startOf = (node: Parsed) => node.position?.start.offset ?? 0;
+  const endOf = (node: Parsed) => node.position?.end.offset ?? 0;
+  /** What is written from `from` to `to`, without the marks of its quotes. */
+  const written = (from: number, to: number) => {
+    const marks = new RegExp(`\n(?: {0,3}> ?){0,${quotes}}`, "g");
+    return withLf(markdown.slice(from, to)).replace(marks, "\n");
   };
-};
 
-/** Whether a line after `lines` could be more of the last one. */
-const endsInWords = (lines: string[], reading: Reading) => {
-  let kind: Found["kind"] = "code";
-  for (let at = 0; at < lines.length; ) {
-    if (blank(lines[at])) {
-      kind = "code";
-      at += 1;
-      continue;
+  const $words = <T extends ElementNode>(
+    parent: T,
+    nodes: readonly Parsed[],
+    marks: readonly Mark[] = []
+  ): T => {
+    const $asWritten = (from: number, to: number) => {
+      const words = written(from, to).replace(/\n[ \t]+/g, "\n");
+      $append(parent, inCell ? words.replace(/\\\|/g, "|") : words, marks);
+    };
+    const $own = (token: string) => {
+      const [line] = plain.includes(token)
+        ? []
+        : $generateNodesFromMarkdownString(token, [...transformers]);
+      const made = $isElementNode(line) ? line.getChildren() : [];
+      if (made.every($isTextNode)) $append(parent, token, marks);
+      else parent.append(...made);
+    };
+    for (const node of nodes) {
+      const mark = markOf(node.type);
+      if (node.type === "text") {
+        for (const [at, part] of node.value.split(HIDDEN).entries()) {
+          if (at % 2 === 0) $append(parent, part, marks);
+          else $own(inCell ? heldAs(part).replace(/\\\|/g, "|") : heldAs(part));
+        }
+        continue;
+      }
+      if (node.type === "break") {
+        parent.append($createLineBreakNode());
+        continue;
+      }
+      if (node.type === "inlineCode" && formats.has("code")) {
+        $append(parent, shown(node.value).replace(/\r\n?|\n/g, " "), [...marks, "code"]);
+        continue;
+      }
+      if (node.type === "image") {
+        $own(written(startOf(node), endOf(node)));
+        continue;
+      }
+      if (mark && formats.has(mark) && "children" in node) {
+        $words(parent, node.children, [...marks, mark]);
+        continue;
+      }
+      const url = node.type === "link" ? shown(node.url) : "";
+      // A bare address stays one.
+      if (node.type === "link" && /[[<]/.test(markdown[startOf(node)])) {
+        const link = $createLinkNode(url, { title: node.title && shown(node.title) });
+        $words(link, node.children, marks);
+        if (formats.has("link") && safe(url) && link.getTextContent().trim()) {
+          parent.append(link);
+          continue;
+        }
+      }
+      // Anything else is as it is written, around what it holds.
+      const held: readonly Parsed[] = "children" in node ? node.children : [];
+      const [first, last] = [held[0], held.at(-1)];
+      $asWritten(startOf(node), first ? startOf(first) : endOf(node));
+      $words(parent, held, marks);
+      if (last) $asWritten(endOf(last), endOf(node));
     }
-    const found = findBlock(lines, at, reading);
-    kind = found.kind;
-    at = found.end;
-  }
-  return kind !== "code" && kind !== "table" && !kind.startsWith("h") && !blank(lines.at(-1) ?? "");
-};
-
-const findBlock = (lines: string[], at: number, reading: Reading): Found => {
-  const { formats, plain = [] } = reading;
-  const line = lines[at];
-  const until = (ends: (each: string) => boolean) => {
-    const found = lines.findIndex((each, index) => index > at && ends(each));
-    return found < 0 ? lines.length : found;
+    return parent;
   };
-  const literal = (end: number): Found => ({ kind: "literal", words: "", end });
 
-  if (indented(line)) {
-    const end = until((each) => !blank(each) && !indented(each));
-    if (!formats.has("codeBlock")) return literal(end);
-    const code = lines.slice(at, end).map((each) => each.replace(/^(?: {4}| {0,3}\t)/, ""));
-    return { kind: "code", words: code.join("\n").trimEnd(), end };
-  }
-  const [, space = "", fence, language] = FENCE.exec(line) ?? [];
-  if (fence) {
-    const closes = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`);
-    const last = until((each) => closes.test(each));
-    const end = Math.min(lines.length, last + 1);
-    if (!formats.has("codeBlock")) return literal(end);
-    const code = lines
-      .slice(at + 1, last)
-      .map((each) => each.replace(new RegExp(`^ {0,${space.length}}`), ""));
-    return { kind: "code", words: code.join("\n"), end, language };
-  }
-  const heading = HEADING.exec(line);
-  if (heading) {
-    const kind = `h${heading[1].length}` as HeadingTagType;
-    return { kind, words: (heading[2] ?? "").trim(), end: at + 1 };
-  }
-  if (RULE.test(line)) return literal(at + 1);
-  // A face that starts with `>` is a line's words.
-  const face = plain.some((word) => word.startsWith(">") && line.trimStart().startsWith(word));
-  if (QUOTE.test(line) && !face) {
-    const end = until((each) => blank(each) || (!QUOTE.test(each) && interrupts(each)));
-    if (!formats.has("quote")) return literal(end);
-    const inner: string[] = [];
-    for (const each of lines.slice(at, end)) {
-      // A line without the mark is the quote's only where it runs on from words.
-      if (!QUOTE.test(each) && (ITEM.test(each) || !endsInWords(inner, reading))) break;
-      inner.push(each.replace(/^ {0,3}> ?/, ""));
+  /** Whether the editor can hold a list: in each item its words, and then the
+   *  lists in it. */
+  const canHold = (list: Of<"list">): boolean =>
+    (nested || (list.start ?? 1) === 1) &&
+    list.children.every((item) => {
+      const lists = item.children.filter((each) => each.type === "list");
+      const words = item.children.slice(0, item.children.length - lists.length);
+      if (!words.every((each) => each.type === "paragraph")) return false;
+      if (!nested) return !lists.length && words.length < 2;
+      const under = lists.every(canHold);
+      // One that starts on its item's own line is more than an empty item.
+      const ownLine = lists[0]?.position?.start.line === item.position?.start.line;
+      return under && (words.length > 0 || !ownLine);
+    });
+
+  const $list = ({ children, ordered, start }: Of<"list">): ListNode => {
+    const items = children.map((item) => {
+      const words = item.children.filter((each) => each.type === "paragraph");
+      const [first] = words;
+      const task =
+        first && formats.has("checklist") ? TASK.exec(markdown.slice(startOf(first))) : null;
+      const box = task && first.children[0];
+      if (box?.type === "text") box.value = box.value.replace(TASK, "");
+      return {
+        words,
+        checked: task ? task[1] !== " " : undefined,
+        lists: item.children.filter((each) => each.type === "list"),
+      };
+    });
+    const tasks = items.length > 0 && items.every(({ checked }) => checked !== undefined);
+    const list = $createListNode(ordered ? "number" : tasks ? "check" : "bullet", start ?? 1);
+    for (const { words, checked, lists } of items) {
+      const item = $createListItemNode();
+      for (const [at, each] of words.entries()) {
+        if (at > 0) item.append($createLineBreakNode(), $createLineBreakNode());
+        $words(item, each.children);
+      }
+      list.append(item);
+      if (checked !== undefined) $setTaskListItemChecked(item, checked);
+      // A list in an item is held by one of its own, after it.
+      for (const inner of lists) list.append($createListItemNode().append($list(inner)));
     }
-    return { kind: "quote", words: "", end: at + inner.length, lines: inner };
-  }
-  if (HTML.test(line)) return literal(until(blank));
-  const item = ITEM.exec(line);
-  if (item) return findList(lines, at, item, reading);
-  if (line.includes("|") && COLUMNS.test(lines[at + 1] ?? "")) {
-    const end = until((each) => blank(each) || interrupts(each));
-    const aligns = readDivider(lines[at + 1]);
-    const rows = [line, ...lines.slice(at + 2, end)].map(rowCells);
+    return list;
+  };
+
+  const $block = (node: Parsed): ElementNode => {
+    if (node.type === "paragraph") return $words($createParagraphNode(), node.children);
+    if (node.type === "heading" && formats.has("heading")) {
+      return $words($createHeadingNode(`h${node.depth}`), node.children);
+    }
+    if (node.type === "list" && formats.has("list") && canHold(node)) return $list(node);
+    if (node.type === "blockquote" && formats.has("quote")) {
+      const quote = $createQuoteContainerNode();
+      quotes += 1;
+      $appendBlocks(quote, node.children.map($block));
+      quotes -= 1;
+      return quote;
+    }
+    if (node.type === "code" && formats.has("codeBlock")) {
+      const code = $createCodeNode([node.lang, node.meta].filter(Boolean).join(" ") || undefined);
+      $append(code, shown(node.value));
+      return code;
+    }
     // A cell past the header's would be left out of the table.
-    const whole =
-      rows[0].length === aligns.length && rows.every((row) => row.length <= aligns.length);
-    return formats.has("table") && whole
-      ? { kind: "table", words: "", end, rows, aligns }
-      : literal(end);
-  }
-  const end = until((each) => blank(each) || interrupts(each) || UNDERLINE.test(each));
-  const words = lines.slice(at, end).join("\n").trim();
-  const under = UNDERLINE.exec(lines[end] ?? "")?.[1];
-  return under
-    ? { kind: under[0] === "=" ? "h1" : "h2", words, end: end + 1 }
-    : { kind: "paragraph", words, end };
-};
-
-const $listNode = ({ kind, start, items = [] }: Found, reading: Reading): ListNode => {
-  const tasks = items.length > 0 && items.every((item) => item.checked !== undefined);
-  const type = kind === "number" ? "number" : tasks ? "check" : "bullet";
-  const list = $createListNode(type, start);
-  for (const { words, checked, lists } of items) {
-    const item = $appendWords($createListItemNode(), words, reading);
-    list.append(item);
-    if (checked !== undefined) $setTaskListItemChecked(item, checked);
-    // A list in an item is held by one of its own, after it.
-    for (const { node } of $blocksIn(lists, reading)) {
-      list.append($createListItemNode().append(node));
+    if (
+      node.type === "table" &&
+      formats.has("table") &&
+      node.children.every((row) => row.children.length <= node.children[0].children.length)
+    ) {
+      inCell = true;
+      const rows = node.children.map((row) =>
+        row.children.map((cell) => $words($createParagraphNode(), cell.children))
+      );
+      inCell = false;
+      return $createTable(
+        rows,
+        node.align?.map((side) => (side === "center" || side === "right" ? side : undefined))
+      );
     }
-  }
-  return list;
-};
+    const literal = formats.has("codeBlock") ? $createSourceNode() : $createParagraphNode();
+    const line = quotes ? 0 : (node.position?.start.column ?? 1) - 1;
+    $append(literal, written(startOf(node) - line, endOf(node)));
+    return literal;
+  };
 
-const $nodeFor = (lines: string[], at: number, found: Found, reading: Reading): ElementNode => {
-  const { kind, words, end, language } = found;
-  const { formats } = reading;
-  if (kind === "paragraph") return $appendWords($createParagraphNode(), words, reading);
-  if (kind === "quote") {
-    const quote = $createQuoteContainerNode();
-    $appendBlocks(
-      quote,
-      $blocksIn(found.lines ?? [], reading).map(({ node }) => node)
-    );
-    return quote;
-  }
-  if (kind === "table") {
-    const rows = (found.rows ?? []).map((row) =>
-      row.map((cell) => $appendWords($createParagraphNode(), cell, reading))
-    );
-    return $createTable(rows, found.aligns);
-  }
-  if (kind === "code") {
-    const code = $createCodeNode(language || undefined);
-    $append(code, words);
-    return code;
-  }
-  const listed = kind === "bullet" || kind === "number";
-  if (kind !== "literal" && formats.has(listed ? "list" : "heading")) {
-    return listed
-      ? $listNode(found, reading)
-      : $appendWords($createHeadingNode(kind), words, reading);
-  }
-  const node = formats.has("codeBlock") ? $createSourceNode() : $createParagraphNode();
-  $append(node, lines.slice(at, end).join("\n"));
-  return node;
-};
-
-/** The blocks `lines` hold, each as a node with where it is from. */
-const $blocksIn = (lines: string[], reading: Reading) => {
-  const blocks: { node: ElementNode; at: number; end: number }[] = [];
-  for (let at = 0; at < lines.length; ) {
-    if (blank(lines[at])) {
-      at += 1;
-      continue;
-    }
-    const found = findBlock(lines, at, reading);
-    blocks.push({ node: $nodeFor(lines, at, found, reading), at, end: found.end });
-    at = found.end;
-  }
-  return blocks;
+  // Each line but the last is followed by what ends it.
+  const lines = markdown.split(/(\r\n?|\n)/);
+  return parse(text, formats).children.map((node) => {
+    const { start, end } = node.position ?? { start: { line: 1 }, end: { line: 1 } };
+    return {
+      node: $block(node),
+      source: lines.slice((start.line - 1) * 2, end.line * 2 - 1).join(""),
+    };
+  });
 };
 
 /** Put `nodes` at the end of `parent`, which always holds something. */
@@ -534,19 +407,6 @@ export const $appendBlocks = (parent: ElementNode, nodes: readonly ElementNode[]
     parent.append(node);
   }
   if (!nodes.length) parent.append($createParagraphNode());
-};
-
-/** `markdown`'s lines, each but the last followed by what ends it. */
-const withEnds = (markdown: string) => markdown.split(/(\r\n?|[\n\v\f])/);
-const linesIn = (markdown: string) => withEnds(markdown).filter((_, at) => at % 2 === 0);
-
-/** The blocks `markdown` holds, each as a node with the Markdown it is from. */
-export const $readMarkdown = (markdown: string, reading: Reading) => {
-  const parts = withEnds(markdown);
-  return $blocksIn(linesIn(markdown), reading).map(({ node, at, end }) => ({
-    node,
-    source: parts.slice(at * 2, end * 2 - 1).join(""),
-  }));
 };
 
 // Writing.
@@ -762,8 +622,8 @@ const $writeBlocks = (reading: Reading): Written[] => {
 /** Whether what follows `source` would be read as more of it: code that isn't
  *  closed, say. */
 const runsOn = (source: string, reading: Reading) => {
-  const lines = linesIn(source);
-  return findBlock([...lines, "", "a"], 0, reading).end > lines.length;
+  const [first] = parse(`${source}\n\na`, reading.formats).children;
+  return (first?.position?.end.offset ?? 0) > source.length;
 };
 
 /** How the Markdown view shows Markdown, and what is said of what it shows: a
@@ -818,7 +678,7 @@ export class RichTextDocument {
   $showAgain() {
     const source = $markdownNode();
     if (!source || source.getTextContent() !== this.shown) return;
-    const next = linesIn(this.as.show(this.markdown)).join("\n");
+    const next = withLf(this.as.show(this.markdown));
     if (next === this.shown) return;
     this.shown = next;
     $replaceInSource(source, 0, source.getTextContentSize(), next);
@@ -828,7 +688,7 @@ export class RichTextDocument {
   $show(markdown: string) {
     if (this.raw) {
       this.markdown = markdown;
-      this.shown = linesIn(this.as.show(markdown)).join("\n");
+      this.shown = withLf(this.as.show(markdown));
       const source = $createMarkdownNode();
       $append(source, this.shown);
       $getRoot().clear().append(source);

@@ -18,8 +18,7 @@ const between = (line: string) =>
     .replace(/(?<!\\)\|$/, "");
 
 /** The cells of a line that may leave its outer pipes out. */
-export const rowCells = (line: string): string[] =>
-  cellsIn(between(line)).map((cell) => cell.trim());
+const rowCells = (line: string): string[] => cellsIn(between(line)).map((cell) => cell.trim());
 
 /** Each column's alignment in the line under a table's header: `:---:` is
  *  centered and `---:` right. */
