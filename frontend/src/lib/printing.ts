@@ -18,6 +18,9 @@ import Desktop from "@/plugins/desktop";
 
 const onPhone = () => ["android", "ios"].includes(Capacitor.getPlatform());
 
+/** Whether a PDF or a picture prints here: not in a phone app from before the plug-in. */
+export const canPrint = () => !onPhone() || Capacitor.isPluginAvailable("Printer");
+
 /** Whether anything but a PDF or a picture prints here. */
 export const canPrintPages = () => !onPhone();
 

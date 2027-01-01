@@ -49,6 +49,7 @@ vi.mock("@/hooks/useFiles", () => ({
 }));
 
 const printed = vi.hoisted(() => ({
+  canPrint: vi.fn(() => true),
   canPrintPages: vi.fn(() => true),
   printElement: vi.fn(async () => {}),
   printMessage: vi.fn(async () => {}),
@@ -316,6 +317,7 @@ describe("UploadedFileViewer emails", () => {
 describe("UploadedFileViewer print", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    printed.canPrint.mockReturnValue(true);
     printed.canPrintPages.mockReturnValue(true);
   });
 
@@ -451,8 +453,12 @@ describe("UploadedFileViewer print", () => {
     fetched.mockRestore();
   });
 
-  it("offers nothing for a file the page can't draw", () => {
-    showing(FileType.zip, "application/zip", "all.zip");
+  it("offers nothing for a file the page can't draw, or where nothing prints", () => {
+    const { unmount } = showing(FileType.zip, "application/zip", "all.zip");
+    expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
+    unmount();
+    printed.canPrint.mockReturnValue(false);
+    showing(FileType.pdf, "application/pdf", "doc.pdf");
     expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
   });
 

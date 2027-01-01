@@ -96,7 +96,7 @@ On any file with **Print**, ++ctrl+p++ (++cmd+p++ on a Mac) does the same thing.
 
 The desktop app opens documents and PDFs in a preview window first. Look through the pages, then select the printer button at the top, or press ++ctrl+p++ (++cmd+p++ on a Mac) again, to pick a printer. The print window starts on your printer's usual paper, so if your document is on another size or on its side, choose that there too.
 
-The phone apps print documents, whiteboards, PDFs and pictures through your phone's own print window. For a text file, email or web page, open the file in your phone's browser instead. To print a spreadsheet, export it as **Excel (XLSX)** and print it from there.
+The phone apps print documents, whiteboards, PDFs and pictures through your phone's own print window. For a text or Markdown file, an email or a web page, open the file in your phone's browser instead. To print a spreadsheet, export it as **Excel (XLSX)** and print it from there.
 
 ## Keep earlier versions of an upload
 

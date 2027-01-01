@@ -10,6 +10,7 @@ import { renderWithProviders } from "@/__tests__/helpers/render";
 import { FileType, type ToolCan } from "@/api/generated/initiativeAPI.schemas";
 
 const printed = vi.hoisted(() => ({
+  canPrint: vi.fn(() => true),
   printPdf: vi.fn(async (_pdf: Blob, _title: string) => {}),
   printPicture: vi.fn(async (_picture: Blob, _title: string) => {}),
 }));
@@ -41,6 +42,7 @@ const Page = ({
 describe("printing a file the editor keeps", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    printed.canPrint.mockReturnValue(true);
   });
 
   it("prints a document's PDF, and downloads nothing", async () => {
@@ -136,13 +138,17 @@ describe("printing a file the editor keeps", () => {
     await waitFor(() => expect(printed.printPicture).toHaveBeenCalledTimes(1));
   });
 
-  it("is only for whoever may export the file", () => {
+  it("is only for whoever may export the file, where printing works", () => {
     const { unmount } = renderWithProviders(
       <Page type={FileType.lexical} can={{ ...ownerCan(), export: false }} />
     );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     unmount();
-    renderWithProviders(<Page type={FileType.sheet} />);
+    const sheet = renderWithProviders(<Page type={FileType.sheet} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    sheet.unmount();
+    printed.canPrint.mockReturnValue(false);
+    renderWithProviders(<Page type={FileType.lexical} />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
