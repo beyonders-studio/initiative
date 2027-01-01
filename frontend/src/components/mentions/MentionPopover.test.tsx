@@ -82,17 +82,31 @@ describe("the mention picker", () => {
     expect(onSelect).toHaveBeenCalledWith({ user: false, suggestion: items[0] });
   });
 
-  it("is out of the way of a sentence after a name nobody has", () => {
-    renderWithProviders(
+  it("leaves the keys to a sentence after a name nobody has, until it is back", () => {
+    const onClose = vi.fn();
+    const onAway = vi.fn();
+    const popover = (text: string) => (
       <MentionPopover
-        active={activeMention("ask @Mary whether", true) as ActiveMention}
+        active={activeMention(text, true) as ActiveMention}
         initiativeId={initiative.id}
         onSelect={vi.fn()}
-        onClose={vi.fn()}
+        onClose={onClose}
+        onAway={onAway}
       />
     );
+    const { rerender } = renderWithProviders(popover("ask @Mary whether"));
 
     expect(screen.queryByRole("status")).toBeNull();
-    expect(fireEvent.keyDown(document, { key: "Enter" })).toBe(true);
+    expect(onAway).toHaveBeenLastCalledWith(true);
+    for (const key of ["Enter", "Tab", "Escape"]) {
+      expect(fireEvent.keyDown(document, { key })).toBe(true);
+    }
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(popover("ask @Mary"));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(onAway).toHaveBeenLastCalledWith(false);
+    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
