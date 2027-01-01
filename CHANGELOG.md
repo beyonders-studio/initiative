@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Export your community's audit log.** Superadmins pick a start, an end and CSV or JSON Lines under **Community Settings** › **Data**, and get an email with a link when the file is ready. **Server operators:** it needs [a second container](https://docs.initiativepm.app/en/running-a-server/audit-log-export/) that reads your log store, and is off until you set `AUDIT_EXPORT_ENABLED`.
 
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
-- **Print a file.** **Print**, or **Ctrl+P** (**Cmd+P** on a Mac), prints an open document, whiteboard, PDF, picture, text file, email or web page without the page around it. The desktop app previews documents and PDFs first.
+- **Print a file.** **Print**, or **Ctrl+P** (**Cmd+P** on a Mac), prints an open document, whiteboard, PDF, picture, text file, email or web page without the page around it. The desktop app previews documents and PDFs first, and the phone apps print everything but text files, emails and web pages.
 
   ![A picture opened in Files, with Print between Open in new tab and Download above it](docs/images/releases/print-file.webp)
 - **Advanced invites.** **Advanced invite**, beside **Generate invite**, takes you through who an invite is for, the initiatives they join with a role in each, and its limits. Paste in email addresses and each gets its own link, which works only for an account with that address.

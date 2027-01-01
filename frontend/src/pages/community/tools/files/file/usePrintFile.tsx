@@ -8,7 +8,7 @@ import { type ExportableItem, useWidgetPictures } from "@/components/exports/Ite
 import { loadWhiteboardSceneFromContent } from "@/components/tools/files/whiteboardSceneCache";
 import { usePrintShortcut } from "@/hooks/usePrintShortcut";
 import { toast } from "@/lib/mascotToast";
-import { canPrint, printPdf, printPicture } from "@/lib/printing";
+import { printPdf, printPicture } from "@/lib/printing";
 import { toolExportEndpoint } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
@@ -80,8 +80,7 @@ export function usePrintFile(
   };
 
   const isDocument = file?.file_type === FileType.lexical;
-  const printable =
-    file?.can.export && canPrint() && (isDocument || file.file_type === FileType.excalidraw);
+  const printable = file?.can.export && (isDocument || file.file_type === FileType.excalidraw);
   const busy = exporting || preparing;
   const print = () => {
     if (!busy) void (isDocument ? printDocument() : printWhiteboard());

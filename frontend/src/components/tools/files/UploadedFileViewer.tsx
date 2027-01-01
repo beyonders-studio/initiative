@@ -30,7 +30,7 @@ import { usePrintShortcut } from "@/hooks/usePrintShortcut";
 import { toast } from "@/lib/mascotToast";
 import { PDF_OPTIONS } from "@/lib/pdfjs";
 import {
-  canPrint,
+  canPrintPages,
   printElement,
   printMessage,
   printPdf,
@@ -309,9 +309,10 @@ export const UploadedFileViewer = ({
   // What Print does with the version shown, drawn in the same order as below:
   // nothing for a file the page can't draw, or hasn't yet.
   const printShown = ((): (() => Promise<void>) | null => {
-    if (!inlineUrl || !canPrint()) return null;
+    if (!inlineUrl) return null;
     const name = displayFilename || t("viewer.file");
     if (isPdf) return pdfError ? null : () => printPdf(inlineUrl, name);
+    if (!isImage && !canPrintPages()) return null;
     if (previewed) {
       return preview
         ? () =>

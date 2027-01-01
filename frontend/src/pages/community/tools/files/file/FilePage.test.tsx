@@ -30,7 +30,7 @@ vi.mock("@/lib/mascotToast", () => ({
 }));
 
 const printPdf = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("@/lib/printing", () => ({ canPrint: () => true, printPdf, printPicture: vi.fn() }));
+vi.mock("@/lib/printing", () => ({ printPdf, printPicture: vi.fn() }));
 
 vi.mock("@/hooks/useNetworkStatus", () => ({
   useNetworkStatus: () => ({ isOnline: network.online }),

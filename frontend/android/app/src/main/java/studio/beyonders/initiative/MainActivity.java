@@ -5,6 +5,7 @@ import android.view.View;
 import android.webkit.CookieManager;
 import androidx.core.view.ViewCompat;
 import com.getcapacitor.BridgeActivity;
+import java.io.File;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -34,5 +35,21 @@ public class MainActivity extends BridgeActivity {
 
         // Create notification channels for push notifications
         NotificationChannelManager.createNotificationChannels(this);
+
+        // A fresh start, so nothing is still being printed.
+        if (savedInstanceState == null) {
+            clearPrintedFiles();
+        }
+    }
+
+    /** The printer plugin writes each PDF it prints to the cache and leaves it there. */
+    private void clearPrintedFiles() {
+        File[] printed = getCacheDir().listFiles((dir, name) -> name.startsWith("print_temp"));
+        if (printed == null) {
+            return;
+        }
+        for (File file : printed) {
+            file.delete();
+        }
     }
 }

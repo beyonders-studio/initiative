@@ -245,6 +245,9 @@ importers:
       '@capawesome/capacitor-passkeys':
         specifier: ^9.0.0
         version: 9.0.0(@capacitor/core@9.2.1)
+      '@capgo/capacitor-printer':
+        specifier: 9.0.2
+        version: 9.0.2(@capacitor/core@9.2.1)
       '@capgo/capacitor-share-target':
         specifier: ^9.0.0
         version: 9.0.0(@capacitor/core@9.2.1)
@@ -1046,6 +1049,11 @@ packages:
     resolution: {integrity: sha512-43PDHBMfSMF81nNaeY9xAp/cqrvMOhRg2Y9bxgf1jH6YnmD7r4S4dGeOUECu7H4q3VqqXfGk6aCYVqqKxHSbCg==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
+
+  '@capgo/capacitor-printer@9.0.2':
+    resolution: {integrity: sha512-q1fWA8j9e8D0CTYlUTjkMtj2JZ7768g5IS9n0UPFxSTa6CSd8D5eBudn9sZwiN1W+c6ct8LU1lmlpNoJxitWRA==}
+    peerDependencies:
+      '@capacitor/core': ^9.0.0
 
   '@capgo/capacitor-share-target@9.0.0':
     resolution: {integrity: sha512-7m4Gyc1KkOMBiTPxumXnOvFtTtg0R8zwhUIgTEtAJfnTCu9BzRKCx9cYoJdTcFedIDr1J16php88sWPax3bLBA==}
@@ -6612,6 +6620,10 @@ snapshots:
       '@capacitor/core': 9.2.1
 
   '@capawesome/capacitor-passkeys@9.0.0(@capacitor/core@9.2.1)':
+    dependencies:
+      '@capacitor/core': 9.2.1
+
+  '@capgo/capacitor-printer@9.0.2(@capacitor/core@9.2.1)':
     dependencies:
       '@capacitor/core': 9.2.1
 
