@@ -191,6 +191,7 @@ const lettersOf = (markdown: string) =>
 
 it("ends a quote at a block after it, and not at a line that runs on", () => {
   expect(read("> a\nb\n> c\n# d")).toEqual(["> a\nb\n> c", ["h1", "d"]]);
+  expect(read("> a\n<em>b</em>\n<div>c</div>")).toEqual(["> a\n<em>b</em>", "<div>c</div>"]);
 });
 
 describe("Markdown as it is written", () => {
@@ -295,6 +296,10 @@ describe("Markdown through the editor", () => {
     expect(edited("```\r\na\r\n\r\nb\r\n```\r\n\r\nc", addToLast)).toBe(
       "```\r\na\r\n\r\nb\r\n```\n\nchanged"
     );
+    // A line's HTML is more of the quote or the paragraph before it.
+    for (const before of ["> a\n<em>b</em>", "a\n<em>b</em>", "> a\n\n<div>\nb\n</div>"]) {
+      expect(edited(`${before}\n\nc`, addToLast)).toBe(`${before}\n\nchanged`);
+    }
     // Code left open would take in what comes after it.
     const more = () => void $getRoot().append($append($createParagraphNode(), [{ text: "b" }]));
     expect(edited("| a |\n|---|", more)).toBe("| a |\n|---|\n\nb");

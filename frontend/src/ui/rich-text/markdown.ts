@@ -184,6 +184,9 @@ const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const QUOTE = /^ {0,3}>/;
 const HTML = new RegExp(`^ {0,3}<(?!${SCHEME}|[^<>\\s]+@)[a-zA-Z/!?]`);
+/** The HTML that ends a paragraph: a block's. Any other, as `<em>`, runs on in it. */
+const HTML_BLOCK =
+  /^ {0,3}<(?:[!?]|\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?=[\s/>]|$))/i;
 const ITEM = /^( {0,3})([-+*]|(\d{1,9})([.)]))(?:([ \t]+)(.*))?$/;
 const COLUMNS = /^ {0,3}(?=.*[|:])\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
@@ -195,7 +198,7 @@ const interrupts = (line: string) => {
   if (indented(line)) return false;
   const item = ITEM.exec(line);
   return (
-    [HEADING, RULE, FENCE, QUOTE, HTML].some((each) => each.test(line)) ||
+    [HEADING, RULE, FENCE, QUOTE, HTML_BLOCK].some((each) => each.test(line)) ||
     (item !== null && Boolean(item[6]?.trim()) && (!item[3] || Number(item[3]) === 1))
   );
 };
