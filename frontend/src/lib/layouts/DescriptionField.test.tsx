@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { type ComponentProps, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { chooseFile } from "@/__tests__/helpers/chooseFile";
 import { renderPage } from "@/__tests__/helpers/render";
 import { pressRich, typeRich } from "@/__tests__/helpers/richText";
 import type { FieldSaveKind } from "@/hooks/useFieldSave";
@@ -131,8 +132,8 @@ describe("a description", () => {
     draw("one");
     await user.click(await editButton());
     await typeRich(await box(), " two");
-    await user.upload(
-      document.querySelector('input[type="file"]') as HTMLInputElement,
+    await chooseFile(
+      () => user.click(screen.getByRole("button", { name: "Image" })),
       new File(["x"], "shot.png", { type: "image/png" })
     );
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();

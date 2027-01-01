@@ -41,7 +41,7 @@ Markdown works as you type too: `**` around a word makes it bold, and `- ` start
 A screenshot says it faster than three paragraphs.
 
 - Paste a picture into the box, or drag one onto it.
-- Or select **Image** and choose **Upload a picture**, or **From Files** for one somebody already uploaded. On the phone app, **Image** offers **Take a photo** and **Choose from library**.
+- Or select **Image** and choose **My computer**, or **From Files** for one somebody already uploaded. On the phone app, **Image** offers **Take a photo** and **Photo library**.
 
 Take the picture back out of your comment before posting and it's gone from storage too.
 
