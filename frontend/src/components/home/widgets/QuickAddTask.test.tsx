@@ -118,7 +118,7 @@ describe("QuickAddTask", () => {
     renderBox(true);
     const box = screen.getByRole("textbox");
     await userEvent.type(box, "Water the plants @sa");
-    await userEvent.click(await screen.findByRole("button", { name: /Sam Vimes/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Sam Vimes/ }));
     expect(box).toHaveValue("Water the plants @sam ");
     expect(asked).toContain("3:5");
 

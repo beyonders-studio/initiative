@@ -6,10 +6,12 @@ import {
   type LexicalCommand,
 } from "lexical";
 
-import { $createStatusNode, StatusNode } from "@/ui/editor/nodes/status-node";
+import { $createStatusNode, type StatusColor, StatusNode } from "@/ui/editor/nodes/status-node";
 
-/** Insert an empty status at the caret; it opens to be written at once. */
-export const INSERT_STATUS_COMMAND: LexicalCommand<void> = createCommand("INSERT_STATUS_COMMAND");
+/** Insert a status at the caret. One with no word opens to be written at once. */
+export const INSERT_STATUS_COMMAND: LexicalCommand<
+  { text: string; color: StatusColor } | undefined
+> = createCommand("INSERT_STATUS_COMMAND");
 
 export const StatusExtension = defineExtension({
   name: "@initiative/status",
@@ -17,8 +19,8 @@ export const StatusExtension = defineExtension({
   register: (editor) =>
     editor.registerCommand(
       INSERT_STATUS_COMMAND,
-      () => {
-        $insertNodes([$createStatusNode()]);
+      (status) => {
+        $insertNodes([$createStatusNode(status?.text, status?.color)]);
         return true;
       },
       COMMAND_PRIORITY_EDITOR

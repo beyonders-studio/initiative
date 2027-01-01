@@ -1,5 +1,5 @@
-import { Sparkles } from "lucide-react";
-import { type RefObject, useContext, useRef, useState } from "react";
+import { Pencil, Sparkles } from "lucide-react";
+import { type MouseEvent, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MentionComposer } from "@/components/markdown/MentionComposer";
@@ -31,17 +31,19 @@ const readDescriptionDraft = (key: string): DescriptionDraft | null => {
   }
 };
 
-/** The preview of a description being edited reads the way the saved one will. */
-const renderDescription = (draft: string, onChange?: (draft: string) => void) => (
-  <TaskDescription content={draft} onChange={onChange} />
-);
+/** Whether a press on text being read is one on the text itself, to write in
+ *  it, and not on what does something of its own or to copy from it. */
+const isOnText = (event: MouseEvent<HTMLElement>) =>
+  !(event.target as Element).closest("a, button, input, img, summary") &&
+  document.getSelection()?.isCollapsed !== false;
 
 /**
- * An item's description, in a composer that opens on its preview, saved only
- * with Save (or Ctrl/Cmd+Enter). What is typed is a draft, kept on the device
- * until it is saved or discarded. The save names the description it was
- * written over, and one written over a description that has since changed is
- * refused, so the reader sees the other version and chooses.
+ * An item's description: read until it is pressed or Edit is, then written in
+ * where it stands. Reading it, its links go where they go and its boxes tick.
+ * It is saved only with Save (or Ctrl/Cmd+Enter). What is typed is a draft,
+ * kept on the device until it is saved or discarded. The save names the
+ * description it was written over, and one written over a description that has
+ * since changed is refused, so the reader sees the other version and chooses.
  */
 export const DescriptionField = <I, P>({
   field = "description",
@@ -99,7 +101,10 @@ export const DescriptionField = <I, P>({
       options.onSaved?.(edit);
       const now = latest.current;
       const saved = ((edit.shows as Record<string, unknown>)[field] as string | null) ?? null;
-      if (now) setDraft(now.text === (saved ?? "") ? null : { ...now, base: saved });
+      if (!now) return;
+      const done = now.text === (saved ?? "");
+      if (done) read();
+      setDraft(done ? null : { ...now, base: saved });
     },
   });
   // Each account on each server keeps its own drafts on a shared device.
@@ -137,19 +142,46 @@ export const DescriptionField = <I, P>({
   // A reader who can no longer edit keeps the draft on the device, but sees
   // the saved description and nothing that would write.
   const open = readOnly || preview || adding ? null : draft;
+  const text = open?.text ?? current;
+  // An empty one is written in straight away, and one begun there stays so.
+  const [writing, setWriting] = useState(false);
+  const reading = Boolean(text.trim()) && !writing;
+  // Writing with nothing changed yet, in one there is something to go back to.
+  const leavable = !reading && !adding && Boolean(text.trim());
+  const [uploading, setUploading] = useState(false);
+  const tooLong = maxLength !== undefined && text.length > maxLength;
+  const box = useRef<HTMLDivElement>(null);
+  const edit = useRef<HTMLButtonElement>(null);
+  // Focus that was in the text goes to Edit when the text is read again.
+  const returning = useRef(false);
+  useEffect(() => {
+    if (!returning.current) return;
+    returning.current = false;
+    if (reading) edit.current?.focus();
+  });
+  const read = () => {
+    returning.current = Boolean(box.current?.contains(document.activeElement));
+    setWriting(false);
+  };
   const conflict = open !== null && getHttpStatus(save.error) === 409;
   const dirty = open !== null && open.text !== (open.base ?? "");
   const blocker = host.useBlocker(() => dirty && !leaving.current);
 
+  const change = (next: string) =>
+    adding ? write(next) : setDraft({ text: next, base: open ? open.base : value });
   const submit = (base: string | null) => {
-    if (!open) return;
+    if (!open || uploading || tooLong) return;
     const description = open.text || null;
     void save.save({
       patch: { [field]: description, [`${field}_base`]: base } as P,
       shows: { [field]: description } as Partial<I>,
     });
   };
-  const cancel = () => (dirty ? setDiscarding(true) : setDraft(null));
+  const stop = () => {
+    read();
+    setDraft(null);
+  };
+  const cancel = () => (dirty ? setDiscarding(true) : stop());
   const startFrom = async () => {
     if (!suggest) return;
     setSuggesting(true);
@@ -188,47 +220,44 @@ export const DescriptionField = <I, P>({
           ) : null}
         </>
       ) : (
-        <div className="space-y-2">
-          <MentionComposer
-            id={htmlId}
-            value={open?.text ?? current}
-            onChange={(text) =>
-              adding ? write(text) : setDraft({ text, base: open ? open.base : value })
-            }
-            initiativeId={initiativeId ?? 0}
-            subject={subject}
-            renderPreview={renderDescription}
-            onUploadImage={uploadImage}
-            defaultMode="preview"
-            placeholder={placeholder}
-            maxLength={maxLength}
-            onKeyDown={(event) => {
-              if (!open) return;
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                submit(open.base);
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                cancel();
-              }
-            }}
-            actions={
-              suggest ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-2 text-xs"
-                  onClick={() => void startFrom()}
-                  pending={suggesting}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  {suggest.label}
-                </Button>
-              ) : null
-            }
-          />
-          {open === null ? null : conflict ? (
+        <div ref={box} className="space-y-2">
+          {reading ? (
+            // Pressing the text is a short way to Edit, which is beside it.
+            // biome-ignore lint/a11y/noStaticElementInteractions: as above
+            // biome-ignore lint/a11y/useKeyWithClickEvents: as above
+            <div
+              className="cursor-text overflow-x-auto rounded-md border border-input px-3 py-2 shadow-sm"
+              onClick={(event) => isOnText(event) && setWriting(true)}
+            >
+              <TaskDescription content={text} onChange={change} />
+            </div>
+          ) : (
+            <MentionComposer
+              id={htmlId}
+              value={text}
+              onChange={(next) => {
+                setWriting(true);
+                change(next);
+              }}
+              initiativeId={initiativeId ?? 0}
+              subject={subject}
+              onUploadImage={uploadImage}
+              onUploading={setUploading}
+              autoFocus={writing}
+              placeholder={placeholder}
+              maxLength={maxLength}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && open) {
+                  event.preventDefault();
+                  submit(open.base);
+                } else if (event.key === "Escape" && (open || leavable)) {
+                  event.preventDefault();
+                  cancel();
+                }
+              }}
+            />
+          )}
+          {open !== null && conflict ? (
             <div
               role="alert"
               className="space-y-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2"
@@ -256,18 +285,36 @@ export const DescriptionField = <I, P>({
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                disabled={save.state === "saving"}
-                onClick={() => submit(open.base)}
-              >
-                {t("save")}
-              </Button>
-              <Button type="button" size="sm" variant="outline" onClick={cancel}>
-                {t("cancel")}
-              </Button>
-              {suggested !== null && open.text === suggested.text ? (
+              {open !== null && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={save.state === "saving" || uploading || tooLong}
+                  onClick={() => submit(open.base)}
+                >
+                  {t("save")}
+                </Button>
+              )}
+              {open !== null || leavable ? (
+                <Button type="button" size="sm" variant="outline" onClick={cancel}>
+                  {t("cancel")}
+                </Button>
+              ) : null}
+              {reading && (
+                <Button
+                  ref={edit}
+                  id={htmlId}
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label={t("descriptionField.edit", { label })}
+                  onClick={() => setWriting(true)}
+                >
+                  <Pencil aria-hidden />
+                  {t("edit")}
+                </Button>
+              )}
+              {open !== null && suggested !== null && open.text === suggested.text ? (
                 <Button
                   type="button"
                   size="sm"
@@ -280,6 +327,18 @@ export const DescriptionField = <I, P>({
                   {t("descriptionField.undoSuggestion")}
                 </Button>
               ) : null}
+              {suggest && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void startFrom()}
+                  pending={suggesting}
+                >
+                  <Sparkles aria-hidden />
+                  {suggest.label}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -292,7 +351,7 @@ export const DescriptionField = <I, P>({
         cancelLabel={t("fieldSave.keepEditing")}
         onConfirm={() => {
           setDiscarding(false);
-          setDraft(null);
+          stop();
         }}
         destructive
       />

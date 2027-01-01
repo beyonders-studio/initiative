@@ -104,12 +104,18 @@ export type ActiveMention = MentionQuery & {
   user: boolean;
   /** Typed with `[[`, which offers to make what it cannot find. */
   canCreate: boolean;
+  /** Typed with `![[`: the thing in full, where the text can hold one. */
+  embed?: boolean;
 };
 
 //: `@word`, or `#word`, or `#type:word` (a tool plug-in's type with its `.` and
 //: uid) — anchored to the end of what has been typed, and only at a word
 //: boundary so an email address is not a mention.
 const USER_PATTERN = /(^|[\s([{])@([^\s@#]*)$/;
+//: The same with the spaces of a name in it: `@Mary Jane`. A few words, as what
+//: follows a name left as typed is not more of it, nor is what follows one
+//: written out, `@[Mary Jane](4) [[Roadmap`.
+const NAME_PATTERN = /(^|[\s([{])@((?:[^\s@#[\]]+(?: [^\s@#[\]]+){0,3} ?)?)$/;
 const ENTITY_PATTERN = /(^|[\s([{])#([\w-]*(?:\.[a-z0-9]*)?)(?::([^\s#]*))?$/;
 //: `[[name` — open brackets, then whatever is being named. Closing them is
 //: not required: the picker commits, the way it does for `@` and `#`.
@@ -121,15 +127,18 @@ const LINK_PATTERN = /\[\[([^\]\n]*)$/;
  * `#ven` is ambiguous — it could be a type word half-typed, or a search for
  * "ven" across everything — so it is treated as both: the search runs over
  * every type, and typing `:` is what commits to narrowing.
+ *
+ * `spaces` lets a person's name have them, where one already written can't be
+ * taken for one being typed.
  */
-export const activeMention = (text: string): ActiveMention | null => {
-  const user = USER_PATTERN.exec(text);
+export const activeMention = (text: string, spaces = false): ActiveMention | null => {
+  const user = (spaces ? NAME_PATTERN : USER_PATTERN).exec(text);
   if (user) {
     return {
       user: true,
       canCreate: false,
       types: null,
-      query: user[2],
+      query: user[2].trimEnd(),
       length: user[2].length + 1,
     };
   }

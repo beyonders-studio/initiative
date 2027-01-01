@@ -218,10 +218,6 @@
   },
   "references": {
     "gone": "Deleted",
-    "noMatches": "Nothing in this initiative matches “{{query}}”.",
-    "scopeHint": "Only this document’s initiative can be named here.",
-    "searchOrCreate": "Type to search, or make what is not there yet",
-    "searching": "Searching…",
     "unavailable": "This is no longer available to you"
   },
   "smartChips": {
@@ -745,5 +741,17 @@
     "locked": "This is locked. Unlock it to change it.",
     "unlock": "Unlock"
   },
-  "cropPicture": "Crop"
+  "cropPicture": "Crop",
+  "richText": {
+    "linkAddress": "Link address",
+    "badAddress": "Enter a web address or an email address.",
+    "addLink": "Add link",
+    "saveLink": "Save link",
+    "removeLink": "Remove link",
+    "code": "Inline code",
+    "editMarkdown": "Edit as Markdown",
+    "uploadingPicture": "Uploading {{name}}…",
+    "tooLong_one": "{{count}} character too many.",
+    "tooLong_other": "{{count}} characters too many."
+  }
 }

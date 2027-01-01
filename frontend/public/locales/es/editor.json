@@ -218,10 +218,6 @@
   },
   "references": {
     "gone": "Eliminado",
-    "noMatches": "Nada en esta iniciativa coincide con «{{query}}».",
-    "scopeHint": "Aquí solo se puede nombrar la iniciativa de este documento.",
-    "searchOrCreate": "Escribe para buscar, o crea lo que aún no existe",
-    "searching": "Buscando…",
     "unavailable": "Esto ya no está disponible para ti"
   },
   "smartChips": {
@@ -745,5 +741,17 @@
     "locked": "Está bloqueado. Desbloquéalo para cambiarlo.",
     "unlock": "Desbloquear"
   },
-  "cropPicture": "Recortar"
+  "cropPicture": "Recortar",
+  "richText": {
+    "linkAddress": "Dirección del enlace",
+    "badAddress": "Escribe una dirección web o un correo electrónico.",
+    "addLink": "Añadir enlace",
+    "saveLink": "Guardar enlace",
+    "removeLink": "Quitar enlace",
+    "code": "Código en línea",
+    "editMarkdown": "Editar como Markdown",
+    "uploadingPicture": "Subiendo {{name}}…",
+    "tooLong_one": "Sobra {{count}} carácter.",
+    "tooLong_other": "Sobran {{count}} caracteres."
+  }
 }

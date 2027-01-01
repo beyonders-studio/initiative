@@ -70,6 +70,15 @@ describe("the mention being typed", () => {
     expect(activeMention("mail me at sam@example")).toBeNull();
   });
 
+  it("takes a person's whole name where spaces are let in, but not a sentence", () => {
+    expect(activeMention("ask @Mary Jane")).toBeNull();
+    expect(activeMention("ask @Mary Jane", true)).toMatchObject({ query: "Mary Jane", length: 10 });
+    expect(activeMention("ask @Mary ", true)).toMatchObject({ query: "Mary", length: 6 });
+    expect(activeMention("ask @ Mary", true)).toBeNull();
+    expect(activeMention("ask @Mary whether it will rain", true)).toBeNull();
+    expect(activeMention("ask @[Mary](4) [[Road", true)).toMatchObject({ query: "Road" });
+  });
+
   it("covers the trigger, so replacing it leaves no stray # behind", () => {
     const active = activeMention("see #task:ven");
     expect("see #task:ven".slice(0, "see #task:ven".length - (active?.length ?? 0))).toBe("see ");

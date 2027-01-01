@@ -20,13 +20,16 @@
   "platformAuthor": "Plataforma",
   "empty": "Aún no hay comentarios. Sé el primero en contribuir.",
   "formattingSyntax": "Formato",
-  "insertEntityMention": "Enlazar cualquier cosa de esta iniciativa",
-  "insertUserMention": "Mencionar a un miembro",
+  "insertEntityMention": "Enlazar un elemento",
+  "insertFromInitiative": "Añadir desde Initiative",
+  "insertSmartLink": "Enlace inteligente",
+  "insertUserMention": "Mencionar a alguien",
   "loadOlder": "Cargar comentarios anteriores",
   "loading": "Cargando comentarios...",
   "markdownHint": "Se admite Markdown: **negrita**, *cursiva*, `código`, listas y enlaces.",
   "mentionAnything": "enlazar cualquier cosa de esta iniciativa",
   "mentionNarrow": "añade un tipo para acotar, como #task:",
+  "mentionPicker": "Selector de menciones",
   "mentionSyntax": "Sintaxis de menciones",
   "mentionUser": "mencionar a un miembro",
   "noMatches": "Nada con ese nombre",
@@ -44,5 +47,11 @@
     "legal": "Retirado por motivos legales",
     "byAuthor": "Eliminado por su autor"
   },
-  "locked": "Un moderador bloqueó los comentarios aquí."
+  "locked": "Un moderador bloqueó los comentarios aquí.",
+  "references": {
+    "noMatches": "Nada en esta iniciativa coincide con «{{query}}».",
+    "scopeHint": "Aquí solo se puede nombrar lo que está en esta iniciativa.",
+    "searchOrCreate": "Escribe para buscar, o crea lo que aún no existe",
+    "searching": "Buscando…"
+  }
 }

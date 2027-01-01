@@ -15,7 +15,6 @@ import { PAGE_LIMITS } from "@/ui/editor/extensions/page-setup-extension";
 import {
   $borderCells,
   $getCellStyle,
-  $selectedCells,
   $setCellStyle,
   previewCellStyle,
   previewTableFormat,
@@ -23,7 +22,6 @@ import {
 import {
   $columnWidths,
   $getAutoFit,
-  $selectedTable,
   $setAutoFit,
   $setColumnWidth,
   AUTO_FITS,
@@ -46,6 +44,7 @@ import {
   RibbonRows,
 } from "@/ui/ribbon";
 import { RibbonIcon, type RibbonIconName } from "@/ui/ribbon-icons";
+import { $selectedCells, $selectedTable } from "@/ui/table-editing";
 import { TableStyleGallery, TableSwitches } from "@/ui/table-style-controls";
 
 /** The table's commands by id. One that cannot be used where the selection

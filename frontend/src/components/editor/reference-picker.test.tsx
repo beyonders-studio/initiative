@@ -1,4 +1,5 @@
 import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { $createParagraphNode, $createTextNode, $getRoot, type LexicalEditor } from "lexical";
 import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -39,13 +40,14 @@ const drawnEditor = () =>
     return (root as Editable).__lexicalEditor;
   });
 
-function Harness({ subject }: { subject?: string }) {
-  return <Editor showToolbar={false} initiativeId={7} subject={subject} supportsEntityMentions />;
+function Harness({ subject, toolbar = false }: { subject?: string; toolbar?: boolean }) {
+  return <Editor showToolbar={toolbar} initiativeId={7} subject={subject} supportsEntityMentions />;
 }
 
 /** Type into the document the way a person would, via the editor's own API —
  *  `userEvent` cannot drive a Lexical contenteditable under jsdom. */
 function type(text: string) {
+  act(() => editor.getRootElement()?.focus());
   act(() =>
     editor.update(
       () => {
@@ -75,7 +77,7 @@ describe("probe: # in a document", () => {
         timeout: 4000,
       }
     );
-    expect(screen.getByText(/Only this document.s initiative/)).toBeInTheDocument();
+    expect(screen.getByText(/Only things in this initiative/)).toBeInTheDocument();
   });
 
   it("does not answer for words it has not searched for yet", async () => {
@@ -136,5 +138,24 @@ describe("a page does not point at itself", () => {
       timeout: 4000,
     });
     expect(asked.every((value) => value === null)).toBe(true);
+  });
+});
+
+describe("the Insert tab on a phone", () => {
+  it("holds links, chips, embeds and widgets in one menu", async () => {
+    server.use(communityHttp.get("/search/suggest", () => HttpResponse.json({ items: [] })));
+    renderPage(() => <Harness toolbar />);
+    editor = await drawnEditor();
+    await userEvent.click(await screen.findByRole("tab", { name: "Insert" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add from Initiative" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Smart link",
+      "Smart chip",
+      "Embed",
+      "Widget",
+    ]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Smart link" }));
+    expect(await screen.findByRole("menuitem", { name: "Mention someone" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Link an item" })).toBeInTheDocument();
   });
 });

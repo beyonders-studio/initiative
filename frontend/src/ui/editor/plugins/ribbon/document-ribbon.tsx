@@ -32,7 +32,6 @@ import {
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import { $getPageSetup, $setGuides } from "@/ui/editor/extensions/page-setup-extension";
-import { $selectedTable } from "@/ui/editor/extensions/table-commands-extension";
 import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
 import { useGridSpacings } from "@/ui/editor/page-grid";
 import { PAGE_LAYOUTS, type PageView, Ruler, takesRuler, ZOOM_LIMITS } from "@/ui/editor/page-view";
@@ -75,6 +74,7 @@ import {
   RibbonSubmenu,
 } from "@/ui/ribbon";
 import { RibbonIcon } from "@/ui/ribbon-icons";
+import { $selectedTable } from "@/ui/table-editing";
 
 /** How the document is laid out, and where it can be edited, its Markdown
  *  source. Markdown has no way to write a suggestion, so it is closed while

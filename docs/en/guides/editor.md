@@ -58,7 +58,7 @@ The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a di
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.webp#only-light)
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.dark.webp#only-dark)
 
-The **Insert** tab has the same things for people who'd rather click. Columns are on the **Layout** tab. In a post, **Insert** at the end of the toolbar holds pictures, tables, videos, smart chips, embeds and widgets.
+The **Insert** tab has the same things for people who'd rather click. Columns are on the **Layout** tab. In a post, **Insert** at the end of the toolbar holds pictures, tables, videos, smart links, smart chips, embeds and widgets.
 
 ## Change a list's bullets { #bullets }
 
@@ -96,9 +96,12 @@ Click the callout's icon to change its kind, or choose **Remove callout** to tak
 
 A status is a word in a colored pill, set by hand: *Done*, *Blocked*, *Waiting on the HOA*.
 
-1. Type `/status` and pick **Status**.
-2. Click the new pill.
-3. Type the **Status text** and pick a color (**Grey**, **Blue**, **Green**, **Yellow**, **Red** or **Purple**).
+1. Choose **Insert** › **Blocks** › **Status**.
+2. Type the word in the pill.
+3. Pick a color under it (**Grey**, **Blue**, **Green**, **Yellow**, **Red** or **Purple**).
+4. Press **Enter**, or select **Insert**.
+
+Or type `/status` and pick **Status**, which puts the pill in first and asks for its word and color there.
 
 **Change status** on the pill changes it later, and **Remove status** takes it out. For a status that keeps itself up to date, use a [smart chip](#smart-chips).
 
@@ -508,7 +511,7 @@ A wiki page lists its headings in the page tree instead. See [Wikis](wikis.md).
 
 ## See a page as Markdown
 
-**View** › **Layout** › **Markdown source** turns the whole page into its Markdown text, and **Web layout** turns the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and turn it back.
+**View** › **Layout** › **Markdown source** turns the whole page into its Markdown text, and **Web layout** turns the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and turn it back. The keys for bold, italic and the rest write their marks there, and ++enter++ goes on with a list.
 
 Whatever you leave alone in the Markdown comes back exactly as it was, with its colors, cell borders, picture sizes and widgets. A paragraph, table or picture you change there is read from its Markdown, so it keeps what Markdown can say (bold, links, headings) and loses the rest.
 
@@ -533,4 +536,4 @@ Where your community has AI switched on, select some text for **Writing help** (
 
 ## Mention people and link to things
 
-Type `@` for a person, `#` for anything in the initiative, and `[[` to link to a tool or make one on the spot. See [Mentions & links](mentions-and-links.md).
+Type `@` for a person, `#` for anything in the initiative, and `[[` to link to a tool or make one on the spot. Or choose **Insert** › **Smart link**, then **Mention someone** or **Link an item**. They work in the Markdown source too, and write the Markdown for you. See [Mentions & links](mentions-and-links.md).

@@ -38,10 +38,10 @@ import {
   $getAutoFit,
   $setAutoFit,
   $setColumnWidth,
-  $sortTable,
   TableCommandsExtension,
 } from "@/ui/editor/extensions/table-commands-extension";
 import { $setTableFormat } from "@/ui/editor/extensions/table-style";
+import { $sortTable } from "@/ui/table-editing";
 
 function makeEditor(): LexicalEditor {
   return buildEditorFromExtensions(

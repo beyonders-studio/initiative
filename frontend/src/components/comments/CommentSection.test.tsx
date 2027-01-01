@@ -9,6 +9,7 @@ import { buildUser } from "@/__tests__/factories/user.factory";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { typeRich } from "@/__tests__/helpers/richText";
 import type { CommentCreate, SubjectReadRequest } from "@/api/generated/initiativeAPI.schemas";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
 
@@ -28,7 +29,7 @@ const captureCreate = (): { body: () => CommentCreate | null } => {
 
 const postComment = async (text: string) => {
   // The composer arrives with the route, which mounts a tick after render.
-  await userEvent.type(await screen.findByRole("textbox"), text);
+  await typeRich(await screen.findByRole("textbox"), text);
   await userEvent.click(screen.getByRole("button", { name: /post comment/i }));
 };
 
@@ -91,8 +92,10 @@ describe("CommentSection", () => {
     ));
 
     await userEvent.click(await screen.findByRole("button", { name: /^reply$/i }));
-    const replyBox = screen.getAllByRole("textbox")[1];
-    await userEvent.type(replyBox, "Sounds right.");
+    await typeRich(
+      await screen.findByRole("textbox", { name: "Write a reply..." }),
+      "Sounds right."
+    );
     await userEvent.click(screen.getAllByRole("button", { name: /^reply$/i })[1]);
 
     await waitFor(() => expect(created.body()).not.toBeNull());
@@ -156,12 +159,12 @@ describe("CommentSection", () => {
       <CommentSection entityType={Tool.calendar} entityId={5} comments={[]} initiativeId={0} />
     ));
 
-    await userEvent.type(await screen.findByRole("textbox"), "@al");
+    await typeRich(await screen.findByRole("textbox"), "@al");
 
     // The suggestion lookup is an initiative search, so it stays off and the
     // popover reports an empty list rather than failing.
     expect(await screen.findByText(/no one by that name/i)).toBeInTheDocument();
-    expect(screen.getByRole("textbox")).toHaveValue("@al");
+    expect(screen.getByRole("textbox")).toHaveTextContent("@al");
   });
 
   it("puts the newest conversation first and keeps each one's replies in order", async () => {
@@ -326,7 +329,7 @@ describe("CommentSection", () => {
     );
 
     await screen.findByText("What I said");
-    expect(screen.queryByRole("button", { name: /^edit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^edit$/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^delete/i })).toBeInTheDocument();
   });
 
@@ -357,15 +360,16 @@ describe("CommentSection", () => {
     };
     renderPage(Toggled, { auth: { user: author } });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /^edit/i }));
-    await user.type(await screen.findByDisplayValue("What I said"), " and more");
+    await user.click(await screen.findByRole("button", { name: /^edit$/i }));
+    const editing = () => screen.findByText(/^What I said/, { selector: "[role=textbox] *" });
+    await typeRich((await editing()).closest("[role=textbox]") as HTMLElement, " and more");
 
     await user.click(screen.getByRole("button", { name: "toggle lock" }));
-    expect(screen.queryByDisplayValue(/and more/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/and more/)).not.toBeInTheDocument();
 
     // Reopened, the draft is where it was left.
     await user.click(screen.getByRole("button", { name: "toggle lock" }));
-    expect(await screen.findByDisplayValue("What I said and more")).toBeInTheDocument();
+    expect(await editing()).toHaveTextContent("What I said and more");
   });
 
   it("offers an author the edit on their comment while the thread is open", async () => {
@@ -381,7 +385,7 @@ describe("CommentSection", () => {
       { auth: { user: author } }
     );
     await screen.findByText("What I said");
-    expect(screen.getByRole("button", { name: /^edit/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^edit$/i })).toBeInTheDocument();
   });
 
   it("hides the composer from a moderator too, who still acts on comments", async () => {

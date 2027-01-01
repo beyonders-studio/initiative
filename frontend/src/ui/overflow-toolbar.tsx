@@ -147,6 +147,8 @@ interface OverflowToolbarProps extends Omit<ComponentProps<"div">, "children"> {
   /** What the toolbar works on: Alt+F10 there moves to the toolbar, and
    *  Escape in the toolbar moves back. */
   surface?: HTMLElement | null;
+  /** The panel, which takes focus out of the toolbar, opened or closed. */
+  onPanel?: (open: boolean) => void;
 }
 
 /** The items of one row or panel, each group after a rule. */
@@ -196,6 +198,7 @@ export const OverflowToolbar = ({
   rowClassName,
   scroll = false,
   surface,
+  onPanel,
   ...rest
 }: OverflowToolbarProps) => {
   // Who was working when the panel opened — the grid, a cell input, the body
@@ -261,6 +264,7 @@ export const OverflowToolbar = ({
       <span hidden={panelItems.length === 0} className="flex shrink-0 items-center">
         <Popover
           onOpenChange={(isOpen) => {
+            onPanel?.(isOpen);
             if (!isOpen) return;
             const active = document.activeElement;
             focusedBeforeOpen.current =

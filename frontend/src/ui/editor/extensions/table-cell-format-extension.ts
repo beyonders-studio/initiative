@@ -1,12 +1,9 @@
 import {
   $computeTableMapSkipCellCheck,
-  $findCellNode,
-  $getTableCellNodeRect,
   $getTableNodeFromLexicalNodeOrThrow,
   $isTableCellNode,
   $isTableNode,
   $isTableRowNode,
-  $isTableSelection,
   TableCellNode,
   TableNode,
   TableRowNode,
@@ -14,9 +11,7 @@ import {
 import { $findMatchingParent, mergeRegister } from "@lexical/utils";
 import {
   $getNodeByKey,
-  $getSelection,
   $getState,
-  $isRangeSelection,
   $setState,
   createState,
   type DOMConversion,
@@ -48,6 +43,7 @@ import {
   styleToCss,
 } from "@/ui/cell-format";
 import { $tableLooks } from "@/ui/editor/extensions/table-style";
+import { $cellBlock, $selectedCells } from "@/ui/table-editing";
 import { overTable, type TableFormat } from "@/ui/table-style";
 
 /**
@@ -117,44 +113,6 @@ export function $setCellStyle(cell: TableCellNode, patch: Partial<CellStyle>): v
   for (const [key, state] of cellStates) {
     if (key in patch) $setState(cell, state, patch[key]);
   }
-}
-
-/** The cells a format applies to: those selected, or the one the caret is
- *  in, with the one the selection starts in first. */
-export function $selectedCells(): TableCellNode[] {
-  const selection = $getSelection();
-  if ($isRangeSelection(selection)) {
-    const cell = $findMatchingParent(selection.anchor.getNode(), $isTableCellNode);
-    return cell ? [cell] : [];
-  }
-  if (!$isTableSelection(selection)) return [];
-  const cells = selection.getNodes().filter($isTableCellNode);
-  const anchor = $findCellNode(selection.anchor.getNode());
-  return anchor ? [anchor, ...cells.filter((cell) => !cell.is(anchor))] : cells;
-}
-
-/** Where each cell sits on its table's grid, and the block they make
- *  together, from its first row and column to its last. */
-export function $cellBlock(cells: TableCellNode[]) {
-  const spans = cells.map((cell) => {
-    const rect = $getTableCellNodeRect(cell);
-    const top = rect?.rowIndex ?? 0;
-    const left = rect?.columnIndex ?? 0;
-    return {
-      cell,
-      top,
-      left,
-      bottom: top + (rect?.rowSpan ?? 1) - 1,
-      right: left + (rect?.colSpan ?? 1) - 1,
-    };
-  });
-  return {
-    spans,
-    top: Math.min(...spans.map((span) => span.top)),
-    left: Math.min(...spans.map((span) => span.left)),
-    bottom: Math.max(...spans.map((span) => span.bottom)),
-    right: Math.max(...spans.map((span) => span.right)),
-  };
 }
 
 const FACING: Record<BorderSide, BorderSide> = {

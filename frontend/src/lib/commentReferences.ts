@@ -49,9 +49,8 @@ export const collectCommentReferences = (contents: string[]): CommentReferences 
 
 /**
  * `text` with every nameless mention of somebody `nameOf` knows written out
- * with their name, `@[Ada](4)` — so that text opened for editing says who it
- * points at. A mention `nameOf` cannot name, and one that already carries a
- * name, is left as it is.
+ * with their name, `@[Ada](4)`, so that Markdown opened for writing says who it
+ * points at.
  */
 export const withMentionNames = (
   text: string,
@@ -60,4 +59,17 @@ export const withMentionNames = (
   text.replace(USER_MENTION_PATTERN, (written, label: string, id: string) => {
     const name = label ? undefined : nameOf(Number(id));
     return name ? userMentionSyntax(name, Number(id)) : written;
+  });
+
+/** `text` with the names {@link withMentionNames} writes left out again. Any
+ *  other name stays: it may be all there is of somebody who is gone. */
+export const withoutMentionNames = (
+  text: string,
+  nameOf: (userId: number) => string | undefined
+): string =>
+  text.replace(USER_MENTION_PATTERN, (written, label: string, id: string) => {
+    const name = label ? nameOf(Number(id)) : undefined;
+    return name && written === userMentionSyntax(name, Number(id))
+      ? userMentionSyntax("", Number(id))
+      : written;
   });
