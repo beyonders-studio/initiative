@@ -525,7 +525,7 @@ describe("naming somebody in a task's title", () => {
 
     const title = await screen.findByPlaceholderText(/task title/i);
     await user.type(title, "Review the draft @sa");
-    await user.click(await screen.findByRole("button", { name: /Sam Vimes/ }));
+    await user.click(await screen.findByRole("option", { name: /Sam Vimes/ }));
 
     expect(title).toHaveValue("Review the draft @sam ");
     expect(asked.some((params) => params.get("tool") === "project")).toBe(true);
@@ -578,7 +578,7 @@ describe("naming somebody in a task's title", () => {
       expect(document.querySelectorAll("[data-required-missing]")).toHaveLength(2)
     );
     await user.type(title, "Review @sa");
-    await user.click(await screen.findByRole("button", { name: /Sam Vimes/ }));
+    await user.click(await screen.findByRole("option", { name: /Sam Vimes/ }));
     await waitFor(() =>
       expect(document.querySelector('[data-required-missing="assignees"]')).toBeNull()
     );
@@ -604,10 +604,10 @@ describe("naming somebody in a task's title", () => {
 
     const title = await screen.findByPlaceholderText(/task title/i);
     await user.type(title, "Review @sa");
-    await screen.findByRole("button", { name: /Sam Vimes/ });
+    await screen.findByRole("option", { name: /Sam Vimes/ });
     await user.keyboard("{Enter}");
 
-    expect(title).toHaveValue("Review @sam ");
+    await waitFor(() => expect(title).toHaveValue("Review @sam "));
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -627,11 +627,11 @@ describe("naming somebody in a task's title", () => {
     const user = userEvent.setup();
 
     await user.type(await screen.findByPlaceholderText(/task title/i), "Review @sa");
-    await screen.findByRole("button", { name: /Sam Vimes/ });
+    await screen.findByRole("option", { name: /Sam Vimes/ });
     await user.keyboard("{Escape}");
 
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /Sam Vimes/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole("option", { name: /Sam Vimes/ })).not.toBeInTheDocument()
     );
     expect(onOpenChange).not.toHaveBeenCalled();
   });
@@ -645,7 +645,7 @@ describe("naming somebody in a task's title", () => {
     const user = userEvent.setup();
 
     await user.type(await screen.findByPlaceholderText(/task title/i), "Review @sa");
-    expect(screen.queryByRole("button", { name: /Sam Vimes/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Sam Vimes/ })).not.toBeInTheDocument();
     expect(asked).toHaveLength(0);
   });
 });

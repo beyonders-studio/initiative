@@ -166,8 +166,8 @@ export const MentionPopover = ({
   // is held to the kinds asked for now rather than the ones asked for a
   // keystroke ago.
   const wanted = active.canCreate ? types : active.types;
-  // Shown, so that the list doesn't blink shut, and there to press, but not for
-  // Enter to pick unseen.
+  // Shown, so that the list doesn't blink shut, and there to press, but Enter
+  // waits for the answer to what is typed.
   const stale =
     query !== active.query || (active.user ? members.isPlaceholderData : suggestions.stale);
   const rows: Row[] = useMemo(() => {
@@ -204,6 +204,17 @@ export const MentionPopover = ({
     setSelectedIndex(0);
   }
 
+  // What Enter was pressed on ahead of its answer, whose first row it picks.
+  const [awaited, setAwaited] = useState<string | null>(null);
+  useEffect(() => {
+    if (awaited === null) return;
+    if (awaited === active.query && stale) return;
+    setAwaited(null);
+    const first = rows[0]?.choose;
+    // Making something new is asked for again, with its name in view.
+    if (awaited === active.query && first && !("create" in first)) onSelect(first);
+  }, [awaited, active.query, stale, rows, onSelect]);
+
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       // A word still being composed has the keys.
@@ -212,18 +223,21 @@ export const MentionPopover = ({
         case "ArrowDown":
           e.preventDefault();
           e.stopPropagation();
+          setAwaited(null);
           setSelectedIndex((prev) => (prev + 1) % rows.length);
           break;
         case "ArrowUp":
           e.preventDefault();
           e.stopPropagation();
+          setAwaited(null);
           setSelectedIndex((prev) => (prev - 1 + rows.length) % rows.length);
           break;
         case "Enter":
         case "Tab":
           e.preventDefault();
           e.stopPropagation();
-          if (!stale && rows[selectedIndex]) onSelect(rows[selectedIndex].choose);
+          if (stale) setAwaited(active.query);
+          else if (rows[selectedIndex]) onSelect(rows[selectedIndex].choose);
           break;
         case "Escape":
           e.preventDefault();
@@ -232,7 +246,7 @@ export const MentionPopover = ({
           break;
       }
     },
-    [rows, selectedIndex, stale, onSelect, onClose]
+    [rows, selectedIndex, stale, active.query, onSelect, onClose]
   );
 
   useEffect(() => {

@@ -53,10 +53,10 @@ describe("the mention picker", () => {
     expect(field).toHaveAttribute("aria-activedescendant", budget.id);
   });
 
-  it("picks nothing from a list that answers earlier words", () => {
+  it("picks nothing from a list that answers earlier words, and then the answer", () => {
     lookup.stale = true;
     const onSelect = vi.fn();
-    renderWithProviders(
+    const popover = () => (
       <MentionPopover
         active={activeMention("see [[Budg") as ActiveMention}
         initiativeId={initiative.id}
@@ -64,9 +64,15 @@ describe("the mention picker", () => {
         onClose={vi.fn()}
       />
     );
+    const { rerender } = renderWithProviders(popover());
 
     expect(fireEvent.keyDown(document, { key: "Enter" })).toBe(false);
     expect(onSelect).not.toHaveBeenCalled();
     expect(screen.queryByText(/^Create/)).toBeNull();
+
+    lookup.stale = false;
+    rerender(popover());
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith({ user: false, suggestion: items[0] });
   });
 });
