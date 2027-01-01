@@ -1,10 +1,9 @@
 /**
- * The bar under a tool page's title: what the tool is (its status, its folder
- * and its tags) and what only this tool has, side by side in one strip.
+ * The bar under a tool page's title: what the tool is (its status and its
+ * tags) and what only this tool has, side by side in one strip.
  *
  * Status and tags are on every tool, so they are always here, in that order
- * around whatever the tool adds, with the folder before the tags for a tool
- * that has them. Each tag holding a value other than a choice
+ * around whatever the tool adds. Each tag holding a value other than a choice
  * is a row with its value below the strip. Exports and filters are not part
  * of it; they stay with the list or view they act on.
  *
@@ -20,13 +19,11 @@ import { useTranslation } from "react-i18next";
 import type { ContentKind, TagSummary, ToolCan } from "@/api/generated/initiativeAPI.schemas";
 import { TagBadge } from "@/components/tags";
 import { TagChips, TagValueRows } from "@/components/tags/TagsField";
-import { ItemFolder } from "@/components/tools/folders/ItemFolder";
 import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
 import { type FieldSaveKind, itemSaves, useHeldItem, useItemFieldSave } from "@/hooks/useFieldSave";
 import { type TagHolder, type TagsPatch, tagSaves } from "@/hooks/useToolTags";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
-import { isBuiltInTool } from "@/lib/tools";
 import { cn } from "@/ui/lib/utils";
 import { drawnWithValue } from "@/ui/properties/propertyHelpers";
 import { ScrollArea, ScrollBar } from "@/ui/scroll-area";
@@ -38,8 +35,6 @@ export interface ToolChestEntity {
   initiative_id: number | null;
   archived_at: string | null;
   tags: TagSummary[];
-  /** The folder it is in, for a tool that has them. */
-  folder_id?: number | null;
   updated_at?: string;
   can: Pick<ToolCan, "edit" | "unarchive">;
 }
@@ -135,17 +130,6 @@ export const ToolChest = ({
             />
           </ToolChestSegment>
           {children}
-          {isBuiltInTool(tool) && entity.folder_id !== undefined && entity.initiative_id ? (
-            <ToolChestSegment label={t("folders.folder")}>
-              <ItemFolder
-                tool={tool}
-                id={entity.id}
-                initiativeId={entity.initiative_id}
-                folderId={entity.folder_id}
-                canEdit={canEdit}
-              />
-            </ToolChestSegment>
-          ) : null}
           <ToolChestSegment label={label}>
             {canEdit ? (
               <TagChips

@@ -67,8 +67,6 @@ import { CollectionFilterField } from "@/components/tools/files/collections/Coll
 import { useFileColumns } from "@/components/tools/files/fileColumns";
 import { UploadProgress } from "@/components/tools/files/UploadProgress";
 import { RowFolderPath } from "@/components/tools/folders/FolderPath";
-import { useMoveToFolder } from "@/components/tools/folders/MoveToFolderButton";
-import { useMoveItems } from "@/components/tools/folders/MoveToFolderDialog";
 import { PinButton } from "@/components/tools/PinButton";
 import {
   readToolListFilters,
@@ -171,6 +169,8 @@ import { CardGridSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import { PaginationBar } from "@/ui/pagination-bar";
 import { StatusMessage } from "@/ui/status-message";
 
+import { useMoveItems } from "./folders/MoveToFolderDialog";
+import { useMoveToFolder } from "./folders/useMoveToFolder";
 import { SelectableGridItem } from "./SelectableGridItem";
 import { TagBrowseLayout } from "./TagBrowseLayout";
 import { SortableCards, ToolIndexDragHandle } from "./ToolIndexSortable";

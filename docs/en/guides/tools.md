@@ -137,7 +137,7 @@ Projects, files, dashboards, wikis, contacts and forms each have folders of thei
 
 The folders then show beside the list, in the same panel as the tags. Select one to see what's in it, folders inside it included. Whatever you make while a folder is open goes into that folder, and the dialog names it. In Files you can also [drop a whole folder](files.md#upload-many-files-or-a-whole-folder) from your computer, which brings its folders along.
 
-Anything in a folder shows where it is under its name, as "Invoices / 2026", in the list, in search, on a tag's page and wherever you pick something to link. Two files can share a name only in different folders, so that line tells them apart.
+Anything in a folder shows where it is under its name, as "Invoices / 2026", in the list, in search, on a tag's page and wherever you pick something to link. On its own page, select that line to open the folder. Two files can share a name only in different folders, so that line tells them apart.
 
 ### Move things into a folder
 
@@ -146,8 +146,6 @@ Drag one onto the folder. On a phone, or with a lot of them:
 1. Open **More actions** (the **⋯**) and select **Select items**.
 2. Tick the ones to move.
 3. Select **Move to folder** and pick the folder.
-
-From a thing's own page, use **Folder** in the strip at the top. A wiki's strip sits under its name, above the page list.
 
 ### Rename, move or delete a folder
 
@@ -192,7 +190,7 @@ Open a project, a dashboard or most other tools and the top of the page is laid 
 
 - **A band in the initiative's color**, so you always know which initiative you're standing in. It holds the way back to the list, and **Settings** across from it if you can change things. If you can only read it, **Ask to edit** is there instead.
 - **The name and description.** Select the name to rename it (files and calendars are renamed elsewhere). The bookmark beside it adds it to your [Bookmarks](your-space.md#bookmarks), and the bell beside that [subscribes](your-space.md#subscribing) you to it.
-- **A strip underneath**, starting with **Status** (**Active** or **Archived**, plus **Template** for projects and files), then whatever only this tool has (a project's progress and dates), then **Folder**, where the tool has folders, and **Tags**. You can change them right there. A [tag that holds a value](tags.md#tags-that-hold-a-value) gets a row of its own under the strip.
+- **A strip underneath**, starting with **Status** (**Active** or **Archived**, plus **Template** for projects and files), then whatever only this tool has (a project's progress and dates), then **Tags**. You can change them right there. A [tag that holds a value](tags.md#tags-that-hold-a-value) gets a row of its own under the strip.
 
 A wiki and a calendar are laid out differently. A calendar shows the strip while it's the only calendar in view, and a wiki's sits under its name above the page list, one part to a row. See [Wikis](wikis.md) and [Calendar](calendar.md).
 
