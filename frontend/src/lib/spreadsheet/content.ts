@@ -13,8 +13,8 @@
  * ``cells`` and its formatting (``columns`` / ``rows`` / ``cellStyles`` /
  * ``frozen`` / ``merges``), plus ``cached``: what another app last computed
  * for a formula, shown where our evaluator lacks the function. A sheet with
- * dashboard widgets over its cells carries them as ``widgets``, by id; one
- * without has none.
+ * dashboard widgets over its cells carries them as ``widgets``, by id, and one
+ * with tables as ``tables``; one without has none.
  *
  * Everything here is by position (``"r:c"``) with A1 formulas. The live
  * document keys rows and columns by id instead (``workbookDoc.ts``); this is
@@ -39,6 +39,7 @@ import {
   type SpreadsheetFormatting,
   sanitizeFormatting,
 } from "@/lib/spreadsheet/styles";
+import { type SheetTable, sanitizeTables } from "@/lib/spreadsheet/tables";
 import { MAX_WIDGETS, type PlacedWidget } from "@/lib/widgets/definition";
 
 export const SPREADSHEET_SCHEMA_VERSION = 3;
@@ -61,6 +62,8 @@ export interface SpreadsheetSheetContent {
   merges: Record<string, CellSpan>;
   /** Dashboard widgets over the cells, by id. */
   widgets?: Record<string, SheetWidget>;
+  /** Its tables, by id. */
+  tables?: Record<string, SheetTable>;
   cached: Record<string, CellValue>;
 }
 
@@ -206,6 +209,7 @@ const parseSheet = (
   const dims = isRecord(src.dimensions) ? src.dimensions : {};
   const formatting: SpreadsheetFormatting = sanitizeFormatting(src);
   const widgets = sanitizeWidgets(src.widgets, widgetIds);
+  const tables = sanitizeTables(src.tables);
   return {
     id: typeof src.id === "string" && src.id ? src.id : fallbackId,
     name: sanitizeSheetName(typeof src.name === "string" ? src.name : "") || fallbackName,
@@ -221,6 +225,7 @@ const parseSheet = (
     frozen: formatting.frozen,
     merges: sanitizeMerges(src.merges),
     ...(Object.keys(widgets).length > 0 ? { widgets } : {}),
+    ...(Object.keys(tables).length > 0 ? { tables } : {}),
     // Only a formula has a value someone else computed.
     cached: Object.fromEntries(
       Object.entries(sanitizeCells(src.cached)).filter(([key]) => isFormula(cells[key]))

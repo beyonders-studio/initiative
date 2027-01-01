@@ -213,6 +213,11 @@
     "sortMergedBlocked": "Separa las celdas combinadas que abarcan más de una fila antes de ordenar.",
     "savedValue": "Esta fórmula usa una función que aquí no existe. Puede mostrar el valor guardado en el archivo de origen, que no se actualiza.",
     "cutUnderWidget": "Mueve el widget fuera de estas celdas antes de moverlas.",
+    "table": {
+      "format": "Dar formato como tabla",
+      "resize": "Ajustar a la selección",
+      "toCells": "Convertir en celdas"
+    },
     "widget": {
       "insert": "Widget"
     },

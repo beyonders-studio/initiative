@@ -47,6 +47,7 @@ import {
 } from "@/components/tools/files/spreadsheet/useSpreadsheetSelection";
 import { useSpreadsheetSheets } from "@/components/tools/files/spreadsheet/useSpreadsheetSheets";
 import { useSpreadsheetStructure } from "@/components/tools/files/spreadsheet/useSpreadsheetStructure";
+import { useSpreadsheetTables } from "@/components/tools/files/spreadsheet/useSpreadsheetTables";
 import type { CellTints } from "@/components/tools/history/bodies";
 import type { CellRef } from "@/components/tools/history/CellHistory";
 import { IS_APPLE, matchHistoryShortcut } from "@/hooks/useYjsHistory";
@@ -88,6 +89,7 @@ import {
   resolveCellStyle,
   type StylePreview,
 } from "@/lib/spreadsheet/styles";
+import type { SheetTable } from "@/lib/spreadsheet/tables";
 import { extentOf, workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
 import { cellInk, styleToCss } from "@/ui/cell-format";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
@@ -182,6 +184,7 @@ const AGGREGATE_FUNCTIONS = new Set(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "C
 /** Stable empty map for the render before the workbook is bootstrapped. */
 const EMPTY_CELLS: ReadonlyMap<string, CellValue> = new Map();
 const NO_WIDGETS: Record<string, SheetWidget> = {};
+const NO_TABLES: Record<string, SheetTable> = {};
 
 export const SpreadsheetFileEditor = ({
   initialContent,
@@ -248,6 +251,7 @@ export const SpreadsheetFileEditor = ({
   const activeView = activeSheetId ? views.get(activeSheetId) : undefined;
   const cells = activeView?.cells ?? EMPTY_CELLS;
   const widgets = activeView?.widgets ?? NO_WIDGETS;
+  const tables = activeView?.tables ?? NO_TABLES;
   // The workbook's, not the sheet's: at most so many in a file.
   const widgetCount = useMemo(
     () => [...views.values()].reduce((sum, view) => sum + Object.keys(view.widgets).length, 0),
@@ -615,7 +619,19 @@ export const SpreadsheetFileEditor = ({
     publishLocal: !readOnly,
   });
 
+  const { looks: tableLookAt, tools: tableTools } = useSpreadsheetTables({
+    yDoc: docForData,
+    sheetId: activeSheetId,
+    tables,
+    cells,
+    extent: activeView?.extent,
+    rows: formatting.rows,
+    sel,
+    selBox,
+  });
+
   const clipboard = useSpreadsheetClipboard({
+    tableLookAt,
     readOnly,
     doc: docForData,
     activeSheet,
@@ -846,6 +862,8 @@ export const SpreadsheetFileEditor = ({
       cells,
       formatting,
       widgets,
+      tables,
+      focus: sel.focus,
       grid,
       setSel,
       dropClip,
@@ -1050,7 +1068,8 @@ export const SpreadsheetFileEditor = ({
         r,
         c,
         formatting,
-        isInSel(r, c) ? (stylePreview ?? undefined) : undefined
+        isInSel(r, c) ? (stylePreview ?? undefined) : undefined,
+        tableLookAt(r, c, block)
       );
       // What changed in it, tinted in the colour of whoever changed it.
       const tint = activeSheetId ? marks?.[activeSheetId]?.[keyOf(r, c)] : undefined;
@@ -1107,6 +1126,7 @@ export const SpreadsheetFileEditor = ({
       evaluator,
       formatting,
       stylePreview,
+      tableLookAt,
       sel.focus,
       sel.mode,
       selBox,
@@ -1352,6 +1372,7 @@ export const SpreadsheetFileEditor = ({
           menus={menus}
           returnFocus={focusGrid}
           onPreviewStyle={setStylePreview}
+          table={tableTools}
         />
       </div>
 

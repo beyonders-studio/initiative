@@ -395,6 +395,26 @@
       "more_other": "{{count}} more"
     }
   },
+  "tableStyles": {
+    "label": "Table styles",
+    "name": "{{look}}, {{color}}",
+    "none": "None",
+    "gray": "Gray",
+    "looks": {
+      "lines": "Lines",
+      "header": "Header",
+      "grid": "Grid",
+      "filled": "Filled"
+    },
+    "parts": {
+      "headerRow": "Header row",
+      "totalRow": "Total row",
+      "rowStripes": "Striped rows",
+      "firstColumn": "First column",
+      "lastColumn": "Last column",
+      "columnStripes": "Striped columns"
+    }
+  },
   "cellStyles": {
     "label": "Cell styles",
     "groups": {

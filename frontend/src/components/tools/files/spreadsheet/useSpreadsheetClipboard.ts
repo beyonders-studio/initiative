@@ -45,6 +45,7 @@ import {
   resolveCellFormat,
   resolveCellStyle,
 } from "@/lib/spreadsheet/styles";
+import type { tableLooks } from "@/lib/spreadsheet/tables";
 import {
   followMovedCells,
   type SheetView,
@@ -84,6 +85,8 @@ interface UseSpreadsheetClipboardArgs {
   setInputsOn: SpreadsheetCellsStore["setInputsOn"];
   /** Every sheet as it reads now, for the widgets over its cells. */
   views: ReadonlyMap<SheetId, SheetView>;
+  /** What the sheet's tables draw on a cell, which goes along as its look. */
+  tableLookAt: ReturnType<typeof tableLooks>;
 }
 
 /** Inline CSS, as an element's ``style`` attribute spells it. */
@@ -134,6 +137,7 @@ export const useSpreadsheetClipboard = ({
   rowHeight,
   setInputsOn,
   views,
+  tableLookAt,
 }: UseSpreadsheetClipboardArgs) => {
   const { t } = useTranslation("files");
   const theme = useFileTheme()?.theme;
@@ -164,7 +168,20 @@ export const useSpreadsheetClipboard = ({
       // Other apps have no theme to draw a preset, a theme color or a cell
       // style in: they get the look spelled out, in hexes.
       css: (row, col) =>
-        cssText(styleToCss(portableStyle(resolveCellStyle(row, col, formatting), theme))),
+        cssText(
+          styleToCss(
+            portableStyle(
+              resolveCellStyle(
+                row,
+                col,
+                formatting,
+                undefined,
+                tableLookAt(row, col, grid.blockAt(row, col))
+              ),
+              theme
+            )
+          )
+        ),
       span: (row, col) => {
         const block = grid.blockAt(row, col);
         if (!block) return { rows: 1, cols: 1 };
@@ -174,7 +191,7 @@ export const useSpreadsheetClipboard = ({
       width: colWidth,
       height: rowHeight,
     }),
-    [cells, formatting, evaluator, grid, colWidth, rowHeight, theme]
+    [cells, formatting, evaluator, grid, colWidth, rowHeight, theme, tableLookAt]
   );
 
   // A whole-column or whole-row selection has no bounded rectangle, so it

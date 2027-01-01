@@ -1,3 +1,4 @@
+import { $getHtmlContent } from "@lexical/clipboard";
 import { buildEditorFromExtensions } from "@lexical/extension";
 import { ListExtension } from "@lexical/list";
 import { RichTextExtension } from "@lexical/rich-text";
@@ -40,6 +41,7 @@ import {
   $sortTable,
   TableCommandsExtension,
 } from "@/ui/editor/extensions/table-commands-extension";
+import { $setTableFormat } from "@/ui/editor/extensions/table-style";
 
 function makeEditor(): LexicalEditor {
   return buildEditorFromExtensions(
@@ -239,6 +241,77 @@ describe("a table cell's format", () => {
         left: NO_LINE,
       });
     });
+  });
+});
+
+describe("a table's style", () => {
+  /** A 4 x 2 table in a style, with the header Lexical gives its first row. */
+  function styled() {
+    const editor = makeEditor();
+    const root = document.createElement("div");
+    editor.setRootElement(root);
+    update(editor, () => {
+      $table(4, 2);
+      $setTableFormat($getRoot().getFirstChildOrThrow() as TableNode, { style: "header-gray" });
+    });
+    const fills = () =>
+      [...root.querySelectorAll("tr")].map(
+        (row) => (row.firstElementChild as HTMLElement).style.backgroundColor
+      );
+    return { editor, root, fills };
+  }
+
+  it("stripes the rows it has, over as they move, and under a cell's own fill", () => {
+    const { editor, fills } = styled();
+    const [header, stripe, plain] = fills();
+    expect(new Set([header, stripe, plain]).size).toBe(3);
+    expect(fills()).toEqual([header, stripe, plain, stripe]);
+
+    update(editor, () => $cells()[1][0].getParentOrThrow().remove());
+    expect(fills()).toEqual([header, stripe, plain]);
+
+    update(editor, () => $setCellStyle($cells()[2][0], { fill: "#ff0000" }));
+    expect(fills()).toEqual([header, stripe, "rgb(255, 0, 0)"]);
+    update(editor, () => $setCellStyle($cells()[2][0], { fill: undefined }));
+    expect(fills()).toEqual([header, stripe, plain]);
+  });
+
+  it("is never written to a cell, and is undrawn when taken off", () => {
+    const { editor, fills } = styled();
+    editor.getEditorState().read(() => expect($getCellStyle($cells()[1][0]).fill).toBeUndefined());
+    update(editor, () =>
+      $setTableFormat($getRoot().getFirstChildOrThrow() as TableNode, { style: undefined })
+    );
+    expect(fills()[1]).toBe("");
+  });
+
+  it("goes out with the cells copied, for an app without it", () => {
+    const { editor } = styled();
+    let html = "";
+    update(editor, () => {
+      html = $getHtmlContent(editor, $getRoot().select(0, 1));
+    });
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const rows = [...page.querySelectorAll("tr")];
+    const fill = (row: number) =>
+      (rows[row].firstElementChild as HTMLElement).style.backgroundColor;
+    expect(fill(1)).toMatch(/^rgb/);
+    expect(fill(2)).not.toBe(fill(1));
+    expect(fill(3)).toBe(fill(1));
+  });
+
+  it("keeps its total row last in a sort", () => {
+    const { editor } = styled();
+    update(editor, () => {
+      const table = $getRoot().getFirstChildOrThrow() as TableNode;
+      $setTableFormat(table, { totalRow: true });
+      $sortTable(table, 0, true);
+    });
+    editor
+      .getEditorState()
+      .read(() =>
+        expect($cells().map((row) => row[0].getTextContent())).toEqual(["0:0", "2:0", "1:0", "3:0"])
+      );
   });
 });
 

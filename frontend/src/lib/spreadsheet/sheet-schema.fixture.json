@@ -162,6 +162,20 @@
         }
       }
     },
+    "tables": {
+      "t-fixture": {
+        "cell": "6:0",
+        "rows": 5,
+        "cols": 2,
+        "style": "header-primary",
+        "headerRow": true,
+        "totalRow": true,
+        "firstColumn": true,
+        "lastColumn": true,
+        "rowStripes": true,
+        "columnStripes": true
+      }
+    },
     "cached": {
       "1:0": 7
     }

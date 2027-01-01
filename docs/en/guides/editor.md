@@ -110,7 +110,22 @@ A status is a word in a colored pill, set by hand: *Done*, *Blocked*, *Waiting o
 Click in a cell and two more tabs appear:
 
 - **Table layout** adds and deletes rows and columns, merges cells, sorts, sets how words sit in a cell, and sizes the table. **AutoFit** fits it to what it holds or to the page.
-- **Table design** has **Header row** and **Header column**, ready-made cell styles, **Shading**, and the borders with their line style and pen color.
+- **Table design** has the table's style and the parts of it to show, ready-made cell styles, **Shading**, and the borders with their line style and pen color.
+
+### Give a table a style
+
+1. Click in the table and choose **Table design**.
+2. Open **Table styles**, and point at one to try it on your table before you commit.
+3. Select the one you want.
+4. Under **Options**, turn on the parts you need: **Header row**, **Total row**, **Striped rows**, **First column**, **Last column** or **Striped columns**.
+
+The stripes follow the rows, so add, delete or sort them and every other row is striped. **Total row** makes the last row stand out and keeps it last when you sort. The colors come from the document's [theme](#give-a-document-a-theme).
+
+Anything you set on a cell yourself goes over the style, so the one cell you shaded red stays red. **None**, at the bottom of **Table styles**, takes the style off and leaves your own formatting.
+
+Spreadsheets have [the same styles](files.md#turn-cells-into-a-table).
+
+### Merge cells and hide the lines
 
 To merge cells, drag across them and choose **Table layout** › **Merge cells**. It's how you get the heading over three columns and the row label that runs down two. Drag the edge between two columns to set how wide they are.
 

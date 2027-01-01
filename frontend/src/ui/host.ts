@@ -13,6 +13,7 @@ import type { ThemeSlot } from "@/ui/lib/theme-colors";
 import type { Member, MemberId } from "@/ui/member-picker";
 import type { UserValue } from "@/ui/properties/propertyHelpers";
 import type { ItemRef } from "@/ui/scene/sceneSpec";
+import type { TableStyleSpec } from "@/ui/table-style";
 
 /**
  * What the app hands the kit.
@@ -154,6 +155,9 @@ export interface Host {
   /** The cell styles a spreadsheet's and a document table's cells offer, in
    *  the gallery's order. None when unset: a cell keeps no style. */
   cellStyles: readonly CellStyleSpec[];
+  /** The styles a whole table offers, in a document or a spreadsheet. None
+   *  when unset: a table keeps no style. */
+  tableStyles: readonly TableStyleSpec[];
   /** The typefaces the font menus offer. None when unset: the menus
    *  then offer the brand's and the app's own. */
   fonts: readonly Font[];
@@ -194,6 +198,7 @@ export const host: Host = {
   presets: { colors: [], order: [] },
   themeSlots: [],
   cellStyles: [],
+  tableStyles: [],
   fonts: [],
   sortCells: (texts, descending) => {
     const { compare } = collator(undefined, { numeric: true });

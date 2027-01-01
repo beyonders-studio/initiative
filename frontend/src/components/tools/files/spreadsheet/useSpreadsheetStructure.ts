@@ -6,14 +6,16 @@ import { toast } from "@/lib/mascotToast";
 import type { LineAxis } from "@/lib/spreadsheet/axis";
 import type { SheetGrid } from "@/lib/spreadsheet/bounds";
 import { type SheetWidget, widgetRange } from "@/lib/spreadsheet/content";
-import type { CellValue } from "@/lib/spreadsheet/coords";
+import { type CellRange, type CellValue, rangeContains } from "@/lib/spreadsheet/coords";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetMeta } from "@/lib/spreadsheet/sheets";
 import { type SortDirection, sortSheetByColumn } from "@/lib/spreadsheet/sort";
+import { type SheetTable, tableRange } from "@/lib/spreadsheet/tables";
 import {
   deleteLines as deleteDocLines,
   insertLines as insertDocLines,
   reorderLines,
+  writeTable,
   writeWidget,
 } from "@/lib/spreadsheet/workbookDoc";
 
@@ -34,6 +36,11 @@ interface UseSpreadsheetStructureArgs {
   formatting: SpreadsheetFormattingStore;
   /** The sheet's widgets, by id. */
   widgets: Record<string, SheetWidget>;
+  /** The sheet's tables, by id. */
+  tables: Record<string, SheetTable>;
+  /** The active cell: a sort is of the table it is in, where a column has more
+   *  than one. */
+  focus: { row: number; col: number };
   grid: SheetGrid;
   setSel: Dispatch<SetStateAction<SpreadsheetSelection>>;
   /** Called before a sort: a pending copy's block would be scattered by it. */
@@ -53,6 +60,8 @@ export const useSpreadsheetStructure = ({
   cells,
   formatting,
   widgets,
+  tables,
+  focus,
   grid,
   setSel,
   dropClip,
@@ -63,15 +72,30 @@ export const useSpreadsheetStructure = ({
   // Sort the whole sheet by a column. Rows are reordered as records: their
   // cells, styles, row formatting and the formulas pointing at them all
   // travel with the row. Frozen header rows stay pinned (the sort starts
-  // below them).
+  // below them). By a column of a table, only the table's rows move, between
+  // its header and its total.
   const sortColumn = useCallback(
     (col: number, direction: SortDirection) => {
       if (readOnly || !sheetId) return;
+      const inColumn = Object.values(tables).filter((table) => {
+        const { c1, c2 } = tableRange(table);
+        return col >= c1 && col <= c2;
+      });
+      const table =
+        inColumn.find((each) => rangeContains(tableRange(each), focus.row, focus.col)) ??
+        inColumn[0];
+      let startRow = formatting.frozen.rows;
+      let endRow = Number.POSITIVE_INFINITY;
+      if (table) {
+        const { r1, r2 } = tableRange(table);
+        startRow = Math.max(startRow, r1 + (table.headerRow ? 1 : 0));
+        endRow = r2 - (table.totalRow ? 1 : 0);
+      }
       // Moving the rows of a merged block one by one would tear it apart.
-      const torn = Object.entries(formatting.merges).some(
-        ([key, span]) =>
-          span.rows > 1 && Number(key.split(":")[0]) + span.rows > formatting.frozen.rows
-      );
+      const torn = Object.entries(formatting.merges).some(([key, span]) => {
+        const first = Number(key.split(":")[0]);
+        return span.rows > 1 && first + span.rows > startRow && first <= endRow;
+      });
       if (torn) {
         toast.info(t("spreadsheet.sortMergedBlocked"));
         return;
@@ -80,35 +104,56 @@ export const useSpreadsheetStructure = ({
       const order = sortSheetByColumn(cells, formatting.cellStyles, formatting.rows, {
         column: col,
         direction,
-        startRow: formatting.frozen.rows,
+        startRow,
+        endRow,
       });
       if (!order) return;
       doc.transact(() => {
         reorderLines(doc, sheetId, "row", order, SPREADSHEET_ORIGINS.SORT);
-        // A widget sits over the cells rather than in a row, so it stays where
-        // it was.
+        // A widget or a table sits over the cells rather than in a row, so it
+        // stays where it was.
         for (const [id, widget] of Object.entries(widgets)) {
           writeWidget(doc, sheetId, id, { range: widgetRange(widget) }, SPREADSHEET_ORIGINS.SORT);
         }
+        for (const [id, each] of Object.entries(tables)) {
+          writeTable(doc, sheetId, id, { range: tableRange(each) }, SPREADSHEET_ORIGINS.SORT);
+        }
       }, SPREADSHEET_ORIGINS.SORT);
     },
-    [readOnly, sheetId, cells, formatting, widgets, doc, dropClip, t]
+    [readOnly, sheetId, cells, formatting, widgets, tables, focus, doc, dropClip, t]
   );
 
   // Insert ``count`` lines before (left/above, at the band start) or after
-  // (right/below, just past the band end) the band.
+  // (right/below, just past the band end) the band. After a table's last one,
+  // the table takes them in, unless they are rows under its total.
   const insertLines = useCallback(
     (axis: LineAxis, band: LineBand, count: number, after: boolean) => {
       if (readOnly || !sheetId) return;
       const at = after ? band.start + band.count : band.start;
-      if (!insertDocLines(doc, sheetId, axis, at, count, SPREADSHEET_ORIGINS.STRUCTURE)) {
-        // Something would be pushed past the last row or column there can be.
-        toast.info(
-          t(axis === "row" ? "spreadsheet.maxRowsReached" : "spreadsheet.maxColumnsReached")
-        );
-      }
+      doc.transact(() => {
+        if (!insertDocLines(doc, sheetId, axis, at, count, SPREADSHEET_ORIGINS.STRUCTURE)) {
+          // Something would be pushed past the last row or column there can be.
+          toast.info(
+            t(axis === "row" ? "spreadsheet.maxRowsReached" : "spreadsheet.maxColumnsReached")
+          );
+          return;
+        }
+        if (!after) return;
+        for (const [id, table] of Object.entries(tables)) {
+          const range = tableRange(table);
+          const grown: CellRange | null =
+            axis === "col"
+              ? range.c2 + 1 === at
+                ? { ...range, c2: range.c2 + count }
+                : null
+              : range.r2 + 1 === at && !table.totalRow
+                ? { ...range, r2: range.r2 + count }
+                : null;
+          if (grown) writeTable(doc, sheetId, id, { range: grown }, SPREADSHEET_ORIGINS.STRUCTURE);
+        }
+      }, SPREADSHEET_ORIGINS.STRUCTURE);
     },
-    [readOnly, sheetId, doc, t]
+    [readOnly, sheetId, tables, doc, t]
   );
 
   const deleteLines = useCallback(

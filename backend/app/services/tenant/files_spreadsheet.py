@@ -15,8 +15,9 @@ Shape
 ``rows`` / ``cellStyles`` formatting maps, a ``frozen`` pane hint, and, when
 it has any, its ``merges`` (``{"r:c": {rows, cols}}`` from each block's
 top-left cell), its ``widgets`` (``{id: {cell: "r:c", rows, cols, widget}}``,
-a dashboard widget over the cells from ``cell``) and the ``cached`` values
-another app last computed for its formula cells. Any other version is refused, as is a payload with no
+a dashboard widget over the cells from ``cell``), its ``tables``
+(``{id: {cell: "r:c", rows, cols, style}}`` and each part of the style that is
+on) and the ``cached`` values another app last computed for its formula cells. Any other version is refused, as is a payload with no
 ``sheets`` and something else at its top level, which would otherwise be
 dropped.
 
@@ -48,6 +49,7 @@ from typing import Any
 
 from app.core.cell_styles import CELL_STYLE_NAMES
 from app.core.messages import FileMessages
+from app.core.table_styles import TABLE_STYLES_BY_NAME, TABLE_SWITCHES
 from app.schemas.color import stored_color
 from app.schemas.tenant.brand import is_font_name
 from app.services.tenant.dashboard_definition import (
@@ -86,6 +88,7 @@ MAX_FROZEN = 8
 MIN_FONT_SIZE = 6
 MAX_FONT_SIZE = 96
 MAX_MERGES = 10_000
+MAX_TABLES = 1_000
 
 _CELL_KEY_RE = re.compile(r"^(\d+):(\d+)$")
 _INDEX_KEY_RE = re.compile(r"^\d+$")
@@ -249,6 +252,9 @@ def _normalize_sheet(
     widgets = _normalize_widgets(payload.get("widgets", {}), widget_ids)
     if widgets:
         out["widgets"] = widgets
+    tables = _normalize_tables(payload.get("tables", {}))
+    if tables:
+        out["tables"] = tables
     cached = _normalize_cached(payload.get("cached", {}), cells_out)
     if cached:
         out["cached"] = cached
@@ -629,20 +635,8 @@ def _normalize_widgets(value: Any, taken: set[str]) -> dict[str, dict[str, Any]]
             or not isinstance(entry, dict)
         ):
             continue
-        cell = entry.get("cell")
-        match = _CELL_KEY_RE.match(cell) if isinstance(cell, str) else None
-        height, width = entry.get("rows"), entry.get("cols")
-        if (
-            match is None
-            or not isinstance(height, int)
-            or not isinstance(width, int)
-            or isinstance(height, bool)
-            or isinstance(width, bool)
-            or height < 1
-            or width < 1
-            or int(match.group(1)) + height > MAX_ROWS
-            or int(match.group(2)) + width > MAX_COLS
-        ):
+        block = _placed_block(entry)
+        if block is None:
             continue
         widget = entry.get("widget")
         try:
@@ -654,11 +648,73 @@ def _normalize_widgets(value: Any, taken: set[str]) -> dict[str, dict[str, Any]]
             continue
         placed.pop("id")
         taken.add(widget_id)
+        row, col, height, width = block
         out[widget_id] = {
-            "cell": f"{int(match.group(1))}:{int(match.group(2))}",
+            "cell": f"{row}:{col}",
             "rows": height,
             "cols": width,
             "widget": placed,
+        }
+    return out
+
+
+def _placed_block(entry: dict[str, Any]) -> tuple[int, int, int, int] | None:
+    """The ``rows`` x ``cols`` cells from ``cell`` a widget or a table covers,
+    as its first row and column and its size; ``None`` outside the grid."""
+    cell = entry.get("cell")
+    match = _CELL_KEY_RE.match(cell) if isinstance(cell, str) else None
+    height, width = entry.get("rows"), entry.get("cols")
+    if (
+        match is None
+        or not isinstance(height, int)
+        or not isinstance(width, int)
+        or isinstance(height, bool)
+        or isinstance(width, bool)
+        or height < 1
+        or width < 1
+    ):
+        return None
+    row, col = int(match.group(1)), int(match.group(2))
+    if row + height > MAX_ROWS or col + width > MAX_COLS:
+        return None
+    return row, col, height, width
+
+
+def _normalize_tables(value: Any) -> dict[str, dict[str, Any]]:
+    """Normalize a sheet's tables, keyed by table id: the block each covers,
+    the style it has and the parts of it that are on, a part that is off left
+    out. They are taken by row, column, size and id, and one that overlaps a table
+    already taken is dropped, as is everything past :data:`MAX_TABLES`."""
+    if not isinstance(value, dict):
+        raise FileContentError(FileMessages.SPREADSHEET_INVALID_PAYLOAD)
+    found = sorted(
+        (block, table_id)
+        for table_id, entry in value.items()
+        if isinstance(table_id, str)
+        and _SHEET_ID_RE.match(table_id)
+        and isinstance(entry, dict)
+        and (block := _placed_block(entry)) is not None
+    )
+    kept: list[tuple[int, int, int, int]] = []
+    out: dict[str, dict[str, Any]] = {}
+    for (row, col, height, width), table_id in found:
+        if len(kept) >= MAX_TABLES:
+            break
+        if any(
+            row < r + h and r < row + height and col < c + w and c < col + width
+            for r, c, h, w in kept
+        ):
+            continue
+        kept.append((row, col, height, width))
+        entry = value[table_id]
+        style = entry.get("style")
+        known = isinstance(style, str) and style in TABLE_STYLES_BY_NAME
+        out[table_id] = {
+            "cell": f"{row}:{col}",
+            "rows": height,
+            "cols": width,
+            **({"style": style} if known else {}),
+            **{part: True for part in TABLE_SWITCHES if entry.get(part) is True},
         }
     return out
 

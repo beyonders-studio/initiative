@@ -236,3 +236,29 @@ def test_sheet_names_are_told_apart_as_the_browser_tells_them_apart():
         "strasse 2",
         "Data Two",
     ]
+
+
+def test_tables_keep_the_first_of_two_that_overlap_and_only_what_is_on() -> None:
+    table = {"cell": "1:1", "rows": 3, "cols": 2, "style": "header-gray"}
+    content = {
+        "schema_version": 3,
+        "sheets": [
+            {
+                "id": "s1",
+                "name": "One",
+                "tables": {
+                    "b": {**table, "cell": "2:2"},
+                    "a": {**table, "headerRow": True, "totalRow": False, "other": 1},
+                    "c": {**table, "cell": "4:1", "style": "no-such-style"},
+                    "d": {**table, "cell": "9:9", "rows": 0},
+                },
+            }
+        ],
+    }
+
+    [sheet] = normalize_spreadsheet_content(content)["sheets"]
+
+    assert sheet["tables"] == {
+        "a": {**table, "headerRow": True},
+        "c": {"cell": "4:1", "rows": 3, "cols": 2},
+    }
