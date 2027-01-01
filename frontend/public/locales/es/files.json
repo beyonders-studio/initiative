@@ -216,7 +216,9 @@
     "table": {
       "format": "Dar formato como tabla",
       "resize": "Ajustar a la selección",
-      "toCells": "Convertir en celdas"
+      "toCells": "Convertir en celdas",
+      "sortMergedBlocked": "Separa las celdas combinadas de la tabla antes de ordenarla.",
+      "cap": "Una hoja admite {{max}} tablas."
     },
     "widget": {
       "insert": "Widget"

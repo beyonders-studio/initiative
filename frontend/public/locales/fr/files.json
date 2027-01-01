@@ -216,7 +216,9 @@
     "table": {
       "format": "Mettre sous forme de tableau",
       "resize": "Ajuster à la sélection",
-      "toCells": "Convertir en cellules"
+      "toCells": "Convertir en cellules",
+      "sortMergedBlocked": "Annulez la fusion des cellules du tableau avant de le trier.",
+      "cap": "Une feuille accepte {{max}} tableaux."
     },
     "widget": {
       "insert": "Widget"

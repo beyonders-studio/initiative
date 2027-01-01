@@ -6,15 +6,23 @@ import { toast } from "@/lib/mascotToast";
 import type { LineAxis } from "@/lib/spreadsheet/axis";
 import type { SheetGrid } from "@/lib/spreadsheet/bounds";
 import { type SheetWidget, widgetRange } from "@/lib/spreadsheet/content";
-import { type CellRange, type CellValue, rangeContains } from "@/lib/spreadsheet/coords";
+import {
+  type CellRange,
+  type CellValue,
+  parseKey,
+  rangeContains,
+  rangesOverlap,
+} from "@/lib/spreadsheet/coords";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetMeta } from "@/lib/spreadsheet/sheets";
 import { type SortDirection, sortSheetByColumn } from "@/lib/spreadsheet/sort";
-import { type SheetTable, tableRange } from "@/lib/spreadsheet/tables";
+import { type SheetTable, sortedTable, tableBody, tableRange } from "@/lib/spreadsheet/tables";
 import {
   deleteLines as deleteDocLines,
   insertLines as insertDocLines,
   reorderLines,
+  writeCells,
+  writeFormats,
   writeTable,
   writeWidget,
 } from "@/lib/spreadsheet/workbookDoc";
@@ -38,7 +46,7 @@ interface UseSpreadsheetStructureArgs {
   widgets: Record<string, SheetWidget>;
   /** The sheet's tables, by id. */
   tables: Record<string, SheetTable>;
-  /** The active cell: a sort is of the table it is in, where a column has more
+  /** Where the selection starts: a sort is of the table it is in, where a column has more
    *  than one. */
   focus: { row: number; col: number };
   grid: SheetGrid;
@@ -72,8 +80,8 @@ export const useSpreadsheetStructure = ({
   // Sort the whole sheet by a column. Rows are reordered as records: their
   // cells, styles, row formatting and the formulas pointing at them all
   // travel with the row. Frozen header rows stay pinned (the sort starts
-  // below them). By a column of a table, only the table's rows move, between
-  // its header and its total.
+  // below them). By a column of a table, only the table's own cells move,
+  // between its header and its total.
   const sortColumn = useCallback(
     (col: number, direction: SortDirection) => {
       if (readOnly || !sheetId) return;
@@ -84,18 +92,40 @@ export const useSpreadsheetStructure = ({
       const table =
         inColumn.find((each) => rangeContains(tableRange(each), focus.row, focus.col)) ??
         inColumn[0];
-      let startRow = formatting.frozen.rows;
-      let endRow = Number.POSITIVE_INFINITY;
       if (table) {
-        const { r1, r2 } = tableRange(table);
-        startRow = Math.max(startRow, r1 + (table.headerRow ? 1 : 0));
-        endRow = r2 - (table.totalRow ? 1 : 0);
+        const body = tableBody(table);
+        const merged = Object.entries(formatting.merges).some(([key, span]) => {
+          const [r1, c1] = parseKey(key) ?? [0, 0];
+          const block = { r1, c1, r2: r1 + span.rows - 1, c2: c1 + span.cols - 1 };
+          return rangesOverlap(block, body);
+        });
+        if (merged) {
+          toast.info(t("spreadsheet.table.sortMergedBlocked"));
+          return;
+        }
+        dropClip();
+        const sorted = sortedTable(
+          table,
+          cells,
+          formatting.cellStyles,
+          formatting.rows,
+          col,
+          direction
+        );
+        if (!sorted) return;
+        doc.transact(() => {
+          writeCells(doc, sheetId, sorted.cells, SPREADSHEET_ORIGINS.SORT);
+          for (const [key, format] of sorted.formats) {
+            writeFormats(doc, sheetId, "cellStyles", [key], () => format, SPREADSHEET_ORIGINS.SORT);
+          }
+        }, SPREADSHEET_ORIGINS.SORT);
+        return;
       }
       // Moving the rows of a merged block one by one would tear it apart.
-      const torn = Object.entries(formatting.merges).some(([key, span]) => {
-        const first = Number(key.split(":")[0]);
-        return span.rows > 1 && first + span.rows > startRow && first <= endRow;
-      });
+      const torn = Object.entries(formatting.merges).some(
+        ([key, span]) =>
+          span.rows > 1 && Number(key.split(":")[0]) + span.rows > formatting.frozen.rows
+      );
       if (torn) {
         toast.info(t("spreadsheet.sortMergedBlocked"));
         return;
@@ -104,8 +134,7 @@ export const useSpreadsheetStructure = ({
       const order = sortSheetByColumn(cells, formatting.cellStyles, formatting.rows, {
         column: col,
         direction,
-        startRow,
-        endRow,
+        startRow: formatting.frozen.rows,
       });
       if (!order) return;
       doc.transact(() => {

@@ -223,17 +223,17 @@ describe("a table", () => {
               id: "s1",
               name: "Sheet1",
               dimensions: { rows: 20, cols: 4 },
-              cells: { "0:0": "zz", "1:0": "b", "2:0": "c", "3:0": "a", "4:0": "aa" },
+              cells: { "0:0": "zz", "1:0": "b", "2:0": "c", "3:0": "a", "4:0": "aa", "2:1": "n" },
               tables: { t: { cell: "1:0", rows: 4, cols: 1, headerRow: true, totalRow: true } },
             },
           ],
         } as any,
       }
     );
-    const column = () => screen.getByRole("grid").textContent?.match(/zz|aa|[abc]/g);
+    const column = () => screen.getByRole("grid").textContent?.match(/zz|aa|[abcn]/g);
     fireEvent.contextMenu(screen.getByRole("button", { name: "A" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Sort A → Z" }));
-    expect(column()).toEqual(["zz", "b", "a", "c", "aa"]);
+    expect(column()).toEqual(["zz", "b", "a", "n", "c", "aa"]);
 
     fireEvent.mouseDown(screen.getByText("aa"), { button: 0 });
     act(() => toolbarRenders.table.toggle("totalRow", false));
@@ -242,14 +242,21 @@ describe("a table", () => {
     expect(toolbarRenders.table.current).toMatchObject({ cell: "1:0", rows: 5 });
   });
 
-  it("takes in a row typed right under it", async () => {
+  it("is resized to a selection begun in it, and takes in a row typed right under it", async () => {
     await renderSheet({});
     act(() => toolbarRenders.table.pick("header-gray"));
+    // Dragged out past its edge, the selection is where it can reach to.
+    fireEvent.mouseDown(screen.getByText("Test3"), { button: 0 });
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "ArrowRight", shiftKey: true });
+    expect(toolbarRenders.table.current).not.toBeNull();
+    act(() => toolbarRenders.table.resize?.());
+    expect(toolbarRenders.table.current).toMatchObject({ cell: "2:0", rows: 1, cols: 2 });
+
     fireEvent.mouseDown(screen.getByText("Test3"), { button: 0 });
     fireEvent.keyDown(screen.getByRole("grid"), { key: "ArrowDown" });
     fireEvent.keyDown(screen.getByRole("grid"), { key: "x" });
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
     fireEvent.mouseDown(screen.getByText("x"), { button: 0 });
-    expect(toolbarRenders.table.current).toMatchObject({ rows: 4 });
+    expect(toolbarRenders.table.current).toMatchObject({ rows: 2 });
   });
 });

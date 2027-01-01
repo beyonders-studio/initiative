@@ -115,7 +115,9 @@ describe("rangeToHtml", () => {
     const html = rangeToHtml(range(0, 0, 1, 2), {
       display: (r, c) =>
         r === 0 && c === 0 ? "A & <B>" : r === 1 && c === 2 ? 5 : r === 0 ? " a  b\nc " : null,
-      css: (r, c) => (r === 0 && c === 0 ? "font-weight:700" : ""),
+      css: (r, c) => (r === 0 && c === 0 ? "font-weight:700" : r === 1 ? "color:red" : ""),
+      // What its table draws on the last row stays out of a sheet it is pasted in.
+      ownCss: (r) => (r === 1 ? "" : null),
       span: (r, c) =>
         r === 0 && c === 0 ? { rows: 2, cols: 2 } : r < 2 && c < 2 ? null : { rows: 1, cols: 1 },
       width: () => 80,
