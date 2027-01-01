@@ -52,7 +52,8 @@ const $words = (parent: LexicalNode): string => {
 const read = (markdown: string, formats?: readonly RichTextFormat[]) =>
   open(markdown, formats).editor.read(() =>
     $getRoot()
-      .getChildren<ElementNode>()
+      .getChildren()
+      .filter($isElementNode)
       .filter((node) => !node.isEmpty())
       .map((node) => {
         if (node instanceof ListNode)
@@ -174,7 +175,7 @@ const letters = (runs: readonly Run[]) => {
 };
 const lettersOf = (markdown: string) =>
   open(markdown).editor.read(() => {
-    const blocks = $getRoot().getChildren<ElementNode>();
+    const blocks = $getRoot().getChildren().filter($isElementNode);
     expect(
       blocks.map((node) => node.getType()),
       markdown
@@ -242,7 +243,7 @@ describe("Markdown as it is written", () => {
 
   it("keeps a heading's line breaks, and a backslash before one", () => {
     const more = () =>
-      void $append($getRoot().getFirstChildOrThrow<ElementNode>(), [{ text: "\\\n\nb" }]);
+      void $append($getRoot().getChildren().filter($isElementNode)[0], [{ text: "\\\n\nb" }]);
     const markdown = edited("# a", more);
     expect(markdown).toBe("# a\\\\&#10;&#10;b");
     expect(read(markdown)).toEqual([["h1", "a\\\n\nb"]]);
