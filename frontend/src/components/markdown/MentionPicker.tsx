@@ -13,7 +13,14 @@ import {
   COMMAND_PRIORITY_LOW,
   type NodeKey,
 } from "lexical";
-import { type Ref, type RefObject, useEffect, useImperativeHandle, useState } from "react";
+import {
+  type Ref,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useImperativeHandle,
+  useState,
+} from "react";
 
 import type { SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
 import { type MentionChoice, MentionPopover } from "@/components/comments/MentionPopover";
@@ -187,7 +194,8 @@ export const MentionPicker = ({
   };
 
   return (
-    <>
+    // What these wait for (their words, say) doesn't take the text away.
+    <Suspense fallback={null}>
       {typing && (
         <MentionPopover
           active={typing.active}
@@ -212,6 +220,6 @@ export const MentionPicker = ({
           }}
         />
       )}
-    </>
+    </Suspense>
   );
 };

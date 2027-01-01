@@ -1,5 +1,5 @@
 import { AtSign, FolderOpen, Hash } from "lucide-react";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CommentReferences } from "@/components/comments/CommentReferences";
@@ -113,14 +113,17 @@ export default function MentionEditor({
           <MentionPicker ref={picker} initiativeId={initiativeId} subject={subject} box={box} />
         </RichTextEditor>
       </div>
-      {initiativeId > 0 && (
-        <ImageChooserDialog
-          open={choosing}
-          onOpenChange={setChoosing}
-          initiativeId={initiativeId}
-          onPick={(image) => text.current?.insert(imageMarkdown(image.name, image.src))}
-        />
-      )}
+      {/* On its own, so that loading it doesn't take the text away. */}
+      <Suspense fallback={null}>
+        {initiativeId > 0 && (
+          <ImageChooserDialog
+            open={choosing}
+            onOpenChange={setChoosing}
+            initiativeId={initiativeId}
+            onPick={(image) => text.current?.insert(imageMarkdown(image.name, image.src))}
+          />
+        )}
+      </Suspense>
     </CommentReferences>
   );
 }

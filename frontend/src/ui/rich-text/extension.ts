@@ -422,7 +422,8 @@ export const richTextExtension = ({
               matchers: [autoLinkUrlMatcher, autoLinkEmailMatcher],
               changeHandlers: [],
               excludeParents: [$isLinkNode, $isCodeNode],
-              separatorRegex: /[^\p{L}\p{N}]/u,
+              // What can go on an address isn't around one: it grows as it is typed.
+              separatorRegex: /[^\p{L}\p{N}/?#&=%~+_@-]/u,
             }),
           ]
         : []),

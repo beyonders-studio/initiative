@@ -128,6 +128,14 @@ describe("the mention composer", () => {
     expect(value()).toBe("a@[x](1) `@[](4)` b");
   });
 
+  it("grows an address's link as the address is typed", async () => {
+    renderWithProviders(<Host />);
+    const box = await field();
+    await typeRich(box, "see https://a.test/x_y?z=1 now");
+    expect(box.querySelector("a")).toHaveTextContent(/^https:\/\/a\.test\/x_y\?z=1$/);
+    expect(value()).toBe("see https://a.test/x_y?z=1 now");
+  });
+
   it("puts a thing made from [[ where the [[ was, not at the end", async () => {
     const user = userEvent.setup();
     renderWithProviders(<Host />);

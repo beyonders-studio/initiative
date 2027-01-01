@@ -40,10 +40,10 @@ const isOnText = (event: MouseEvent<HTMLElement>) =>
 /**
  * An item's description: read until it is pressed or Edit is, then written in
  * where it stands. Reading it, its links go where they go and its boxes tick.
- * It is saved only with Save (or Ctrl/Cmd+Enter). What is typed is a draft, kept on the device
- * until it is saved or discarded. The save names the description it was
- * written over, and one written over a description that has since changed is
- * refused, so the reader sees the other version and chooses.
+ * It is saved only with Save (or Ctrl/Cmd+Enter). What is typed is a draft,
+ * kept on the device until it is saved or discarded. The save names the
+ * description it was written over, and one written over a description that has
+ * since changed is refused, so the reader sees the other version and chooses.
  */
 export const DescriptionField = <I, P>({
   field = "description",
