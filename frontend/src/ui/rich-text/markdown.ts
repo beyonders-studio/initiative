@@ -349,6 +349,22 @@ const findList = (lines: string[], at: number, first: RegExpExecArray, reading: 
   };
 };
 
+/** Whether a line after `lines` could be more of the last one. */
+const endsInWords = (lines: string[], reading: Reading) => {
+  let kind: Found["kind"] = "code";
+  for (let at = 0; at < lines.length; ) {
+    if (blank(lines[at])) {
+      kind = "code";
+      at += 1;
+      continue;
+    }
+    const found = findBlock(lines, at, reading);
+    kind = found.kind;
+    at = found.end;
+  }
+  return kind !== "code" && !kind.startsWith("h") && !blank(lines.at(-1) ?? "");
+};
+
 const findBlock = (lines: string[], at: number, reading: Reading): Found => {
   const { formats, plain = [] } = reading;
   const line = lines[at];
@@ -386,8 +402,13 @@ const findBlock = (lines: string[], at: number, reading: Reading): Found => {
   if (QUOTE.test(line) && !face) {
     const end = until((each) => blank(each) || (!QUOTE.test(each) && interrupts(each)));
     if (!formats.has("quote")) return literal(end);
-    const inner = lines.slice(at, end).map((each) => each.replace(/^ {0,3}> ?/, ""));
-    return { kind: "quote", words: "", end, lines: inner };
+    const inner: string[] = [];
+    for (const each of lines.slice(at, end)) {
+      // A line without the mark is the quote's only where it runs on from words.
+      if (!QUOTE.test(each) && (ITEM.test(each) || !endsInWords(inner, reading))) break;
+      inner.push(each.replace(/^ {0,3}> ?/, ""));
+    }
+    return { kind: "quote", words: "", end: at + inner.length, lines: inner };
   }
   if (HTML.test(line)) return literal(until(blank));
   const item = ITEM.exec(line);
@@ -558,9 +579,10 @@ const MISREAD = [
   "(?<name>&(?=[a-zA-Z][a-zA-Z\\d]{1,31};))",
   "(?<picture>!(?=\\[))",
 ];
-/** A bare address as Lexical writes it, with its marks escaped. */
+/** A bare address as Lexical writes it, with its marks escaped, and those
+ *  after it, which would read as part of it if they stayed so. */
 const WRITTEN_ADDRESS =
-  "(?<address>(?<![\\w[]|\\]\\(<?)(?:(?:https?:\\/\\/|www\\.)(?:\\\\[*_~]|[^\\s\\\\<*_~`[\\]])*[\\p{L}\\p{N}/]|[a-zA-Z\\d](?:\\\\_|[a-zA-Z\\d.+-])*@[a-zA-Z\\d-]+(?:\\.[a-zA-Z\\d-]+)+))";
+  "(?<address>(?<![\\w[]|\\]\\(<?)(?:(?:https?:\\/\\/|www\\.)(?:\\\\[*_~]|[^\\s\\\\<*_~`[\\]])*[\\p{L}\\p{N}/]|[a-zA-Z\\d](?:\\\\_|[a-zA-Z\\d.+-])*@[a-zA-Z\\d-]+(?:\\.[a-zA-Z\\d-]+)+)(?:(?:\\\\[*_~])+(?=\\s|$))?)";
 
 /** The editor's blocks as Markdown. */
 const $writeBlocks = (reading: Reading): Written[] => {
