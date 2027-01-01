@@ -12,7 +12,8 @@ from datetime import datetime
 from typing import Any
 
 import pytest
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from app.core.palette import PRESET_HEX
 from app.schemas.tenant.brand import Theme
@@ -567,3 +568,85 @@ def test_a_preset_reaches_the_workbook_as_its_hex() -> None:
     cell = sheet.cell(row=1, column=1)
     assert cell.font.color.rgb == f"FF{PRESET_HEX['red'][1:].upper()}"
     assert cell.fill.start_color.rgb == "FF7F7FFF"
+
+
+LOOT = {"0:0": "Item", "0:1": "Gold", "1:0": "Dagger", "1:1": 50, "2:0": "Total"}
+TABLE = {
+    "cell": "0:0",
+    "rows": 3,
+    "cols": 2,
+    "style": "header-primary",
+    "headerRow": True,
+    "totalRow": True,
+    "rowStripes": True,
+}
+
+
+def _with_table(cells: dict, **extra: Any) -> dict:
+    return _workbook(_sheet("Loot", cells, tables={"t1": TABLE}, **extra))
+
+
+def test_a_table_is_excels_own_and_comes_back_as_it_was() -> None:
+    content = _with_table({**LOOT, "2:1": "=SUM(B2:B2)"})
+
+    sheet = _rendered(content, THEME)
+    (table,) = sheet.tables.values()
+    assert (table.ref, table.headerRowCount, table.totalsRowCount) == ("A1:B3", 1, 1)
+    assert [column.name for column in table.tableColumns] == ["Item", "Gold"]
+    assert table.autoFilter is None
+    # The style draws the header, not the cells.
+    assert sheet["A1"].fill.fill_type is None
+    (style,) = sheet.parent._table_styles.tableStyle
+    assert style.name == table.tableStyleInfo.name == "header-primary"
+    header = next(e for e in style.tableStyleElement if e.type == "headerRow")
+    drawn = sheet.parent._differential_styles.styles[header.dxfId]
+    assert drawn.font.b and drawn.fill.bgColor.type == "theme"
+
+    data = render_xlsx(content, title="B", data={"theme": THEME})
+    [read], _ = parse_workbook("b.xlsx", data)
+    assert list(read["tables"].values()) == [TABLE]
+
+
+@pytest.mark.parametrize(
+    ("cells", "extra"),
+    [
+        ({**LOOT, "0:1": "item"}, {}),
+        ({**LOOT, "0:1": 2027}, {}),
+        ({**LOOT}, {"merges": {"1:0": {"rows": 1, "cols": 2}}}),
+    ],
+    ids=["the-same-header-twice", "a-number-in-the-header", "merged-cells"],
+)
+def test_cells_excel_takes_no_table_for_are_drawn_as_one(cells, extra) -> None:
+    red = {"cellStyles": {"1:0": {"style": {"fill": "#ff0000"}}}}
+
+    sheet = _rendered(_with_table(cells, **extra, **red), THEME)
+
+    assert not sheet.tables
+    assert sheet["A1"].fill.fill_type == "solid" and sheet["A1"].font.b
+    assert sheet["A2"].fill.start_color.rgb == "FFFF0000"
+    assert sheet["B3"].border.top.style == "double"
+
+
+def test_excels_own_table_styles_come_in_as_the_nearest_here() -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    for row in (["Item", "Gold"], ["Dagger", 50]):
+        sheet.append(row)
+    table = Table(displayName="Loot", ref="A1:B2")
+    table.tableStyleInfo = TableStyleInfo(name="TableStyleMedium9", showRowStripes=True)
+    sheet.add_table(table)
+    out = io.BytesIO()
+    workbook.save(out)
+
+    [read], _ = parse_workbook("loot.xlsx", out.getvalue())
+
+    assert list(read["tables"].values()) == [
+        {
+            "cell": "0:0",
+            "rows": 2,
+            "cols": 2,
+            "style": "filled-primary",
+            "headerRow": True,
+            "rowStripes": True,
+        }
+    ]

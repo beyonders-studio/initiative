@@ -179,6 +179,13 @@ def lightness(color: str) -> float:
     return (max(channels) + min(channels)) / 510
 
 
+def white_reads_on(fill: str) -> bool:
+    """Whether text on a ``#rrggbb`` fill is drawn white rather than dark, by
+    the brightness the editors go by (``getContrastingTextColor``)."""
+    red, green, blue = (int(fill[i : i + 2], 16) for i in (1, 3, 5))
+    return red * 299 + green * 587 + blue * 114 < 140_000
+
+
 def hex_on_white(value: str | None) -> str | None:
     """A kept color as ``#rrggbb``, for what draws it outside the browser, on
     white: a preset is its light value, and a see-through ``#rrggbbaa`` is

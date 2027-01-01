@@ -38,10 +38,24 @@ import re
 import zipfile
 from collections.abc import Callable, Iterator
 from copy import deepcopy
+from dataclasses import asdict
 from typing import Any, cast
 
 from app.core.palette import PRESET_HEX
-from app.schemas.color import THEME_COLORS, THEME_PREFIX, hex_on_white, theme_hex
+from app.core.table_styles import (
+    TABLE_STYLES_BY_NAME,
+    TableShape,
+    TableStyleSpec,
+    over_table,
+    table_cell_look,
+)
+from app.schemas.color import (
+    THEME_COLORS,
+    THEME_PREFIX,
+    hex_on_white,
+    theme_hex,
+    white_reads_on,
+)
 from app.schemas.tenant.brand import Theme
 from app.services import editor_engine
 from app.services.export.markdown import list_start
@@ -80,8 +94,9 @@ _DATE_LOOK = ("format", "lang")
 
 ReadBlob = Callable[[str], bytes]
 
-# Lexical's header-state bit for a cell in a header row.
+# Lexical's header-state bits for a cell in a header row and a header column.
 _HEADER_ROW = 1
+_HEADER_COLUMN = 2
 
 # How a header cell looks where it sets nothing of its own: bold, on the grey
 # the editor copies a header cell with.
@@ -860,7 +875,10 @@ class _Parser:
         ``[colspan, rowspan]``, row by row — and ``width``, the columns of
         the grid those spans sit in. A table whose cells are formatted carries
         ``styles``, each cell's format as the spreadsheet's ``CellStyle``, row
-        by row; one with header rows at its top, ``header_rows``; one whose
+        by row, its table's style under it; one in a table style, for Word,
+        which has table styles of its own, ``table_style``
+        (:meth:`table_style`) and each cell's format without it,
+        ``own_styles``; one with header rows at its top, ``header_rows``; one whose
         columns were resized, ``col_widths`` in px; one fitted to its contents
         or to the text's width, ``auto_fit``; one whose paragraphs set
         their spacing or alignment, ``cell_paragraphs``: each cell's
@@ -874,6 +892,10 @@ class _Parser:
         styles: list[list[dict]] = []
         paragraphs: list[list[list[dict]]] = []
         headers: list[bool] = []
+        kept = node.get("$") if isinstance(node.get("$"), dict) else {}
+        named = kept.get("tableStyle")
+        spec = TABLE_STYLES_BY_NAME.get(named) if isinstance(named, str) else None
+        first_column = False
         for row in node.get("children") or []:
             if row.get("type") != "tablerow":
                 continue
@@ -903,7 +925,11 @@ class _Parser:
                     [_span(cell.get("colSpan")), _span(cell.get("rowSpan"))]
                 )
                 state = _span(cell.get("headerState"), least=0)
-                row_styles.append(self.cell_style(cell, header=state != 0))
+                row_styles.append(
+                    self.cell_style(cell, header=state != 0 and spec is None)
+                )
+                if not rows and len(cells) == 1:
+                    first_column = bool(state & _HEADER_COLUMN)
                 header = header and bool(state & _HEADER_ROW)
             if cells:
                 rows.append(cells)
@@ -915,6 +941,21 @@ class _Parser:
         if any(span != [1, 1] for row in spans for span in row):
             block["spans"] = spans
             block["width"] = _grid_width(spans)
+        if spec and rows:
+            leading = next((i for i, h in enumerate(headers) if not h), len(headers))
+            shape = TableShape(
+                rows=len(rows),
+                cols=_grid_width(spans),
+                header_rows=leading,
+                total_row=kept.get("totalRow") is True,
+                first_column=first_column,
+                last_column=kept.get("lastColumn") is True,
+                row_stripes=kept.get("rowStripes") is True,
+                column_stripes=kept.get("columnStripes") is True,
+            )
+            block["table_style"] = self.table_style(spec, shape)
+            block["own_styles"] = styles
+            styles = self.styled(spec, shape, spans, styles)
         if any(style for row in styles for style in row):
             block["styles"] = styles
         if any(own for row in paragraphs for cell in row for own in cell):
@@ -946,6 +987,64 @@ class _Parser:
         if fit in ("contents", "window"):
             block["auto_fit"] = fit
         return block
+
+    def table_style(self, spec: TableStyleSpec, shape: TableShape) -> dict:
+        """A table's style for Word: its name, each part's look in hex, as
+        :meth:`look` has it, and how the table uses it."""
+        return {
+            "name": spec.name,
+            "parts": {part: self.look(look) for part, look in spec.parts.items()},
+            "shape": asdict(shape),
+        }
+
+    def styled(
+        self,
+        spec: TableStyleSpec,
+        shape: TableShape,
+        spans: list[list[list[int]]],
+        styles: list[list[dict]],
+    ) -> list[list[dict]]:
+        """Each cell's format over what its table's style draws on it. Cells
+        in the same place in the style share its look."""
+        out = [list(row) for row in styles]
+        placed: set[tuple[int, int]] = set()
+        for r, line in enumerate(_grid(spans)):
+            for c, owner in enumerate(line):
+                if owner is None or owner in placed:
+                    continue
+                placed.add(owner)
+                row, index = owner
+                col_span, row_span = spans[row][index]
+                look = table_cell_look(
+                    spec, shape, r, c, row_span=row_span, col_span=col_span
+                )
+                own = styles[row][index]
+                # Each of the cell's colors with its own name in the theme,
+                # never the style's.
+                look = {
+                    key: value
+                    for key, value in self.look(look).items()
+                    if key.removesuffix("Theme") not in own
+                }
+                out[row][index] = _readable(over_table(look, own))
+        return out
+
+    def look(self, look: dict) -> dict:
+        """A cell's look with its colors as hex on white, in the document's
+        theme, a theme color beside its own name (:func:`_colored`)."""
+        style = dict(look)
+        for key in ("color", "fill"):
+            colored = self.colored(key, style.pop(key, None))
+            if colored[key]:
+                style |= colored
+        border = {
+            side: {**edge, **colored}
+            for side, edge in (style.pop("border", None) or {}).items()
+            if (colored := self.colored("color", edge["color"]))["color"]
+        }
+        if border:
+            style["border"] = border
+        return _readable(style)
 
     def cell_lines(self, node: dict) -> Iterator[tuple[dict, list[dict]]]:
         """A block in a table cell as paragraphs, each its own format and its
@@ -985,18 +1084,7 @@ class _Parser:
             )
             or {}
         )
-        style = {key: value for key, value in own.items() if key != "style"}
-        for key in ("color", "fill"):
-            colored = self.colored(key, style.pop(key, None))
-            if colored[key]:
-                style |= colored
-        border = {
-            side: {**edge, **colored}
-            for side, edge in (style.pop("border", None) or {}).items()
-            if (colored := self.colored("color", edge["color"]))["color"]
-        }
-        if border:
-            style["border"] = border
+        style = self.look({key: own[key] for key in own if key != "style"})
         if str(style.get("fontFamily")).startswith(_CELL_ROLE):
             font = self.fonts.get(style.pop("fontFamily").removeprefix(_CELL_ROLE))
             if font:
@@ -1238,6 +1326,15 @@ def _spacing(node: dict) -> dict:
     if steps:
         spacing["left"] = min(spacing.get("left", 0) + steps * _INDENT_STEP, 1000)
     return {"spacing": spacing} if spacing else {}
+
+
+def _readable(style: dict) -> dict:
+    """A cell's format with its text white on a dark fill, where it says no
+    color, as the editor draws it."""
+    fill = style.get("fill")
+    if not fill or style.get("color") or not white_reads_on(fill):
+        return style
+    return {**style, "color": "#ffffff"}
 
 
 def _colored(key: str, color: str | None, kept: str | None) -> dict:
@@ -2196,6 +2293,17 @@ _DOCX_BORDER = {
 }
 
 
+#: What Word calls each part of a table style but the whole.
+_WORD_TABLE_PARTS = {
+    "columnStripe": "band1Vert",
+    "rowStripe": "band1Horz",
+    "headerRow": "firstRow",
+    "totalRow": "lastRow",
+    "firstColumn": "firstCol",
+    "lastColumn": "lastCol",
+}
+
+
 def _tint(color: str, amount: float) -> str:
     """``#rrggbb`` mixed toward white by ``amount``, as Word spells a color."""
     channels = (int(color[i : i + 2], 16) for i in (1, 3, 5))
@@ -2267,6 +2375,7 @@ def render_docx(
     import docx
     from docx.blkcntnr import BlockItemContainer
     from docx.enum.section import WD_ORIENT, WD_SECTION
+    from docx.enum.style import WD_STYLE_TYPE
     from docx.enum.table import WD_ALIGN_VERTICAL
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
     from docx.opc.constants import RELATIONSHIP_TYPE
@@ -2627,6 +2736,73 @@ def render_docx(
                 story.add_paragraph().add_run().add_break(WD_BREAK.COLUMN)
         set_columns(add_section(), None)
 
+    def draw_box(
+        tc_pr, style: dict, borders_in: Any = None, tag: str = "w:tcBorders"
+    ) -> None:
+        """A look's lines and its fill, in a cell's properties; its lines in
+        ``borders_in`` where that is given."""
+        if border := style.get("border"):
+            borders = OxmlElement(tag)
+            for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
+                if side not in border:
+                    continue
+                kind, size = _DOCX_BORDER[border[side]["style"]]
+                line = OxmlElement(f"w:{side}")
+                line.set(qn("w:val"), kind)
+                line.set(qn("w:sz"), str(size))
+                line.set(qn("w:space"), "0")
+                line.set(qn("w:color"), border[side]["color"][1:])
+                in_theme(line, border[side].get("colorTheme"))
+                borders.append(line)
+            (tc_pr if borders_in is None else borders_in).append(borders)
+        if style.get("fill"):
+            shading = OxmlElement("w:shd")
+            shading.set(qn("w:val"), "clear")
+            shading.set(qn("w:color"), "auto")
+            shading.set(qn("w:fill"), style["fill"][1:])
+            in_theme(shading, style.get("fillTheme"), "themeFill")
+            tc_pr.append(shading)
+
+    def word_table_style(spec: dict) -> Any:
+        """A table style as one of Word's own, under the name the editor shows
+        it by, added the first time a table is in it."""
+        name = spec["name"].replace("-", " ").capitalize()
+        if name in document.styles:
+            return document.styles[name]
+        added = document.styles.add_style(name, WD_STYLE_TYPE.TABLE)
+        added.base_style = document.styles["Normal Table"]
+        element = added.element
+        for part, look in spec["parts"].items():
+            whole = part == "whole"
+            holder = element
+            if not whole:
+                holder = OxmlElement("w:tblStylePr")
+                holder.set(qn("w:type"), _WORD_TABLE_PARTS[part])
+                element.append(holder)
+            if look.get("bold") or look.get("color"):
+                words = OxmlElement("w:rPr")
+                if look.get("bold"):
+                    words.append(OxmlElement("w:b"))
+                if look.get("color"):
+                    color = OxmlElement("w:color")
+                    color.set(qn("w:val"), look["color"][1:])
+                    in_theme(color, look.get("colorTheme"))
+                    words.append(color)
+                holder.append(words)
+            table_pr = None
+            if whole:
+                table_pr = OxmlElement("w:tblPr")
+                for band in ("w:tblStyleRowBandSize", "w:tblStyleColBandSize"):
+                    size = OxmlElement(band)
+                    size.set(qn("w:val"), "1")
+                    table_pr.append(size)
+                holder.append(table_pr)
+            box = OxmlElement("w:tcPr")
+            draw_box(box, look, table_pr, "w:tblBorders" if whole else "w:tcBorders")
+            if len(box):
+                holder.append(box)
+        return added
+
     def format_cell(
         cell,
         runs: list[dict],
@@ -2658,28 +2834,7 @@ def render_docx(
             add_runs(paragraph, [_over(defaults, run) for run in piece], room)
             spaced(paragraph, {"align": style.get("align"), **own})
         tc_pr = cell._tc.get_or_add_tcPr()
-        border = style.get("border") or {}
-        if border:
-            borders = OxmlElement("w:tcBorders")
-            for side in ("top", "left", "bottom", "right"):
-                if side not in border:
-                    continue
-                kind, size = _DOCX_BORDER[border[side]["style"]]
-                line = OxmlElement(f"w:{side}")
-                line.set(qn("w:val"), kind)
-                line.set(qn("w:sz"), str(size))
-                line.set(qn("w:space"), "0")
-                line.set(qn("w:color"), border[side]["color"][1:])
-                in_theme(line, border[side].get("colorTheme"))
-                borders.append(line)
-            tc_pr.append(borders)
-        if style.get("fill"):
-            shading = OxmlElement("w:shd")
-            shading.set(qn("w:val"), "clear")
-            shading.set(qn("w:color"), "auto")
-            shading.set(qn("w:fill"), style["fill"][1:])
-            in_theme(shading, style.get("fillTheme"), "themeFill")
-            tc_pr.append(shading)
+        draw_box(tc_pr, style)
         if style.get("valign") in ("middle", "bottom"):
             cell.vertical_alignment = (
                 WD_ALIGN_VERTICAL.CENTER
@@ -2692,7 +2847,10 @@ def render_docx(
         if not rows:
             return
         spans = block.get("spans") or [[[1, 1]] * len(row) for row in rows]
-        styles = block.get("styles")
+        table_style = block.get("table_style")
+        # Word's own style has one header row: more are drawn cell by cell.
+        in_style = table_style and table_style["shape"]["header_rows"] <= 1
+        styles = block.get("own_styles" if in_style else "styles")
         cell_paragraphs = block.get("cell_paragraphs")
         grid = _grid(spans)
         table = story.add_table(
@@ -2700,7 +2858,23 @@ def render_docx(
             max((len(line) for line in grid), default=1),
             *(() if story is document else (text_width,)),
         )
-        table.style = "Table Grid"
+        table.style = word_table_style(table_style) if in_style else "Table Grid"
+        if in_style:
+            shape = table_style["shape"]
+            uses = table._tbl.tblPr.find(qn("w:tblLook"))
+            if uses is None:
+                uses = OxmlElement("w:tblLook")
+                table._tbl.tblPr.append(uses)
+            uses.attrib.clear()
+            for name, on in (
+                ("firstRow", shape["header_rows"]),
+                ("lastRow", shape["total_row"]),
+                ("firstColumn", shape["first_column"]),
+                ("lastColumn", shape["last_column"]),
+                ("noHBand", not shape["row_stripes"]),
+                ("noVBand", not shape["column_stripes"]),
+            ):
+                uses.set(qn(f"w:{name}"), "1" if on else "0")
         fit = block.get("auto_fit")
         widths = block.get("col_widths") if fit != "contents" else None
         if widths:

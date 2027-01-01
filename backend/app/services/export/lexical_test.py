@@ -802,6 +802,71 @@ def test_a_formatted_table_reaches_word():
     assert table.cell(1, 1).paragraphs[0].runs[0].font.name is None
 
 
+def _styled(**state) -> dict:
+    """A table of a header, two rows and a cell of its own fill, in a style."""
+    own = {**_cell("own"), "backgroundColor": "#ff0000"}
+    return _state(
+        [
+            {
+                "type": "table",
+                "$": {"tableStyle": "header-gray", "rowStripes": True, **state},
+                "children": [
+                    _row(_cell("a", header=1), _cell("b", header=1)),
+                    _row(_cell("c"), _cell("d")),
+                    _row(_cell("e"), own),
+                ],
+            }
+        ]
+    )
+
+
+def test_a_table_style_draws_under_each_cells_own_format():
+    (table,) = blocks_from_editor_state(_styled(), guild_id=GUILD)[0]
+
+    header, stripe, plain = table["styles"]
+    assert header[0]["bold"] and header[0]["color"] == "#ffffff"
+    assert stripe[0]["fill"] == stripe[1]["fill"] != header[0]["fill"]
+    assert "fill" not in plain[0]
+    assert plain[1]["fill"] == "#ff0000"
+    assert plain[1]["border"] == plain[0]["border"] | plain[1]["border"]
+
+
+def test_a_table_style_is_words_own():
+    import docx
+    from docx.oxml.ns import qn
+
+    state = _styled(totalRow=True)
+    state["root"]["children"] *= 2
+    out = render_docx(
+        {"title": "", "blocks": blocks_from_editor_state(state, guild_id=GUILD)[0]},
+        lambda key: b"",
+    )
+    document = docx.Document(io.BytesIO(out))
+    table, again = document.tables
+    assert table.style.name == again.style.name == "Header gray"
+    uses = table._tbl.tblPr.find(qn("w:tblLook"))
+    assert {
+        name: uses.get(qn(f"w:{name}"))
+        for name in ("firstRow", "lastRow", "firstColumn", "noHBand", "noVBand")
+    } == {
+        "firstRow": "1",
+        "lastRow": "1",
+        "firstColumn": "0",
+        "noHBand": "0",
+        "noVBand": "1",
+    }
+    # Only a cell's own format is on the cell.
+    assert table.cell(1, 0)._tc.tcPr.find(qn("w:shd")) is None
+    assert table.cell(2, 1)._tc.tcPr.find(qn("w:shd")).get(qn("w:fill")) == "ff0000"
+    parts = {
+        part.get(qn("w:type")): part
+        for part in table.style.element.findall(qn("w:tblStylePr"))
+    }
+    shading = parts["firstRow"].find(f"{qn('w:tcPr')}/{qn('w:shd')}")
+    assert shading.get(qn("w:fill")) == "595959"
+    assert parts["firstRow"].find(f"{qn('w:rPr')}/{qn('w:color')}") is not None
+
+
 def test_text_set_in_a_colour_or_size_wins_over_its_cell_in_word():
     import docx
 

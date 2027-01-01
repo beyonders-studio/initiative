@@ -6,7 +6,7 @@ frozen, merges?, cached?}, ...]}`` with ``"r:c"`` keys.
 
 XLSX maps the workbook one-to-one: a worksheet per sheet, in tab order,
 carrying the formatting model (fonts, colors, alignment, borders, number
-formats, column widths, row heights, frozen panes, merged cells). Its reader
+formats, column widths, row heights, frozen panes, merged cells, tables). Its reader
 is :mod:`app.services.sheet_worker`, and the two have to agree about how a
 fill, a border or a currency format is spelled. A formula is written as a
 formula, with the value the grid shows for it as its last result, as every
@@ -53,15 +53,35 @@ from openpyxl.styles import (
     PatternFill,
     Side,
 )
+from openpyxl.styles.differential import DifferentialStyle
+from openpyxl.styles.table import TableStyle, TableStyleElement
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.utils.datetime import from_excel, to_excel
 from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.worksheet.formula import ArrayFormula
+from openpyxl.worksheet.table import (
+    Table,
+    TableColumn,
+    TableFormula,
+    TableStyleInfo,
+)
 from openpyxl.worksheet.worksheet import Worksheet
 from openpyxl.writer.theme import theme_xml
 
 from app.core.cell_styles import CELL_STYLES, CellStyleSpec
-from app.schemas.color import SLOTS_BY_ROLE, hex_on_white
+from app.core.table_styles import (
+    TABLE_STYLES_BY_NAME,
+    TableShape,
+    TableStyleSpec,
+    over_table,
+    table_cell_look,
+)
+from app.schemas.color import (
+    SLOTS_BY_ROLE,
+    hex_on_white,
+    theme_hex,
+    white_reads_on,
+)
 from app.services import editor_engine
 from app.services.export.office_theme import excel_theme_color, with_theme
 from app.services.export.stamp import stamp_workbook
@@ -103,6 +123,22 @@ _EXCEL_STYLE_IDS = {
 #: Excel's id for each accent's own style; its 20%, 40% and 60% ones follow it.
 _ACCENT_STYLE_IDS = {f"Accent{n}": 29 + 4 * (n - 1) for n in range(1, 7)}
 
+
+#: At most this many cells of a sheet are drawn in their tables' styles one by
+#: one, where Excel takes no table for them.
+_MAX_DRAWN_CELLS = 200_000
+
+#: What Excel calls each part of a table style, and the lines between its cells.
+_EXCEL_TABLE_PARTS = {
+    "whole": "wholeTable",
+    "columnStripe": "firstColumnStripe",
+    "rowStripe": "firstRowStripe",
+    "headerRow": "headerRow",
+    "totalRow": "totalRow",
+    "firstColumn": "firstColumn",
+    "lastColumn": "lastColumn",
+}
+_EXCEL_SIDES = {"insideH": "horizontal", "insideV": "vertical"}
 
 #: Functions Excel's file format names with a ``_xlfn.`` prefix, as newer than
 #: the format itself ([MS-XLSX] 2.2.2, "Future Functions"). Import strips the
@@ -643,6 +679,10 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
         if c <= last_col
     ]
 
+    table_looks = _render_tables(
+        sheet, content, theme, results, merges, (last_row, last_col)
+    )
+
     # What a formula's results fill, as Excel saves it: the value alone.
     for key, result in results.items():
         if cells.get(key) is None and (coords := _cell_coords(key)) is not None:
@@ -651,7 +691,7 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
             if isinstance(filled.value, str) and "error" not in result:
                 filled.data_type = "s"
 
-    for r, c in dict.fromkeys(own + crossings):
+    for r, c in dict.fromkeys([*own, *crossings, *table_looks]):
         cell = sheet.cell(row=r + 1, column=c + 1)
         value = cells.get(f"{r}:{c}")
         number_format = _number_format_at(content, r, c)
@@ -676,7 +716,10 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
                 cell.value = ArrayFormula(f"{cell.coordinate}:{corner}", cell.value)
         elif value is not None:
             cell.value = value
-        look = _effective_style(columns, lines, cell_styles, r, c)
+        look = over_table(
+            table_looks.get((r, c), {}),
+            _effective_style(columns, lines, cell_styles, r, c),
+        )
         if number_format is not None:
             look["format"] = number_format
         _apply_style(cell, look, theme)
@@ -727,6 +770,195 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
 
     if content.get("hidden") is True:
         sheet.sheet_state = "hidden"
+
+
+def _render_tables(
+    sheet: Worksheet,
+    content: dict,
+    theme: dict,
+    results: dict,
+    merges: list[tuple[int, int, int, int]],
+    used: tuple[int, int],
+) -> dict[tuple[int, int], dict[str, Any]]:
+    """A sheet's tables as Excel's own, each in a table style of the workbook,
+    once its cells are written. One Excel takes no table for is left as cells:
+    the look its style gives each is returned, for those in the range in
+    ``used``."""
+    drawn: dict[tuple[int, int], dict[str, Any]] = {}
+    room = _MAX_DRAWN_CELLS
+    lines = _layer(content, "rows")
+    for entry in _layer(content, "tables").values():
+        if not isinstance(entry, dict):
+            continue
+        at = _cell_coords(entry.get("cell"))
+        rows, cols = entry.get("rows"), entry.get("cols")
+        if at is None or not isinstance(rows, int) or not isinstance(cols, int):
+            continue
+        top, left = at
+        spec = TABLE_STYLES_BY_NAME.get(str(entry.get("style")))
+        columns = _table_columns(content, results, merges, entry, at)
+        if columns is not None:
+            corner = f"{get_column_letter(left + cols)}{top + rows}"
+            table = Table(
+                id=1,
+                displayName=f"Table{sum(len(ws.tables) for ws in sheet.parent) + 1}",
+                ref=f"{get_column_letter(left + 1)}{top + 1}:{corner}",
+                headerRowCount=1 if entry.get("headerRow") else 0,
+                totalsRowCount=1 if entry.get("totalRow") else None,
+                tableColumns=columns,
+            )
+            table.tableStyleInfo = TableStyleInfo(
+                name=_excel_table_style(sheet.parent, spec, theme) if spec else None,
+                showFirstColumn=entry.get("firstColumn") is True,
+                showLastColumn=entry.get("lastColumn") is True,
+                showRowStripes=entry.get("rowStripes") is True,
+                showColumnStripes=entry.get("columnStripes") is True,
+            )
+            sheet.add_table(table)
+            continue
+        height = min(rows, used[0] - top + 1)
+        width = min(cols, used[1] - left + 1)
+        room -= max(height, 0) * max(width, 0)
+        if spec is None or room < 0:
+            continue
+        shape = TableShape(
+            rows=rows,
+            cols=cols,
+            header_rows=1 if entry.get("headerRow") else 0,
+            total_row=entry.get("totalRow") is True,
+            first_column=entry.get("firstColumn") is True,
+            last_column=entry.get("lastColumn") is True,
+            row_stripes=entry.get("rowStripes") is True,
+            column_stripes=entry.get("columnStripes") is True,
+        )
+        blocks = {(r, c): (h, w) for r, c, h, w in merges}
+        stripe = -shape.header_rows
+        for row in range(height):
+            for col in range(width):
+                here = (top + row, left + col)
+                row_span, col_span = blocks.get(here, (1, 1))
+                drawn[here] = table_cell_look(
+                    spec,
+                    shape,
+                    row,
+                    col,
+                    row_span=min(row_span, rows - row),
+                    col_span=min(col_span, cols - col),
+                    stripe=stripe,
+                )
+            # A hidden row isn't counted toward the stripes.
+            hidden = _layer(lines, str(top + row)).get("hidden") is True
+            stripe += not hidden or row < shape.header_rows
+    return drawn
+
+
+def _table_columns(
+    content: dict,
+    results: dict,
+    merges: list[tuple[int, int, int, int]],
+    entry: dict,
+    at: tuple[int, int],
+) -> list[TableColumn] | None:
+    """An Excel table's columns, or ``None`` where Excel takes none for these
+    cells: it has no merged cells or results that fill several in one, a row at
+    least under its header, and a header of different words, which name its
+    columns."""
+    cells = _layer(content, "cells")
+    (top, left), rows, cols = at, entry["rows"], entry["cols"]
+    header, total = entry.get("headerRow") is True, entry.get("totalRow") is True
+    if rows < 1 + header + total:
+        return None
+    blocks = [
+        *merges,
+        *(
+            (*coords, *result["fills"])
+            for key, result in results.items()
+            if result.get("fills") and (coords := _cell_coords(key)) is not None
+        ),
+    ]
+    if any(
+        r < top + rows and top < r + h and c < left + cols and left < c + w
+        for r, c, h, w in blocks
+    ):
+        return None
+    columns: list[TableColumn] = []
+    names: set[str] = set()
+    for index in range(cols):
+        name: Any = f"Column{index + 1}"
+        if header:
+            name = cells.get(f"{top}:{left + index}")
+            if not isinstance(name, str) or name.startswith("="):
+                return None
+            name = name.removeprefix("'")
+        if not name.strip() or len(name) > 255 or not name.isprintable():
+            return None
+        if name.casefold() in names:
+            return None
+        names.add(name.casefold())
+        column = TableColumn(id=index + 1, name=name)
+        if total:
+            # What the total row's cell holds, which Excel keeps here too.
+            last = cells.get(f"{top + rows - 1}:{left + index}")
+            if isinstance(last, str) and last.startswith("="):
+                column.totalsRowFunction = "custom"
+                column.totalsRowFormula = TableFormula(
+                    attr_text=_excel_formula(last)[0].removeprefix("=")
+                )
+            elif isinstance(last, str):
+                column.totalsRowLabel = last.removeprefix("'")
+            elif last is not None:
+                return None
+        columns.append(column)
+    return columns
+
+
+def _excel_table_style(workbook: Workbook, spec: TableStyleSpec, theme: dict) -> str:
+    """A table style as one of the workbook's own, under its name here, which
+    the reader knows it by; added the first time a table is in it."""
+    styles: Any = workbook._table_styles
+    if all(style.name != spec.name for style in styles.tableStyle):
+        elements = []
+        for part, look in spec.parts.items():
+            sides = {
+                _EXCEL_SIDES.get(side, side): _side(edge, theme)
+                for side, edge in look.get("border", {}).items()
+                if edge["style"] != "none"
+            }
+            fill = _color(look.get("fill"), theme.get("colors") or {})
+            ink = _ink(look, theme)
+            drawn = DifferentialStyle(
+                font=Font(
+                    name=None,
+                    sz=None,
+                    family=None,
+                    scheme=None,
+                    b=look.get("bold"),
+                    color=ink,
+                )
+                if look.get("bold") or ink
+                else None,
+                # A table style's solid fill is its background.
+                fill=PatternFill(fill_type="solid", bgColor=fill, fgColor=fill)
+                if fill
+                else None,
+                border=Border(**sides) if sides else None,
+            )
+            elements.append(
+                TableStyleElement(
+                    type=_EXCEL_TABLE_PARTS[part],
+                    dxfId=workbook._differential_styles.add(drawn),
+                )
+            )
+        styles.tableStyle = [
+            *styles.tableStyle,
+            TableStyle(
+                name=spec.name,
+                pivot=False,
+                count=len(elements),
+                tableStyleElement=elements,
+            ),
+        ]
+    return spec.name
 
 
 def _sheet_title(title: str) -> str:
@@ -786,7 +1018,7 @@ def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
         font_kwargs["underline"] = "single"
     if style.get("strike"):
         font_kwargs["strike"] = True
-    color = _color(style.get("color"), colors)
+    color = _color(style.get("color"), colors) or _ink(style, theme)
     if color:
         font_kwargs["color"] = color
     font_size = style.get("fontSize")
@@ -821,10 +1053,7 @@ def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
     for edge in ("top", "right", "bottom", "left"):
         spec = border.get(edge) if isinstance(border, dict) else None
         if isinstance(spec, dict):
-            sides[edge] = Side(
-                style=spec.get("style", "thin"),
-                color=_color(spec.get("color"), colors) or "FF000000",
-            )
+            sides[edge] = _side(spec, theme)
     if sides or cell_style is not None:
         target.border = Border(**sides)
 
@@ -851,6 +1080,21 @@ def _named_style(workbook: Workbook, spec: CellStyleSpec, theme: dict) -> NamedS
         _apply_style(named, spec.look, theme)
         workbook.add_named_style(named)
     return workbook._named_styles[name]
+
+
+def _side(edge: dict[str, Any], theme: dict) -> Side:
+    color = _color(edge.get("color"), theme.get("colors") or {})
+    return Side(style=edge.get("style", "thin"), color=color or "FF000000")
+
+
+def _ink(style: dict[str, Any], theme: dict) -> str | None:
+    """White, for text on a dark fill that says no color, as the grid draws
+    it."""
+    fill = style.get("fill")
+    if style.get("color") or not isinstance(fill, str):
+        return None
+    drawn = theme_hex(fill, theme.get("colors") or {}) or hex_on_white(fill)
+    return "FFFFFFFF" if drawn and white_reads_on(drawn) else None
 
 
 def _color(value: Any, colors: dict[str, str]) -> Color | str | None:

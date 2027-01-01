@@ -234,6 +234,13 @@ def _edges(
     return out
 
 
+def over_table(look: dict[str, Any], own: dict[str, Any]) -> dict[str, Any]:
+    """A cell's own formatting over its table's look: each of its sides, and
+    everything else it sets, wins."""
+    border = {**look.get("border", {}), **(own.get("border") or {})}
+    return {**look, **own, **({"border": border} if border else {})}
+
+
 def table_cell_look(
     spec: TableStyleSpec,
     shape: TableShape,
