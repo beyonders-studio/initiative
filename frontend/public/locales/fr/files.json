@@ -86,10 +86,17 @@
     "brand": "Image de marque",
     "custom": "Personnalisé",
     "builtIn": {
-      "classic": "Classique",
-      "modern": "Moderne",
-      "friendly": "Convivial",
-      "typewriter": "Machine à écrire"
+      "scholar": "Érudit",
+      "beacon": "Phare",
+      "carnival": "Carnaval",
+      "dispatch": "Dépêche",
+      "common": "Commun",
+      "ledger": "Grand livre",
+      "chronicle": "Chronique",
+      "masquerade": "Mascarade",
+      "grove": "Bosquet",
+      "inkwell": "Encrier",
+      "grimoire": "Grimoire"
     },
     "saveToMine": "Enregistrer dans mes thèmes",
     "saved": "{{name}} est dans vos thèmes",

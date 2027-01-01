@@ -281,9 +281,9 @@ describe("a wiki's look and its pages' exports", () => {
     renderPageView();
 
     await user.click(await screen.findByRole("button", { name: "Themes" }));
-    await user.click(await screen.findByRole("button", { name: "Classic" }));
+    await user.click(await screen.findByRole("button", { name: "Scholar" }));
 
-    await waitFor(() => expect(saved).toMatchObject([{ theme: { name: "Classic" } }]));
+    await waitFor(() => expect(saved).toMatchObject([{ theme: { name: "Scholar" } }]));
   });
 
   it("exports the page being read on its own", async () => {

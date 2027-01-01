@@ -366,11 +366,11 @@ describe("the Design tab", () => {
     renderDoc();
 
     await user.click(await screen.findByRole("button", { name: "Themes" }));
-    await user.click(await screen.findByRole("button", { name: "Classic" }));
+    await user.click(await screen.findByRole("button", { name: "Scholar" }));
 
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).toMatchObject({
-      theme: { name: "Classic", fonts: { heading: "Georgia", body: "Times New Roman" } },
+      theme: { name: "Scholar", fonts: { heading: "Georgia", body: "Times New Roman" } },
     });
   });
 

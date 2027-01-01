@@ -111,7 +111,7 @@ test("editor-tabs", async ({ page }) => {
 
   // In a theme of its own, and back for the next run.
   await tab("Design").click();
-  const theme = page.getByRole("button", { name: "Typewriter", exact: true });
+  const theme = page.getByRole("button", { name: "Dispatch", exact: true });
   await theme.click();
   await expect(theme).toHaveAttribute("aria-pressed", "true");
   await shoot(page, "editor-design", editor);
@@ -132,7 +132,13 @@ test("theme-colors", async ({ page }) => {
 
   // A theme's twelve colors in Customize, then in the text color's swatches.
   await tab("Design").click();
-  const theme = page.getByRole("button", { name: "Friendly", exact: true });
+  await page.getByRole("button", { name: "All: Themes" }).click();
+  const last = page.getByRole("button", { name: "Grimoire", exact: true });
+  await expect(last).toBeVisible();
+  await shoot(page, "theme-gallery", editor);
+  await page.keyboard.press("Escape");
+  await expect(last).toBeHidden();
+  const theme = page.getByRole("button", { name: "Carnival", exact: true });
   await theme.click();
   await expect(theme).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Customize…" }).click();
