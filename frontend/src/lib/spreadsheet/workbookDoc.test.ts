@@ -445,7 +445,7 @@ describe("tables", () => {
   it("keep filters, panels and bars with their columns", () => {
     const doc = sales("x");
     expect(renderContent(doc)).toEqual(renderContent(seeded(renderContent(doc).sheets)));
-    insertLines(doc, "s1", "column", 1, 1, STRUCTURE);
+    insertLines(doc, "s1", "col", 1, 1, STRUCTURE);
     const moved = view(doc);
     expect(moved.tables.t1.filters).toEqual({ 2: { values: ["4"] } });
     expect(moved.filterPanels.p1).toMatchObject({ cell: "0:4", column: 2 });
