@@ -6,6 +6,7 @@ import { FileType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useExportFormat } from "@/components/exports/ExportButton";
 import { type ExportableItem, useWidgetPictures } from "@/components/exports/ItemExportButton";
 import { loadWhiteboardSceneFromContent } from "@/components/tools/files/whiteboardSceneCache";
+import { usePrintShortcut } from "@/hooks/usePrintShortcut";
 import { toast } from "@/lib/mascotToast";
 import { canPrint, printPdf, printPicture } from "@/lib/printing";
 import { toolExportEndpoint } from "@/lib/tools";
@@ -17,11 +18,13 @@ import { DropdownMenuItem } from "@/ui/dropdown-menu";
  * and a whiteboard the picture it does, so each is for whoever may export it.
  * An uploaded file's is in its viewer, which knows the version it shows.
  * `save` stores what the page holds: the server makes the PDF from its own copy,
- * which the page's saves reach a while after the edit.
+ * which the page's saves reach a while after the edit. `covered` is while an
+ * older version is drawn in its place, which Ctrl+P must not take for this one.
  */
 export function usePrintFile(
   file: ExportableItem | undefined,
-  save: () => Promise<void>
+  save: () => Promise<void>,
+  covered = false
 ): {
   item: ReactNode;
   button: ReactNode;
@@ -77,11 +80,15 @@ export function usePrintFile(
   };
 
   const isDocument = file?.file_type === FileType.lexical;
-  if (!file?.can.export || !canPrint()) return { item: null, button: null };
-  if (!isDocument && file.file_type !== FileType.excalidraw) return { item: null, button: null };
-
+  const printable =
+    file?.can.export && canPrint() && (isDocument || file.file_type === FileType.excalidraw);
   const busy = exporting || preparing;
-  const print = () => void (isDocument ? printDocument() : printWhiteboard());
+  const print = () => {
+    if (!busy) void (isDocument ? printDocument() : printWhiteboard());
+  };
+  usePrintShortcut(printable && !covered ? print : null);
+  if (!printable) return { item: null, button: null };
+
   return {
     item: (
       <DropdownMenuItem key="print" disabled={busy} onSelect={print}>

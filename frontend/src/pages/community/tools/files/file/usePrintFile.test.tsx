@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,8 +28,16 @@ import { usePrintFile } from "./usePrintFile";
 
 const save = vi.fn(async () => {});
 
-const Page = ({ type, can = ownerCan() }: { type: FileType; can?: ToolCan }) =>
-  usePrintFile({ id: 5, name: "Notes", can, file_type: type, content: {} }, save).button;
+const Page = ({
+  type,
+  can = ownerCan(),
+  covered,
+}: {
+  type: FileType;
+  can?: ToolCan;
+  covered?: boolean;
+}) =>
+  usePrintFile({ id: 5, name: "Notes", can, file_type: type, content: {} }, save, covered).button;
 
 describe("printing a file the editor keeps", () => {
   beforeEach(() => {
@@ -118,6 +126,16 @@ describe("printing a file the editor keeps", () => {
     await userEvent.click(screen.getByRole("button", { name: "Print" }));
     await waitFor(() => expect(printed.printPicture).toHaveBeenCalledTimes(1));
     expect(printed.printPicture.mock.calls[0][0].type).toBe("image/svg+xml");
+  });
+
+  it("prints on Ctrl+P, but not while an older version is drawn in its place", async () => {
+    const older = renderWithProviders(<Page type={FileType.excalidraw} covered />);
+    expect(fireEvent.keyDown(window, { key: "p", ctrlKey: true })).toBe(true);
+    older.unmount();
+
+    renderWithProviders(<Page type={FileType.excalidraw} />);
+    expect(fireEvent.keyDown(window, { key: "p", ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(printed.printPicture).toHaveBeenCalledTimes(1));
   });
 
   it("is only for whoever may export the file, where printing works", () => {
