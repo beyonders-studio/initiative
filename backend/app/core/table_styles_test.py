@@ -10,12 +10,17 @@ from app.core.table_styles import (
     TABLE_STYLES,
     TABLE_STYLES_BY_NAME,
     TableShape,
+    TableStyleSpec,
     table_cell_look,
 )
 
-CASES = json.loads(
+FIXTURE = json.loads(
     (Path(__file__).parents[3] / "frontend/src/ui/table-style.fixture.json").read_text()
-)["cases"]
+)
+CASES = FIXTURE["cases"]
+STYLES = TABLE_STYLES_BY_NAME | {
+    name: TableStyleSpec(name, "", "", parts) for name, parts in FIXTURE["own"].items()
+}
 
 
 # The cases are the frontend's file, which picking tests by what changed
@@ -24,7 +29,7 @@ CASES = json.loads(
 @pytest.mark.parametrize("case", CASES, ids=[case["note"] for case in CASES])
 def test_a_cell_looks_as_the_editors_draw_it(case: dict) -> None:
     look = table_cell_look(
-        TABLE_STYLES_BY_NAME[case["style"]],
+        STYLES[case["style"]],
         TableShape(**case["shape"]),
         *case["spot"],
         row_span=case.get("row_span", 1),

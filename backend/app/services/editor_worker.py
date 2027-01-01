@@ -23,8 +23,9 @@ A request is one of:
   dashboard statement reads it, or ``{"refused", "sheets"}`` naming what the
   range got wrong;
 - ``{"op": "sheet_values", "content": <spreadsheet content>, "only": <sheet
-  index or null>}``, answered ``{"sheets": [...]}``: what each formula cell
-  shows, per sheet, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key;
+  index or null>}``, answered ``{"sheets": [...]}``: per sheet, ``cells``,
+  what each formula cell shows, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key,
+  and ``hidden``, the rows its filters hide;
 - ``{"op": "draw_shapes", "shapes": [...]}``, answered ``{"shapes": [...]}``:
   each document shape drawn as the page draws it;
 - ``{"op": "write_dates", "dates": [...], "now": <a wall clock's ISO time>}``,

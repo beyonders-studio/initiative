@@ -16,17 +16,25 @@ Shape
 it has any, its ``merges`` (``{"r:c": {rows, cols}}`` from each block's
 top-left cell), its ``widgets`` (``{id: {cell: "r:c", rows, cols, widget}}``,
 a dashboard widget over the cells from ``cell``), its ``tables``
-(``{id: {cell: "r:c", rows, cols, style}}`` and each part of the style that is
-on) and the ``cached`` values another app last computed for its formula cells. Any other version is refused, as is a payload with no
+(``{id: {cell: "r:c", rows, cols, name, style}}``, each part of the style that is
+on, and ``filterButtons`` with the ``filters`` set on them by column), its
+``filterPanels`` (``{id: {cell, rows, cols, table, column}}``, a box of buttons
+for a column of one of its tables), its ``dataBars`` (``{id: {cell, rows, cols,
+color}}``) and the ``cached`` values another app last computed for its formula cells. Any other version is refused, as is a payload with no
 ``sheets`` and something else at its top level, which would otherwise be
 dropped.
+
+Beside the sheets, ``tableStyles`` are the table styles made in the workbook, by
+name, each ``{part: look}`` as ``app.core.table_styles`` draws one.
 
 Sheet names are load-bearing, not decoration: a formula addresses another
 sheet by name (``=Sheet2!A1``). They are therefore sanitized (the
 characters Excel forbids are the formula grammar's delimiters), capped at
 Excel's 31 characters, and forced unique case-insensitively, compared by the
 key the browser uses (``sheetNameKey``: trimmed, then lower-cased) — mirroring
-``frontend/src/lib/spreadsheet/sheets.ts``.
+``frontend/src/lib/spreadsheet/sheets.ts``. So are tables' names, which a
+formula says as ``Sales[Amount]``: every table gets one, and no two in the
+workbook are the same (``table-refs.ts``, ``tables.ts``).
 
 Strictness asymmetry (deliberate)
 ---------------------------------
@@ -44,12 +52,19 @@ strings and evaluated client-side.
 
 from __future__ import annotations
 
+import math
 import re
+import unicodedata
 from typing import Any
 
 from app.core.cell_styles import CELL_STYLE_NAMES
 from app.core.messages import FileMessages
-from app.core.table_styles import TABLE_STYLES_BY_NAME, TABLE_SWITCHES
+from app.core.table_styles import (
+    PART_SIDES,
+    TABLE_PARTS,
+    TABLE_STYLES_BY_NAME,
+    TABLE_SWITCHES,
+)
 from app.schemas.color import stored_color
 from app.schemas.tenant.brand import is_font_name
 from app.services.tenant.dashboard_definition import (
@@ -89,6 +104,12 @@ MIN_FONT_SIZE = 6
 MAX_FONT_SIZE = 96
 MAX_MERGES = 10_000
 MAX_TABLES = 1_000
+MAX_TABLE_STYLES = 200
+MAX_TABLE_NAME = 255
+MAX_FILTER_PANELS = 100
+MAX_DATA_BARS = 1_000
+#: The most rows or columns one stripe of a table style takes, as in Excel.
+MAX_STRIPE = 9
 
 _CELL_KEY_RE = re.compile(r"^(\d+):(\d+)$")
 _INDEX_KEY_RE = re.compile(r"^\d+$")
@@ -140,14 +161,19 @@ def normalize_spreadsheet_content(payload: Any) -> dict[str, Any]:
     # editor with no sheet has nothing to render.
     entries: list[Any] = (sheets_in or [])[:MAX_SHEETS] or [{}]
 
+    table_styles = _normalize_table_styles(payload.get("tableStyles", {}))
     sheets_out: list[dict[str, Any]] = []
     used_ids: set[str] = set()
     used_names: set[str] = set()
     widget_ids: set[str] = set()
     for index, entry in enumerate(entries):
         sheets_out.append(
-            _normalize_sheet(entry, index, used_ids, used_names, widget_ids)
+            _normalize_sheet(
+                entry, index, used_ids, used_names, widget_ids, table_styles
+            )
         )
+
+    name_tables(sheets_out)
 
     # A workbook with every sheet hidden has nothing to render and cannot be
     # written as xlsx, so the first one is shown regardless of what the
@@ -158,6 +184,7 @@ def normalize_spreadsheet_content(payload: Any) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": "spreadsheet",
+        **({"tableStyles": table_styles} if table_styles else {}),
         "sheets": sheets_out,
     }
 
@@ -168,6 +195,7 @@ def _normalize_sheet(
     used_ids: set[str],
     used_names: set[str],
     widget_ids: set[str],
+    table_styles: dict[str, Any],
 ) -> dict[str, Any]:
     """Normalize one ``sheets[i]`` entry."""
     if payload is None:
@@ -252,9 +280,15 @@ def _normalize_sheet(
     widgets = _normalize_widgets(payload.get("widgets", {}), widget_ids)
     if widgets:
         out["widgets"] = widgets
-    tables = _normalize_tables(payload.get("tables", {}))
+    tables = _normalize_tables(payload.get("tables", {}), table_styles)
     if tables:
         out["tables"] = tables
+    panels = _normalize_filter_panels(payload.get("filterPanels", {}), tables)
+    if panels:
+        out["filterPanels"] = panels
+    bars = _normalize_data_bars(payload.get("dataBars", {}))
+    if bars:
+        out["dataBars"] = bars
     cached = _normalize_cached(payload.get("cached", {}), cells_out)
     if cached:
         out["cached"] = cached
@@ -680,9 +714,10 @@ def _placed_block(entry: dict[str, Any]) -> tuple[int, int, int, int] | None:
     return row, col, height, width
 
 
-def _normalize_tables(value: Any) -> dict[str, dict[str, Any]]:
+def _normalize_tables(value: Any, styles: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Normalize a sheet's tables, keyed by table id: the block each covers,
-    the style it has and the parts of it that are on, a part that is off left
+    its name, its filters, the style it has, one of ours or of the workbook's
+    own ``styles``, and the parts of it that are on, a part that is off left
     out. They are taken by row, column, size and id, and one that overlaps a table
     already taken is dropped, as is everything past :data:`MAX_TABLES`."""
     if not isinstance(value, dict):
@@ -708,14 +743,250 @@ def _normalize_tables(value: Any) -> dict[str, dict[str, Any]]:
         kept.append((row, col, height, width))
         entry = value[table_id]
         style = entry.get("style")
-        known = isinstance(style, str) and style in TABLE_STYLES_BY_NAME
+        known = isinstance(style, str) and (
+            style in TABLE_STYLES_BY_NAME or style in styles
+        )
+        name = entry.get("name")
+        buttons = entry.get("filterButtons") is True
+        filters = (
+            _normalize_filters(entry.get("filters"), width)
+            if buttons and entry.get("headerRow") is True
+            else {}
+        )
         out[table_id] = {
             "cell": f"{row}:{col}",
             "rows": height,
             "cols": width,
             **({"style": style} if known else {}),
             **{part: True for part in TABLE_SWITCHES if entry.get(part) is True},
+            **({"name": name} if _is_table_name(name) else {}),
+            **({"filterButtons": True} if buttons else {}),
+            **({"filters": filters} if filters else {}),
         }
+    return out
+
+
+#: A name a formula would read as a cell: ``Q1``, or ``R1C1`` as Excel's other
+#: notation writes one.
+_READS_AS_CELL = re.compile(
+    r"(?P<col>[a-z]{1,3})(?P<row>\d+)", re.IGNORECASE | re.ASCII
+)
+_READS_AS_R1C1 = re.compile(r"r\d*|c\d*|r\d*c\d*|true|false", re.IGNORECASE | re.ASCII)
+
+
+def _is_table_name(name: Any) -> bool:
+    """Whether a formula can name a table this (``isTableName``)."""
+    if not isinstance(name, str) or not 0 < len(name) <= MAX_TABLE_NAME:
+        return False
+    if not (name[0].isalpha() or name[0] in "_\\"):
+        return False
+    if not all(
+        char.isalpha() or char in "_.\\" or unicodedata.category(char)[0] == "N"
+        for char in name
+    ):
+        return False
+    if cell := _READS_AS_CELL.fullmatch(name):
+        # Past Excel's last column or row, it is a name again.
+        return cell["col"].upper().rjust(3) > "XFD" or int(cell["row"]) > 1_048_576
+    return _READS_AS_R1C1.fullmatch(name) is None
+
+
+def name_tables(sheets: list[dict[str, Any]]) -> None:
+    """Give each table a name no other in the workbook has, compared
+    lower-cased, as the browser does (``nameTables``)."""
+    tables = [table for sheet in sheets for table in sheet.get("tables", {}).values()]
+    taken: set[str] = set()
+    for table in tables:
+        if not (name := table.get("name")):
+            continue
+        free, number = name, 2
+        while free.lower() in taken:
+            free = f"{name[: MAX_TABLE_NAME - 6]}_{number}"
+            number += 1
+        taken.add(free.lower())
+        table["name"] = free
+    number = 1
+    for table in tables:
+        if "name" in table:
+            continue
+        while f"table{number}" in taken:
+            number += 1
+        taken.add(f"table{number}")
+        table["name"] = f"Table{number}"
+
+
+_FILTER_TESTS = frozenset(
+    (
+        "equals",
+        "notEquals",
+        "contains",
+        "notContains",
+        "beginsWith",
+        "endsWith",
+        "greater",
+        "greaterOrEqual",
+        "less",
+        "lessOrEqual",
+    )
+)
+
+
+def _normalize_filters(value: Any, cols: int) -> dict[str, dict[str, Any]]:
+    """What each column of a table ``cols`` wide shows, by its place in it
+    (``sanitizeFilters``); a malformed filter is dropped."""
+    out: dict[str, dict[str, Any]] = {}
+    for key, entry in value.items() if isinstance(value, dict) else ():
+        if (
+            isinstance(key, str)
+            and _INDEX_KEY_RE.match(key)
+            and int(key) < cols
+            and (kept := _normalize_filter(entry)) is not None
+        ):
+            out[str(int(key))] = kept
+    return out
+
+
+def _normalize_filter(value: Any) -> dict[str, Any] | None:
+    """One column's filter: the values it shows, or up to two conditions."""
+    if not isinstance(value, dict):
+        return None
+    if isinstance(conditions := value.get("conditions"), list):
+        kept = [
+            {"test": entry["test"], "value": entry["value"]}
+            for entry in conditions
+            if isinstance(entry, dict)
+            and entry.get("test") in _FILTER_TESTS
+            and isinstance(entry.get("value"), (str, int, float))
+            and not isinstance(entry["value"], bool)
+        ][:2]
+        if not kept:
+            return None
+        return {
+            "conditions": kept,
+            **({"any": True} if value.get("any") is True else {}),
+        }
+    if not isinstance(values := value.get("values"), list):
+        return None
+    return {
+        "values": [
+            each
+            for each in values
+            if isinstance(each, (str, int, float)) and each != ""
+        ],
+        **({"blanks": True} if value.get("blanks") is True else {}),
+    }
+
+
+def _normalize_filter_panels(
+    value: Any, tables: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """A sheet's filter panels, each for a column of one of its ``tables`` that
+    has filter buttons (``sanitizeFilterPanels``)."""
+    out: dict[str, dict[str, Any]] = {}
+    for panel_id, entry in value.items() if isinstance(value, dict) else ():
+        if len(out) >= MAX_FILTER_PANELS:
+            break
+        if (
+            not isinstance(panel_id, str)
+            or not _SHEET_ID_RE.match(panel_id)
+            or not isinstance(entry, dict)
+            or (block := _placed_block(entry)) is None
+            or not isinstance(entry.get("table"), str)
+            or (table := tables.get(entry["table"])) is None
+            or not (table.get("headerRow") and table.get("filterButtons"))
+        ):
+            continue
+        column, title = entry.get("column"), entry.get("title")
+        if (
+            not isinstance(column, int)
+            or isinstance(column, bool)
+            or not 0 <= column < table["cols"]
+        ):
+            continue
+        row, col, height, width = block
+        out[panel_id] = {
+            "cell": f"{row}:{col}",
+            "rows": height,
+            "cols": width,
+            "table": entry["table"],
+            "column": column,
+            **(
+                {"title": title}
+                if isinstance(title, str) and title.strip() and len(title) <= 255
+                else {}
+            ),
+        }
+    return out
+
+
+def _normalize_data_bars(value: Any) -> dict[str, dict[str, Any]]:
+    """A sheet's data bars, by id (``sanitizeDataBars``)."""
+    out: dict[str, dict[str, Any]] = {}
+    for bars_id, entry in value.items() if isinstance(value, dict) else ():
+        if len(out) >= MAX_DATA_BARS:
+            break
+        if (
+            not isinstance(bars_id, str)
+            or not _SHEET_ID_RE.match(bars_id)
+            or not isinstance(entry, dict)
+            or (block := _placed_block(entry)) is None
+            or (color := _style_color(entry.get("color"))) is None
+        ):
+            continue
+        row, col, height, width = block
+        out[bars_id] = {
+            "cell": f"{row}:{col}",
+            "rows": height,
+            "cols": width,
+            "color": color,
+            **({"gradient": True} if entry.get("gradient") is True else {}),
+            **{
+                end: entry[end]
+                for end in ("min", "max")
+                if isinstance(entry.get(end), (int, float))
+                and not isinstance(entry[end], bool)
+                and math.isfinite(entry[end])
+            },
+        }
+    return out
+
+
+def _normalize_table_styles(value: Any) -> dict[str, dict[str, Any]]:
+    """The table styles made in the workbook, by name
+    (``sanitizeTableStyles``)."""
+    out: dict[str, dict[str, Any]] = {}
+    for name, given in value.items() if isinstance(value, dict) else ():
+        if len(out) >= MAX_TABLE_STYLES:
+            break
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or len(name) > MAX_TABLE_NAME
+            or not isinstance(given, dict)
+        ):
+            continue
+        parts: dict[str, Any] = {}
+        for part in TABLE_PARTS:
+            look = given.get(part)
+            if not isinstance(look, dict):
+                continue
+            kept = _normalize_style(look) or {}
+            kept.pop("border", None)
+            lines = look.get("border")
+            border = {
+                side: edge["top"]
+                for side in PART_SIDES
+                if isinstance(lines, dict)
+                and (edge := _normalize_border({"top": lines.get(side)}))
+            }
+            if border:
+                kept["border"] = border
+            size = _clamp_int(look.get("size"), 1, MAX_STRIPE)
+            if "Stripe" in part and size and size > 1:
+                kept["size"] = size
+            if kept:
+                parts[part] = kept
+        out[name] = parts
     return out
 
 

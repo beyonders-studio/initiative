@@ -13,8 +13,10 @@ answer is ``{"blocks": [...]}``, the body in reading order, each block one of
   are (``NUMPAGES``), or ``{"note"}``, a footnote by its number. ``heading`` is
   its level or ``None``; ``list`` is ``[depth, whether it is numbered]`` or
   ``None``;
-- ``{"rows"}``: a table, each cell ``[text, whether it is a header, rows it
-  covers, columns it covers]``;
+- ``{"rows", "widths"}``: a table, each cell ``[text, whether it is a header,
+  rows it covers, columns it covers, look]``. Its text is a list of blocks where
+  it has a look, which is its ``fill`` and its words' ``side`` and ``valign``.
+  ``widths``, where the file says them, are its columns', in points;
 - ``{"picture"}``: a picture, by its path in the file;
 - ``{"shape", "blocks"}``: a text box, as :meth:`_Reader._shape` describes it;
 - ``{"group", "blocks"}``: several drawn as one, the last over the others, each
@@ -43,6 +45,7 @@ import re
 import zipfile
 from collections.abc import Callable, Iterator
 from copy import deepcopy
+from functools import cache
 from typing import Any
 from xml.etree.ElementTree import Element, SubElement
 
@@ -57,6 +60,7 @@ from docling.backend.iwork.content import (
 from docling.backend.iwork.iwa import IWAObject
 from docling_core.types.doc import DocItemLabel, TableData
 from google.protobuf.message import DecodeError
+from numbers_parser.generated.TSCEArchives_pb2 import ASTNodeArrayArchive
 from numbers_parser.generated.TSDArchives_pb2 import (
     CommentStorageArchive,
     ScalarPathSourceArchive,
@@ -64,6 +68,14 @@ from numbers_parser.generated.TSDArchives_pb2 import (
 )
 from numbers_parser.generated.TSKArchives_pb2 import AnnotationAuthorArchive
 from numbers_parser.generated.TSPMessages_pb2 import Path
+from numbers_parser.generated.TSTArchives_pb2 import (
+    CellStyleArchive,
+    HeaderStorageBucket,
+    MergeRegionMapArchive,
+    TableModelArchive,
+    TableStyleArchive,
+    Tile,
+)
 from numbers_parser.generated.TSWPArchives_pb2 import (
     CharacterStyleArchive,
     HighlightArchive,
@@ -346,7 +358,9 @@ def _iwa_storage_runs(
         for at, look in table
     ]
     for at, layer, look in sorted(runs, key=lambda run: run[0]):
-        layers[layer] = look or {}
+        # A paragraph that names no style goes on in the one before it.
+        if look is not None or layer:
+            layers[layer] = look or {}
         both.append((at, layers[0] | layers[1] | layers[2]))
     return _read_storage_runs(fields, objects)._replace(characters=both)
 
@@ -378,10 +392,7 @@ def _iwa_box(shape: Any, objects: dict[int, IWAObject]) -> dict[str, Any]:
     def look(says: Any) -> _Look:
         found: _Look = {}
         if says.HasField("fill"):
-            stops = says.fill.gradient.stops
-            color = stops[0].color if stops else says.fill.color
-            painted = stops or says.fill.HasField("color")
-            found["fill"] = _iwa_color(color) if painted else ""
+            found["fill"] = _iwa_paint(says.fill)
         if says.HasField("stroke"):
             stroke = says.stroke
             none = stroke.pattern.type == StrokePatternArchive.TSDEmptyPattern
@@ -410,13 +421,173 @@ def _iwa_box(shape: Any, objects: dict[int, IWAObject]) -> dict[str, Any]:
     return box | _layered(look(each.super.shape_properties) for each in styles)
 
 
+#: ``TST.TableStyleArchive`` and ``TST.CellStyleArchive``.
+_TABLE_STYLE, _CELL_STYLE = 6003, 6004
+#: Fields of a table's data store and of an entry of its lists.
+_STORE_STYLES, _ENTRY_STYLE = 5, 4
+#: What a cell has, by the version of its storage: where its flags are, and each
+#: flag up to the last one read, with its field's size and name.
+_CELL_FIELDS = {
+    4: (
+        4,
+        (
+            (0x2, 4, "cell"),
+            (0x80, 4, "text"),
+            (0x400, 4, ""),
+            (0x800, 4, ""),
+            (0x4, 4, ""),
+            (0x8, 4, ""),
+            (0x100, 4, ""),
+            (0x200, 4, "rich"),
+        ),
+    ),
+    5: (
+        8,
+        (
+            (0x1, 16, ""),
+            (0x2, 8, ""),
+            (0x4, 8, ""),
+            (0x8, 4, ""),
+            (0x10, 4, "rich"),
+            (0x20, 4, "cell"),
+            (0x40, 4, "text"),
+        ),
+    ),
+}
+#: The cells whose words Pages puts at the right unless told otherwise: a
+#: number, a date, a duration and an amount.
+_RIGHT = (2, 5, 7, 10)
+_SIDES = {0: "left", 1: "right", 2: "center", 3: "justify"}
+_VALIGNS = ("top", "middle", "bottom")
+#: How many rows a part of a table holds where the file doesn't say.
+_TILE_ROWS = 256
+
+
+def _iwa_side(says: Any) -> _Look:
+    """Which side a paragraph style puts its words at; empty for the one they
+    read from."""
+    known = says.HasField("alignment")
+    return {"side": _SIDES.get(says.alignment, "")} if known else {}
+
+
+def _iwa_cell_look(says: Any) -> _Look:
+    look: _Look = {}
+    if says.HasField("cell_fill"):
+        look["fill"] = _iwa_paint(says.cell_fill)
+    if says.HasField("vertical_alignment") and says.vertical_alignment < 3:
+        look["valign"] = _VALIGNS[says.vertical_alignment]
+    return look
+
+
+def _iwa_stripe(says: Any) -> _Look:
+    look: _Look = {}
+    if says.HasField("banded_rows"):
+        look["banded"] = says.banded_rows
+    if says.HasField("banded_fill"):
+        look["fill"] = _iwa_paint(says.banded_fill)
+    return look
+
+
+def _iwa_paint(fill: Any) -> str:
+    """A fill as ``#rrggbb``, a gradient's first, or empty for none."""
+    stops = fill.gradient.stops
+    painted = stops or fill.HasField("color")
+    return _iwa_color(stops[0].color if stops else fill.color) if painted else ""
+
+
+def _iwa_cells(
+    store: Any, objects: dict[int, IWAObject]
+) -> Iterator[tuple[int, int, bytes, int]]:
+    """Each cell a table stores: its row, its column, and where it is in the
+    bytes that hold its row's."""
+    firsts = {node.value: node.key for node in store.rowTileTree.nodes}
+    size = store.tiles.tile_size or _TILE_ROWS
+    for each in store.tiles.tiles:
+        held = objects.get(each.tile.identifier)
+        if held is None or held.message_type != archives.TST_TILE:
+            continue
+        first = firsts.get(each.tileid, each.tileid * size)
+        for row in Tile.FromString(held.payload).rowInfos:
+            packed, starts = row.cell_storage_buffer, row.cell_offsets
+            wide = 4 if row.has_wide_offsets else 1
+            if not packed or not starts:
+                packed, starts = (
+                    row.cell_storage_buffer_pre_bnc,
+                    row.cell_offsets_pre_bnc,
+                )
+                wide = 1
+            for col in range(len(starts) // 2):
+                at = int.from_bytes(
+                    starts[2 * col : 2 * col + 2], "little", signed=True
+                )
+                if at >= 0:
+                    yield first + row.tile_row_index, col, packed, at * wide
+
+
+def _iwa_cell_keys(packed: bytes, start: int) -> dict[str, int]:
+    """The keys of a cell's ``cell`` and ``text`` styles and of its ``rich``
+    text, in the table's lists."""
+    flags_at, fields = _CELL_FIELDS[packed[start]]
+    flags = int.from_bytes(packed[start + flags_at :][:4], "little")
+    keys, at = {}, start + 12
+    for flag, size, name in fields:
+        if flags & flag:
+            if name:
+                keys[name] = int.from_bytes(packed[at : at + size], "little")
+            at += size
+    return keys
+
+
+def _iwa_merges(
+    table: Any, objects: dict[int, IWAObject]
+) -> Iterator[tuple[int, int, int, int]]:
+    """A table's merged blocks: the first and last row and column of each."""
+    for each in table.merge_owner.formula_store.formulas:
+        nodes = each.formula.AST_node_array.AST_node
+        if not nodes:
+            continue
+        first = nodes[0]
+        if first.AST_node_type == ASTNodeArrayArchive.COLON_TRACT_NODE:
+            tract = first.AST_colon_tract
+            (down,), (across,) = tract.absolute_row[:1], tract.absolute_column[:1]
+            yield (
+                down.range_begin,
+                across.range_begin,
+                down.range_end if down.HasField("range_end") else down.range_begin,
+                across.range_end
+                if across.HasField("range_end")
+                else across.range_begin,
+            )
+        elif (
+            len(nodes) > 2 and nodes[2].AST_node_type == ASTNodeArrayArchive.COLON_NODE
+        ):
+            # As files saved until 2017 write one.
+            last = nodes[1]
+            yield (
+                first.AST_row.row,
+                first.AST_column.column,
+                last.AST_row.row,
+                last.AST_column.column,
+            )
+    regions = objects.get(table.base_data_store.merge_region_map.identifier)
+    if regions is not None:
+        for each in MergeRegionMapArchive.FromString(regions.payload).cell_range:
+            left, top = divmod(each.origin.packedData, 1 << 16)
+            across, down = divmod(each.size.packedData, 1 << 16)
+            yield top, left, top + down - 1, left + across - 1
+
+
 def _points(number: float) -> float:
     return number if math.isfinite(number) else 0
 
 
 class _Reader(pages_iwa.PagesReader):
     """The reader, with text boxes, footnotes and page numbers where they
-    stand, and headers and footers by the pages and the places they are for."""
+    stand, headers and footers by the pages and the places they are for, and
+    tables with the looks of their cells."""
+
+    #: How many cells the file's tables may have.
+    room = 0
 
     def __init__(self, *arguments: Any) -> None:
         super().__init__(*arguments)
@@ -538,7 +709,16 @@ class _Reader(pages_iwa.PagesReader):
             self._emitted.add(identifier)
             parts = [block for held in self._parts(drawable) for block in held]
             return _group(_mark(opens={"group": True}), parts) if parts else []
+        new = identifier not in self._emitted
         blocks = super()._drawable_blocks(identifier)
+        if drawable is not None and drawable.message_type == archives.TST_TABULAR_INFO:
+            try:
+                return self._grid(drawable) if new else blocks
+            except _TooLarge, MemoryError:
+                raise
+            except Exception:
+                # Its words alone, as the reader has them.
+                return blocks
         if (
             not (blocks or part)
             or drawable is None
@@ -550,6 +730,167 @@ class _Reader(pages_iwa.PagesReader):
         except DecodeError:
             return blocks
         return _group(_mark(opens={"shape": _iwa_box(shape, self._objects)}), blocks)
+
+    def _grid(self, drawable: IWAObject) -> list[Block]:
+        """A table with its cells' looks, as the mark that says it."""
+        objects = self._objects
+        named = archives.iwa_reference_field(
+            drawable.payload, archives.TABULAR_INFO_MODEL_FIELD
+        )
+        payload = objects[named or 0].payload
+        table = TableModelArchive.FromString(payload)
+        height, width = table.number_of_rows, table.number_of_columns
+        self.room -= height * width
+        if self.room < 0:
+            raise _TooLarge
+        store = table.base_data_store
+        (raw,) = archives.safe_fields(payload)[archives.TABLE_DATA_STORE_FIELD]
+        fields = archives.safe_fields(raw)
+        values = archives.iwa_cell_values(fields, objects)
+
+        def listed(field: int, entry: int) -> dict[int, int]:
+            return archives.iwa_value_list(
+                fields,
+                field,
+                objects,
+                lambda says, _: (
+                    archives.read_reference(says[entry][0]) if entry in says else None
+                ),
+            )
+
+        styles = listed(_STORE_STYLES, _ENTRY_STYLE)
+        rich = listed(archives.STORE_RICH_TEXT_FIELD, archives.ENTRY_RICH_TEXT_FIELD)
+
+        def layers(name: int, kind: int, message: Any) -> Iterator[Any]:
+            style = objects.get(name)
+            if style is None or style.message_type != kind:
+                return iter(())
+            return _iwa_styles(style.payload, kind, message, objects)
+
+        def says(name: int) -> _Look:
+            """A paragraph style's look, with the side it puts its words at."""
+            return _layered(
+                _iwa_look(style.char_properties) | _iwa_side(style.para_properties)
+                for style in layers(
+                    name, archives.TSWP_PARAGRAPH_STYLE, ParagraphStyleArchive
+                )
+            )
+
+        stripe = _layered(
+            _iwa_stripe(style.table_properties)
+            for style in layers(
+                table.table_style.identifier, _TABLE_STYLE, TableStyleArchive
+            )
+        )
+        banded = stripe.get("fill", "") if stripe.get("banded") else ""
+
+        @cache
+        def worn(part: str, striped: bool, cell: int, text: int) -> tuple[_Look, _Look]:
+            """The looks of a cell and of its words, in a ``part`` of the
+            table, by the keys of the styles it has of its own."""
+            plain = f"{part}_cell_style" if part == "body" else f"{part}_style"
+            own = styles.get(cell, 0)
+            chain = [
+                _iwa_cell_look(style.cell_properties)
+                for style in layers(
+                    own or getattr(table, plain).identifier,
+                    _CELL_STYLE,
+                    CellStyleArchive,
+                )
+            ]
+            look = _layered(iter(chain))
+            if striped and banded and not (own and chain and "fill" in chain[0]):
+                look["fill"] = banded
+            named = getattr(table, f"{part}_text_style").identifier
+            return look, says(styles.get(text, 0) or named)
+
+        @cache
+        def written(key: int) -> tuple[list[Block], str]:
+            """Text with looks of its own, and the side its first line is at."""
+            held = objects[rich[key]]
+            named = archives.iwa_reference_field(held.payload, 1)
+            storage = objects[named or 0]
+            if storage.message_type != archives.TSWP_STORAGE_ARCHIVE:
+                return [], ""
+            self._emitted.add(storage.identifier)
+            entries = StorageArchive.FromString(storage.payload).table_para_style
+            sides = [
+                says(entry.object.identifier).get("side", "")
+                for entry in entries.entries[:1]
+            ]
+            return self.storage_blocks(storage), "".join(sides)
+
+        stored = {
+            (row, col): (packed, at)
+            for row, col, packed, at in _iwa_cells(store, objects)
+            if row < height and col < width
+        }
+        covered: set[tuple[int, int]] = set()
+        merged: dict[tuple[int, int], tuple[int, int]] = {}
+        for top, left, bottom, right in _iwa_merges(table, objects):
+            if not (top <= bottom < height and left <= right < width):
+                continue
+            block = {
+                (row, col)
+                for row in range(top, bottom + 1)
+                for col in range(left, right + 1)
+            }
+            if covered.isdisjoint(block):
+                covered |= block
+                merged[top, left] = bottom - top + 1, right - left + 1
+        footer = height - table.number_of_footer_rows
+        rows: list[list[Any]] = []
+        for row in range(height):
+            line: list[Any] = []
+            rows.append(line)
+            body = row - table.number_of_header_rows
+            for col in range(width):
+                at = row, col
+                if at in covered and at not in merged:
+                    continue
+                down, across = merged.get(at, (1, 1))
+                packed, start = stored.get(at, (b"", 0))
+                keys = _iwa_cell_keys(packed, start) if packed else {}
+                part = (
+                    "header_row"
+                    if body < 0
+                    else "footer_row"
+                    if row >= footer
+                    else "header_column"
+                    if col < table.number_of_header_columns
+                    else "body"
+                )
+                striped = part == "body" and body % 2 == 1
+                look, text = worn(
+                    part, striped, keys.get("cell", 0), keys.get("text", 0)
+                )
+                side = text.get("side") or (
+                    "right" if packed and packed[start + 1] in _RIGHT else ""
+                )
+                words: list[Block] = []
+                if "rich" in keys:
+                    words, own = written(keys["rich"])
+                    side = own or side
+                elif packed:
+                    said = archives.iwa_cell_text(packed, start, values) or ""
+                    run = Run(_MARK.sub("\ufffd", said), text)
+                    words = [Paragraph((run,), DocItemLabel.TEXT, None)]
+                line.append([words, body < 0, down, across, look | {"side": side}])
+        headers = objects.get(store.columnHeaders.identifier)
+        sizes = (
+            {
+                each.index: each.size
+                for each in HeaderStorageBucket.FromString(headers.payload).headers
+            }
+            if headers
+            else {}
+        )
+        widths = [
+            _points(sizes.get(col, 0) or table.default_column_width)
+            for col in range(width)
+        ]
+        mark = _mark(table={"rows": rows, "widths": widths})
+        return [Paragraph((Run(mark, None),), DocItemLabel.TEXT, None)]
 
     def footnotes(self, storage: IWAObject) -> list[Any]:
         return self._apart
@@ -960,27 +1301,28 @@ def _table(table: TableData, cells: int) -> dict[str, Any]:
     return {"rows": [[cell for cell in row if cell is not None] for row in grid]}
 
 
-def _blocks(path: str, limit: int, cells: int) -> list[dict[str, Any]]:
-    _marks.clear()
-    _said.clear()
-    with zipfile.ZipFile(path) as package:
-        index = next(
-            (name for name in package.namelist() if name.startswith("index.xml")), None
-        )
-        content = (
-            pages_iwa.read_content(package, package.infolist(), limit, limit, "")
-            if index is None
-            else pages_xml.read_content(package, index, limit, "")
-        )
+def _read(given: list[Any], cells: int) -> list[dict[str, Any]]:
+    """Blocks as the answer has them, of tables with at most ``cells``."""
     blocks: list[dict[str, Any]] = []
     # The groups the block being read is in, the innermost last.
     within = [blocks]
-    for block in [*content.blocks, *content.headers, *content.footnotes]:
+    for block in given:
         blocks = within[-1]
         if isinstance(block, Paragraph):
             read = _paragraph(block)
             says = read["runs"][0] if len(read["runs"]) == 1 else None
-            if not isinstance(says, dict) or not {"opens", _CLOSE} & says.keys():
+            if isinstance(says, dict) and "table" in says:
+                table = says["table"]
+                blocks.append(
+                    table
+                    | {
+                        "rows": [
+                            [[_read(words, cells), *rest] for words, *rest in row]
+                            for row in table["rows"]
+                        ]
+                    }
+                )
+            elif not isinstance(says, dict) or not {"opens", _CLOSE} & says.keys():
                 blocks.append(read)
             elif _CLOSE in says:
                 within.pop()
@@ -992,10 +1334,27 @@ def _blocks(path: str, limit: int, cells: int) -> list[dict[str, Any]]:
             cells -= block.num_rows * block.num_cols
         elif isinstance(block, Picture) and block.data is not None:
             blocks.append({"picture": block.name})
+    return within[0]
+
+
+def _blocks(path: str, limit: int, cells: int) -> list[dict[str, Any]]:
+    _marks.clear()
+    _said.clear()
+    _Reader.room = cells
+    with zipfile.ZipFile(path) as package:
+        index = next(
+            (name for name in package.namelist() if name.startswith("index.xml")), None
+        )
+        content = (
+            pages_iwa.read_content(package, package.infolist(), limit, limit, "")
+            if index is None
+            else pages_xml.read_content(package, index, limit, "")
+        )
+    blocks = _read([*content.blocks, *content.headers, *content.footnotes], cells)
     if index is not None:
         for comment in content.comments:
             _said.setdefault(comment.anchor, []).append([comment.text, None, None])
-    return within[0] + [{"comment": name, "said": said} for name, said in _said.items()]
+    return blocks + [{"comment": name, "said": said} for name, said in _said.items()]
 
 
 def answer(request: dict[str, Any], limit: int, cells: int) -> dict[str, Any]:

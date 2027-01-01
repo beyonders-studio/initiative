@@ -186,9 +186,11 @@ async def sheet_range(content: dict, range_: str | None) -> dict:
 
 def sheet_values(content: dict, *, only: int | None = None) -> list[dict[str, Any]]:
     """What each formula cell of a spreadsheet's stored content shows, as the
-    grid shows it: per sheet, in the content's order, ``{"value"}`` or
+    grid shows it: per sheet, in the content's order, ``cells``, ``{"value"}`` or
     ``{"error"}`` by ``"r:c"`` key, with the value the workbook's own app last
-    computed where the grid does not know a function. ``only`` is the index
+    computed where the grid does not know a function, and with ``"plain"``, the
+    formula in addresses, where it names a table; and ``hidden``, the rows its
+    tables' filters hide. ``only`` is the index
     of the one sheet whose cells are wanted. Blocks: for a caller already off
     the event loop, as a renderer is."""
     return _answer({"op": "sheet_values", "content": content, "only": only})["sheets"]

@@ -282,3 +282,5 @@ class SpreadsheetImportRead(SanitizedBaseModel):
     """
 
     sheets: list[SpreadsheetSheet] = Field(default_factory=list)
+    #: The table styles made in the file, by name.
+    table_styles: dict[str, Any] = Field(default_factory=dict)

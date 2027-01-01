@@ -2119,7 +2119,7 @@ async def _apply_file_entry(
             data = await asyncio.to_thread(
                 read_member, archive, entry.asset, max_bytes=MAX_FILE_SIZE
             )
-            sheets = await asyncio.to_thread(parse_spreadsheet_file, storage_key, data)
+            content = await asyncio.to_thread(parse_spreadsheet_file, storage_key, data)
         except KeyError:
             return EntryResult(
                 **base,
@@ -2131,7 +2131,7 @@ async def _apply_file_entry(
         file = File(
             name=entry.title,
             file_type=FileType.sheet,
-            content={"schema_version": 3, "kind": "spreadsheet", "sheets": sheets},
+            content=content,
             initiative_id=initiative.id,
             created_by=user.id,
             created_by_kind=ActorKind.member,

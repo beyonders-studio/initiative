@@ -2,11 +2,12 @@
 
 Input is the canonical v3 snapshot ``files_spreadsheet`` persists:
 ``{sheets: [{id, name, dimensions, cells, columns, rows, cellStyles,
-frozen, merges?, cached?}, ...]}`` with ``"r:c"`` keys.
+frozen, merges?, tables?, dataBars?, cached?}, ...], tableStyles?}`` with ``"r:c"`` keys.
 
 XLSX maps the workbook one-to-one: a worksheet per sheet, in tab order,
 carrying the formatting model (fonts, colors, alignment, borders, number
-formats, column widths, row heights, frozen panes, merged cells, tables). Its reader
+formats, column widths, row heights, frozen panes, merged cells, tables with
+their names and filters, data bars). Its reader
 is :mod:`app.services.sheet_worker`, and the two have to agree about how a
 fill, a border or a currency format is spelled. A formula is written as a
 formula, with the value the grid shows for it as its last result, as every
@@ -37,13 +38,15 @@ import csv
 import io
 import re
 import zipfile
+from collections.abc import Iterator
 from copy import copy
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Any
+from typing import Any, NamedTuple
 from xml.sax.saxutils import escape
 
 from openpyxl import Workbook
+from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import (
     Alignment,
     Border,
@@ -58,6 +61,14 @@ from openpyxl.styles.table import TableStyle, TableStyleElement
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.utils.datetime import from_excel, to_excel
 from openpyxl.worksheet.cell_range import CellRange
+from openpyxl.worksheet.filters import (
+    AutoFilter,
+    CustomFilter,
+    CustomFilters,
+    DateGroupItem,
+    FilterColumn,
+    Filters,
+)
 from openpyxl.worksheet.formula import ArrayFormula
 from openpyxl.worksheet.table import (
     Table,
@@ -86,7 +97,12 @@ from app.services import editor_engine
 from app.services.export.office_theme import excel_theme_color, with_theme
 from app.services.export.stamp import stamp_workbook
 from app.services.platform.csv_export import neutralize_cell
-from app.services.sheet_worker import CURRENCY_SYMBOLS
+from app.services.sheet_worker import (
+    CURRENCY_SYMBOLS,
+    FILTER_COMPARISONS,
+    FILTER_TEXTS,
+)
+from app.services.tenant.files_spreadsheet import name_tables
 
 # Frontend sizes are CSS pixels; Excel wants points (rows) and its own
 # character-width unit (columns, ~7px per unit at the default font).
@@ -124,6 +140,8 @@ _EXCEL_STYLE_IDS = {
 _ACCENT_STYLE_IDS = {f"Accent{n}": 29 + 4 * (n - 1) for n in range(1, 7)}
 
 
+#: The serial number after the last day Excel has.
+_PAST_LAST_DAY = 2_958_466
 #: At most this many cells of a sheet are drawn in their tables' styles one by
 #: one, where Excel takes no table for them.
 _MAX_DRAWN_CELLS = 200_000
@@ -132,13 +150,20 @@ _MAX_DRAWN_CELLS = 200_000
 _EXCEL_TABLE_PARTS = {
     "whole": "wholeTable",
     "columnStripe": "firstColumnStripe",
+    "columnStripe2": "secondColumnStripe",
     "rowStripe": "firstRowStripe",
+    "rowStripe2": "secondRowStripe",
     "headerRow": "headerRow",
     "totalRow": "totalRow",
     "firstColumn": "firstColumn",
     "lastColumn": "lastColumn",
 }
 _EXCEL_SIDES = {"insideH": "horizontal", "insideV": "vertical"}
+#: What Excel calls each test of a filter, with the text around its value.
+_EXCEL_TESTS = {
+    **{test: (operator, "", "") for operator, test in FILTER_COMPARISONS.items()},
+    **{test: how for how, test in FILTER_TEXTS.items()},
+}
 
 #: Functions Excel's file format names with a ``_xlfn.`` prefix, as newer than
 #: the format itself ([MS-XLSX] 2.2.2, "Future Functions"). Import strips the
@@ -182,21 +207,31 @@ _FILLING_FUNCTIONS = _WORKSHEET_FUNCTIONS | frozenset(
 )
 _NAME = r"[A-Za-z_\u007f-\U0010ffff][A-Za-z0-9_.\u007f-\U0010ffff]*+"
 _CELL = r"\$?[A-Za-z]{1,3}\$?[0-9]{1,7}"
-#: A formula's strings, which are left as they are; its references with a ``#``
+#: A table's name and what is in its brackets, or brackets alone that name the
+#: formula's own row; each bracket in them is taken whole.
+_BRACKETS = r"\[(?:'.|[^'\[\]]|\[(?:'.|[^'\[\]])*+\])*+\]"
+_TABLE_REF = (
+    r"(?<![A-Za-z0-9_.$\u007f-\U0010ffff])(?P<table>" + _NAME + r")?+"
+    r"(?P<within>(?(table)|(?=\[(?:@|\[?\#)))" + _BRACKETS + r")"
+)
+#: A formula's strings, which are left as they are; its tables; its references with a ``#``
 #: (all a formula there fills) or an ``@`` (the one cell in line), with the
 #: sheet they name; and its names, a function's with its bracket. Each part is
 #: taken whole, and a name starts only where none was already running, so every
 #: character is looked at once.
 _FORMULA_PARTS = re.compile(
     r'"[^"]*+(?:""[^"]*+)*+"?'
-    r"|(?P<at>@)?(?P<sheet>'[^']*+(?:''[^']*+)*+'!?+|(?<![A-Za-z0-9_.$])"
+    r"|"
+    + _TABLE_REF
+    + r"|(?P<at>@)?(?P<sheet>'[^']*+(?:''[^']*+)*+'!?+|(?<![A-Za-z0-9_.$])"
     + _NAME
     + r"!)?"
     r"(?P<ref>(?<![A-Za-z0-9_.])" + _CELL + r"(?::" + _CELL + r")?)"
     r"(?P<all>\#)?(?![A-Za-z0-9_.(!])"
     r"|'[^']*+(?:''[^']*+)*+'?"
     r"|(?<![A-Za-z0-9_.$\u007f-\U0010ffff])(?P<name>" + _NAME + r")(?P<call>[(!])?"
-    r"|(?P<mark>@)"
+    r"|(?P<mark>@)",
+    re.DOTALL,
 )
 #: The steps through a formula that find the names its LET and LAMBDA make up:
 #: strings, names, and every other character but a space.
@@ -217,6 +252,11 @@ _FORMULA_CELL = re.compile(
 )
 #: An array formula's cell, before and after where its mark goes.
 _ARRAY_CELL = re.compile(r'(<c r="[A-Z]+[0-9]+"[^>]*)(><f [^>]*t="array")')
+#: A data bar's rule, up to where what was added to it goes.
+_BAR_RULE = re.compile(
+    r'(<cfRule (?=[^>]*type="dataBar")[^>]*priority="([0-9]+)"[^>]*>'
+    r"<dataBar.*?</dataBar>)</cfRule>"
+)
 #: The part an array formula's mark points into, saying that it resizes.
 _RESIZING = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -370,7 +410,9 @@ def render_csv(content: dict) -> bytes:
     shown: dict = {}
     if _has_formulas(sheet):
         try:
-            shown = editor_engine.sheet_values({"sheets": sheets}, only=index)[index]
+            shown = editor_engine.sheet_values({"sheets": sheets}, only=index)[index][
+                "cells"
+            ]
         except editor_engine.EditorError:
             # Each formula is written as its text.
             pass
@@ -456,9 +498,25 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     sheet has no name. ``data`` is the export item's payload, read for its
     stamp and the file's theme.
     """
-    sheets = sheets_of(content)
+    sheets = [
+        {
+            **sheet,
+            "tables": {
+                key: dict(table)
+                for key, table in _layer(sheet, "tables").items()
+                if isinstance(table, dict)
+            },
+        }
+        for sheet in sheets_of(content)
+    ]
+    # One saved before tables had names gets those the grid gives them.
+    name_tables(sheets)
     shown: list[dict] | None = None
-    if any(_has_formulas(sheet) for sheet in sheets):
+    if any(
+        _has_formulas(sheet)
+        or any(table.get("filters") for table in sheet["tables"].values())
+        for sheet in sheets
+    ):
         try:
             shown = editor_engine.sheet_values({"sheets": sheets})
         except editor_engine.EditorError:
@@ -469,6 +527,24 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     theme = (data or {}).get("theme") or {}
     if theme:
         workbook.loaded_theme = with_theme(theme_xml.encode(), theme)
+    own_styles = {
+        name: TableStyleSpec(name, "", "", parts)
+        for name, parts in _layer(content, "tableStyles").items()
+        if isinstance(parts, dict) and name not in TABLE_STYLES_BY_NAME
+    }
+    for spec in own_styles.values():
+        _excel_table_style(workbook, spec, theme)
+    results = [each["cells"] for each in shown] if shown else [{} for _ in sheets]
+    taken: set[str] = set()
+    left: set[str] = set()
+    for sheet, values in zip(sheets, results, strict=True):
+        blocks = _merges(sheet)
+        for table in sheet["tables"].values():
+            names = _column_names(sheet, values, blocks, table)
+            (left if names is None else taken).add(table["name"].casefold())
+    tables = _Tables(
+        {**TABLE_STYLES_BY_NAME, **own_styles}, frozenset(taken), frozenset(left)
+    )
     used_titles: set[str] = set()
     for index, sheet_content in enumerate(sheets):
         name = sheet_content.get("name")
@@ -481,7 +557,9 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
             worksheet,
             sheet_content,
             theme,
-            shown[index] if shown else {},
+            results[index],
+            tables,
+            set(shown[index]["hidden"]) if shown else set(),
         )
 
     # xlsx has no way to express a workbook with nothing on show, and
@@ -493,9 +571,10 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     stamp_workbook(workbook, data or {})
     out = io.BytesIO()
     workbook.save(out)
-    if not any(_has_formulas(sheet) for sheet in sheets):
+    bars = [list(_data_bars(sheet)) for sheet in sheets]
+    if not any(bars) and not any(_has_formulas(sheet) for sheet in sheets):
         return out.getvalue()
-    return _with_results(out.getvalue(), shown or [])
+    return _completed(out.getvalue(), results, bars)
 
 
 def _time_format(serial: Any) -> str:
@@ -507,9 +586,9 @@ def _time_format(serial: Any) -> str:
     return "" if not seconds else " hh:mm:ss" if seconds % 60 else " hh:mm"
 
 
-def _with_results(package: bytes, shown: list[dict]) -> bytes:
+def _completed(package: bytes, shown: list[dict], bars: list[list[dict]]) -> bytes:
     """The written workbook with what openpyxl leaves out: each formula's
-    result in its cell, and that the results of an array formula may fill more
+    result in its cell, how a sheet's data bars are drawn, and that the results of an array formula may fill more
     cells or fewer, which Excel keeps in a part of its own ([MS-XLSX] 2.4.2)."""
     out = io.BytesIO()
     resizes = False
@@ -532,6 +611,8 @@ def _with_results(package: bytes, shown: list[dict]) -> bytes:
                 )
                 text, arrays = _ARRAY_CELL.subn(r'\1 cm="1"\2', text)
                 resizes = resizes or arrays > 0
+                if index < len(bars) and bars[index]:
+                    text = _with_bars(text, bars[index])
                 part = text.encode("utf-8")
             elif resizes and info.filename in _RESIZING_LINKS:
                 end, link = _RESIZING_LINKS[info.filename]
@@ -540,6 +621,62 @@ def _with_results(package: bytes, shown: list[dict]) -> bytes:
         if resizes:
             rewritten.writestr("xl/metadata.xml", _RESIZING)
     return out.getvalue()
+
+
+def _data_bars(sheet: dict) -> Iterator[dict]:
+    """A sheet's data bars, each with the cells it is ``over`` as Excel names
+    them."""
+    for entry in _layer(sheet, "dataBars").values():
+        at = _cell_coords(entry.get("cell")) if isinstance(entry, dict) else None
+        if at is None:
+            continue
+        first = f"{get_column_letter(at[1] + 1)}{at[0] + 1}"
+        last = f"{get_column_letter(at[1] + entry['cols'])}{at[0] + entry['rows']}"
+        yield {**entry, "over": f"{first}:{last}"}
+
+
+def _with_bars(text: str, bars: list[dict]) -> str:
+    """A worksheet with what Excel has added to data bars since it first had
+    them: one plain color, and ends that take zero in ([MS-XLSX] 2.6.30).
+    openpyxl numbers the rules in the order they were added."""
+
+    def ident(number: int) -> str:
+        return f"{{00000000-0000-4000-8000-{number:012X}}}"
+
+    def linked(rule: re.Match[str]) -> str:
+        return (
+            f"{rule[1]}<extLst><ext uri="
+            '"{B025F937-C7B1-47D3-B67F-A62EFF666E3E}" xmlns:x14="http://schemas.'
+            'microsoft.com/office/spreadsheetml/2009/9/main">'
+            f"<x14:id>{ident(int(rule[2]))}</x14:id></ext></extLst></cfRule>"
+        )
+
+    def end(bar: dict, which: str) -> str:
+        value = bar.get(which)
+        return (
+            f'<x14:cfvo type="auto{which.title()}"/>'
+            if value is None
+            else f'<x14:cfvo type="num"><xm:f>{value!r}</xm:f></x14:cfvo>'
+        )
+
+    drawn = "".join(
+        '<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/'
+        f'excel/2006/main"><x14:cfRule type="dataBar" id="{ident(number)}">'
+        '<x14:dataBar minLength="0" maxLength="100" '
+        f'gradient="{int(bar.get("gradient") is True)}">'
+        f"{end(bar, 'min')}{end(bar, 'max')}"
+        '<x14:negativeFillColor rgb="FFFF0000"/><x14:axisColor rgb="FF000000"/>'
+        f"</x14:dataBar></x14:cfRule><xm:sqref>{bar['over']}</xm:sqref>"
+        "</x14:conditionalFormatting>"
+        for number, bar in enumerate(bars, start=1)
+    )
+    return _BAR_RULE.sub(linked, text).replace(
+        "</worksheet>",
+        '<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://'
+        'schemas.microsoft.com/office/spreadsheetml/2009/9/main">'
+        f"<x14:conditionalFormattings>{drawn}</x14:conditionalFormattings></ext>"
+        "</extLst></worksheet>",
+    )
 
 
 def _with_result(cell: re.Match[str], results: dict) -> str:
@@ -599,19 +736,70 @@ def _made_up_names(formula: str) -> set[str]:
     return found
 
 
-def _excel_formula(formula: str) -> tuple[str, bool]:
+class _Tables(NamedTuple):
+    """A workbook's tables, as its formulas and its sheets need them."""
+
+    styles: dict[str, TableStyleSpec]
+    #: The names, lower-cased, of those Excel takes, and of those it doesn't.
+    taken: frozenset[str]
+    left: frozenset[str]
+
+    def spelled(
+        self, content: dict, results: dict, key: str, formula: str
+    ) -> tuple[str, bool]:
+        """A cell's formula as Excel's file format spells it, with a table it
+        doesn't take as the cells its name stands for."""
+        own = ""
+        if "[@" in formula or "[#" in formula:
+            at = _cell_coords(key) or (-1, -1)
+            own = next(
+                (
+                    table["name"]
+                    for table in content["tables"].values()
+                    if (corner := _cell_coords(table.get("cell")))
+                    and corner[0] <= at[0] < corner[0] + table["rows"]
+                    and corner[1] <= at[1] < corner[1] + table["cols"]
+                ),
+                "",
+            )
+        lower = formula.casefold()
+        if own.casefold() in self.left or any(name in lower for name in self.left):
+            formula = _layer(results, key).get("plain") or formula
+        return _excel_formula(formula, own, self.taken)
+
+
+def _in_file(within: str) -> str:
+    """What is in a table's brackets as the file format says it: ``[@Amount]``
+    is ``[[#This Row],[Amount]]``."""
+    if not within.startswith("[@"):
+        return within
+    columns = within[2:-1].strip()
+    if not columns:
+        return "[#This Row]"
+    return f"[[#This Row],{columns if columns[0] == '[' else f'[{columns}]'}]"
+
+
+def _excel_formula(
+    formula: str, table: str = "", tables: frozenset[str] = frozenset()
+) -> tuple[str, bool]:
     """A formula as Excel's file format spells it, and whether how many cells
     its results fill can change.
 
     A function newer than the format takes an ``_xlfn.`` prefix
     (``_xlfn._xlws.`` for the two that take both) and a name made up by LET or
-    LAMBDA ``_xlpm.``; ``A1#`` and ``@A1:A9`` are written as functions."""
+    LAMBDA ``_xlpm.``; ``A1#`` and ``@A1:A9`` are written as functions. ``table`` is the
+    one the formula is in, and a name in brackets that is none of ``tables`` is
+    a reference to nothing, as Excel refuses a file with one."""
     upper = formula.upper()
     own = _made_up_names(formula) if "LET(" in upper or "LAMBDA(" in upper else set()
     fills = False
 
     def spelled(part: re.Match[str]) -> str:
         nonlocal fills
+        if part["within"]:
+            named = part["table"] or table
+            known = named.casefold() in tables
+            return f"{named}{_in_file(part['within'])}" if known else "#REF!"
         if part["ref"]:
             ref = f"{part['sheet'] or ''}{part['ref']}"
             if part["all"]:
@@ -636,14 +824,9 @@ def _excel_formula(formula: str) -> tuple[str, bool]:
     return _FORMULA_PARTS.sub(spelled, formula), fills
 
 
-def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -> None:
-    """One worksheet; ``results`` is what each formula cell shows
-    (:func:`app.services.editor_engine.sheet_values`)."""
-    cells = _layer(content, "cells")
-    columns = _layer(content, "columns")
-    lines = _layer(content, "rows")
-    cell_styles = _layer(content, "cellStyles")
-    merges = [
+def _merges(content: dict) -> list[tuple[int, int, int, int]]:
+    """A sheet's merged blocks: where each starts, and its rows and columns."""
+    return [
         (*coords, block["rows"], block["cols"])
         for key, block in _layer(content, "merges").items()
         if (coords := _cell_coords(key)) is not None
@@ -652,6 +835,24 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
         and isinstance(block.get("cols"), int)
         and block["rows"] * block["cols"] > 1
     ]
+
+
+def _render_sheet(
+    sheet: Worksheet,
+    content: dict,
+    theme: dict,
+    results: dict,
+    tables: _Tables,
+    hidden: set[int],
+) -> None:
+    """One worksheet; ``results`` is what each formula cell shows, and
+    ``hidden`` the rows its filters hide
+    (:func:`app.services.editor_engine.sheet_values`)."""
+    cells = _layer(content, "cells")
+    columns = _layer(content, "columns")
+    lines = _layer(content, "rows")
+    cell_styles = _layer(content, "cellStyles")
+    merges = _merges(content)
 
     # A row's or a column's look is put on the line, so a cell nobody wrote
     # in shows it. A cell is written where it holds a value or a look of its
@@ -680,8 +881,20 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
     ]
 
     table_looks = _render_tables(
-        sheet, content, theme, results, merges, (last_row, last_col)
+        sheet, content, theme, results, merges, (last_row, last_col), tables, hidden
     )
+    for bar in _data_bars(content):
+        low, high = bar.get("min"), bar.get("max")
+        sheet.conditional_formatting.add(
+            bar["over"],
+            DataBarRule(
+                start_type="min" if low is None else "num",
+                start_value=low,
+                end_type="max" if high is None else "num",
+                end_value=high,
+                color=_color(bar.get("color"), theme.get("colors") or {}) or "FF638EC6",
+            ),
+        )
 
     # What a formula's results fill, as Excel saves it: the value alone.
     for key, result in results.items():
@@ -710,7 +923,7 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
             cell.data_type = "s"
             cell.quotePrefix = True
         elif isinstance(value, str) and value.startswith("="):
-            cell.value, can_fill = _excel_formula(value)
+            cell.value, can_fill = tables.spelled(content, results, f"{r}:{c}", value)
             if fills := _layer(results, f"{r}:{c}").get("fills") or can_fill and (1, 1):
                 corner = f"{get_column_letter(c + fills[1])}{r + fills[0]}"
                 cell.value = ArrayFormula(f"{cell.coordinate}:{corner}", cell.value)
@@ -779,6 +992,8 @@ def _render_tables(
     results: dict,
     merges: list[tuple[int, int, int, int]],
     used: tuple[int, int],
+    tables: _Tables,
+    hidden: set[int],
 ) -> dict[tuple[int, int], dict[str, Any]]:
     """A sheet's tables as Excel's own, each in a table style of the workbook,
     once its cells are written. One Excel takes no table for is left as cells:
@@ -796,7 +1011,7 @@ def _render_tables(
         if at is None or not isinstance(rows, int) or not isinstance(cols, int):
             continue
         top, left = at
-        spec = TABLE_STYLES_BY_NAME.get(str(entry.get("style")))
+        spec = tables.styles.get(str(entry.get("style")))
         shape = TableShape(
             rows=rows,
             cols=cols,
@@ -807,17 +1022,28 @@ def _render_tables(
             row_stripes=entry.get("rowStripes") is True,
             column_stripes=entry.get("columnStripes") is True,
         )
-        columns = _table_columns(content, results, merges, entry, at)
-        if columns is not None:
+        if entry["name"].casefold() in tables.taken:
             corner = f"{get_column_letter(left + cols)}{top + rows}"
             table = Table(
                 id=1,
-                displayName=f"Table{sum(len(ws.tables) for ws in sheet.parent) + 1}",
+                displayName=entry["name"],
                 ref=f"{get_column_letter(left + 1)}{top + 1}:{corner}",
                 headerRowCount=1 if entry.get("headerRow") else 0,
                 totalsRowCount=1 if entry.get("totalRow") else None,
-                tableColumns=columns,
+                tableColumns=_table_columns(content, results, merges, entry, tables),
             )
+            if shape.header_rows and entry.get("filterButtons"):
+                first, last = top + 1, top + rows - shape.total_row
+                table.autoFilter = AutoFilter(
+                    ref=f"{get_column_letter(left + 1)}{top + 1}"
+                    f":{get_column_letter(left + cols)}{last}",
+                    filterColumn=[
+                        _filter_column(content, int(offset), (first, left), kept)
+                        for offset, kept in _layer(entry, "filters").items()
+                    ],
+                )
+                for row in hidden.intersection(range(first, last)):
+                    sheet.row_dimensions[row + 1].hidden = True
             table.tableStyleInfo = TableStyleInfo(
                 name=_excel_table_style(sheet.parent, spec, theme) if spec else None,
                 showFirstColumn=entry.get("firstColumn") is True,
@@ -872,24 +1098,27 @@ def _render_tables(
                     stripe=stripe,
                 )
             # A hidden row isn't counted toward the stripes.
-            hidden = _layer(lines, str(top + row)).get("hidden") is True
-            stripe += not hidden or row < shape.header_rows
+            is_shown = _layer(lines, str(top + row)).get("hidden") is not True
+            stripe += is_shown or row < shape.header_rows
     return drawn
 
 
-def _table_columns(
+def _column_names(
     content: dict,
     results: dict,
     merges: list[tuple[int, int, int, int]],
     entry: dict,
-    at: tuple[int, int],
-) -> list[TableColumn] | None:
-    """An Excel table's columns, or ``None`` where Excel takes none for these
-    cells: it has no merged cells or results that fill several in one, a row at
-    least under its header, and a header of different words, which name its
-    columns."""
+) -> list[str] | None:
+    """The names of an Excel table's columns, or ``None`` where Excel takes no
+    table for these cells: it has no merged cells or results that fill several
+    in one, a row at least under its header, and a header of different words,
+    which name its columns."""
     cells = _layer(content, "cells")
-    (top, left), rows, cols = at, entry["rows"], entry["cols"]
+    at = _cell_coords(entry.get("cell"))
+    rows, cols = entry.get("rows"), entry.get("cols")
+    if at is None or not isinstance(rows, int) or not isinstance(cols, int):
+        return None
+    top, left = at
     header, total = entry.get("headerRow") is True, entry.get("totalRow") is True
     if rows < 1 + header + total:
         return None
@@ -906,8 +1135,7 @@ def _table_columns(
         for r, c, h, w in blocks
     ):
         return None
-    columns: list[TableColumn] = []
-    names: set[str] = set()
+    names: dict[str, str] = {}
     for index in range(cols):
         name: Any = f"Column{index + 1}"
         if header:
@@ -919,20 +1147,89 @@ def _table_columns(
             return None
         if name.casefold() in names:
             return None
-        names.add(name.casefold())
+        names[name.casefold()] = name
+    return list(names.values())
+
+
+def _table_columns(
+    content: dict,
+    results: dict,
+    merges: list[tuple[int, int, int, int]],
+    entry: dict,
+    tables: _Tables,
+) -> list[TableColumn]:
+    """An Excel table's columns, each with what the total row's cell under it
+    holds, which Excel keeps here too."""
+    top, left = _cell_coords(entry["cell"]) or (0, 0)
+    columns = []
+    for index, name in enumerate(_column_names(content, results, merges, entry) or ()):
         column = TableColumn(id=index + 1, name=name)
-        if total:
-            # What the total row's cell holds, which Excel keeps here too.
-            last = cells.get(f"{top + rows - 1}:{left + index}")
-            if isinstance(last, str) and last.startswith("="):
-                column.totalsRowFunction = "custom"
-                column.totalsRowFormula = TableFormula(
-                    attr_text=_excel_formula(last)[0].removeprefix("=")
-                )
-            elif isinstance(last, str):
-                column.totalsRowLabel = last.removeprefix("'")
+        key = f"{top + entry['rows'] - 1}:{left + index}"
+        last = _layer(content, "cells").get(key) if entry.get("totalRow") else None
+        if isinstance(last, str) and last.startswith("="):
+            column.totalsRowFunction = "custom"
+            formula, _ = tables.spelled(content, results, key, last)
+            column.totalsRowFormula = TableFormula(attr_text=formula.removeprefix("="))
+        elif isinstance(last, str):
+            column.totalsRowLabel = last.removeprefix("'")
         columns.append(column)
     return columns
+
+
+def _filter_column(
+    content: dict, offset: int, body: tuple[int, int], kept: dict
+) -> FilterColumn:
+    """A column's filter as Excel keeps one: the values it shows as the cells
+    in the table's ``body`` show them, dates by their day, or conditions."""
+    if conditions := kept.get("conditions"):
+        tests = []
+        for condition in conditions:
+            operator, before, after = _EXCEL_TESTS[condition["test"]]
+            value = condition["value"]
+            text = re.sub(r"([~*?])", r"~\1", _plain_text(value))
+            tests.append(CustomFilter(operator=operator, val=f"{before}{text}{after}"))
+        together = len(tests) > 1 and kept.get("any") is not True
+        return FilterColumn(
+            colId=offset,
+            customFilters=CustomFilters(_and=together or None, customFilter=tests),
+        )
+    number_format = _number_format_at(content, body[0], body[1] + offset) or {}
+    texts: list[str] = []
+    days: list[DateGroupItem] = []
+    for value in kept.get("values", ()):
+        number = not isinstance(value, (str, bool))
+        when = (
+            from_excel(value)
+            if number
+            and number_format.get("type") == "date"
+            and 0 <= value < _PAST_LAST_DAY
+            else None
+        )
+        if isinstance(when, datetime):
+            parts = ("year", "month", "day", "hour", "minute", "second")
+            size = 3 if when.time() == datetime.min.time() else 6
+            days.append(
+                DateGroupItem(
+                    **{part: getattr(when, part) for part in parts[:size]},
+                    dateTimeGrouping=parts[size - 1],
+                )
+            )
+        else:
+            shown = _number_text(value, number_format) if number else None
+            texts.append(shown or _plain_text(value))
+    return FilterColumn(
+        colId=offset,
+        filters=Filters(
+            blank=kept.get("blanks") or None, filter=texts, dateGroupItem=days
+        ),
+    )
+
+
+def _plain_text(value: str | float) -> str:
+    """A value with no number format, as a filter writes it."""
+    if isinstance(value, bool):
+        return str(value).upper()
+    return value if isinstance(value, str) else f"{value:.15g}"
 
 
 def _excel_table_style(workbook: Workbook, spec: TableStyleSpec, theme: dict) -> str:
@@ -947,8 +1244,10 @@ def _excel_table_style(workbook: Workbook, spec: TableStyleSpec, theme: dict) ->
                 for side, edge in look.get("border", {}).items()
                 if edge["style"] != "none"
             }
-            fill = _color(look.get("fill"), theme.get("colors") or {})
-            ink = _ink(look, theme)
+            colors = theme.get("colors") or {}
+            fill = _color(look.get("fill"), colors)
+            ink = _color(look.get("color"), colors) or _ink(look, theme)
+            marks = [look.get(key) for key in ("bold", "italic", "underline", "strike")]
             drawn = DifferentialStyle(
                 font=Font(
                     name=None,
@@ -956,9 +1255,12 @@ def _excel_table_style(workbook: Workbook, spec: TableStyleSpec, theme: dict) ->
                     family=None,
                     scheme=None,
                     b=look.get("bold"),
+                    i=look.get("italic"),
+                    u="single" if look.get("underline") else None,
+                    strike=look.get("strike"),
                     color=ink,
                 )
-                if look.get("bold") or ink
+                if any(marks) or ink
                 else None,
                 # A table style's solid fill is its background.
                 fill=PatternFill(fill_type="solid", bgColor=fill, fgColor=fill)
@@ -969,6 +1271,7 @@ def _excel_table_style(workbook: Workbook, spec: TableStyleSpec, theme: dict) ->
             elements.append(
                 TableStyleElement(
                     type=_EXCEL_TABLE_PARTS[part],
+                    size=look.get("size"),
                     dxfId=workbook._differential_styles.add(drawn),
                 )
             )
