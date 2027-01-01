@@ -22,10 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Seven more built-in themes.** Common (close to Word and Excel's own colors), Ledger, Chronicle, Masquerade, Grove, Inkwell and Grimoire.
 
   ![The Design tab's themes, each drawn in its own colors and fonts](docs/images/releases/theme-gallery.webp)
-- **Table styles.** Pick one of 28 looks for a table in a document, wiki page or spreadsheet, with striped rows, a header and a total row in your theme's colors. Stripes follow the rows as you add and sort them, and a cell you colored yourself keeps its color.
+- **Table styles.** Pick one of 28 looks for a table in a document, wiki page or spreadsheet, with striped rows, a header and a total row in your theme's colors. Stripes follow the rows as you add and sort them, and a cell you colored yourself keeps its color. PDF, Word and Excel copies keep the style.
 
   ![A spreadsheet table with a blue header, striped rows and a total, under the Table design tab's options and styles](docs/images/releases/table-styles.webp)
-- **Tables in spreadsheets.** **Home** › **Format as Table**, or **Insert** › **Table**, turns a block of cells into a table. It takes in the next row as you type under it, and sorts on its own, apart from the cells around it.
+- **Tables in spreadsheets.** **Home** › **Format as Table**, or **Insert** › **Table**, turns a block of cells into a table. It takes in the next row as you type under it, and sorts on its own, apart from the cells around it. An Excel file's tables come in as tables, and go back out as Excel's own.
 - **Themes travel with Office files.** Convert a Word or Excel file and it keeps its theme; export one and its colors follow the theme when you change it in Office.
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
