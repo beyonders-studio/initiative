@@ -45,7 +45,6 @@ import { dashArray, type Format, shadowCss, turnCss } from "@/ui/editor/nodes/fo
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { colorCss, colorInk } from "@/ui/lib/colors";
-import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import {
@@ -58,7 +57,6 @@ import {
   isPresetShape,
 } from "@/ui/preset-shapes";
 import { ShapeGallery, ShapeIcon } from "@/ui/shape-gallery";
-import { useFileTheme } from "@/ui/theme";
 
 /** What a path is filled with: the shape's fill, or nothing, or the fill
  *  lightened or darkened where the standard asks (a cube's sides). The
@@ -99,7 +97,6 @@ export default function ShapeComponent({
   // A suggestion carries words, not shapes: a shape changes only while editing.
   const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
   const editing = isEditable && mode === "editing";
-  const fileTheme = useFileTheme();
   const [isSelected, setSelected] = useLexicalNodeSelection(nodeKey);
   const [writing, setWriting] = useState(false);
   const { isResizing, startResizing, endResizing } = useResizing();
@@ -209,11 +206,7 @@ export default function ShapeComponent({
 
   const fillCss = open ? undefined : colorCss(fill);
   const strokeCss = colorCss(format.outline || (open ? fill : ""));
-  // The text reads on the fill; a file theme's color is worked out to its
-  // hex to find what does.
-  const ink = fillCss
-    ? colorInk(isThemeColor(fill) && fileTheme ? themeHex(fill, fileTheme.theme) : fill)
-    : undefined;
+  const ink = fillCss ? colorInk(fill) : undefined;
   // Alone, and not locked: several have one frame around them all.
   const alone = useEditorValue(editor, () => $selectedObjects().length === 1);
   const selected = editing && isSelected && alone && !writing && !format.locked;

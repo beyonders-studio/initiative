@@ -30,6 +30,7 @@ import {
   borderAfterPreset,
   type CellBorder,
   type CellStyle,
+  cellInk,
   clearedSides,
   cssColorToHex,
   NO_LINE,
@@ -272,10 +273,16 @@ const withVariables = (value: string, page: CSSStyleDeclaration): string =>
 /** The CSS last drawn on each cell, so a format taken off is undrawn. */
 const drawn = new WeakMap<HTMLElement, CSSProperties>();
 
-/** Draw a cell's format on it. A side with its line taken off is marked, for
- *  the gridlines an editor may show there (`editor-theme.css`). */
+/** Draw a cell's format on it. Text on its fill is drawn to be read there,
+ *  unless the cell says its color, and the cell marked `data-ink` for what in
+ *  it has a background of its own. A side with its line taken off is marked
+ *  too, for the gridlines an editor may show there (`editor-theme.css`). */
 function drawCell(dom: HTMLElement, style: CellStyle) {
-  const css = styleToCss(style);
+  const ink = cellInk(style);
+  const css = { ...(ink ? { color: ink } : {}), ...styleToCss(style) };
+  if (ink) dom.style.setProperty("--cell-ink", ink);
+  else dom.style.removeProperty("--cell-ink");
+  dom.toggleAttribute("data-ink", Boolean(ink && !style.color));
   const undrawn = Object.fromEntries(Object.keys(drawn.get(dom) ?? {}).map((key) => [key, ""]));
   Object.assign(dom.style, undrawn, css);
   drawn.set(dom, css);

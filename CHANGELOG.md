@@ -70,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Text on filled cells reads in dark mode.** In documents and spreadsheets, text, headings and links are dark on a pale cell and light on a dark one. A color you picked stays as you picked it.
 - **Export as has your latest changes.** On a document, spreadsheet, whiteboard or wiki page, it saves what you just typed first, instead of leaving it out until the next autosave.
 - **Tags don't disappear.** Everyone in a community sees its tags, and everyone in an initiative sees that initiative's, even when what a tag is on is private or in the trash. A required tag is asked of every member, where a hidden one was skipped.
 - **An initiative's tags stay in it.** Search no longer shows an initiative's tags to people outside it.

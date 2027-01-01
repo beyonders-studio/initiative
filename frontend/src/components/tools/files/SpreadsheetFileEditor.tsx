@@ -2,6 +2,7 @@ import type { ProviderAwareness } from "@lexical/yjs";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { History, Loader2 } from "lucide-react";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   lazy,
   type ReactNode,
@@ -88,7 +89,7 @@ import {
   type StylePreview,
 } from "@/lib/spreadsheet/styles";
 import { extentOf, workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
-import { styleToCss } from "@/ui/cell-format";
+import { cellInk, styleToCss } from "@/ui/cell-format";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { cn } from "@/ui/lib/utils";
@@ -1045,22 +1046,25 @@ export const SpreadsheetFileEditor = ({
         clip !== null && clip.sheetId === activeSheetId && rangeContains(clip.origin, r, c);
       // A cell that names no font is set in the file theme's Body font; outside
       // a file the variable is unset and the cell takes the page's.
-      const cellCss = {
+      const cellStyle = resolveCellStyle(
+        r,
+        c,
+        formatting,
+        isInSel(r, c) ? (stylePreview ?? undefined) : undefined
+      );
+      // What changed in it, tinted in the colour of whoever changed it.
+      const tint = activeSheetId ? marks?.[activeSheetId]?.[keyOf(r, c)] : undefined;
+      // Its text reads on its fill, where that is what is behind it: an edited
+      // cell is drawn on the page's background.
+      const ink = tint || isEditing ? undefined : cellInk(cellStyle);
+      const cellCss: CSSProperties = {
         fontFamily: "var(--theme-body)",
-        ...styleToCss(
-          resolveCellStyle(
-            r,
-            c,
-            formatting,
-            isInSel(r, c) ? (stylePreview ?? undefined) : undefined
-          )
-        ),
+        ...(ink ? { color: ink } : {}),
+        ...styleToCss(cellStyle),
       };
       // A formula error, or a red/redParens negative number, wins over any
       // explicit text color (Excel's numFmt color section overrides font).
       if (error || negativeRendersRed(resolved, numberFormat)) cellCss.color = "#dc2626";
-      // What changed in it, tinted in the colour of whoever changed it.
-      const tint = activeSheetId ? marks?.[activeSheetId]?.[keyOf(r, c)] : undefined;
       if (tint) cellCss.backgroundColor = tint;
       // The fill handle sits on the bottom-right corner of a cell-range
       // selection; the preview tint covers the live drag extent.

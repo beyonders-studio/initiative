@@ -23,6 +23,7 @@ import {
   host,
   useBrand,
 } from "@/ui/host";
+import { getContrastingTextColor } from "@/ui/lib/contrast";
 import { themeColor, themeColorsOf, themeHex } from "@/ui/lib/theme-colors";
 
 export type { Theme };
@@ -297,9 +298,11 @@ export const useFileTheme = (): FileTheme | null => useContext(FileThemeContext)
 export const themeVariables = ({ theme, brand }: FileTheme): CSSProperties => {
   const variables: Record<string, string> = {};
   for (const { role, steps } of host.themeSlots) {
-    variables[`--theme-${role}`] = theme.colors[role];
-    for (const step of Object.keys(steps)) {
-      variables[`--theme-${role}-${step}`] = themeHex(themeColor(role, step), theme) ?? "";
+    for (const step of [undefined, ...Object.keys(steps)]) {
+      const name = `--theme-${role}${step ? `-${step}` : ""}`;
+      const hex = themeHex(themeColor(role, step), theme);
+      variables[name] = hex ?? "";
+      variables[`${name}-ink`] = getContrastingTextColor(hex) ?? "";
     }
   }
   for (const role of ["heading", "body"] as const) {

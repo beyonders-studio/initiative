@@ -42,14 +42,17 @@ export const OTHER_ROLES = [
 ] as const satisfies readonly ThemeRole[];
 
 /** The classes that set text in a theme's color. A theme is picked with white
- *  paper in mind, so a dark page draws it no darker than it can be read. */
+ *  paper in mind, so a dark page draws it no darker than it can be read. In a
+ *  filled cell it is toned toward the text that reads there: on a light page
+ *  only where that text is light (`--cell-light-ink`), on a dark one always
+ *  (`--cell-ink`). */
 export const PRIMARY_TEXT =
-  "[color:var(--theme-primary)] dark:[color:oklch(from_var(--theme-primary)_max(l,0.7)_c_h)]";
+  "[color:oklch(from_color-mix(in_oklab,var(--theme-primary)_40%,var(--cell-light-ink,transparent))_l_c_h_/_1)] dark:[color:color-mix(in_oklab,oklch(from_var(--theme-primary)_max(l,0.7)_c_h)_60%,var(--cell-ink,oklch(from_var(--theme-primary)_max(l,0.7)_c_h)))]";
 export const SECONDARY_TEXT =
-  "[color:var(--theme-secondary)] dark:[color:oklch(from_var(--theme-secondary)_max(l,0.7)_c_h)]";
+  "[color:oklch(from_color-mix(in_oklab,var(--theme-secondary)_40%,var(--cell-light-ink,transparent))_l_c_h_/_1)] dark:[color:color-mix(in_oklab,oklch(from_var(--theme-secondary)_max(l,0.7)_c_h)_60%,var(--cell-ink,oklch(from_var(--theme-secondary)_max(l,0.7)_c_h)))]";
 /** The same for a link, blue where no theme is set. */
 export const LINK_TEXT =
-  "[color:var(--theme-hyperlink,var(--color-blue-600))] dark:[color:oklch(from_var(--theme-hyperlink,var(--color-blue-600))_max(l,0.7)_c_h)]";
+  "[color:oklch(from_color-mix(in_oklab,var(--theme-hyperlink,var(--color-blue-600))_40%,var(--cell-light-ink,transparent))_l_c_h_/_1)] dark:[color:color-mix(in_oklab,oklch(from_var(--theme-hyperlink,var(--color-blue-600))_max(l,0.7)_c_h)_60%,var(--cell-ink,oklch(from_var(--theme-hyperlink,var(--color-blue-600))_max(l,0.7)_c_h)))]";
 
 const PREFIX = "theme:";
 
@@ -79,6 +82,10 @@ export const themeVariable = (value: string): string | undefined => {
   const color = parseThemeColor(value);
   return color && `var(--theme-${color.role}${color.step ? `-${color.step}` : ""})`;
 };
+
+/** The variable of the text that reads on a theme color. */
+export const themeInk = (value: string | null | undefined): string | undefined =>
+  value ? themeVariable(value)?.replace(/\)$/, "-ink)") : undefined;
 
 // Lightness, hue and saturation as Python's `colorsys` works them out, so the
 // server's exports draw the same steps.

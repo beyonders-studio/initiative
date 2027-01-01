@@ -11,7 +11,7 @@
 
 import { host } from "@/ui/host";
 import { getContrastingTextColor } from "@/ui/lib/contrast";
-import { themeVariable } from "@/ui/lib/theme-colors";
+import { themeInk, themeVariable } from "@/ui/lib/theme-colors";
 
 /** A color the app keeps: nothing, a hex, or a preset's name. */
 export type StoredColor = string | null | undefined;
@@ -40,6 +40,8 @@ export const colorTint = (value: StoredColor, percent: number): string | undefin
 };
 
 /** Text that stays legible on a stored color: a preset's from its theme's
- *  `--preset-<name>-ink`. */
-export const colorInk = (value: StoredColor): string | undefined =>
-  presetOf(value) ? `var(--preset-${value}-ink)` : getContrastingTextColor(value);
+ *  `--preset-<name>-ink`, and a file theme's color's from its own `-ink`. */
+export const colorInk = (value: StoredColor): string | undefined => {
+  if (presetOf(value)) return `var(--preset-${value}-ink)`;
+  return themeInk(value) ?? getContrastingTextColor(value);
+};
