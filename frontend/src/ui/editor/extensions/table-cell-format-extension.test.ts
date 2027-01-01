@@ -252,7 +252,7 @@ describe("a table's style", () => {
     editor.setRootElement(root);
     update(editor, () => {
       $table(4, 2);
-      $setTableFormat($getRoot().getFirstChildOrThrow(), { style: "header-gray" });
+      $setTableFormat($getRoot().getFirstChildOrThrow() as TableNode, { style: "header-gray" });
     });
     const fills = () =>
       [...root.querySelectorAll("tr")].map(
@@ -279,7 +279,9 @@ describe("a table's style", () => {
   it("is never written to a cell, and is undrawn when taken off", () => {
     const { editor, fills } = styled();
     editor.getEditorState().read(() => expect($getCellStyle($cells()[1][0]).fill).toBeUndefined());
-    update(editor, () => $setTableFormat($getRoot().getFirstChildOrThrow(), { style: undefined }));
+    update(editor, () =>
+      $setTableFormat($getRoot().getFirstChildOrThrow() as TableNode, { style: undefined })
+    );
     expect(fills()[1]).toBe("");
   });
 
@@ -301,7 +303,7 @@ describe("a table's style", () => {
   it("keeps its total row last in a sort", () => {
     const { editor } = styled();
     update(editor, () => {
-      const table = $getRoot().getFirstChildOrThrow<TableNode>();
+      const table = $getRoot().getFirstChildOrThrow() as TableNode;
       $setTableFormat(table, { totalRow: true });
       $sortTable(table, 0, true);
     });

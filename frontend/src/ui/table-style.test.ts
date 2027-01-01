@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { overTable, tableCellLook, tableStyleOf } from "@/ui/table-style";
+import { overTable, type TableStyleSpec, tableCellLook, tableStyleOf } from "@/ui/table-style";
 
 import fixture from "./table-style.fixture.json";
 
@@ -11,8 +11,7 @@ describe("tableCellLook", () => {
     const span = "row_span" in each ? (each.row_span as number) : 1;
     const on = shape as Record<string, number | boolean | undefined>;
     const drawn = tableCellLook(
-      // biome-ignore lint/style/noNonNullAssertion: the fixture names built-in styles
-      tableStyleOf(each.style)!,
+      tableStyleOf(each.style) as TableStyleSpec,
       {
         rows: shape.rows,
         cols: shape.cols,
