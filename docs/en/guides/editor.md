@@ -96,9 +96,11 @@ Click the callout's icon to change its kind, or choose **Remove callout** to tak
 
 A status is a word in a colored pill, set by hand: *Done*, *Blocked*, *Waiting on the HOA*.
 
-1. Type `/status` and pick **Status**, or choose **Insert** › **Blocks** › **Status**.
-2. Click the new pill.
-3. Type the **Status text** and pick a color (**Grey**, **Blue**, **Green**, **Yellow**, **Red** or **Purple**).
+1. Choose **Insert** › **Blocks** › **Status**.
+2. Type the word.
+3. Pick a color (**Grey**, **Blue**, **Green**, **Yellow**, **Red** or **Purple**), and the pill goes in.
+
+Or type `/status` and pick **Status**, which puts the pill in first and asks for its word and color there.
 
 **Change status** on the pill changes it later, and **Remove status** takes it out. For a status that keeps itself up to date, use a [smart chip](#smart-chips).
 

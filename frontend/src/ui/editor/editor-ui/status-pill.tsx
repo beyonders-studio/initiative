@@ -2,7 +2,7 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { $getNodeByKey, type NodeKey } from "lexical";
 import { Check, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
@@ -31,6 +31,24 @@ function pillStyle(color: StatusColor) {
     ? undefined
     : { backgroundColor: `${HUES[color]}26`, color: HUES[color] };
 }
+
+/** A word drawn as a status of `color`. */
+export const StatusWord = ({
+  color,
+  className,
+  children,
+}: {
+  color: StatusColor;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <span
+    className={cn(PILL, color === "neutral" && CHIP_TONE_CLASSES.neutral, className)}
+    style={pillStyle(color)}
+  >
+    {children}
+  </span>
+);
 
 interface StatusPillProps {
   nodeKey: NodeKey;
@@ -86,14 +104,7 @@ export function StatusPill({ nodeKey, text, color }: StatusPillProps) {
 
   const shown = open ? draftColor : color;
 
-  const pill = (
-    <span
-      className={cn(PILL, shown === "neutral" && CHIP_TONE_CLASSES.neutral)}
-      style={pillStyle(shown)}
-    >
-      {text || t("statusPlaceholder")}
-    </span>
-  );
+  const pill = <StatusWord color={shown}>{text || t("statusPlaceholder")}</StatusWord>;
 
   if (!isEditable) {
     return pill;

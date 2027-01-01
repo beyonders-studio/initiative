@@ -26,7 +26,6 @@ import type { ComponentPickerOption } from "@/ui/editor/plugins/picker/component
 import { DiagramPickerPlugin } from "@/ui/editor/plugins/picker/diagram-picker-plugin";
 import { DividerPickerPlugin } from "@/ui/editor/plugins/picker/divider-picker-plugin";
 import { QuotePickerPlugin } from "@/ui/editor/plugins/picker/quote-picker-plugin";
-import { StatusPickerPlugin } from "@/ui/editor/plugins/picker/status-picker-plugin";
 import { InsertSymbolGallery } from "@/ui/editor/plugins/picker/symbol-picker-plugin";
 import {
   $insertField,
@@ -35,6 +34,7 @@ import {
 } from "@/ui/editor/plugins/ribbon/header-footer-groups";
 import { type HostPicture, usePictureChoices } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { CommentButton } from "@/ui/editor/plugins/ribbon/review-groups";
+import { StatusMenu } from "@/ui/editor/plugins/ribbon/status-menu";
 import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import {
   type HostAction,
@@ -313,7 +313,6 @@ const BlocksMenu = ({
           ))}
         </div>
       </RibbonSubmenu>
-      <DropdownMenuSeparator />
       <RibbonChoices
         choices={[
           {
@@ -334,9 +333,9 @@ const BlocksMenu = ({
           picked("codeBlock", CodePickerPlugin(t)),
           picked("diagram", DiagramPickerPlugin(t)),
           picked("divider", DividerPickerPlugin(t)),
-          picked("status", StatusPickerPlugin(t)),
         ]}
       />
+      <StatusMenu />
       <DateMenu />
     </RibbonMenu>
   );

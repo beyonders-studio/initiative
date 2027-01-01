@@ -768,7 +768,15 @@ export const RibbonSubmenu = ({
   children: ReactNode;
 }) => (
   <DropdownMenuSub>
-    <DropdownMenuSubTrigger>
+    <DropdownMenuSubTrigger
+      onPointerLeave={(event) => {
+        // Where there is little room the submenu opens over its entry, and this
+        // menu would take focus back from it, and close it.
+        const menu = (at: EventTarget | null) => at instanceof Element && at.closest("[role=menu]");
+        const into = menu(event.relatedTarget);
+        if (into && into !== menu(event.currentTarget)) event.preventDefault();
+      }}
+    >
       {icon}
       {label}
       {value ? <span className="ml-auto pl-4 text-muted-foreground text-xs">{value}</span> : null}
