@@ -10,7 +10,7 @@ import { uploadPastedImage } from "@/lib/attachmentUtils";
 
 import { CommentInput } from "./CommentInput";
 
-vi.mock("./MentionPopover", () => ({ MentionPopover: () => <p>picker</p> }));
+vi.mock("@/components/mentions/MentionPopover", () => ({ MentionPopover: () => <p>picker</p> }));
 vi.mock("@/lib/attachmentUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/attachmentUtils")>()),
   uploadPastedImage: vi.fn(),

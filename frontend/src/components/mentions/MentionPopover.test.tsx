@@ -3,7 +3,7 @@
  * list `[[` offers is no exception.
  */
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildInitiative } from "@/__tests__/factories";
 import { renderWithProviders } from "@/__tests__/helpers/render";
@@ -21,19 +21,26 @@ const items: SearchSuggestion[] = ["Roadmap", "Budget"].map((title, index) => ({
 }));
 
 vi.mock("@/hooks/useInitiatives", () => ({ useInitiative: () => ({ data: initiative }) }));
+const lookup = vi.hoisted(() => ({ stale: false }));
 vi.mock("@/hooks/useSearch", () => ({
-  useCommunityPickerSuggestions: () => ({ items, isLoading: false }),
+  useCommunityPickerSuggestions: () => ({ items, isLoading: false, stale: lookup.stale }),
 }));
 vi.mock("@/hooks/useUsers", () => ({
   useMemberSearch: () => ({ data: undefined, isLoading: false }),
 }));
 
 describe("the mention picker", () => {
-  it("moves through what [[ offers with the arrow keys", () => {
+  beforeEach(() => {
+    lookup.stale = false;
+  });
+
+  it("moves through what [[ offers with the arrow keys, and says which is current", () => {
+    const field = document.createElement("div");
     renderWithProviders(
       <MentionPopover
         active={activeMention("see [[") as ActiveMention}
         initiativeId={initiative.id}
+        field={field}
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />
@@ -41,7 +48,25 @@ describe("the mention picker", () => {
 
     fireEvent.keyDown(document, { key: "ArrowDown" });
 
-    expect(screen.getByRole("button", { name: "Budget" })).toHaveClass("bg-accent");
-    expect(screen.getByRole("button", { name: "Roadmap" })).not.toHaveClass("bg-accent");
+    const budget = screen.getByRole("option", { name: "Budget", selected: true });
+    expect(screen.getByRole("option", { name: "Roadmap", selected: false })).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-activedescendant", budget.id);
+  });
+
+  it("picks nothing from a list that answers earlier words", () => {
+    lookup.stale = true;
+    const onSelect = vi.fn();
+    renderWithProviders(
+      <MentionPopover
+        active={activeMention("see [[Budg") as ActiveMention}
+        initiativeId={initiative.id}
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(fireEvent.keyDown(document, { key: "Enter" })).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Create/)).toBeNull();
   });
 });

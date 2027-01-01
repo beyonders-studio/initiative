@@ -104,6 +104,8 @@ export type ActiveMention = MentionQuery & {
   user: boolean;
   /** Typed with `[[`, which offers to make what it cannot find. */
   canCreate: boolean;
+  /** Typed with `![[`: the thing in full, where the text can hold one. */
+  embed?: boolean;
 };
 
 //: `@word`, or `#word`, or `#type:word` (a tool plug-in's type with its `.` and

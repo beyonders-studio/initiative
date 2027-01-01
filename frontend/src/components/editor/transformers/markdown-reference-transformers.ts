@@ -40,6 +40,14 @@ import { isSmartChipKind, storedEntityType } from "@/lib/smartChips";
 /** A label sits between delimiters, so it cannot contain them. */
 const label = (text: string, delimiters: RegExp) => text.replace(delimiters, "");
 
+/** A `#` link or a smart chip in Markdown, `ref` being `task:12`. */
+export const writtenReference = (ref: string, name: string) =>
+  `[[${ref}|${label(name, /[|\]]/g)}]]`;
+
+/** Somebody named, in Markdown. */
+export const writtenPerson = (name: string, id: number | null) =>
+  `@[${label(name, /\]/g)}](${id ?? ""})`;
+
 // Not after a `!`, which makes the same brackets an embed.
 const LINK = /(?<!!)\[\[([a-z_][a-z0-9_]*(?:\.[a-z0-9]+)?):(\d+)(?::([a-z_]+))?\|([^\]\n]*)\]\]/;
 
@@ -51,11 +59,13 @@ export const REFERENCE: TextMatchTransformer = {
   regExp: new RegExp(`${LINK.source}$`),
   export: (node: LexicalNode) => {
     if ($isSmartChipNode(node)) {
-      return `[[${node.getRef()}|${label(node.getTextContent(), /[|\]]/g)}]]`;
+      return writtenReference(node.getRef(), node.getTextContent());
     }
     if ($isEntityMentionNode(node)) {
-      const name = label(node.getTextContent(), /[|\]]/g);
-      return `[[${node.getEntityType()}:${node.getEntityId()}|${name}]]`;
+      return writtenReference(
+        `${node.getEntityType()}:${node.getEntityId()}`,
+        node.getTextContent()
+      );
     }
     return null;
   },
@@ -87,7 +97,7 @@ export const PERSON_MENTION: TextMatchTransformer = {
   regExp: new RegExp(`${PERSON.source}$`),
   export: (node: LexicalNode) => {
     if (!$isMentionNode(node)) return null;
-    return `@[${label(node.getTextContent(), /\]/g)}](${node.getMentionUserId() ?? ""})`;
+    return writtenPerson(node.getTextContent(), node.getMentionUserId());
   },
   replace: (textNode, match) => {
     const [, name, rawId] = match;

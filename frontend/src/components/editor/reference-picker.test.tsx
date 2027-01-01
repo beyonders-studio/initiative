@@ -46,6 +46,7 @@ function Harness({ subject }: { subject?: string }) {
 /** Type into the document the way a person would, via the editor's own API —
  *  `userEvent` cannot drive a Lexical contenteditable under jsdom. */
 function type(text: string) {
+  act(() => editor.getRootElement()?.focus());
   act(() =>
     editor.update(
       () => {
@@ -75,7 +76,7 @@ describe("probe: # in a document", () => {
         timeout: 4000,
       }
     );
-    expect(screen.getByText(/Only this document.s initiative/)).toBeInTheDocument();
+    expect(screen.getByText(/Only things in this initiative/)).toBeInTheDocument();
   });
 
   it("does not answer for words it has not searched for yet", async () => {

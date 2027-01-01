@@ -533,4 +533,4 @@ Where your community has AI switched on, select some text for **Writing help** (
 
 ## Mention people and link to things
 
-Type `@` for a person, `#` for anything in the initiative, and `[[` to link to a tool or make one on the spot. See [Mentions & links](mentions-and-links.md).
+Type `@` for a person, `#` for anything in the initiative, and `[[` to link to a tool or make one on the spot. They work in the Markdown source too, and write the Markdown for you. See [Mentions & links](mentions-and-links.md).

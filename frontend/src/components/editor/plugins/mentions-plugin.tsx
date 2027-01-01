@@ -1,256 +1,124 @@
+import { $isCodeNode } from "@lexical/code";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { useNavigate } from "@tanstack/react-router";
 import {
-  LexicalTypeaheadMenuPlugin,
-  MenuOption,
-  type MenuTextMatch,
-  useBasicTypeaheadTriggerMatch,
-} from "@lexical/react/LexicalTypeaheadMenuPlugin";
-import type { TextNode } from "lexical";
-import { type JSX, useCallback, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+  $getSelection,
+  $insertNodes,
+  $isRangeSelection,
+  CLICK_COMMAND,
+  COMMAND_PRIORITY_LOW,
+  type LexicalNode,
+} from "lexical";
+import { useEffect, useRef } from "react";
 
+import { $createEntityMentionNode } from "@/components/editor/nodes/entity-mention-node";
 import { $createMentionNode } from "@/components/editor/nodes/mention-node";
-import { useInitiativeMemberSearch } from "@/hooks/useUsers";
-import { getInitials } from "@/lib/initials";
-import { getAvatarSrc, getUserDisplayName } from "@/lib/userDisplay";
-import { Avatar, AvatarFallback, AvatarImage } from "@/ui/avatar";
-import { Command, CommandGroup, CommandItem, CommandList } from "@/ui/command";
-import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
+import {
+  $createReferenceEmbedNode,
+  $placeEmbed,
+} from "@/components/editor/nodes/reference-embed-node";
+import { writtenEmbed } from "@/components/editor/transformers/markdown-embed-transformer";
+import {
+  writtenPerson,
+  writtenReference,
+} from "@/components/editor/transformers/markdown-reference-transformers";
+import {
+  type Mention,
+  MentionPicker,
+  type MentionPlace,
+} from "@/components/mentions/MentionPicker";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { communityPath } from "@/lib/communityUrl";
+import { entityRefTypeFor } from "@/lib/entityResolver";
+import { entityRefRoute } from "@/lib/tools";
+import { $isMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 
-const PUNCTUATION = "\\.,\\+\\*\\?\\$\\@\\|#{}\\(\\)\\^\\-\\[\\]\\\\/!%'\"~=<>_:;";
-const NAME = "\\b[A-Z][^\\s" + PUNCTUATION + "]";
+const $isSource = (block: LexicalNode) => $isCodeNode(block) && $isMarkdownSource();
 
-const DocumentMentionsRegex = {
-  NAME,
-  PUNCTUATION,
+/** A mention as a document has it: a chip in the sentence, an embed on a line
+ *  of its own, or in the Markdown source, what either is written as. */
+const $write = (mention: Mention, { raw, embed }: MentionPlace) => {
+  if (raw) {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection)) return;
+    const reference = embed ? writtenEmbed : writtenReference;
+    selection.insertText(
+      mention.user
+        ? writtenPerson("", mention.id)
+        : reference(`${mention.type}:${mention.id}`, mention.name)
+    );
+    return;
+  }
+  const chip = mention.user
+    ? $createMentionNode(mention.name, mention.id)
+    : $createEntityMentionNode(mention.type, mention.id, mention.name);
+  $insertNodes([chip]);
+  if (embed && !mention.user) {
+    $placeEmbed(chip, $createReferenceEmbedNode(mention.type, mention.id, mention.name));
+    return;
+  }
+  // A chip has no text to put a caret in, so the caret goes after it, which
+  // is where the writer was going to type anyway.
+  chip.selectNext();
 };
 
-const PUNC = DocumentMentionsRegex.PUNCTUATION;
-
-const TRIGGERS = ["@"].join("");
-
-// Chars we expect to see in a mention (non-space, non-punctuation).
-const VALID_CHARS = "[^" + TRIGGERS + PUNC + "\\s]";
-
-// Non-standard series of chars. Each series must be preceded and followed by
-// a valid char.
-const VALID_JOINS =
-  "(?:" +
-  "\\.[ |$]|" + // E.g. "r. " in "Mr. Smith"
-  " |" + // E.g. " " in "Josh Duck"
-  "[" +
-  PUNC +
-  "]|" + // E.g. "-' in "Salier-Hellendag"
-  ")";
-
-const LENGTH_LIMIT = 75;
-
-const AtSignMentionsRegex = new RegExp(
-  "(^|\\s|\\()(" +
-    "[" +
-    TRIGGERS +
-    "]" +
-    "((?:" +
-    VALID_CHARS +
-    VALID_JOINS +
-    "){0," +
-    LENGTH_LIMIT +
-    "})" +
-    ")$"
-);
-
-// 50 is the longest alias length limit.
-const ALIAS_LENGTH_LIMIT = 50;
-
-// Regex used to match alias.
-const AtSignMentionsRegexAliasRegex = new RegExp(
-  "(^|\\s|\\()(" +
-    "[" +
-    TRIGGERS +
-    "]" +
-    "((?:" +
-    VALID_CHARS +
-    "){0," +
-    ALIAS_LENGTH_LIMIT +
-    "})" +
-    ")$"
-);
-
-// At most, 5 suggestions are shown in the popup.
-const SUGGESTION_LIST_LENGTH_LIMIT = 5;
-
-function checkForAtSignMentions(text: string, minMatchLength: number): MenuTextMatch | null {
-  let match = AtSignMentionsRegex.exec(text);
-
-  if (match === null) {
-    match = AtSignMentionsRegexAliasRegex.exec(text);
-  }
-  if (match !== null) {
-    // The strategy ignores leading whitespace but we need to know it's
-    // length to add it to the leadOffset
-
-    const maybeLeadingWhitespace = match[1];
-
-    const matchingString = match[3];
-    if (matchingString.length >= minMatchLength) {
-      return {
-        leadOffset: match.index + maybeLeadingWhitespace.length,
-        matchingString,
-        replaceableString: match[2],
-      };
-    }
-  }
-  return null;
-}
-
-function getPossibleQueryMatch(text: string): MenuTextMatch | null {
-  return checkForAtSignMentions(text, 0);
-}
-
-class MentionTypeaheadOption extends MenuOption {
-  name: string;
-  userId: number;
-  picture: JSX.Element;
-
-  constructor(name: string, userId: number, picture: JSX.Element) {
-    super(name);
-    this.name = name;
-    this.userId = userId;
-    this.picture = picture;
-  }
-}
-
-export interface MentionsPluginProps {
-  /** Initiative the document belongs to — scopes the server-side member
-   *  search that backs mention suggestions. */
-  initiativeId?: number;
-}
-
-export function MentionsPlugin({ initiativeId }: MentionsPluginProps): JSX.Element | null {
+/**
+ * `@`, `#`, `[[` and `![[` in a document, offering what is in its initiative:
+ * the picker comments have.
+ */
+export function MentionsPlugin({
+  initiativeId,
+  subject,
+  things,
+}: {
+  /** Initiative the document belongs to: what a mention may reach. */
+  initiativeId: number | null;
+  /** The thing being written in, as a reference (`file:12`). */
+  subject?: string | null;
+  /** Whether `#` is offered: in prose only. */
+  things: boolean;
+}) {
   const [editor] = useLexicalComposerContext();
+  const navigate = useNavigate();
+  const communityId = useActiveCommunityId();
+  const box = useRef<HTMLDivElement>(null);
 
-  const [queryString, setQueryString] = useState<string | null>(null);
-  const debouncedQuery = useDebouncedValue(queryString ?? "", 200);
+  // A mention names a thing; clicking it opens that thing. The address of an
+  // entity includes its initiative, which a mention does not carry, so this
+  // goes through the `/go` resolver like every other bare-id link.
+  useEffect(() => {
+    if (!things) return;
+    return editor.registerCommand(
+      CLICK_COMMAND,
+      (event: MouseEvent) => {
+        const target = event.target as HTMLElement | null;
+        const type = target?.getAttribute("data-lexical-entity-mention");
+        const id = Number(target?.getAttribute("data-entity-id"));
+        if (!type || !Number.isFinite(id)) return false;
+        const refType = entityRefTypeFor(type);
+        if (!refType) return false;
+        event.preventDefault();
+        void navigate({ to: communityPath(communityId, entityRefRoute(refType, id)) });
+        return true;
+      },
+      COMMAND_PRIORITY_LOW
+    );
+  }, [editor, navigate, communityId, things]);
 
-  // The initiative's roster — the same read every other people picker makes,
-  // so a name typed nearly right finds its person here too.
-  const { data } = useInitiativeMemberSearch(initiativeId, {
-    search: debouncedQuery,
-    pageSize: SUGGESTION_LIST_LENGTH_LIMIT,
-    enabled: (initiativeId ?? 0) > 0 && queryString !== null,
-  });
-
-  const options = useMemo(
-    () =>
-      (data?.items ?? []).map((member) => {
-        const avatarSrc = getAvatarSrc(member);
-        const name = getUserDisplayName(member);
-        return new MentionTypeaheadOption(
-          name,
-          member.id,
-          <Avatar className="h-5 w-5 text-3xs">
-            {avatarSrc ? <AvatarImage src={avatarSrc} alt={name} /> : null}
-            <AvatarFallback userId={member.id}>{getInitials(name)}</AvatarFallback>
-          </Avatar>
-        );
-      }),
-    [data]
-  );
-
-  const checkForSlashTriggerMatch = useBasicTypeaheadTriggerMatch("/", {
-    minLength: 0,
-  });
-
-  const onSelectOption = useCallback(
-    (
-      selectedOption: MentionTypeaheadOption,
-      nodeToReplace: TextNode | null,
-      closeMenu: () => void
-    ) => {
-      editor.update(() => {
-        const mentionNode = $createMentionNode(selectedOption.name, selectedOption.userId);
-        if (nodeToReplace) {
-          nodeToReplace.replace(mentionNode);
-        }
-        // A decorator has no text to put a caret in, so the caret goes after
-        // it — which is where the writer was going to type anyway.
-        mentionNode.selectNext();
-        closeMenu();
-      });
-    },
-    [editor]
-  );
-
-  const checkForMentionMatch = useCallback(
-    (text: string) => {
-      const slashMatch = checkForSlashTriggerMatch(text, editor);
-      if (slashMatch !== null) {
-        return null;
-      }
-      return getPossibleQueryMatch(text);
-    },
-    [checkForSlashTriggerMatch, editor]
-  );
-
-  if (!initiativeId) {
-    return null;
-  }
+  if (!initiativeId) return null;
 
   return (
-    <LexicalTypeaheadMenuPlugin<MentionTypeaheadOption>
-      onQueryChange={setQueryString}
-      onSelectOption={onSelectOption}
-      triggerFn={checkForMentionMatch}
-      options={options}
-      menuRenderFn={(
-        anchorElementRef,
-        { selectedIndex, selectOptionAndCleanUp, setHighlightedIndex }
-      ) => {
-        return anchorElementRef.current && options.length
-          ? createPortal(
-              <div className="absolute z-10 w-[250px] rounded-md shadow-md">
-                <Command
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowUp") {
-                      e.preventDefault();
-                      setHighlightedIndex(
-                        selectedIndex !== null
-                          ? (selectedIndex - 1 + options.length) % options.length
-                          : options.length - 1
-                      );
-                    } else if (e.key === "ArrowDown") {
-                      e.preventDefault();
-                      setHighlightedIndex(
-                        selectedIndex !== null ? (selectedIndex + 1) % options.length : 0
-                      );
-                    }
-                  }}
-                >
-                  <CommandList>
-                    <CommandGroup>
-                      {options.map((option, index) => (
-                        <CommandItem
-                          key={option.key}
-                          value={option.name}
-                          onSelect={() => {
-                            selectOptionAndCleanUp(option);
-                          }}
-                          className={`flex items-center gap-2 ${
-                            selectedIndex === index ? "bg-accent" : "bg-transparent!"
-                          }`}
-                        >
-                          {option.picture}
-                          <span className="truncate">{option.name}</span>
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </div>,
-              anchorElementRef.current
-            )
-          : null;
-      }}
-    />
+    // No height of its own, so it is over none of the text.
+    <div ref={box} className="absolute inset-x-0 top-0 z-50">
+      <MentionPicker
+        initiativeId={initiativeId}
+        subject={subject}
+        box={box}
+        $isSource={$isSource}
+        $write={$write}
+        things={things}
+        embeds
+      />
+    </div>
   );
 }

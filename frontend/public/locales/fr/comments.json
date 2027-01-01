@@ -45,5 +45,11 @@
     "legal": "Retiré pour des raisons légales",
     "byAuthor": "Supprimé par son auteur"
   },
-  "locked": "Un modérateur a verrouillé les commentaires ici."
+  "locked": "Un modérateur a verrouillé les commentaires ici.",
+  "references": {
+    "noMatches": "Rien dans cette initiative ne correspond à « {{query}} ».",
+    "scopeHint": "Seul ce qui se trouve dans cette initiative peut être nommé ici.",
+    "searchOrCreate": "Tapez pour chercher, ou créez ce qui n’existe pas encore",
+    "searching": "Recherche…"
+  }
 }

@@ -1,7 +1,11 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import type { UserSummary } from "@/api/generated/initiativeAPI.schemas";
-import { type MentionChoice, MentionPopover } from "@/components/comments/MentionPopover";
+import {
+  type MentionAnchor,
+  type MentionChoice,
+  MentionPopover,
+} from "@/components/mentions/MentionPopover";
 import type { MemberSearchScope } from "@/hooks/useUsers";
 import { getCaretCoordinates } from "@/lib/caretCoordinates";
 import { type ActiveMention, activeMention } from "@/lib/mentions";
@@ -49,7 +53,7 @@ export const usePersonMention = ({
   popover: ReactNode;
 } => {
   const [typing, setTyping] = useState<Typing | null>(null);
-  const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
+  const [anchor, setAnchor] = useState<MentionAnchor | null>(null);
   const blurTimer = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(blurTimer.current), []);
 
@@ -103,6 +107,7 @@ export const usePersonMention = ({
         initiativeId={0}
         members={members}
         anchor={anchor}
+        field={field.current}
         onSelect={pick}
         onClose={() => setTyping(null)}
       />

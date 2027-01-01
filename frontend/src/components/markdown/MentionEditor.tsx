@@ -1,3 +1,4 @@
+import { $createTextNode, $getSelection, $insertNodes } from "lexical";
 import { AtSign, FolderOpen, Hash, TextSearch } from "lucide-react";
 import {
   Suspense,
@@ -11,6 +12,12 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { CommentReferences } from "@/components/comments/CommentReferences";
+import {
+  type Mention,
+  MentionPicker,
+  type MentionPickerHandle,
+  type MentionPlace,
+} from "@/components/mentions/MentionPicker";
 import { ImageChooserDialog } from "@/components/tools/files/ImageChooser";
 import { useMentionedPeople } from "@/hooks/useMentionedPeople";
 import { useStoredOpen } from "@/hooks/useStoredOpen";
@@ -21,7 +28,12 @@ import {
 } from "@/lib/commentReferences";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { imageMarkdown } from "@/lib/markdownEditing";
-import { ENTITY_TRIGGER, USER_TRIGGER } from "@/lib/mentions";
+import {
+  ENTITY_TRIGGER,
+  entityMentionSyntax,
+  USER_TRIGGER,
+  userMentionSyntax,
+} from "@/lib/mentions";
 import { FACES, isStoredUpload } from "@/lib/remarkProse";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
 import { getUserDisplayName } from "@/lib/userDisplay";
@@ -29,11 +41,11 @@ import { cn } from "@/ui/lib/utils";
 import { MORE_FORMATS, RICH_TEXT_FORMATS } from "@/ui/rich-text/markdown";
 import type { RichTextHandle } from "@/ui/rich-text/rich-text";
 import RichTextEditor from "@/ui/rich-text/rich-text-editor";
+import { $isMarkdownNode } from "@/ui/rich-text/source";
 import { Toggle } from "@/ui/toggle";
 
 import type { MentionComposerProps } from "./MentionComposer";
-import { MentionPicker, type MentionPickerHandle } from "./MentionPicker";
-import { mentionExtension, mentionTransformer } from "./mentionNode";
+import { $createMentionNode, mentionExtension, mentionTransformer } from "./mentionNode";
 
 const FORMATS = [...RICH_TEXT_FORMATS, ...MORE_FORMATS];
 const TRANSFORMERS = [mentionTransformer];
@@ -73,6 +85,17 @@ export default function MentionEditor({
       }),
     [people]
   );
+  /** A mention is written as it is stored, and with a space after it. */
+  const $writeMention = (mention: Mention, { raw, spaced }: MentionPlace) => {
+    const after = spaced ? "" : " ";
+    // Stored without a name, which is only ever read: as Markdown is, here.
+    if (raw && mention.user) named.current.set(mention.id, mention.name);
+    const written = mention.user
+      ? userMentionSyntax(raw ? mention.name : "", mention.id)
+      : entityMentionSyntax(mention.type, mention.name, mention.id);
+    if (raw) $getSelection()?.insertText(written + after);
+    else $insertNodes([$createMentionNode(written), ...(after ? [$createTextNode(after)] : [])]);
+  };
   const text = useRef<RichTextHandle>(null);
   const [uploads, setUploads] = useState(0);
   const [choosing, setChoosing] = useState(false);
@@ -173,7 +196,8 @@ export default function MentionEditor({
             subject={subject}
             box={box}
             suggests={suggests}
-            onName={(id, name) => named.current.set(id, name)}
+            $isSource={$isMarkdownNode}
+            $write={$writeMention}
           />
         </RichTextEditor>
       </div>

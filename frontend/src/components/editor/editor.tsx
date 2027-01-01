@@ -17,7 +17,6 @@ import {
   AIWritingPlugin,
   useWritingActions,
 } from "@/components/editor/plugins/ai-writing-plugin";
-import { EntityMentionsPlugin } from "@/components/editor/plugins/entity-mentions-plugin";
 import { useUploadImage } from "@/components/editor/plugins/images-plugin";
 import { MentionsPlugin } from "@/components/editor/plugins/mentions-plugin";
 import { ContinueWritingPickerPlugin } from "@/components/editor/plugins/picker/continue-writing-picker-plugin";
@@ -26,7 +25,6 @@ import {
   SmartChipPickerPlugins,
 } from "@/components/editor/plugins/picker/smart-chip-picker-plugin";
 import { WidgetPickerPlugin, WidgetPlugin } from "@/components/editor/plugins/widget-plugin";
-import { WikilinksPlugin } from "@/components/editor/plugins/wikilinks-plugin";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useCommunities, useSelfInCommunity } from "@/hooks/useCommunities";
@@ -61,7 +59,7 @@ export interface EditorProps
    *  `EditorCollaboration.hasSynced`. */
   hasSynced?: boolean;
   initiativeId?: number | null;
-  /** What is being written, as a reference (`file:12`). Neither trigger
+  /** What is being written, as a reference (`file:12`). No trigger
    *  offers it: a page does not point at itself, and a link to it would open
    *  the page the words are already on. Absent while it does not exist yet,
    *  which is a thing nothing can point at anyway. */
@@ -70,7 +68,6 @@ export interface EditorProps
    *  only here: a whiteboard and a spreadsheet are not written into, and a file
    *  or a linked page has no body of its own to write in. */
   supportsEntityMentions?: boolean;
-  onWikilinkNavigate?: (fileId: number) => void;
   /** The document this body is, where its editors may suggest in it: its
    *  margin then holds the suggestions and what is said about them. With it,
    *  the mode the page has it in, and what hears each switch. */
@@ -116,7 +113,6 @@ export function Editor({
   initiativeId = null,
   subject,
   supportsEntityMentions = false,
-  onWikilinkNavigate,
   suggestable = null,
   ...props
 }: EditorProps) {
@@ -193,18 +189,14 @@ export function Editor({
           }
           plugins={(anchorElem) => (
             <HostPlugins>
-              {!readOnly && <MentionsPlugin initiativeId={initiativeId ?? undefined} />}
-              {supportsEntityMentions && !readOnly && (
-                <>
-                  <EntityMentionsPlugin initiativeId={initiativeId} subject={subject} />
-                  <WidgetPlugin />
-                </>
+              {!readOnly && (
+                <MentionsPlugin
+                  initiativeId={initiativeId}
+                  subject={subject}
+                  things={supportsEntityMentions}
+                />
               )}
-              <WikilinksPlugin
-                initiativeId={initiativeId}
-                subject={subject}
-                onNavigate={onWikilinkNavigate}
-              />
+              {writes && <WidgetPlugin />}
               {aiWriting && (
                 <AIWritingPlugin
                   anchorElem={anchorElem}

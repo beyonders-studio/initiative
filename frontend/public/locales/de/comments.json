@@ -45,5 +45,11 @@
     "legal": "Aus rechtlichen Gründen entfernt",
     "byAuthor": "Von der verfassenden Person gelöscht"
   },
-  "locked": "Ein Moderator hat die Kommentare hier gesperrt."
+  "locked": "Ein Moderator hat die Kommentare hier gesperrt.",
+  "references": {
+    "noMatches": "Nichts in dieser Initiative passt zu „{{query}}“.",
+    "scopeHint": "Hier lässt sich nur nennen, was zu dieser Initiative gehört.",
+    "searchOrCreate": "Tippe, um zu suchen, oder lege an, was noch fehlt",
+    "searching": "Suche läuft …"
+  }
 }

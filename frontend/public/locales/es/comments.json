@@ -45,5 +45,11 @@
     "legal": "Retirado por motivos legales",
     "byAuthor": "Eliminado por su autor"
   },
-  "locked": "Un moderador bloqueó los comentarios aquí."
+  "locked": "Un moderador bloqueó los comentarios aquí.",
+  "references": {
+    "noMatches": "Nada en esta iniciativa coincide con «{{query}}».",
+    "scopeHint": "Aquí solo se puede nombrar lo que está en esta iniciativa.",
+    "searchOrCreate": "Escribe para buscar, o crea lo que aún no existe",
+    "searching": "Buscando…"
+  }
 }

@@ -45,5 +45,11 @@
     "legal": "Removed for legal reasons",
     "byAuthor": "Deleted by its author"
   },
-  "locked": "A moderator locked comments here."
+  "locked": "A moderator locked comments here.",
+  "references": {
+    "noMatches": "Nothing in this initiative matches “{{query}}”.",
+    "scopeHint": "Only things in this initiative can be named here.",
+    "searchOrCreate": "Type to search, or make what is not there yet",
+    "searching": "Searching…"
+  }
 }

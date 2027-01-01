@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { SearchSuggestion, UserSummary } from "@/api/generated/initiativeAPI.schemas";
@@ -15,6 +15,7 @@ import type { ActiveMention } from "@/lib/mentions";
 import { linkableToolTypes } from "@/lib/references";
 import { getAvatarSrc, getUserDisplayName, getUserHandle } from "@/lib/userDisplay";
 import { Avatar, AvatarFallback, AvatarImage } from "@/ui/avatar";
+import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { cn } from "@/ui/lib/utils";
 import { ListSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 
@@ -28,18 +29,23 @@ export type MentionChoice =
   /** Nothing matched and `[[ ]]` offered to make it. */
   | { user: false; create: string };
 
+/** Where the list is, in pixels from the edges of what holds it. */
+export type MentionAnchor = { left: number } & ({ top: number } | { bottom: number });
+
 interface MentionPopoverProps {
   /** The mention being typed — who or what, and how much of it. */
   active: ActiveMention;
   initiativeId: number;
-  /** The thing this comment is on, as a reference (`file:12`). Never
-   *  offered: a remark about something does not point back at it. */
+  /** The thing being written in or about, as a reference (`file:12`). Never
+   *  offered: a thing does not point at itself. */
   subject?: string | null;
   /** Who `@` offers: the initiative's members unless this says otherwise. */
   members?: MemberSearchScope;
-  /** Pixel anchor (relative to the field) so the popover sits under the word
-   *  being typed. Falls back to below the whole field when absent. */
-  anchor?: { top: number; left: number } | null;
+  /** Where the word being typed is. Below the whole field when absent. */
+  anchor?: MentionAnchor | null;
+  /** What is being written in, which keeps the focus: it is told which row is
+   *  the current one, for a screen reader to say. */
+  field?: HTMLElement | null;
   onSelect: (choice: MentionChoice) => void;
   onClose: () => void;
 }
@@ -108,6 +114,7 @@ export const MentionPopover = ({
   subject,
   members: memberScope,
   anchor,
+  field,
   onSelect,
   onClose,
 }: MentionPopoverProps) => {
@@ -116,29 +123,35 @@ export const MentionPopover = ({
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const positionClass = anchor ? "" : "top-full left-0 mt-1";
-  const positionStyle = anchor ? { top: anchor.top, left: anchor.left } : undefined;
+  const positionStyle = anchor ?? undefined;
+  const listId = useId();
+  // Asked once the typing pauses; until then the list answers earlier words.
+  const query = useDebouncedValue(active.query);
 
   // A community-level surface — a community calendar, say — belongs to no
   // initiative, so there is nothing initiative-scoped to offer.
   const inInitiative = initiativeId > 0;
   const members = useMemberSearch(memberScope ?? { type: "initiative", initiativeId }, {
-    search: active.query,
+    search: query,
     pageSize: MENTION_LIMIT,
     enabled: active.user && (memberScope !== undefined || inInitiative),
   });
-  // `[[ ]]` reaches the tools this initiative has; `#` reaches everything.
+  // `[[ ]]` reaches the tools this initiative has; `#` reaches everything, and
+  // so does `![[ ]]`, as a task is what most want shown in full.
   // Held across renders, so the rows below are rebuilt only when what they
   // come from changes, and moving through them doesn't start them over.
   const { data: initiative } = useInitiative(inInitiative ? initiativeId : null);
   const kinds = useReferenceKinds();
   const types = useMemo(
     (): string[] =>
-      active.canCreate ? linkableToolTypes(initiative) : (active.types ?? kinds.mentionable),
-    [active.canCreate, active.types, initiative, kinds.mentionable]
+      active.canCreate && !active.embed
+        ? linkableToolTypes(initiative)
+        : (active.types ?? kinds.mentionable),
+    [active.canCreate, active.embed, active.types, initiative, kinds.mentionable]
   );
   // A bare trigger names nothing yet, so the list opens on what was most
   // recently worked on instead of on nothing at all.
-  const suggestions = useCommunityPickerSuggestions(active.query, {
+  const suggestions = useCommunityPickerSuggestions(query, {
     types,
     initiative_id: initiativeId,
     // A mention points at work, not at the blueprint work is started from.
@@ -153,12 +166,16 @@ export const MentionPopover = ({
   // is held to the kinds asked for now rather than the ones asked for a
   // keystroke ago.
   const wanted = active.canCreate ? types : active.types;
+  // Shown, so that the list doesn't blink shut, and there to press, but not for
+  // Enter to pick unseen.
+  const stale =
+    query !== active.query || (active.user ? members.isPlaceholderData : suggestions.stale);
   const rows: Row[] = useMemo(() => {
     if (active.user) return (members.data?.items ?? []).map(memberRow);
     const found = suggestions.items
       .filter((suggestion) => !wanted || wanted.includes(suggestion.entity_type))
       .map((suggestion) => suggestionRow(suggestion, kinds));
-    if (!active.canCreate || !active.query.trim()) return found;
+    if (stale || !active.canCreate || !active.query.trim()) return found;
     // `[[ ]]` is the trigger that can make what it cannot find. The option is
     // last, so it never sits where an existing thing was about to be picked.
     const named = active.query.trim().toLowerCase();
@@ -169,6 +186,7 @@ export const MentionPopover = ({
     active.canCreate,
     active.query,
     wanted,
+    stale,
     members.data,
     suggestions.items,
     kinds,
@@ -188,7 +206,8 @@ export const MentionPopover = ({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (!rows.length) return;
+      // A word still being composed has the keys.
+      if (e.isComposing || (!rows.length && e.key !== "Escape")) return;
       switch (e.key) {
         case "ArrowDown":
           e.preventDefault();
@@ -204,7 +223,7 @@ export const MentionPopover = ({
         case "Tab":
           e.preventDefault();
           e.stopPropagation();
-          if (rows[selectedIndex]) onSelect(rows[selectedIndex].choose);
+          if (!stale && rows[selectedIndex]) onSelect(rows[selectedIndex].choose);
           break;
         case "Escape":
           e.preventDefault();
@@ -213,7 +232,7 @@ export const MentionPopover = ({
           break;
       }
     },
-    [rows, selectedIndex, onSelect, onClose]
+    [rows, selectedIndex, stale, onSelect, onClose]
   );
 
   useEffect(() => {
@@ -222,6 +241,18 @@ export const MentionPopover = ({
       document.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [handleKeyDown]);
+
+  const current = rows.length ? `${listId}-${selectedIndex}` : null;
+  useEffect(() => {
+    if (current === null) return;
+    document.getElementById(current)?.scrollIntoView?.({ block: "nearest" });
+    field?.setAttribute("aria-controls", listId);
+    field?.setAttribute("aria-activedescendant", current);
+    return () => {
+      field?.removeAttribute("aria-controls");
+      field?.removeAttribute("aria-activedescendant");
+    };
+  }, [field, listId, current]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -251,22 +282,47 @@ export const MentionPopover = ({
   }
 
   if (!rows.length) {
+    // Why there is nothing, which an empty box leaves a reader to guess: the
+    // list reaches one initiative, however much the community has.
+    const why = () => {
+      if (stale) return t("references.searching");
+      if (active.user) return t("noPeople");
+      if (!inInitiative) return t("noMatches");
+      if (!query.trim()) return active.canCreate ? t("references.searchOrCreate") : null;
+      return t("references.noMatches", { query });
+    };
+    const words = why();
     return (
-      <div ref={popoverRef} style={positionStyle} className={cn(shell, "p-2")}>
-        <p className="text-muted-foreground text-sm">
-          {active.user ? t("noPeople") : t("noMatches")}
-        </p>
+      <div
+        ref={popoverRef}
+        role="status"
+        style={positionStyle}
+        className={cn(shell, "space-y-1 p-2")}
+      >
+        {words && <p className="text-muted-foreground text-sm">{words}</p>}
+        {!stale && !active.user && inInitiative && (
+          <p className="text-muted-foreground text-xs">{t("references.scopeHint")}</p>
+        )}
       </div>
     );
   }
 
   return (
     <div ref={popoverRef} style={positionStyle} className={cn(shell, "overflow-hidden")}>
-      <div className="max-h-48 overflow-y-auto">
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={t("mentionPicker")}
+        className={cn("max-h-48 overflow-y-auto", stale && "opacity-50")}
+      >
         {rows.map((row, index) => (
           <button
             key={row.key}
             type="button"
+            id={`${listId}-${index}`}
+            role="option"
+            aria-selected={index === selectedIndex}
+            tabIndex={-1}
             // The text being written keeps the caret.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onSelect(row.choose)}

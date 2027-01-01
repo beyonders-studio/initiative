@@ -8,13 +8,13 @@ import { buildUserSummary } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import { typeRich } from "@/__tests__/helpers/richText";
-import type { MentionChoice } from "@/components/comments/MentionPopover";
+import type { MentionChoice } from "@/components/mentions/MentionPopover";
 
 import { MentionComposer } from "./MentionComposer";
 
 // The picker's rows come from the roster and the search index; a test only
 // needs to choose one, so it offers each kind of choice as a button.
-vi.mock("@/components/comments/MentionPopover", () => ({
+vi.mock("@/components/mentions/MentionPopover", () => ({
   MentionPopover: ({ onSelect }: { onSelect: (choice: MentionChoice) => void }) => (
     <div onMouseDown={(event) => event.preventDefault()}>
       <button
