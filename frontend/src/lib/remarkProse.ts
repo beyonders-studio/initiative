@@ -157,6 +157,9 @@ const INLINE_FACES = [
   "~-~",
 ];
 
+/** Every face that reads as it was typed. */
+export const FACES: readonly string[] = [...QUOTE_FACES, ...INLINE_FACES];
+
 /** What markdown may have made of a face's characters. */
 const FORMATTING = new Set(["text", "emphasis", "strong", "delete"]);
 

@@ -266,25 +266,7 @@
   "archiveError": "No se pudo archivar. Inténtalo de nuevo.",
   "unarchiveError": "No se pudo desarchivar. Inténtalo de nuevo.",
   "markdownEditor": {
-    "toolbar": "Formato",
-    "write": "Escribir",
-    "preview": "Vista previa",
-    "nothingToPreview": "Todavía no hay nada que previsualizar.",
-    "heading": "Encabezado",
-    "bold": "Negrita",
-    "italic": "Cursiva",
-    "strikethrough": "Tachado",
-    "link": "Enlace",
-    "quote": "Cita",
-    "code": "Código",
-    "bulletedList": "Lista con viñetas",
-    "numberedList": "Lista numerada",
-    "taskList": "Lista de tareas",
-    "more": "Más formato",
-    "image": "Imagen",
-    "uploadImage": "Subir una imagen",
     "imageFromFiles": "Desde Archivos",
-    "uploadingImage": "Subiendo {{name}}…",
     "imageUploadFailed": "No se pudo añadir esa imagen."
   },
   "errorPage": {
@@ -354,6 +336,7 @@
     "cleared": "{{field}}: valor borrado"
   },
   "descriptionField": {
+    "edit": "Editar {{label}}",
     "none": "Aún no hay descripción.",
     "draftKept": "Tu borrador sin guardar de esta descripción se conserva en este dispositivo hasta que puedas volver a editarla.",
     "unsavedTitle": "¿Descartar los cambios sin guardar?",

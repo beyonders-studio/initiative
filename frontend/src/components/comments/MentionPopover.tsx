@@ -267,6 +267,8 @@ export const MentionPopover = ({
           <button
             key={row.key}
             type="button"
+            // The text being written keeps the caret.
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => onSelect(row.choose)}
             className={cn(
               "flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-accent",

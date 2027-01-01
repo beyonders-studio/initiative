@@ -57,7 +57,7 @@ test("suggestions", async ({ page }) => {
 
   // Neither picked, so both cards sit level with their words.
   await text.locator("p").nth(1).click();
-  await expect(page.locator("[data-suggestion-card] textarea")).toHaveCount(0);
+  await expect(cards.getByRole("textbox")).toHaveCount(0);
   const editor = text.locator(
     "xpath=ancestor::div[contains(concat(' ', @class, ' '), ' rounded-lg ')][1]"
   );

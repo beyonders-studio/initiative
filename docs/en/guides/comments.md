@@ -22,9 +22,9 @@ Your comment shows straight away for everyone who can see the thing. People who 
 
 ## Format a comment
 
-Comments take Markdown, and the formatting bar above the box writes it for you: **Heading**, **Bold**, **Italic**, **Strikethrough**, **Link**, **Quote**, **Code**, **Bulleted list**, **Numbered list** and **Task list**. On a narrow screen some of these are under **More formatting**.
+A comment looks as it will once it's posted while you write it. The bar above the box has headings, **Bold**, **Italic**, **Strikethrough**, **Inline code**, links, **Bulleted list**, **Numbered list**, **Checklist**, **Quote** and **Code block**. On a narrow screen some of these are behind a button at its end.
 
-**Preview** shows how it'll look, and **Write** goes back to typing.
+Markdown works as you type too: `**` around a word makes it bold, and `- ` starts a list. Paste Markdown and it arrives formatted.
 
 ## Mention someone or link to something in a comment
 

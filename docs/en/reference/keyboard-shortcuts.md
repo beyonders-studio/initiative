@@ -37,7 +37,15 @@ More on what search finds is in [Search & shortcuts](../guides/search-and-shortc
 | Put a field back the way it was | ++esc++ | ++esc++ |
 | Send a question from **Help**, or feedback | ++cmd+enter++ | ++ctrl+enter++ |
 
-In a comment, pressing ++enter++ on a bulleted or numbered line starts the next item for you.
+While you write in either one:
+
+| Action | Mac | Windows / Linux |
+|---|---|---|
+| Bold, italic, strikethrough | ++cmd+b++, ++cmd+i++, ++cmd+shift+x++ | ++ctrl+b++, ++ctrl+i++, ++ctrl+shift+x++ |
+| Make the words a link | ++cmd+k++ | ++ctrl+k++ |
+| Inline code | ++cmd+e++ | ++ctrl+e++ |
+| Numbered list, bulleted list, checklist | ++cmd+shift+7++, ++8++, ++9++ | ++ctrl+shift+7++, ++8++, ++9++ |
+| Move a list item in or out | ++cmd+bracket-right++, ++cmd+bracket-left++ | ++ctrl+bracket-right++, ++ctrl+bracket-left++ |
 
 ## Writing in documents, wiki pages and posts
 

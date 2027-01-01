@@ -20,6 +20,7 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { typeRich } from "@/__tests__/helpers/richText";
 import {
   type FormResponseWrite,
   PropertyType,
@@ -308,14 +309,13 @@ describe("adding a task", () => {
     ));
     const user = userEvent.setup();
 
-    // Written, it opens on its preview; the box behind it holds the text.
+    // Written, it is read until it is edited.
     await screen.findByRole("combobox", { name: "Type" });
-    const description = document.getElementById("task-description");
-    expect(description).toHaveValue("What happened?");
+    expect(screen.getByText("What happened?")).toBeInTheDocument();
     await pickType(user, "Feature");
-    expect(description).toHaveValue("");
+    expect(screen.queryByText("What happened?")).not.toBeInTheDocument();
     await pickType(user, "Bug");
-    expect(description).toHaveValue("What happened?");
+    expect(screen.getByText("What happened?")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create task" }));
 
     await waitFor(() =>
@@ -335,10 +335,10 @@ describe("adding a task", () => {
     const user = userEvent.setup();
 
     const description = await screen.findByRole("textbox", { name: "Description" });
-    await user.type(description, "Mine");
+    await typeRich(description, "Mine");
     await pickType(user, "Bug");
 
-    expect(description).toHaveValue("Mine");
+    expect(description).toHaveTextContent("Mine");
   });
 
   it("keeps a priority the person picked when the type changes", async () => {

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildUserSummary } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
+import { typeRich } from "@/__tests__/helpers/richText";
 import type { MentionChoice } from "@/components/comments/MentionPopover";
 
 import { MentionComposer } from "./MentionComposer";
@@ -15,7 +16,7 @@ import { MentionComposer } from "./MentionComposer";
 // needs to choose one, so it offers each kind of choice as a button.
 vi.mock("@/components/comments/MentionPopover", () => ({
   MentionPopover: ({ onSelect }: { onSelect: (choice: MentionChoice) => void }) => (
-    <div>
+    <div onMouseDown={(event) => event.preventDefault()}>
       <button
         type="button"
         onClick={() =>
@@ -52,41 +53,46 @@ vi.mock("@/components/references/CreateReferencedThingDialog", () => ({
 
 const Host = ({
   initial = "",
-  onKeyDown,
   onChange,
 }: {
   initial?: string;
-  onKeyDown?: () => void;
   onChange?: (value: string) => void;
 }) => {
   const [value, setValue] = useState(initial);
   return (
-    <MentionComposer
-      value={value}
-      onChange={(next) => {
-        setValue(next);
-        onChange?.(next);
-      }}
-      initiativeId={1}
-      onKeyDown={onKeyDown}
-    />
+    <>
+      <MentionComposer
+        value={value}
+        onChange={(next) => {
+          setValue(next);
+          onChange?.(next);
+        }}
+        initiativeId={1}
+        onUploadImage={() => Promise.reject(new Error())}
+        aria-label="Comment"
+      />
+      <output data-testid="value">{value}</output>
+    </>
   );
 };
 
-const field = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+const field = () => screen.findByRole("textbox", { name: "Comment" });
+const value = () => screen.getByTestId("value").textContent;
 
 describe("the mention composer", () => {
-  it("writes a chosen person in place of what was typed", async () => {
+  it("writes a chosen person in place of what was typed, without their name", async () => {
     const user = userEvent.setup();
     renderWithProviders(<Host />);
 
-    await user.type(field(), "ask @ad");
+    await typeRich(await field(), "ask @ad");
     await user.click(await screen.findByRole("button", { name: "pick-person" }));
 
-    expect(field()).toHaveValue("ask @[Ada](4) ");
+    await waitFor(() => expect(value()).toBe("ask @[](4)"));
+    await typeRich(await field(), "now");
+    expect(value()).toBe("ask @[](4) now");
   });
 
-  it("shows a saved mention by the name the person goes by, changing nothing until someone types", async () => {
+  it("shows people by the name they go by now, and keeps every mention to the letter", async () => {
     server.use(
       http.get("*/api/v1/c/:communityId/users/search", () =>
         HttpResponse.json({
@@ -98,41 +104,38 @@ describe("the mention composer", () => {
       )
     );
     const onChange = vi.fn();
-    const user = userEvent.setup();
-    renderWithProviders(<Host initial="ask @[](4) and @[](5)" onChange={onChange} />);
+    const saved =
+      "ask @[](4), @[Bo]() and (@[Cy](5)) of #task[Ship _it_](3) or #counter-group.tsjvtcm0s7gv2x[Votes](7)";
+    renderWithProviders(<Host initial={saved} onChange={onChange} />);
 
-    // Somebody the page cannot name is left as it was stored.
-    await waitFor(() => expect(field()).toHaveValue("ask @[Ada King](4) and @[](5)"));
+    const box = await field();
+    await waitFor(() => expect(box).toHaveTextContent("Ada King"));
+    expect(box).toHaveTextContent("Bo");
+    expect(box).toHaveTextContent("Ship _it_");
+    expect(box).toHaveTextContent("Votes");
+    expect(box).not.toHaveTextContent("](");
     expect(onChange).not.toHaveBeenCalled();
 
-    await user.type(field(), "!");
-    expect(onChange).toHaveBeenLastCalledWith("ask @[Ada King](4) and @[](5)!");
+    await typeRich(box, "!");
+    expect(onChange).toHaveBeenLastCalledWith(`${saved}!`);
+  });
+
+  it("leaves what only looks like a mention as it is", async () => {
+    renderWithProviders(<Host initial={"a@[x](1) `@[](4)`"} />);
+    const box = await field();
+    expect(box).toHaveTextContent("a@x @[](4)");
+    await typeRich(box, " b");
+    expect(value()).toBe("a@[x](1) `@[](4)` b");
   });
 
   it("puts a thing made from [[ where the [[ was, not at the end", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<Host initial=" and more" />);
+    renderWithProviders(<Host />);
 
-    // `[` opens a key name in user-event, so each one is typed doubled.
-    await user.type(field(), "see [[[[Roadmap", {
-      initialSelectionStart: 0,
-      initialSelectionEnd: 0,
-    });
+    await typeRich(await field(), "see [[Roadmap");
     await user.click(await screen.findByRole("button", { name: "pick-create" }));
     await user.click(await screen.findByRole("button", { name: "make-it" }));
 
-    expect(field()).toHaveValue("see #project[Roadmap](9)  and more");
-  });
-
-  it("keeps the caller's keys away while a mention is being picked", async () => {
-    const onKeyDown = vi.fn();
-    const user = userEvent.setup();
-    renderWithProviders(<Host onKeyDown={onKeyDown} />);
-
-    await user.type(field(), "@a");
-    expect(onKeyDown).toHaveBeenCalledTimes(1);
-
-    await user.keyboard("{Control>}{Enter}{/Control}");
-    await waitFor(() => expect(onKeyDown).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(value()).toBe("see #project[Roadmap](9)"));
   });
 });

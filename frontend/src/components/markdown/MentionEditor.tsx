@@ -1,0 +1,126 @@
+import { AtSign, FolderOpen, Hash } from "lucide-react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { CommentReferences } from "@/components/comments/CommentReferences";
+import { ImageChooserDialog } from "@/components/tools/files/ImageChooser";
+import { getErrorMessage } from "@/lib/errorMessage";
+import { imageMarkdown } from "@/lib/markdownEditing";
+import { ENTITY_TRIGGER, USER_TRIGGER } from "@/lib/mentions";
+import { FACES, isStoredUpload } from "@/lib/remarkProse";
+import { resolveUploadUrl } from "@/lib/uploadUrl";
+import { cn } from "@/ui/lib/utils";
+import { MORE_FORMATS, RICH_TEXT_FORMATS } from "@/ui/rich-text/markdown";
+import type { RichTextHandle } from "@/ui/rich-text/rich-text";
+import RichTextEditor from "@/ui/rich-text/rich-text-editor";
+
+import type { MentionComposerProps } from "./MentionComposer";
+import { MentionPicker, type MentionPickerHandle } from "./MentionPicker";
+import { mentionExtension, mentionTransformer } from "./mentionNode";
+
+const FORMATS = [...RICH_TEXT_FORMATS, ...MORE_FORMATS];
+const TRANSFORMERS = [mentionTransformer];
+
+/** The editor itself. `MentionComposer` loads it. */
+export default function MentionEditor({
+  value,
+  onChange,
+  initiativeId,
+  subject,
+  onUploadImage,
+  onUploading,
+  onKeyDown,
+  compact = false,
+  className,
+  ref,
+  ...props
+}: MentionComposerProps) {
+  const { t } = useTranslation(["comments", "common"]);
+  const contents = useMemo(() => [value], [value]);
+  const box = useRef<HTMLDivElement>(null);
+  const picker = useRef<MentionPickerHandle>(null);
+  const text = useRef<RichTextHandle>(null);
+  const [uploads, setUploads] = useState(0);
+  const [choosing, setChoosing] = useState(false);
+  useImperativeHandle(ref, () => ({
+    focus: () => text.current?.focus(),
+    insert: (markdown) => text.current?.insert(markdown),
+  }));
+  useEffect(() => onUploading?.(uploads > 0), [uploads, onUploading]);
+
+  return (
+    <CommentReferences contents={contents}>
+      <div ref={box} className="relative">
+        <RichTextEditor
+          {...props}
+          ref={text}
+          value={value}
+          onChange={onChange}
+          formats={FORMATS}
+          plain={FACES}
+          pasteMarkdown
+          className={cn(compact ? "min-h-14" : "min-h-24", className)}
+          extension={mentionExtension}
+          transformers={TRANSFORMERS}
+          pictures={{
+            show: (address) =>
+              isStoredUpload(address) ? (resolveUploadUrl(address, "display") ?? address) : null,
+            upload: (file) => {
+              setUploads((count) => count + 1);
+              return onUploadImage(file).finally(() => setUploads((count) => count - 1));
+            },
+            failed: (error) => getErrorMessage(error, "common:markdownEditor.imageUploadFailed"),
+            choices:
+              initiativeId > 0
+                ? [
+                    {
+                      id: "files",
+                      label: t("common:markdownEditor.imageFromFiles"),
+                      icon: FolderOpen,
+                      onSelect: () => setChoosing(true),
+                    },
+                  ]
+                : undefined,
+          }}
+          tools={[
+            {
+              id: "mention-user",
+              label: t("insertUserMention"),
+              icon: AtSign,
+              onSelect: () => picker.current?.ask(USER_TRIGGER),
+            },
+            {
+              id: "mention-entity",
+              label: t("insertEntityMention"),
+              icon: Hash,
+              onSelect: () => picker.current?.ask(ENTITY_TRIGGER),
+            },
+          ]}
+          onKeyDown={(event) => {
+            if (!picker.current?.open) {
+              onKeyDown?.(event);
+              return;
+            }
+            if (event.key === "Escape") picker.current.close();
+            // Nothing is sent from under a half-typed mention.
+            if (
+              event.key === "Escape" ||
+              (event.key === "Enter" && (event.ctrlKey || event.metaKey))
+            )
+              event.preventDefault();
+          }}
+        >
+          <MentionPicker ref={picker} initiativeId={initiativeId} subject={subject} box={box} />
+        </RichTextEditor>
+      </div>
+      {initiativeId > 0 && (
+        <ImageChooserDialog
+          open={choosing}
+          onOpenChange={setChoosing}
+          initiativeId={initiativeId}
+          onPick={(image) => text.current?.insert(imageMarkdown(image.name, image.src))}
+        />
+      )}
+    </CommentReferences>
+  );
+}

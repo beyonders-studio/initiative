@@ -756,7 +756,6 @@
     "uploadPicture": "Subir una imagen",
     "uploadingPicture": "Subiendo {{name}}…",
     "tooLong_one": "Sobra {{count}} carácter.",
-    "tooLong_many": "Sobran {{count}} caracteres.",
     "tooLong_other": "Sobran {{count}} caracteres."
   }
 }

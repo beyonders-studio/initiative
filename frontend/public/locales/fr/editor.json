@@ -756,7 +756,6 @@
     "uploadPicture": "Téléverser une image",
     "uploadingPicture": "Envoi de {{name}}…",
     "tooLong_one": "{{count}} caractère en trop.",
-    "tooLong_many": "{{count}} caractères en trop.",
     "tooLong_other": "{{count}} caractères en trop."
   }
 }

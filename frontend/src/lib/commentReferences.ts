@@ -11,7 +11,7 @@
  * each comment asking for itself.
  */
 
-import { TRIGGER_WORD, typeForTrigger, userMentionSyntax } from "@/lib/mentions";
+import { TRIGGER_WORD, typeForTrigger } from "@/lib/mentions";
 import { referenceRef } from "@/lib/smartChips";
 
 //: `#task[Label](12)` — the trigger word, then a label, then the id.
@@ -46,18 +46,3 @@ export const collectCommentReferences = (contents: string[]): CommentReferences 
 
   return { refs: [...refs].sort(), userIds: [...userIds].sort((a, b) => a - b) };
 };
-
-/**
- * `text` with every nameless mention of somebody `nameOf` knows written out
- * with their name, `@[Ada](4)` — so that text opened for editing says who it
- * points at. A mention `nameOf` cannot name, and one that already carries a
- * name, is left as it is.
- */
-export const withMentionNames = (
-  text: string,
-  nameOf: (userId: number) => string | undefined
-): string =>
-  text.replace(USER_MENTION_PATTERN, (written, label: string, id: string) => {
-    const name = label ? undefined : nameOf(Number(id));
-    return name ? userMentionSyntax(name, Number(id)) : written;
-  });

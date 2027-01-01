@@ -29,7 +29,13 @@ export const TaskDescription = ({
   const contents = useMemo(() => [content], [content]);
   return (
     <CommentReferences contents={contents} communityId={communityId}>
-      <Markdown content={content} className={className} onChange={onChange} mentions />
+      <Markdown
+        content={content}
+        surface="description"
+        className={className}
+        onChange={onChange}
+        mentions
+      />
     </CommentReferences>
   );
 };
