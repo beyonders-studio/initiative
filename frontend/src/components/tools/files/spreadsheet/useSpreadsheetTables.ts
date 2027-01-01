@@ -24,15 +24,15 @@ import type { TableFormat, TableSwitch } from "@/ui/table-style";
 
 import type { SpreadsheetSelection } from "./useSpreadsheetSelection";
 
-/** What a table starts with, as Excel's do. */
-const NEW_TABLE: TableFormat = { style: "header-primary", headerRow: true, rowStripes: true };
+/** The parts a table starts with, as Excel's do. */
+const NEW_TABLE: TableFormat = { headerRow: true, rowStripes: true };
 
 /** What the ribbon does with the sheet's tables. */
 export interface TableTools {
   /** The format of the table the active cell is in, or null outside one. */
   current: TableFormat | null;
   /** What picking a style would start from: the table's own format, or a new
-   *  one's. */
+   *  one's parts. */
   format: TableFormat;
   /** Give the table a style, or make one of the selected cells. */
   pick: (style: string | undefined) => void;
