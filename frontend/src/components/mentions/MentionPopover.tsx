@@ -208,17 +208,23 @@ export const MentionPopover = ({
   const [awaited, setAwaited] = useState<string | null>(null);
   useEffect(() => {
     if (awaited === null) return;
-    if (awaited === active.query && stale) return;
+    if (awaited === active.query && (stale || isLoading)) return;
     setAwaited(null);
     const first = rows[0]?.choose;
     // Making something new is asked for again, with its name in view.
     if (awaited === active.query && first && !("create" in first)) onSelect(first);
-  }, [awaited, active.query, stale, rows, onSelect]);
+  }, [awaited, active.query, stale, isLoading, rows, onSelect]);
+
+  // Words after a name that nobody has are the sentence going on.
+  const wentOn = active.user && active.query.includes(" ") && !rows.length;
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       // A word still being composed has the keys.
-      if (e.isComposing || (!rows.length && e.key !== "Escape")) return;
+      if (e.isComposing) return;
+      const waiting = stale || isLoading;
+      const picks = e.key === "Enter" || e.key === "Tab";
+      if (!rows.length && e.key !== "Escape" && !(picks && waiting && !wentOn)) return;
       switch (e.key) {
         case "ArrowDown":
           e.preventDefault();
@@ -236,7 +242,7 @@ export const MentionPopover = ({
         case "Tab":
           e.preventDefault();
           e.stopPropagation();
-          if (stale) setAwaited(active.query);
+          if (waiting) setAwaited(active.query);
           else if (rows[selectedIndex]) onSelect(rows[selectedIndex].choose);
           break;
         case "Escape":
@@ -246,7 +252,7 @@ export const MentionPopover = ({
           break;
       }
     },
-    [rows, selectedIndex, stale, active.query, onSelect, onClose]
+    [rows, selectedIndex, stale, isLoading, wentOn, active.query, onSelect, onClose]
   );
 
   useEffect(() => {
@@ -284,6 +290,8 @@ export const MentionPopover = ({
     "absolute z-50 w-64 rounded-md border bg-popover text-popover-foreground shadow-md",
     positionClass
   );
+
+  if (wentOn) return null;
 
   if (isLoading) {
     return (

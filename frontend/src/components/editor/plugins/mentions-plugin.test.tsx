@@ -184,6 +184,18 @@ describe("mentions in a document", () => {
     expect(screen.queryByRole("option")).toBeNull();
   });
 
+  it("puts an embed in the Markdown source on a line of its own", async () => {
+    found.items = [task];
+    renderPage(Page);
+    await write("one\nSee ![[Roll| now\ntwo", () => $createCodeNode("markdown"));
+    await pick(/Roll call/);
+    await waitFor(() =>
+      expect(editor.getEditorState().read(() => $getRoot().getTextContent())).toBe(
+        "one\nSee \n\n![[task:12|Roll call]]\n\n now\ntwo"
+      )
+    );
+  });
+
   it("leaves # alone where it isn't offered", async () => {
     found.items = [task];
     renderPage(() => <Page things={false} />);

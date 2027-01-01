@@ -106,7 +106,7 @@ const $typing = ({ $isSource, embeds, things }: Reads) => {
   const previous = source ? null : node.getPreviousSibling();
   const last = $isTextNode(previous) ? previous.getTextContent().slice(-1) : "";
   const line = last + text.slice(text.lastIndexOf("\n", caret - 1) + 1, caret);
-  let active = activeMention(line);
+  let active = activeMention(line, true);
   if (!active || active.length > caret) return null;
   if (source && WRITTEN.test(active.query)) return null;
   if (!things && !active.user && !active.canCreate) return null;

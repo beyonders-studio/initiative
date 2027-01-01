@@ -20,10 +20,12 @@ const items: SearchSuggestion[] = ["Roadmap", "Budget"].map((title, index) => ({
   title,
 }));
 
+const none: SearchSuggestion[] = [];
+
 vi.mock("@/hooks/useInitiatives", () => ({ useInitiative: () => ({ data: initiative }) }));
-const lookup = vi.hoisted(() => ({ stale: false }));
+const lookup = vi.hoisted(() => ({ stale: false, isLoading: false }));
 vi.mock("@/hooks/useSearch", () => ({
-  useCommunityPickerSuggestions: () => ({ items, isLoading: false, stale: lookup.stale }),
+  useCommunityPickerSuggestions: () => ({ items: lookup.isLoading ? none : items, ...lookup }),
 }));
 vi.mock("@/hooks/useUsers", () => ({
   useMemberSearch: () => ({ data: undefined, isLoading: false }),
@@ -32,6 +34,7 @@ vi.mock("@/hooks/useUsers", () => ({
 describe("the mention picker", () => {
   beforeEach(() => {
     lookup.stale = false;
+    lookup.isLoading = false;
   });
 
   it("moves through what [[ offers with the arrow keys, and says which is current", () => {
@@ -53,8 +56,11 @@ describe("the mention picker", () => {
     expect(field).toHaveAttribute("aria-activedescendant", budget.id);
   });
 
-  it("picks nothing from a list that answers earlier words, and then the answer", () => {
-    lookup.stale = true;
+  it.each([
+    ["a list that answers earlier words", "stale"],
+    ["one not there yet", "isLoading"],
+  ] as const)("picks nothing from %s, and then the answer", (_list, state) => {
+    lookup[state] = true;
     const onSelect = vi.fn();
     const popover = () => (
       <MentionPopover
@@ -70,9 +76,23 @@ describe("the mention picker", () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(screen.queryByText(/^Create/)).toBeNull();
 
-    lookup.stale = false;
+    lookup[state] = false;
     rerender(popover());
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith({ user: false, suggestion: items[0] });
+  });
+
+  it("is out of the way of a sentence after a name nobody has", () => {
+    renderWithProviders(
+      <MentionPopover
+        active={activeMention("ask @Mary whether", true) as ActiveMention}
+        initiativeId={initiative.id}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(fireEvent.keyDown(document, { key: "Enter" })).toBe(true);
   });
 });

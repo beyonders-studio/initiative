@@ -1,5 +1,6 @@
 import { $isCodeNode } from "@lexical/code";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { $findMatchingParent } from "@lexical/utils";
 import { useNavigate } from "@tanstack/react-router";
 import {
   $getSelection,
@@ -32,6 +33,7 @@ import { communityPath } from "@/lib/communityUrl";
 import { entityRefTypeFor } from "@/lib/entityResolver";
 import { entityRefRoute } from "@/lib/tools";
 import { $isMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
+import { $readSource } from "@/ui/markdown/source";
 
 const $isSource = (block: LexicalNode) => $isCodeNode(block) && $isMarkdownSource();
 
@@ -41,11 +43,22 @@ const $write = (mention: Mention, { raw, embed }: MentionPlace) => {
   if (raw) {
     const selection = $getSelection();
     if (!$isRangeSelection(selection)) return;
-    const reference = embed ? writtenEmbed : writtenReference;
-    selection.insertText(
-      mention.user
-        ? writtenPerson("", mention.id)
-        : reference(`${mention.type}:${mention.id}`, mention.name)
+    if (mention.user) {
+      selection.insertText(writtenPerson("", mention.id));
+      return;
+    }
+    const ref = `${mention.type}:${mention.id}`;
+    if (!embed) {
+      selection.insertText(writtenReference(ref, mention.name));
+      return;
+    }
+    // It is only read as one on a line of its own.
+    const block = $findMatchingParent(selection.anchor.getNode(), $isCodeNode);
+    const { value, start, end } = (block && $readSource(block)) ?? { value: "", start: 0, end: 0 };
+    const before = value.slice(value.lastIndexOf("\n", start - 1) + 1, start).trim();
+    const after = value.slice(end).split("\n", 1)[0].trim();
+    selection.insertRawText(
+      `${before && "\n\n"}${writtenEmbed(ref, mention.name)}${after && "\n\n"}`
     );
     return;
   }
