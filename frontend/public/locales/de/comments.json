@@ -27,6 +27,7 @@
   "markdownHint": "Markdown wird unterstützt: **fett**, *kursiv*, `Code`, Listen und Links.",
   "mentionAnything": "auf alles in dieser Initiative verweisen",
   "mentionNarrow": "mit einem Typ eingrenzen, etwa #task:",
+  "mentionPicker": "Auswahl für Erwähnungen",
   "mentionSyntax": "Erwähnungs-Syntax",
   "mentionUser": "ein Mitglied erwähnen",
   "noMatches": "Nichts mit diesem Namen",

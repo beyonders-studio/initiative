@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { CommentReferences } from "@/components/comments/CommentReferences";
 import { ImageChooserDialog } from "@/components/tools/files/ImageChooser";
+import { useStoredOpen } from "@/hooks/useStoredOpen";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { imageMarkdown } from "@/lib/markdownEditing";
 import { ENTITY_TRIGGER, USER_TRIGGER } from "@/lib/mentions";
@@ -13,8 +14,11 @@ import { cn } from "@/ui/lib/utils";
 import { MORE_FORMATS, RICH_TEXT_FORMATS } from "@/ui/rich-text/markdown";
 import type { RichTextHandle } from "@/ui/rich-text/rich-text";
 import RichTextEditor from "@/ui/rich-text/rich-text-editor";
+import { Toggle } from "@/ui/toggle";
 
+import { MarkdownMentionPicker } from "./MarkdownMentionPicker";
 import type { MentionComposerProps } from "./MentionComposer";
+import type { MentionMenuHandle } from "./MentionMenu";
 import { MentionPicker, type MentionPickerHandle } from "./MentionPicker";
 import { mentionExtension, mentionTransformer } from "./mentionNode";
 
@@ -39,6 +43,10 @@ export default function MentionEditor({
   const contents = useMemo(() => [value], [value]);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<MentionPickerHandle>(null);
+  const menu = useRef<MentionMenuHandle>(null);
+  // Whether the Markdown view has the picker too, where `@` and `#` may be
+  // only that.
+  const [suggests, setSuggests] = useStoredOpen("initiative-markdown-view", "mentions", true);
   const text = useRef<RichTextHandle>(null);
   const [uploads, setUploads] = useState(0);
   const [choosing, setChoosing] = useState(false);
@@ -64,7 +72,30 @@ export default function MentionEditor({
           formats={FORMATS}
           plain={FACES}
           pasteMarkdown
-          markdownView
+          markdownView={{
+            bar: (
+              <Toggle
+                size="sm"
+                pressed={suggests}
+                disabled={props.disabled}
+                aria-label={t("mentionPicker")}
+                title={t("mentionPicker")}
+                onMouseDown={(event) => event.preventDefault()}
+                onPressedChange={setSuggests}
+              >
+                <AtSign aria-hidden />
+              </Toggle>
+            ),
+            children: suggests && (
+              <MarkdownMentionPicker
+                ref={menu}
+                initiativeId={initiativeId}
+                subject={subject}
+                box={box}
+                insert={(markdown) => text.current?.insert(markdown)}
+              />
+            ),
+          }}
           className={cn(compact ? "min-h-14" : "min-h-24", className)}
           extension={mentionExtension}
           transformers={TRANSFORMERS}
@@ -103,11 +134,12 @@ export default function MentionEditor({
             },
           ]}
           onKeyDown={(event) => {
-            if (!picker.current?.open) {
+            const open = [picker.current, menu.current].find((each) => each?.open);
+            if (!open) {
               onKeyDown?.(event);
               return;
             }
-            if (event.key === "Escape") picker.current.close();
+            if (event.key === "Escape") open.close();
             // Nothing is sent from under a half-typed mention.
             if (
               event.key === "Escape" ||

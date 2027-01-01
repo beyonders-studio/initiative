@@ -27,6 +27,7 @@
   "markdownHint": "Le Markdown est pris en charge : **gras**, *italique*, `code`, listes et liens.",
   "mentionAnything": "lier n'importe quoi dans cette initiative",
   "mentionNarrow": "ajoutez un type pour affiner, par exemple #task:",
+  "mentionPicker": "Sélecteur de mentions",
   "mentionSyntax": "Syntaxe des mentions",
   "mentionUser": "mentionner un membre",
   "noMatches": "Rien de ce nom",

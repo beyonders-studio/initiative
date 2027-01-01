@@ -13,34 +13,14 @@ import {
   COMMAND_PRIORITY_LOW,
   type NodeKey,
 } from "lexical";
-import {
-  type Ref,
-  type RefObject,
-  Suspense,
-  useEffect,
-  useImperativeHandle,
-  useState,
-} from "react";
+import { type Ref, type RefObject, useEffect, useImperativeHandle, useState } from "react";
 
-import type { SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
-import { type MentionChoice, MentionPopover } from "@/components/comments/MentionPopover";
-import { CreateReferencedThingDialog } from "@/components/references/CreateReferencedThingDialog";
-import {
-  type ActiveMention,
-  activeMention,
-  entityMentionSyntax,
-  userMentionSyntax,
-} from "@/lib/mentions";
+import { type ActiveMention, activeMention } from "@/lib/mentions";
 
+import { MentionMenu, type MentionMenuHandle, type Typing, under } from "./MentionMenu";
 import { $createMentionNode } from "./mentionNode";
 
-// Matches the popover's width (w-64), to keep it within the box.
-const POPOVER_WIDTH = 256;
-
-export interface MentionPickerHandle {
-  /** Whether it is open, and has the keyboard. */
-  open: boolean;
-  close: () => void;
+export interface MentionPickerHandle extends MentionMenuHandle {
   /** Write a bare trigger where the caret is, which opens it. */
   ask: (trigger: string) => void;
 }
@@ -82,15 +62,7 @@ export const MentionPicker = ({
   ref: Ref<MentionPickerHandle>;
 }) => {
   const [editor] = useLexicalComposerContext();
-  const [typing, setTyping] = useState<{
-    active: ActiveMention;
-    place: Place;
-    anchor: { top: number; left: number } | null;
-  } | null>(null);
-  // A name `[[` could not find, and where it was asked for: the made thing
-  // goes there, so making it never costs the writer their place.
-  const [creating, setCreating] = useState<{ name: string; place: Place } | null>(null);
-  const close = () => setTyping(null);
+  const [typing, setTyping] = useState<Typing<Place> | null>(null);
 
   useEffect(
     () =>
@@ -109,14 +81,7 @@ export const MentionPicker = ({
             const node = $getNodeByKey(found.place.key);
             const range =
               node && createDOMRange(editor, node, found.place.start, node, found.place.end);
-            const edge = box.current?.getBoundingClientRect();
-            if (!range || !edge) return null;
-            const word = range.getBoundingClientRect();
-            const room = Math.max(0, edge.width - POPOVER_WIDTH);
-            return {
-              top: word.bottom - edge.top + 4,
-              left: Math.min(Math.max(0, word.left - edge.left), room),
-            };
+            return range && box.current ? under(range.getBoundingClientRect(), box.current) : null;
           });
           setTyping({ ...found, anchor });
         }),
@@ -170,56 +135,14 @@ export const MentionPicker = ({
     editor.focus();
   };
 
-  const choose = (choice: MentionChoice) => {
-    if (!typing) return;
-    const { place } = typing;
-    close();
-    // Making something needs a dialog, which says which tools this initiative
-    // has and which the writer may add.
-    if (!choice.user && "create" in choice) {
-      setCreating({ name: choice.create, place });
-      return;
-    }
-    put(
-      place,
-      choice.user
-        ? // Stored without a name, which is only ever read.
-          userMentionSyntax("", choice.id)
-        : entityMentionSyntax(
-            choice.suggestion.entity_type as SearchEntityType,
-            choice.suggestion.title,
-            choice.suggestion.entity_id
-          )
-    );
-  };
-
   return (
-    // What these wait for (their words, say) doesn't take the text away.
-    <Suspense fallback={null}>
-      {typing && (
-        <MentionPopover
-          active={typing.active}
-          initiativeId={initiativeId}
-          subject={subject}
-          anchor={typing.anchor}
-          onSelect={choose}
-          onClose={close}
-        />
-      )}
-      {creating && (
-        <CreateReferencedThingDialog
-          name={creating.name}
-          initiativeId={initiativeId}
-          onCreated={(made) => {
-            setCreating(null);
-            put(creating.place, entityMentionSyntax(made.entityType, made.name, made.entityId));
-          }}
-          onClose={() => {
-            setCreating(null);
-            editor.focus();
-          }}
-        />
-      )}
-    </Suspense>
+    <MentionMenu
+      typing={typing}
+      onClose={() => setTyping(null)}
+      put={put}
+      focus={() => editor.focus()}
+      initiativeId={initiativeId}
+      subject={subject}
+    />
   );
 };

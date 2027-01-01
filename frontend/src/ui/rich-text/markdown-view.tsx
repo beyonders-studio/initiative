@@ -1,10 +1,25 @@
-import { type AriaAttributes, type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import {
+  type AriaAttributes,
+  createContext,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { host } from "@/ui/host";
 import { cn } from "@/ui/lib/utils";
 import type { RichTextHandle, RichTextPictures } from "@/ui/rich-text/rich-text";
 import { Toggle } from "@/ui/toggle";
+
+const BoxContext = createContext<RefObject<HTMLTextAreaElement | null>>({ current: null });
+
+/** The box the Markdown is written in, for a plug-in of the Markdown view's. */
+export const useMarkdownBox = () => useContext(BoxContext);
 
 /** Turns the text into its Markdown, and back. */
 export function MarkdownToggle({
@@ -20,7 +35,7 @@ export function MarkdownToggle({
   return (
     <Toggle
       size="sm"
-      className="ms-auto shrink-0"
+      className="shrink-0"
       pressed={pressed}
       disabled={disabled}
       aria-label={t("richText.editMarkdown")}
@@ -60,6 +75,8 @@ export function MarkdownView({
   pictures,
   placeholder,
   className,
+  bar: controls,
+  children,
   ...control
 }: {
   handle?: Ref<RichTextHandle>;
@@ -76,6 +93,8 @@ export function MarkdownView({
   placeholder?: string;
   className?: string;
   id?: string;
+  bar?: ReactNode;
+  children?: ReactNode;
 } & Pick<AriaAttributes, "aria-label" | "aria-labelledby" | "aria-describedby" | "aria-invalid">) {
   const { t } = useTranslation("editor");
   const bar = useRef<HTMLDivElement>(null);
@@ -125,16 +144,17 @@ export function MarkdownView({
     <>
       <div
         ref={bar}
-        className="flex items-center border-b p-1"
+        className="flex items-center gap-1 border-b p-1"
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
           text.current?.focus();
         }}
       >
-        <span aria-hidden className="px-2 text-muted-foreground text-xs">
+        <span aria-hidden className="me-auto px-2 text-muted-foreground text-xs">
           Markdown
         </span>
+        {controls}
         <MarkdownToggle pressed disabled={disabled || busy} onPress={onDone} />
       </div>
       <textarea
@@ -152,7 +172,7 @@ export function MarkdownView({
         onKeyDown={(event) => {
           if (event.altKey && event.key === "F10") {
             event.preventDefault();
-            bar.current?.querySelector("button")?.focus();
+            bar.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
             return;
           }
           onKeyDown?.(event.nativeEvent);
@@ -164,6 +184,7 @@ export function MarkdownView({
           if (add(event.dataTransfer.files)) event.preventDefault();
         }}
       />
+      <BoxContext value={text}>{children}</BoxContext>
     </>
   );
 }

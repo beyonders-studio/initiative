@@ -27,6 +27,7 @@
   "markdownHint": "Se admite Markdown: **negrita**, *cursiva*, `código`, listas y enlaces.",
   "mentionAnything": "enlazar cualquier cosa de esta iniciativa",
   "mentionNarrow": "añade un tipo para acotar, como #task:",
+  "mentionPicker": "Selector de menciones",
   "mentionSyntax": "Sintaxis de menciones",
   "mentionUser": "mencionar a un miembro",
   "noMatches": "Nada con ese nombre",

@@ -30,6 +30,15 @@ export interface RichTextTool extends RichTextChoice {
   choices?: readonly RichTextChoice[];
 }
 
+/** What the app adds to the text's Markdown view. */
+export interface RichTextMarkdownView {
+  /** Controls in its bar. */
+  bar?: ReactNode;
+  /** Plug-ins, drawn after the Markdown, with its box at hand from
+   *  `useMarkdownBox`. */
+  children?: ReactNode;
+}
+
 export interface RichTextPictures {
   /** What draws the picture at an address; null for one shown by its name,
    *  and never fetched. */
@@ -91,7 +100,7 @@ export interface RichTextProps
   maxLength?: number;
   /** A button that turns the text into its Markdown to write in, and back.
    *  Not for a single line. */
-  markdownView?: boolean;
+  markdownView?: boolean | RichTextMarkdownView;
   /** A key pressed in the text, ahead of the editor: `preventDefault` keeps it
    *  from it. */
   onKeyDown?: (event: KeyboardEvent) => void;

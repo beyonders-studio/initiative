@@ -273,7 +273,7 @@ export default function RichTextEditor({
   // Whether its Markdown is what is written in, and what turning to it or back
   // does as it happens: the keyboard goes along, and has not left.
   const [raw, setRaw] = useState(false);
-  const turnable = markdownView && !readOnly && !singleLine;
+  const turnable = Boolean(markdownView) && !readOnly && !singleLine;
   const written = raw && turnable;
   const turning = useRef(false);
   const turn = () => {
@@ -409,6 +409,7 @@ export default function RichTextEditor({
         ) : (
           <>
             <MarkdownView
+              {...(typeof markdownView === "object" && markdownView)}
               {...control}
               handle={ref}
               value={value}

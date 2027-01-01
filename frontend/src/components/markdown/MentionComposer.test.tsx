@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildUserSummary } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
@@ -79,6 +79,8 @@ const Host = ({
 const field = () => screen.findByRole("textbox", { name: "Comment" });
 const value = () => screen.getByTestId("value").textContent;
 
+afterEach(() => localStorage.clear());
+
 describe("the mention composer", () => {
   it("writes a chosen person in place of what was typed, without their name", async () => {
     const user = userEvent.setup();
@@ -145,5 +147,30 @@ describe("the mention composer", () => {
     await user.click(await screen.findByRole("button", { name: "make-it" }));
 
     await waitFor(() => expect(value()).toBe("see #project[Roadmap](9)"));
+  });
+
+  it("picks in the Markdown view too, until that is turned off", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Host initial="hi" />);
+    await field();
+    await user.click(screen.getByRole("button", { name: "Edit as Markdown" }));
+
+    await user.keyboard(" @ad");
+    await user.click(await screen.findByRole("button", { name: "pick-person" }));
+    expect(value()).toBe("hi @[](4) ");
+    expect(await field()).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "pick-person" })).toBeNull();
+
+    await user.keyboard("[[Roadmap");
+    await user.click(await screen.findByRole("button", { name: "pick-create" }));
+    await user.click(await screen.findByRole("button", { name: "make-it" }));
+    expect(value()).toBe("hi @[](4) #project[Roadmap](9) ");
+
+    const toggle = screen.getByRole("button", { name: "Mention picker", pressed: true });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.keyboard("@ad");
+    expect(value()).toMatch(/ @ad$/);
+    expect(screen.queryByRole("button", { name: "pick-person" })).toBeNull();
   });
 });
