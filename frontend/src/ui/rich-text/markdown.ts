@@ -263,7 +263,10 @@ const findBlock = (lines: string[], at: number): Found => {
     return { kind, words: [(heading[2] ?? "").trim()], end: at + 1 };
   }
   if (RULE.test(line)) return literal(at + 1);
-  if (QUOTE.test(line) || HTML.test(line)) return literal(until(blank));
+  if (QUOTE.test(line)) {
+    return literal(until((each) => blank(each) || (!QUOTE.test(each) && interrupts(each))));
+  }
+  if (HTML.test(line)) return literal(until(blank));
   const item = ITEM.exec(line);
   if (item) return findList(lines, at, item);
   if (line.includes("|") && COLUMNS.test(lines[at + 1] ?? "")) {
@@ -277,12 +280,14 @@ const findBlock = (lines: string[], at: number): Found => {
     : { kind: "paragraph", words, end };
 };
 
+/** `markdown`'s lines, each but the last followed by what ends it. */
+const withEnds = (markdown: string) => markdown.split(/(\r\n?|[\n\v\f])/);
+const linesIn = (markdown: string) => withEnds(markdown).filter((_, at) => at % 2 === 0);
+
 /** The blocks `markdown` holds, each as a node with the Markdown it is from. */
 export const $readMarkdown = (markdown: string, reading: Reading) => {
-  const lines = markdown
-    .replace(/\r\n?/g, "\n")
-    .replace(/[\v\f]/g, "\n")
-    .split("\n");
+  const parts = withEnds(markdown);
+  const lines = linesIn(markdown);
   const blocks: { node: ElementNode; source: string }[] = [];
   for (let at = 0; at < lines.length; ) {
     if (blank(lines[at])) {
@@ -290,14 +295,15 @@ export const $readMarkdown = (markdown: string, reading: Reading) => {
       continue;
     }
     const { kind, words, end } = findBlock(lines, at);
-    const source = lines.slice(at, end).join("\n");
+    const text = lines.slice(at, end).join("\n");
+    const source = parts.slice(at * 2, end * 2 - 1).join("");
     at = end;
     let node: ElementNode;
     const listed = kind === "bullet" || kind === "number";
     if (kind === "paragraph") node = $appendWords($createParagraphNode(), words[0], reading);
     else if (kind === "literal" || !reading.formats.has(listed ? "list" : "heading")) {
       node = $createParagraphNode();
-      $append(node, source);
+      $append(node, text);
     } else if (listed) {
       node = $createListNode(kind).append(
         ...words.map((each) => $appendWords($createListItemNode(), each, reading))
@@ -419,8 +425,10 @@ const $writeBlocks = ({ formats, transformers }: Reading): Written[] => {
 
 /** Whether what follows `source` would be read as more of it: code that isn't
  *  closed, say. */
-const runsOn = (source: string) =>
-  findBlock([...source.split("\n"), "", "a"], 0).end > source.split("\n").length;
+const runsOn = (source: string) => {
+  const lines = linesIn(source);
+  return findBlock([...lines, "", "a"], 0).end > lines.length;
+};
 
 /**
  * The Markdown an editor shows, and which of its blocks each of its nodes was

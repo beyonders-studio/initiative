@@ -6,6 +6,7 @@ import { IS_APPLE } from "@lexical/utils";
 import {
   $createParagraphNode,
   $createTextNode,
+  $getRoot,
   $getSelection,
   $insertNodes,
   $isRangeSelection,
@@ -115,6 +116,11 @@ function LinkForm({ linking, onDone }: { linking: Linking; onDone: () => void })
       return;
     }
     done(() => {
+      if (!$getSelection()) {
+        // Nobody has been in the text yet: the link goes at its end.
+        $getRoot().selectEnd();
+        $selectedLink()?.selectNext(0, 0);
+      }
       const link = $selectedLink();
       const selection = $getSelection();
       if (link) link.setURL(url);

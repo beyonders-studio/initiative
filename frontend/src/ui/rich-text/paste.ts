@@ -56,14 +56,16 @@ const lookOf = (element: HTMLElement, look: Look, { formats, safe }: Reading): L
   };
 };
 
-/** `runs` without the spaces at the ends of their lines. */
+/** `runs` without the spaces at the ends of their lines, or the empty lines
+ *  around them all. */
 const trimmed = (runs: readonly Run[]): Run[] => {
   const kept: Run[] = [];
   for (const run of runs) {
-    const starts = !kept.length || /\s$/.test(kept.at(-1)?.text ?? "");
-    const text = run.text.replace(/ *\n */g, "\n").replace(starts ? /^ +/ : /^$/, "");
+    const starts = /\s$/.test(kept.at(-1)?.text ?? "");
+    const leading = kept.length ? (starts ? /^ +/ : /^$/) : /^[ \n]+/;
+    const text = run.text.replace(/ *\n */g, "\n").replace(leading, "");
     if (text.startsWith("\n") && kept.length) {
-      kept[kept.length - 1].text = (kept.at(-1)?.text ?? "").trimEnd();
+      kept[kept.length - 1].text = (kept.at(-1)?.text ?? "").replace(/ +$/, "");
     }
     if (text) kept.push({ ...run, text });
   }
@@ -170,7 +172,15 @@ export const readPasted = (html: string, reading: Reading): Block[] => {
       if (block.items.length) blocks.push(block);
       return;
     }
-    if (tagName === "LI" && outer) outer.item = [];
+    if (tagName === "LI" && outer) {
+      const around = outer.item;
+      outer.item = [];
+      children();
+      finish();
+      // What follows a list in an item is the item's own.
+      outer.item = around;
+      return;
+    }
     children();
     if (/^H[1-6]$/.test(tagName) && formats.has("heading") && !list) {
       // A heading is drawn bold, which its words are not.

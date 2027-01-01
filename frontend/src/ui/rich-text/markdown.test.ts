@@ -189,6 +189,10 @@ const lettersOf = (markdown: string) =>
     );
   });
 
+it("ends a quote at a block after it, and not at a line that runs on", () => {
+  expect(read("> a\nb\n> c\n# d")).toEqual(["> a\nb\n> c", ["h1", "d"]]);
+});
+
 describe("Markdown as it is written", () => {
   it("reads back the same wherever marks meet", () => {
     const looks = [{}, { bold: true }, { italic: true }, { bold: true, italic: true }];
@@ -288,6 +292,9 @@ describe("Markdown through the editor", () => {
     expect(edited(`${all}\n\nend`, addToLast)).toBe(`${all}\n\nchanged`);
     expect(edited("> a\n\n`b`", addToLast)).toBe("> a\n\nchanged");
     expect(edited("* a\n\n`b`", addToLast)).toBe("* a\n\nchanged");
+    expect(edited("```\r\na\r\n\r\nb\r\n```\r\n\r\nc", addToLast)).toBe(
+      "```\r\na\r\n\r\nb\r\n```\n\nchanged"
+    );
     // Code left open would take in what comes after it.
     const more = () => void $getRoot().append($append($createParagraphNode(), [{ text: "b" }]));
     expect(edited("| a |\n|---|", more)).toBe("| a |\n|---|\n\nb");

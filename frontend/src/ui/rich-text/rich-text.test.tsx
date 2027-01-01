@@ -175,6 +175,22 @@ describe("RichText", () => {
     );
   });
 
+  it("keeps pasted empty lines, and a list item's words after a list in it", async () => {
+    const { said } = await open("");
+    await paste({
+      "text/html": `<p><br>First <br> <br>Second<br></p>
+        <ul><li>Parent<ul><li>Child</li></ul>more</li><li>Next</li></ul>`,
+    });
+    expect(said).toHaveBeenLastCalledWith("First\n\\\nSecond\n\n- Parent\n  more\n- Child\n- Next");
+  });
+
+  it("adds a link at the end of text nobody has been in", async () => {
+    const { said } = await open("see [b](/b)");
+    await userEvent.click(button("Insert link"));
+    await userEvent.type(screen.getByLabelText("Link address"), "a.test{Enter}");
+    expect(said).toHaveBeenLastCalledWith("see [b](/b)[a.test](https://a.test)");
+  });
+
   it("holds one line of bold, italic and links where that is all it is for", async () => {
     const { said, text } = await open("one", {
       formats: ["bold", "italic", "link"],
