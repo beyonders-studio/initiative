@@ -211,6 +211,37 @@ describe("a table", () => {
     expect(screen.getByText("Test3")).toBeInTheDocument();
   });
 
+  it("sorts between its header and its total, and grows by a row added after its last", async () => {
+    await renderSheet(
+      {},
+      {
+        initialContent: {
+          schema_version: 3,
+          kind: "spreadsheet",
+          sheets: [
+            {
+              id: "s1",
+              name: "Sheet1",
+              dimensions: { rows: 20, cols: 4 },
+              cells: { "0:0": "zz", "1:0": "b", "2:0": "c", "3:0": "a", "4:0": "aa" },
+              tables: { t: { cell: "1:0", rows: 4, cols: 1, headerRow: true, totalRow: true } },
+            },
+          ],
+        } as any,
+      }
+    );
+    const column = () => screen.getByRole("grid").textContent?.match(/zz|aa|[abc]/g);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "A" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sort A → Z" }));
+    expect(column()).toEqual(["zz", "b", "a", "c", "aa"]);
+
+    fireEvent.mouseDown(screen.getByText("aa"), { button: 0 });
+    act(() => toolbarRenders.table.toggle("totalRow", false));
+    fireEvent.contextMenu(screen.getByRole("button", { name: "5" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Insert row below" }));
+    expect(toolbarRenders.table.current).toMatchObject({ cell: "1:0", rows: 5 });
+  });
+
   it("takes in a row typed right under it", async () => {
     await renderSheet({});
     act(() => toolbarRenders.table.pick("header-gray"));
