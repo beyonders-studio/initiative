@@ -785,6 +785,7 @@ export const FilePage = () => {
       <ToolPageHeader
         tool={Tool.file}
         initiativeId={file.initiative_id}
+        folderId={file.folder_id}
         starId={file.id}
         settingsTo={canEditFile ? toolSettingsRoute(Tool.file, initiativeId, file.id) : undefined}
         modeSwitch={

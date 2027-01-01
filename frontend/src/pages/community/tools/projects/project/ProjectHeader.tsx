@@ -62,6 +62,7 @@ export const ProjectHeader = ({ project, projectIsArchived }: ProjectHeaderProps
     <ToolPageHeader
       tool={Tool.project}
       initiativeId={project.initiative_id}
+      folderId={project.folder_id}
       starId={project.id}
       settingsTo={
         canEdit ? toolSettingsRoute(Tool.project, project.initiative_id, project.id) : undefined

@@ -73,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **PostgreSQL 17, 18 and 19.** **Server operators:** Initiative is now tested on these three, and PostgreSQL 16 is no longer supported. If you run 16, move to 17 or newer.
 - **PostgreSQL 18 in Docker.** **Server operators:** the example compose file now runs PostgreSQL 18, which won't start on a database 17 wrote. Keep your current file to stay on 17, or [move your database over](https://docs.initiativepm.app/en/running-a-server/backups-and-updates/#upgrading-postgresql) with one command, which takes a copy first.
 - **Alpine package needs Alpine 3.25.** **Server operators:** the native Alpine package is now built for Alpine 3.25, and its daily backup covers PostgreSQL 19. On 3.24, upgrade Alpine before you install it.
+- **Folders under the name.** A project, file, dashboard, wiki, contact or form shows the folder it's in under its name on its own page, and nothing when it's in none. To move it, drag it in the list, or select it there and pick **Move to folder**.
 
 ### Fixed
 

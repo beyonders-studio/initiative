@@ -181,7 +181,7 @@ The page joins the other wiki's list, where anyone who can edit that wiki can dr
 - The wiki's own [properties](tools.md#properties), if it has any, sit above the page's text. Fill them in while you edit the page.
 - **Comments**, above the page, opens the page's thread. See [Comments & reactions](comments.md).
 
-The wiki itself has its **Status**, **Folder** and **Tags** under its name, above the page list.
+The wiki itself has its **Status** and **Tags** under its name, above the page list, and the [folder](tools.md#folders) it's in, if any.
 
 ## Change how a wiki reads
 

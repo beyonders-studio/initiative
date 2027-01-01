@@ -110,6 +110,7 @@ export function FormPage() {
         <ToolPageHeader
           tool={Tool.form}
           initiativeId={form.initiative_id}
+          folderId={form.folder_id}
           starId={form.id}
           settingsTo={canEdit ? toolSettingsRoute(Tool.form, initiativeId, form.id) : undefined}
           mark={
