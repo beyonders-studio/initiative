@@ -119,6 +119,15 @@ describe("a description", () => {
     expect(screen.getByText("one two")).toBeInTheDocument();
   });
 
+  it("isn't saved while it is longer than it may be", async () => {
+    draw(null, { maxLength: 3 });
+    await typeRich(await box(), "four");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await press("Enter", { ctrlKey: true });
+    expect(patch).not.toHaveBeenCalled();
+    expect(await box()).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("asks before a changed one is given up", async () => {
     const user = userEvent.setup();
     draw("one");

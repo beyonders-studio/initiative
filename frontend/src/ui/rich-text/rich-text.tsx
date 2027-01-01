@@ -71,8 +71,8 @@ export interface RichTextProps
   /** What can be written, and is kept of what is pasted: `RICH_TEXT_FORMATS`
    *  (bold, italic, links, headings and flat lists) unless given. Strikethrough,
    *  code, quotes, checklists, lists in lists and bare addresses as links
-   *  (`MORE_FORMATS`) have to be asked for. Read when the editor is made, as `singleLine` is; others make it
-   *  again. */
+   *  (`MORE_FORMATS`) have to be asked for. Read when the editor is made, as
+   *  `singleLine` is; others make it again. */
   formats?: readonly RichTextFormat[];
   /** One line: Enter adds none, and pasted lines are joined. */
   singleLine?: boolean;

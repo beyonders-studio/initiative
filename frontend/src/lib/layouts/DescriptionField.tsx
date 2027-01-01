@@ -149,6 +149,7 @@ export const DescriptionField = <I, P>({
   // Writing with nothing changed yet, in one there is something to go back to.
   const leavable = !reading && !adding && Boolean(text.trim());
   const [uploading, setUploading] = useState(false);
+  const tooLong = maxLength !== undefined && text.length > maxLength;
   const box = useRef<HTMLDivElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
   // Focus that was in the text goes to Edit when the text is read again.
@@ -169,7 +170,7 @@ export const DescriptionField = <I, P>({
   const change = (next: string) =>
     adding ? write(next) : setDraft({ text: next, base: open ? open.base : value });
   const submit = (base: string | null) => {
-    if (!open || uploading) return;
+    if (!open || uploading || tooLong) return;
     const description = open.text || null;
     void save.save({
       patch: { [field]: description, [`${field}_base`]: base } as P,
@@ -288,7 +289,7 @@ export const DescriptionField = <I, P>({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={save.state === "saving" || uploading}
+                  disabled={save.state === "saving" || uploading || tooLong}
                   onClick={() => submit(open.base)}
                 >
                   {t("save")}
