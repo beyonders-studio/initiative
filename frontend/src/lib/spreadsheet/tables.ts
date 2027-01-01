@@ -16,7 +16,9 @@ import {
   rangeContains,
   rangesOverlap,
 } from "./coords";
-import type { RowFmt } from "./styles";
+import { isFormula, translateFormula } from "./formula-refs";
+import { type SortDirection, sortedOrder } from "./sort";
+import type { CellFmt, RowFmt } from "./styles";
 
 /** A table over ``rows`` x ``cols`` cells from ``cell``: its style, and the
  *  parts of it that are on. */
@@ -184,4 +186,49 @@ export const grownTables = (
     while (rows.has(r2 + 1) && isEmpty(r2 + 1)) r2++;
     return r2 > range.r2 ? [[id, { ...range, r2 }]] : [];
   });
+};
+
+/** The rows of a table a sort moves: those between its header and its total. */
+export const tableBody = (table: SheetTable): CellRange => {
+  const { r1, r2, ...cols } = tableRange(table);
+  return { ...cols, r1: r1 + (table.headerRow ? 1 : 0), r2: r2 - (table.totalRow ? 1 : 0) };
+};
+
+/**
+ * What a sort of a table by one of its columns writes to its cells and to
+ * their formats, by position; ``null`` when it changes nothing. The cells
+ * beside the table stay where they are, as do its hidden rows, and a formula
+ * goes on reading what is in its own row, as a copied one does.
+ */
+export const sortedTable = (
+  table: SheetTable,
+  cells: ReadonlyMap<string, CellValue>,
+  cellStyles: Record<string, CellFmt>,
+  rows: Record<string, RowFmt>,
+  column: number,
+  direction: SortDirection
+): { cells: [string, CellValue][]; formats: [string, CellFmt | undefined][] } | null => {
+  const body = tableBody(table);
+  const shown: number[] = [];
+  for (let row = body.r1; row <= body.r2; row++) if (!rows[row]?.hidden) shown.push(row);
+  const order = sortedOrder(
+    shown.map((row) => cells.get(keyOf(row, column))),
+    direction
+  );
+  const out: NonNullable<ReturnType<typeof sortedTable>> = { cells: [], formats: [] };
+  order.forEach((from, index) => {
+    if (from === index) return;
+    const [source, target] = [shown[from], shown[index]];
+    for (let col = body.c1; col <= body.c2; col++) {
+      const value = cells.get(keyOf(source, col)) ?? null;
+      out.cells.push([
+        keyOf(target, col),
+        isFormula(value ?? undefined)
+          ? translateFormula(value as string, target - source, 0)
+          : value,
+      ]);
+      out.formats.push([keyOf(target, col), cellStyles[keyOf(source, col)]]);
+    }
+  });
+  return out.cells.length > 0 ? out : null;
 };

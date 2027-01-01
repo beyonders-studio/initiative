@@ -863,7 +863,7 @@ export const SpreadsheetFileEditor = ({
       formatting,
       widgets,
       tables,
-      focus: sel.focus,
+      focus: sel.anchor,
       grid,
       setSel,
       dropClip,

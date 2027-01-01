@@ -1,16 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
 
-import {
-  type CellRange,
-  type CellValue,
-  rangeContains,
-  rangesOverlap,
-} from "@/lib/spreadsheet/coords";
+import { toast } from "@/lib/mascotToast";
+import { type CellRange, type CellValue, rangesOverlap } from "@/lib/spreadsheet/coords";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
 import type { RowFmt } from "@/lib/spreadsheet/styles";
 import {
+  MAX_TABLES,
   regionAround,
   type SheetTable,
   tableAt,
@@ -29,7 +27,7 @@ const NEW_TABLE: TableFormat = { headerRow: true, rowStripes: true };
 
 /** What the ribbon does with the sheet's tables. */
 export interface TableTools {
-  /** The format of the table the active cell is in, or null outside one. */
+  /** The format of the table the selection starts in, or null outside one. */
   current: TableFormat | null;
   /** What picking a style would start from: the table's own format, or a new
    *  one's parts. */
@@ -47,7 +45,7 @@ export interface TableTools {
 
 /**
  * A sheet's tables: what they draw on its cells, and what the ribbon does with
- * the one the active cell is in. Outside a table, a style makes one: of the
+ * the one the selection starts in. Outside a table, a style makes one: of the
  * selected cells, or of the filled block around a single one.
  */
 export const useSpreadsheetTables = ({
@@ -70,8 +68,10 @@ export const useSpreadsheetTables = ({
   sel: SpreadsheetSelection;
   selBox: CellRange;
 }) => {
-  const id = tableOver(tables, sel.focus.row, sel.focus.col);
+  // Where the selection starts, so one dragged out of the table can resize it.
+  const id = tableOver(tables, sel.anchor.row, sel.anchor.col);
   const current = id ? tables[id] : null;
+  const { t } = useTranslation("files");
 
   // Worked out as it is asked for, not on every move of the cursor.
   const target = useCallback((): CellRange => {
@@ -96,14 +96,19 @@ export const useSpreadsheetTables = ({
 
   /** Cover `range` with a table, which takes the place of any it overlaps. */
   const cover = useCallback(
-    (range: CellRange, tableId: string, format?: TableFormat) =>
+    (range: CellRange, tableId: string, format?: TableFormat) => {
+      const others = Object.keys(tables).filter((other) => other !== tableId);
+      const under = others.filter((other) => rangesOverlap(tableRange(tables[other]), range));
+      if (others.length - under.length >= MAX_TABLES) {
+        toast.info(t("spreadsheet.table.cap", { max: MAX_TABLES }));
+        return;
+      }
       yDoc.transact(() => {
-        for (const [other, table] of Object.entries(tables)) {
-          if (other !== tableId && rangesOverlap(tableRange(table), range)) write(null, other);
-        }
+        for (const other of under) write(null, other);
         write({ range, format }, tableId);
-      }, SPREADSHEET_ORIGINS.TABLE),
-    [yDoc, tables, write]
+      }, SPREADSHEET_ORIGINS.TABLE);
+    },
+    [yDoc, tables, write, t]
   );
 
   const [previewed, setPreviewed] = useState<TableFormat | null>(null);
@@ -118,10 +123,7 @@ export const useSpreadsheetTables = ({
 
   const own: TableFormat | null = current;
   const canResize =
-    current &&
-    sel.mode === "range" &&
-    (selBox.r1 !== selBox.r2 || selBox.c1 !== selBox.c2) &&
-    rangeContains(selBox, sel.focus.row, sel.focus.col);
+    current && sel.mode === "range" && (selBox.r1 !== selBox.r2 || selBox.c1 !== selBox.c2);
   const tools: TableTools = {
     current: own,
     format: own ?? NEW_TABLE,
