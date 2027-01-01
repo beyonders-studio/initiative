@@ -9,7 +9,8 @@
  *
  * **What can't be held** (a table, a picture, code, a quote, a list in a list,
  * or any other format the editor doesn't offer) is shown as the characters it is
- * written in. Nothing is dropped.
+ * written in. Nothing is dropped. Where code can be written, such a block is
+ * edited as its own Markdown (`SourceNode`), and stays what it is.
  */
 
 import { $createCodeNode, $isCodeNode } from "@lexical/code";
@@ -58,6 +59,8 @@ import {
   type LexicalNode,
   type NodeKey,
 } from "lexical";
+
+import { $createSourceNode, $isSourceNode } from "@/ui/rich-text/source";
 
 /** What an editor offers unless it is told. */
 export const RICH_TEXT_FORMATS = ["bold", "italic", "link", "heading", "list"] as const;
@@ -463,7 +466,7 @@ const $nodeFor = (lines: string[], at: number, found: Found, reading: Reading): 
       ? $listNode(found, reading)
       : $appendWords($createHeadingNode(kind), words, reading);
   }
-  const node = $createParagraphNode();
+  const node = formats.has("codeBlock") ? $createSourceNode() : $createParagraphNode();
   $append(node, lines.slice(at, end).join("\n"));
   return node;
 };
@@ -661,6 +664,8 @@ const $writeBlocks = (reading: Reading): Written[] => {
         reading
       );
       text = inner ? inner.replace(/^/gm, "> ").replace(/^> $/gm, ">") : "";
+    } else if ($isSourceNode(node)) {
+      text = node.getTextContent().replace(/^(?:[ \t]*\n)+|\s+$/g, "");
     } else if ($isCodeNode(node)) {
       const code = node.getTextContent();
       const runs = code.match(/`{3,}/g) ?? [];

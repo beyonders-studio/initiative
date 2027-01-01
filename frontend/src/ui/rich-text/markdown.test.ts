@@ -31,6 +31,7 @@ import {
   RichTextDocument,
   type RichTextFormat,
 } from "./markdown";
+import { SourceNode } from "./source";
 
 const reading = (formats: readonly RichTextFormat[] = RICH_TEXT_FORMATS): Reading => ({
   formats: new Set(formats),
@@ -43,7 +44,15 @@ const ALL = [...RICH_TEXT_FORMATS, ...MORE_FORMATS];
 /** An editor shown `markdown`. */
 const open = (markdown: string, formats?: readonly RichTextFormat[]) => {
   const editor = createEditor({
-    nodes: [HeadingNode, LinkNode, ListNode, ListItemNode, QuoteContainerNode, CodeNode],
+    nodes: [
+      HeadingNode,
+      LinkNode,
+      ListNode,
+      ListItemNode,
+      QuoteContainerNode,
+      CodeNode,
+      SourceNode,
+    ],
     onError: (error) => {
       throw error;
     },
@@ -421,6 +430,18 @@ describe("the formats an app asks for", () => {
       expect(read(rewritten(markdown), ALL)).toEqual([markdown]);
     }
   );
+
+  it("keep a table a table as its Markdown is changed", () => {
+    const addRow = () => {
+      const table = $getRoot().getChildren().find($isElementNode);
+      table?.append($createLineBreakNode(), $createTextNode("| *c* | 1\\|2 |"));
+    };
+    const table = "| a | b |\n|---|---|\n| **1** | 2 |";
+    expect(edited(`${table}\n\nend`, addRow, ALL)).toBe(`${table}\n| *c* | 1\\|2 |\n\nend`);
+    expect(edited(`> ${table.replaceAll("\n", "\n> ")}\n\nend`, addToLast, ALL)).toBe(
+      `> ${table.replaceAll("\n", "\n> ")}\n\nchanged`
+    );
+  });
 
   it("leave a list with code in it as it is written", () => {
     const markdown = "- a\n  ```\n  b\n  ```";

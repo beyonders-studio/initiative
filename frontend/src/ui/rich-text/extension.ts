@@ -80,6 +80,7 @@ import {
   type RichTextFormat,
 } from "@/ui/rich-text/markdown";
 import { $nodesOf, type Block, inOneLine, readPasted } from "@/ui/rich-text/paste";
+import { SourceNode } from "@/ui/rich-text/source";
 
 /** What the caret is in: a text style, or a list. */
 export type BlockStyle = "paragraph" | `h${1 | 2 | 3 | 4 | 5 | 6}` | ListKind;
@@ -348,7 +349,7 @@ export const richTextExtension = ({
   const links: Klass<LexicalNode>[] = formats.has("link") ? [LinkNode] : [];
   const more: Klass<LexicalNode>[] = [
     ...(formats.has("quote") ? [QuoteContainerNode] : []),
-    ...(formats.has("codeBlock") ? [CodeNode] : []),
+    ...(formats.has("codeBlock") ? [CodeNode, SourceNode] : []),
     ...(formats.has("autolink") ? [AutoLinkNode] : []),
   ];
   const nested = formats.has("nestedList");

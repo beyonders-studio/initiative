@@ -120,7 +120,8 @@ const RichTextEditor = lazy(() => import("@/ui/rich-text/rich-text-editor"));
  *
  * What a value holds beyond that (a table, HTML, a format not offered)
  * is shown as it is written. It is kept to the letter until its own paragraph
- * is changed, and as plain words after.
+ * is changed, and as plain words after; with `codeBlock` offered, it is a block
+ * of its Markdown to edit, and stays a table.
  */
 export function RichText(props: RichTextProps) {
   return (
