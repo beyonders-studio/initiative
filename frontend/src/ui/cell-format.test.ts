@@ -279,10 +279,11 @@ describe("cellInk", () => {
     );
   });
 
-  it("is none with no fill, or one that is mostly the page behind it", () => {
+  it("is none with no fill, and reads on the page through a see-through one", () => {
     expect(cellInk({ color: "#123456" })).toBeUndefined();
-    expect(cellInk({ fill: "#ffffff20" })).toBeUndefined();
-    expect(cellInk({ fill: "#ffffffe0" })).toBe("#0F172A");
+    expect(cellInk({ fill: "#66666680" })).toContain(
+      "color-mix(in srgb, #666666 50%, var(--background))"
+    );
   });
 
   it("is never in the CSS a copied cell carries", () => {

@@ -262,13 +262,15 @@ export const styleToCss = (style: CellStyle): CSSProperties => {
 };
 
 /** The text that reads on a cell's fill, for text with no color of its own.
- *  None for a fill more see-through than not, which is mostly the page. It is
- *  for drawing alone: it is not in {@link styleToCss}, so a copied cell does
- *  not carry it as if somebody had picked it. */
-export const cellInk = ({ fill }: CellStyle): string | undefined =>
-  fill?.startsWith("#") && fill.length === 9 && Number.parseInt(fill.slice(7), 16) < 128
-    ? undefined
-    : colorInk(fill);
+ *  On a see-through one it is worked out as it is drawn, from the fill over the
+ *  page. It is for drawing alone: it is not in {@link styleToCss}, so a copied
+ *  cell does not carry it as if somebody had picked it. */
+export const cellInk = ({ fill }: CellStyle): string | undefined => {
+  if (!fill?.startsWith("#") || fill.length !== 9) return colorInk(fill);
+  const opacity = Math.round((Number.parseInt(fill.slice(7), 16) / 255) * 100);
+  const shown = `color-mix(in srgb, ${fill.slice(0, 7)} ${opacity}%, var(--background))`;
+  return `oklch(from ${shown} clamp(0.2, (0.6 - l) * 1000, 1) 0 0)`;
+};
 
 /** ``style`` for HTML that leaves the app, which has no theme to draw it in:
  *  each color as the hex it draws on a light page or in the file's `theme`,
