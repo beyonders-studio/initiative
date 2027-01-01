@@ -51,6 +51,7 @@ nav = [
       "plugins/vendor-setup.md",
       "plugins/pages.md",
       "plugins/fields-parts-and-actions.md",
+      "plugins/automation-steps.md",
       "plugins/settings-and-access.md",
       "plugins/declarative-integrations.md",
       "plugins/tool-plugins.md",

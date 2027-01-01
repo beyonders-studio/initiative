@@ -9,14 +9,17 @@ The answer is the plug-in's own, passed back as it sent it.
 Limited per calling install, and per calling install and plug-in called. Every
 call the seam admits is written to the audit stream as ``plugin_hub.call``, with
 how it ended and none of its parameters.
+
+``GET /plugin-platform/automations`` answers what the plug-ins a caller may
+call bring to automations, to the same tokens.
 """
 
 from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi.responses import JSONResponse, Response
 
 from app.api.deps import (
     CREDENTIAL_INSTALL,
@@ -147,6 +150,34 @@ def _audit(
         guild_id=caller.guild_id,
         detail=detail,
     )
+
+
+@router.get("/automations")
+async def read_installed_automations(
+    caller: HubCallerDep,
+    session: SystemSessionDep,
+    if_none_match: Annotated[str | None, Header()] = None,
+) -> Response:
+    """The automation steps of each plug-in the caller may call, where its token
+    works, with the endpoints they use. Answers 304 to the ``ETag`` of an
+    answer that still stands. Past the allowance the answer is 429.
+    """
+    if not await take_allowance(
+        PLUGIN_HUB_CALLS_PER_INSTALL,
+        _LIMIT_NAMESPACE,
+        f"automations:{caller.client_id}:{caller.guild_id}:{caller.install_id}",
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=PluginDataMessages.RATE_LIMITED,
+        )
+    # A proxy that compresses the answer marks the tag it passes on as weak.
+    known = (if_none_match or "").removeprefix("W/").strip('"')
+    items, tag = await hub_service.installed_automations(session, caller, etag=known)
+    headers = {"ETag": f'"{tag}"', "Cache-Control": "private, no-cache"}
+    if items is None:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return JSONResponse(content={"items": items}, headers=headers)
 
 
 @router.post("/plugins/{public_id}/endpoints/{endpoint_id}")

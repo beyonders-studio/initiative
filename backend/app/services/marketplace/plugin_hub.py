@@ -31,10 +31,15 @@ The checks, in order, each with its own refusal:
 A read goes through the widget path's response cache, keyed also by the
 caller, the actor, the member's reference and the initiative. A write is never
 cached and never retried.
+
+:func:`installed_automations` answers what the plug-ins a caller may call bring
+to automations: text from their pinned manifests, and nothing of the
+community's.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -42,12 +47,14 @@ from typing import Any
 
 import httpx2
 from sqlalchemy import or_, text
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import PluginDataMessages, PluginHubMessages
 from app.core.plugin_scopes import plugin_scope
+from app.core.version import __version__
 from app.db.guild_standing import ISSUABLE_SCOPES_SQL
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import clear_rls_context, require_guild_context, set_rls_context
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -55,9 +62,13 @@ from app.models.tenant.plugin_member_consent import ConsentAccess, PluginMemberC
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.services.cross_guild import gather_across_guilds
 from app.services.marketplace import plugin_data
+from app.services.marketplace.catalog import listing_avatars
 from app.services.marketplace.plugin_data import CallingPlugin, PluginDataError
 from app.services.marketplace.plugin_refs import PluginNameRefused, ensure_plugin_ref
-from app.services.marketplace.registration_lookup import RegistrationSnapshot
+from app.services.marketplace.registration_lookup import (
+    RegistrationSnapshot,
+    load_registrations,
+)
 from app.services.marketplace.service_plugins import surface_permission
 from app.services.tenant.guild_plugins import holds_permission, placed_initiative_ids
 from app.services.tenant.plugin_channels import owns_install
@@ -68,6 +79,7 @@ __all__ = [
     "HubAnswer",
     "HubCaller",
     "call_plugin",
+    "installed_automations",
 ]
 
 #: The two actors a call can be on behalf of: the community, or one member.
@@ -178,6 +190,132 @@ def _hub_cache_key(base: str, caller: HubCaller, member_ref: str | None) -> str:
     )
 
 
+async def _issuable_scopes(session: AsyncSession, caller: HubCaller) -> set[str]:
+    """What the caller's seat grants now, so a scope it has taken back is
+    refused at the next call."""
+    return set(
+        (
+            await session.exec(_ISSUABLE_SQL, params={"install_id": caller.install_id})
+        ).scalar_one_or_none()
+        or ()
+    )
+
+
+#: What a step's endpoint says to whoever draws and calls it: never the request
+#: behind it, nor the connections and permissions Initiative checks itself.
+_STEP_ENDPOINT_TERMS = (
+    "id",
+    "direction",
+    "label",
+    "description",
+    "params",
+    "returns",
+    "actors",
+    "identity",
+)
+
+
+def _step_endpoints(definition: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The endpoints a definition's automation steps are, and the reads their
+    menus come from."""
+    by_id = {endpoint["id"]: endpoint for endpoint in definition["endpoints"]}
+    named: dict[str, None] = {}
+    for step in definition["automations"]["steps"]:
+        named[step["endpoint"]] = None
+        for field in (
+            *step.get("fields", []),
+            *by_id[step["endpoint"]].get("params", []),
+        ):
+            if "options_from" in field:
+                named[field["options_from"]["endpoint"]] = None
+    return [
+        {
+            term: by_id[name][term]
+            for term in _STEP_ENDPOINT_TERMS
+            if term in by_id[name]
+        }
+        for name in named
+    ]
+
+
+async def installed_automations(
+    session: AsyncSession, caller: HubCaller, *, etag: str | None = None
+) -> tuple[list[dict[str, Any]] | None, str]:
+    """What the plug-ins this caller may call bring to automations, and the
+    answer's tag; ``None`` for the items when ``etag`` is that tag.
+
+    The plug-ins are those :func:`call_plugin` would find: covered by a
+    ``plugins:`` scope the token and the seat both hold, installed, switched on
+    and live in the community, and placed where the token is confined. The
+    definitions, which are large, are read only when the tag has moved.
+
+    ``session`` is as :func:`call_plugin` takes it, and is left as it leaves it.
+    """
+    try:
+        await set_rls_context(session, SystemGuild(caller.guild_id, read_only=True))
+        allowed = caller.token_scopes & await _issuable_scopes(session, caller)
+        registrations = {
+            registration.listing_uid: registration
+            for registration in (await load_registrations()).values()
+            if registration.listing_uid
+            and plugin_scope(registration.public_id) in allowed
+            and registration.live_in(caller.guild_id)
+        }
+        installs = select(
+            GuildPlugin.id,
+            GuildPlugin.listing_uid,
+            GuildPlugin.listing_version,
+            GuildPlugin.updated_at,
+        ).where(
+            ids_in(col(GuildPlugin.listing_uid), registrations),
+            col(GuildPlugin.enabled).is_(True),
+            GuildPlugin.id != caller.install_id,
+        )
+        if caller.initiative_id is not None:
+            installs = installs.join(
+                PluginPlacement, col(PluginPlacement.install_id) == GuildPlugin.id
+            ).where(PluginPlacement.initiative_id == caller.initiative_id)
+        found = (await session.exec(installs.order_by(col(GuildPlugin.id)))).all()
+        logos = await listing_avatars(session, [row[1] for row in found])
+        tag = hashlib.sha256(
+            repr((__version__, sorted(logos.items()), [*map(tuple, found)])).encode()
+        ).hexdigest()
+        if tag == etag:
+            return None, tag
+
+        targets = (
+            await session.exec(
+                select(GuildPlugin)
+                .where(
+                    ids_in(col(GuildPlugin.id), [row[0] for row in found]),
+                    col(GuildPlugin.definition).has_key("automations"),
+                )
+                .order_by(col(GuildPlugin.id))
+            )
+        ).all()
+        items = []
+        for target in targets:
+            registration = registrations[target.listing_uid]
+            if not owns_install(target, registration):
+                continue
+            definition = target.definition
+            items.append(
+                {
+                    "public_id": registration.public_id,
+                    "name": definition.get("default_name") or registration.public_id,
+                    "logo": logos.get(target.listing_uid),
+                    "version": target.listing_version,
+                    "automations": definition["automations"],
+                    "endpoints": _step_endpoints(definition),
+                }
+            )
+        return items, tag
+    finally:
+        session.expunge_all()
+        clear_rls_context(session)
+        await session.rollback()
+
+
 async def call_plugin(
     session: AsyncSession,
     caller: HubCaller,
@@ -201,11 +339,7 @@ async def call_plugin(
 
     try:
         await set_rls_context(session, SystemGuild(caller.guild_id, read_only=True))
-        # Read now, so a scope the seat has taken back refuses the next call.
-        issuable = (
-            await session.exec(_ISSUABLE_SQL, params={"install_id": caller.install_id})
-        ).scalar_one_or_none()
-        if issuable is None or scope not in issuable:
+        if scope not in await _issuable_scopes(session, caller):
             raise _refuse(PluginHubMessages.INSUFFICIENT_SCOPE, 403)
 
         registration = await _target_registration(target_public_id, caller.guild_id)

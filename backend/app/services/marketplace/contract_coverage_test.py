@@ -31,14 +31,22 @@ from app.core.collection_shapes import FieldDisplay
 from app.schemas.tenant import tool_layout
 from app.services.marketplace import contract, service_plugins, tool_plugins
 from app.services.marketplace.definitions import normalize_listing_definition
+from app.services.marketplace.manifest_values import ListingDefinitionError
 from app.services.tenant import properties as properties_service
 
 pytestmark = pytest.mark.always
 
 #: The endpoint a widget binds and a sample is keyed by, written once.
 READ_ENDPOINT = "plugin.acme.tracker.read"
+EDIT_ENDPOINT = "plugin.acme.tracker.edit"
+OPENED_ENDPOINT = "plugin.acme.tracker.opened"
 #: The declarative plug-in's listing, which names it.
 DECLARATIVE_ID = "acme.issues"
+
+
+def _said(words: str) -> dict[str, str]:
+    """Words in every language an automation step is written in."""
+    return dict.fromkeys(sorted(service_plugins.STEP_LANGUAGES), words)
 
 
 def maximal_manifest() -> dict:
@@ -65,6 +73,7 @@ def maximal_manifest() -> dict:
             "fields",
             "parts",
             "actions",
+            "automations",
         ],
         "default_name": "Acme Tracker",
         "minimum_age": {"default": 16, "US": 13},
@@ -255,6 +264,7 @@ def maximal_manifest() -> dict:
                         "required": False,
                         "options": ["a", "b"],
                         "list": True,
+                        "clearable": True,
                         # Values only the plug-in can enumerate, and the sibling
                         # answer it has to be told to enumerate them.
                         "options_from": {
@@ -262,8 +272,10 @@ def maximal_manifest() -> dict:
                             "key": "count",
                             "label_key": "labels",
                             "needs": {"scope": "scope"},
+                            "with": {"kind": "issue"},
                         },
                     },
+                    {"key": "kind", "type": "string", "label": {"en": "Kind"}},
                     {
                         "key": "scope",
                         "type": "string",
@@ -297,7 +309,92 @@ def maximal_manifest() -> dict:
                 "returns": [{"key": "number", "type": "int"}],
                 "identity": {"kind": "issue", "key": ["number"]},
             },
+            {
+                "id": EDIT_ENDPOINT,
+                "direction": "write",
+                "public": True,
+                "actors": ["installation"],
+                "params": [
+                    {
+                        "key": "number",
+                        "type": "int",
+                        "required": True,
+                        "label": _said("Issue"),
+                    },
+                    {"key": "kind", "type": "string", "label": _said("Kind")},
+                    {"key": "body", "type": "string", "label": _said("Text")},
+                    {
+                        "key": "field_keys",
+                        "type": "string",
+                        "label": _said("Fields"),
+                        "list": True,
+                    },
+                    {
+                        "key": "field_values",
+                        "type": "string",
+                        "label": _said("Values"),
+                        "list": True,
+                    },
+                ],
+                "returns": [
+                    {"key": "number", "type": "int", "label": _said("Issue")},
+                    # Says why there is no answer, and is no result of the step.
+                    {"key": "unavailable", "type": "string"},
+                ],
+            },
+            {
+                "id": OPENED_ENDPOINT,
+                "direction": "emit",
+                "returns": [
+                    {"key": "state", "type": "string", "label": _said("State")},
+                    {"key": "author", "type": "string", "label": _said("Author")},
+                ],
+            },
         ],
+        "automations": {
+            "steps": [
+                {
+                    "endpoint": OPENED_ENDPOINT,
+                    "label": _said("An issue is opened"),
+                    "fields": [
+                        {
+                            "key": "state",
+                            "label": _said("Only in this state"),
+                            "options": [{"value": "new", "label": _said("New")}],
+                        },
+                        {
+                            "key": "author",
+                            "hint": _said("Anybody"),
+                            "required": True,
+                            "list": True,
+                            "options_from": {
+                                "endpoint": READ_ENDPOINT,
+                                "key": "labels",
+                            },
+                        },
+                    ],
+                },
+                {
+                    "endpoint": EDIT_ENDPOINT,
+                    "label": _said("Edit an issue"),
+                    "description": _said("Changes what you turn on"),
+                    "at_least_one": ["body", "field_keys"],
+                    "fields": [
+                        {
+                            "key": "number",
+                            "min": 1,
+                            "max": 9,
+                            "from_above": [
+                                {"output": "number", "with": {"kind": "issue"}}
+                            ],
+                        },
+                        {"key": "body", "multiline": True},
+                        {"key": "field_keys", "paired_with": "field_values"},
+                        {"key": "field_values"},
+                    ],
+                },
+            ]
+        },
         "community_summary": READ_ENDPOINT,
         "widgets": [
             {
@@ -1024,7 +1121,8 @@ def _nodes(published: dict, declarative: dict, tool: dict) -> list[tuple[str, di
     """Each contract object beside the published node that should carry it,
     measured across the manifests where no one alone carries every field."""
     connection, other, borrowed = published["connections"]
-    read, written, _emitted = published["endpoints"]
+    read, written, _emitted, _edit, _opened_event = published["endpoints"]
+    opened_step, edit_step = published["automations"]["steps"]
     widget = published["widgets"][0]
     dashboard = published["dashboards"][0]
     workspace, profile = declarative["connections"]
@@ -1171,6 +1269,20 @@ def _nodes(published: dict, declarative: dict, tool: dict) -> list[tuple[str, di
         ("permission", published["permissions"][0]),
         # Only a declarative plug-in's action carries a write.
         ("action", {**published["actions"][0], **declarative["actions"][0]}),
+        ("automations", published["automations"]),
+        ("automationStep", edit_step),
+        # A trigger's fields and an action's each have terms of their own.
+        (
+            "automationField",
+            {
+                term: value
+                for field in (*opened_step["fields"], *edit_step["fields"])
+                for term, value in field.items()
+            },
+        ),
+        ("automationOption", opened_step["fields"][0]["options"][0]),
+        ("stepSource", edit_step["fields"][0]["from_above"][0]),
+        ("optionsSource", read["params"][0]["options_from"]),
         ("part", part),
         ("sectionNode", section),
         ("stackNode", stack),
@@ -1693,6 +1805,66 @@ ONE_KIND_REFUSALS = {
 }
 
 
+def test_an_automation_step_says_only_what_its_endpoint_has():
+    """Each of these would reach the automation editor as a step that can't be
+    read in somebody's language, filled in or called."""
+
+    def refuses(change, match: str) -> None:
+        body = maximal_manifest()
+        trigger, edit = body["automations"]["steps"]
+        endpoints = {endpoint["id"]: endpoint for endpoint in body["endpoints"]}
+        change(edit, trigger, endpoints)
+        with pytest.raises(ListingDefinitionError, match=match):
+            normalize_listing_definition("plugin", body)
+
+    def field(step, position: int, **terms) -> None:
+        step["fields"][position].update(terms)
+
+    refuses(lambda e, t, d: e["label"].pop("de"), "no words in de")
+    refuses(
+        lambda e, t, d: d[EDIT_ENDPOINT]["params"][2]["label"].pop("fr"),
+        "no words in fr",
+    )
+    refuses(
+        lambda e, t, d: d[EDIT_ENDPOINT]["returns"][0].pop("label"),
+        "result 'number'",
+    )
+    refuses(lambda e, t, d: e.update(endpoint="plugin.acme.tracker.no"), "declared")
+    refuses(lambda e, t, d: (e.clear(), e.update(t)), "share an endpoint")
+    refuses(lambda e, t, d: d[EDIT_ENDPOINT].pop("public"), "not public")
+    refuses(lambda e, t, d: e["fields"].pop(0), "requires 'number'")
+    refuses(lambda e, t, d: e["fields"].append({"key": "no"}), "no such value")
+    refuses(lambda e, t, d: field(e, 1, max=3), "max does not fit")
+    refuses(lambda e, t, d: field(e, 0, min=10), "min is greater")
+    refuses(lambda e, t, d: field(t, 0, from_above=[{"output": "x"}]), "from_above")
+    refuses(lambda e, t, d: field(e, 2, paired_with="body"), "both are lists")
+    refuses(
+        lambda e, t, d: field(
+            e, 1, from_above=[{"output": "x", "with": {"number": "1"}}]
+        ),
+        "not a value that parameter takes",
+    )
+    refuses(lambda e, t, d: e["at_least_one"].append("number"), "at_least_one")
+    refuses(
+        lambda e, t, d: t["fields"][1]["options_from"].update(endpoint=EDIT_ENDPOINT),
+        "does not read",
+    )
+    refuses(
+        lambda e, t, d: d[READ_ENDPOINT].pop("public"),
+        "menu comes from an endpoint that is not public",
+    )
+    refuses(
+        lambda e, t, d: d[READ_ENDPOINT]["params"][0]["options_from"].update(
+            {"with": {"scope": "x"}}
+        ),
+        "twice",
+    )
+    refuses(
+        lambda e, t, d: d[EDIT_ENDPOINT]["params"][0].update(clearable=True),
+        "never cleared",
+    )
+
+
 def test_one_plugin_is_one_kind_and_says_only_what_its_kind_says():
     """A plug-in is a container or declarative, never both, and a declarative
     plug-in's expressions parse and read only the steps before them. A
@@ -1706,8 +1878,6 @@ def test_one_plugin_is_one_kind_and_says_only_what_its_kind_says():
     connection per actor names one for each of its actors, the member's own
     for the member and the community's for the installation. An endpoint is
     closed: a misspelt term is refused, not dropped."""
-    from app.services.marketplace.manifest_values import ListingDefinitionError
-
     accepted = []
     for case, body in ONE_KIND_REFUSALS.items():
         try:
