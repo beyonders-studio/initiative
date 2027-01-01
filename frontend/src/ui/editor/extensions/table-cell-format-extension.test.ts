@@ -155,6 +155,31 @@ describe("a table cell's format", () => {
     });
   });
 
+  it("draws its text to read on its fill, never over a color somebody picked", () => {
+    const editor = makeEditor();
+    const root = document.createElement("div");
+    editor.setRootElement(root);
+    update(editor, () => {
+      const [[plain, picked, bare]] = $table(1, 3);
+      $setCellStyle(plain, { fill: "#ffffff" });
+      $setCellStyle(picked, { fill: "#ffffff", color: "#eeeeee" });
+      $setCellStyle(bare, { bold: true });
+    });
+    const [plain, picked, bare] = root.querySelectorAll<HTMLElement>("th");
+    expect(plain.style.color).toBe("rgb(15, 23, 42)");
+    expect(plain).toHaveAttribute("data-ink");
+    expect(picked.style.color).toBe("rgb(238, 238, 238)");
+    expect(picked).not.toHaveAttribute("data-ink");
+    expect(bare.style.color).toBe("");
+    // It is drawn and no more: the cell still says no color of its own.
+    update(editor, () => expect($getCellStyle($cells()[0][0])).toEqual({ fill: "#ffffff" }));
+
+    update(editor, () => $setCellStyle($cells()[0][0], { fill: undefined }));
+    const unfilled = root.querySelector<HTMLElement>("th");
+    expect(unfilled?.style.color).toBe("");
+    expect(unfilled?.style.getPropertyValue("--cell-ink")).toBe("");
+  });
+
   it("takes a cell style's look in place of its own formatting", () => {
     const editor = makeEditor();
     const root = document.createElement("div");

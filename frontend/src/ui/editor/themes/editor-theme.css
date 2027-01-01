@@ -295,6 +295,20 @@ tr[data-page-push] > :is(td, th) {
 .EditorTheme__tableCell {
   border-style: inset;
 }
+/* The text that reads on a cell's fill, where it is light; see-through where
+   it is dark. */
+.EditorTheme__tableCell[style*="--cell-ink"] {
+  --cell-light-ink: oklch(from var(--cell-ink) l c h / clamp(0, (l - 0.6) * 1000, 1));
+}
+/* In a cell whose text is drawn to read on its fill: a preset's highlight is
+   the page's color, so its text is the page's too, and code is shaded from the
+   text around it. */
+.EditorTheme__tableCell[data-ink] [style*="-soft)"] {
+  color: var(--foreground);
+}
+.EditorTheme__tableCell[data-ink] code:not(.EditorTheme__code) > span {
+  background-color: color-mix(in oklab, currentColor 12%, transparent);
+}
 /* Gridlines, while the table can be edited: dots where a cell's line was taken
    off, so its edge can still be found. They are the reader's, never the
    document's, and a line the cell beside it draws there covers them. */

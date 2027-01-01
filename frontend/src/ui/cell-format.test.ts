@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   borderAfterPreset,
   type CellStyle,
+  cellInk,
   cssColorToHex,
   NO_LINE,
   pickCellStyle,
@@ -265,5 +266,27 @@ describe("borderAfterPreset", () => {
     expect(borderAfterPreset("bottom", edge, cell, true)).toEqual({ top: old, bottom: edge });
     expect(presetDraws("top", [cell])).toBe(false);
     expect(borderAfterPreset("top", edge, cell, false)).toBeUndefined();
+  });
+});
+
+describe("cellInk", () => {
+  it("reads on the fill, whatever color the fill is kept as", () => {
+    expect(cellInk({ fill: "#ffffff" })).toBe("#0F172A");
+    expect(cellInk({ fill: "#1e3a5f" })).toBe("#FFFFFF");
+    expect(cellInk({ fill: "yellow" })).toBe("var(--preset-yellow-ink)");
+    expect(cellInk({ fill: "theme:primary-lighter-80" })).toBe(
+      "var(--theme-primary-lighter-80-ink)"
+    );
+  });
+
+  it("is none with no fill, and reads on the page through a see-through one", () => {
+    expect(cellInk({ color: "#123456" })).toBeUndefined();
+    expect(cellInk({ fill: "#66666680" })).toContain(
+      "color-mix(in srgb, #666666 50%, var(--background))"
+    );
+  });
+
+  it("is never in the CSS a copied cell carries", () => {
+    expect(styleToCss({ fill: "#ffffff" })).toEqual({ backgroundColor: "#ffffff" });
   });
 });

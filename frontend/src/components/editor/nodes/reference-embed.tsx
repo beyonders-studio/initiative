@@ -54,7 +54,7 @@ function EmbeddedBody({ body, subject }: { body: Record<string, unknown>; subjec
   const depth = useContext(EmbedDepth);
   return (
     <EmbedDepth.Provider value={depth + 1}>
-      <div className="max-h-96 overflow-y-auto rounded-md border bg-background/60 px-3">
+      <div className="max-h-96 overflow-y-auto rounded-md border bg-background/60 px-3 text-foreground">
         <Suspense fallback={<Skeleton className="my-2 h-16 w-full" />}>
           <Editor
             editorSerializedState={body as unknown as SerializedEditorState}
@@ -203,7 +203,7 @@ function ItemEmbed({
         </div>
       ) : showForm ? (
         <EmbedDepth.Provider value={depth + 1}>
-          <div className="rounded-md border bg-background/60 p-3">
+          <div className="rounded-md border bg-background/60 p-3 text-foreground">
             <Suspense fallback={<Skeleton className="h-24 w-full" />}>
               <FormFillIn formId={entityId} />
             </Suspense>
