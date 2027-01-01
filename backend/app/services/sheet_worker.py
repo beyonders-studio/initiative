@@ -9,7 +9,7 @@ A request is ``{"path", "theme_slots"}``: an ``.xlsx``/``.xlsm``, ``.xls``, ``.o
 ``.numbers`` workbook on disk. The answer is ``{"sheets": [...]}``, each sheet in the shape a
 spreadsheet file holds one (``name``, ``hidden``, ``cells`` keyed ``"row:col"``
 from zero, ``cellStyles``, and for an ``.xlsx`` or ``.numbers`` its ``cached`` formula results,
-``columns``, ``rows``, ``frozen`` panes and ``merges``) with ``extent``, the
+``columns``, ``rows``, ``frozen`` panes, ``merges`` and ``tables``) with ``extent``, the
 ``[rows, cols]`` its content reaches, in place of its dimensions;
 ``{"too_large": true}`` for a workbook past the bounds (more cells, rows or
 columns than ``<cells>``, ``<rows>`` and ``<cols>``, or, for one calamine reads,
@@ -47,6 +47,7 @@ from typing import Any
 from defusedxml.ElementTree import fromstring, iterparse
 from openpyxl import load_workbook
 from openpyxl.cell.read_only import ReadOnlyCell
+from openpyxl.packaging.relationship import get_dependents, get_rels_path
 from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.datetime import MAC_EPOCH, to_excel
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
@@ -413,6 +414,29 @@ def _hex(value: Any) -> str | None:
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 
+#: The main namespace of a workbook's parts.
+_MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+#: Excel numbers its table styles in sevens, each seven one look in gray and
+#: the theme's six accents: the grid's look nearest each.
+_EXCEL_TABLE_STYLE = re.compile(
+    r"TableStyle(?P<family>Light|Medium|Dark)(?P<number>[1-9][0-9]?)"
+)
+_TABLE_LOOKS = {
+    "Light": ("lines", "header", "grid"),
+    "Medium": ("header", "filled", "header", "grid"),
+    "Dark": ("filled", "filled"),
+}
+_TABLE_COLORS = (
+    "gray",
+    "primary",
+    "secondary",
+    "accent",
+    "accent4",
+    "accent5",
+    "accent6",
+)
+
+
 class _Theme:
     """A workbook's theme, and the colors cells take from it."""
 
@@ -640,6 +664,37 @@ def _look(
     return entry or None, shows, bool(cell.style_array.quotePrefix)
 
 
+def _table_parts(ws: ReadOnlyWorksheet) -> Iterator[Any]:
+    """Each of a worksheet's tables, which a workbook read a row at a time
+    leaves in parts of their own."""
+    package = ws.parent._archive
+    links = get_rels_path(ws._worksheet_path)
+    if links not in package.NameToInfo:
+        return
+    for link in get_dependents(package, links):
+        if link.Type.endswith("/table") and link.target in package.NameToInfo:
+            yield fromstring(package.read(link.target))
+
+
+def _table_style(name: str | None, theme: _Theme) -> str | None:
+    """A table's style as the grid names it: one written by an export is under
+    that name, and one of Excel's own is the nearest look in the same color.
+    Another is left to the server, which drops a name it does not have."""
+    own = _EXCEL_TABLE_STYLE.fullmatch(name or "")
+    if own is None:
+        if (name or "").rpartition("-")[2] in _TABLE_COLORS[1:]:
+            theme.used = theme.used or "body" in theme.fonts
+        return name
+    number = int(own["number"]) - 1
+    family, color = divmod(number, 7)
+    looks = _TABLE_LOOKS[own["family"]]
+    if family >= len(looks):
+        return None
+    if color and "body" in theme.fonts:
+        theme.used = True
+    return f"{looks[family]}-{_TABLE_COLORS[color]}"
+
+
 def _xlsx_sheet(
     ws: ReadOnlyWorksheet,
     budget: int,
@@ -647,6 +702,7 @@ def _xlsx_sheet(
     cols: int,
     look: Callable[[int], tuple[dict[str, Any] | None, str | None, bool]],
     days_behind: int,
+    theme: _Theme,
 ) -> tuple[dict[str, Any], int]:
     """One worksheet, read a row at a time, and the budget it leaves."""
     found: dict[str, Any] = {}
@@ -759,6 +815,32 @@ def _xlsx_sheet(
             "cols": last_col - left + 1,
         }
         bottom, right = max(bottom, last_row - 1), max(right, last_col - 1)
+    tables: dict[str, Any] = {}
+    for part in _table_parts(ws):
+        budget -= 1
+        if budget < 0:
+            raise _TooLarge
+        left, top, last_col, last_row = range_boundaries(part.get("ref"))
+        if last_row > rows or last_col > cols:
+            continue
+        info = part.find(f"{_MAIN}tableStyleInfo")
+        on = {} if info is None else info.attrib
+        switches = {
+            "headerRow": part.get("headerRowCount", "1") != "0",
+            "totalRow": part.get("totalsRowCount", "0") != "0",
+            "firstColumn": on.get("showFirstColumn") in ("1", "true"),
+            "lastColumn": on.get("showLastColumn") in ("1", "true"),
+            "rowStripes": on.get("showRowStripes") in ("1", "true"),
+            "columnStripes": on.get("showColumnStripes") in ("1", "true"),
+        }
+        tables[f"t{len(tables) + 1}"] = {
+            "cell": f"{top - 1}:{left - 1}",
+            "rows": last_row - top + 1,
+            "cols": last_col - left + 1,
+            "style": _table_style(on.get("name"), theme),
+            **{part: True for part, is_on in switches.items() if is_on},
+        }
+        bottom, right = max(bottom, last_row - 1), max(right, last_col - 1)
     sheet = {
         "name": ws.title,
         "hidden": ws.sheet_state != "visible",
@@ -769,6 +851,7 @@ def _xlsx_sheet(
         "rows": heights,
         "frozen": frozen,
         "merges": merges,
+        "tables": tables,
         "extent": [
             max(bottom + 1, frozen["rows"] + 1),
             max(right + 1, frozen["cols"] + 1),
@@ -799,7 +882,9 @@ def _xlsx(
 
         sheets = []
         for ws in workbook.worksheets:
-            sheet, budget = _xlsx_sheet(ws, budget, rows, cols, look, days_behind)
+            sheet, budget = _xlsx_sheet(
+                ws, budget, rows, cols, look, days_behind, theme
+            )
             sheets.append(sheet)
         if not theme.used:
             return sheets, None

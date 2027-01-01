@@ -160,7 +160,7 @@ The budget arrived as an Excel file and the minutes as a Word file, and three pe
 
 | Uploaded as | Becomes | What comes over |
 |---|---|---|
-| Excel (`.xlsx`) | Spreadsheet | Sheets, values, formulas, fills, borders and number formats. Charts, pictures and macros stay behind. |
+| Excel (`.xlsx`) | Spreadsheet | Sheets, values, formulas, fills, borders, number formats and tables. Charts, pictures and macros stay behind. |
 | OpenDocument (`.ods`) | Spreadsheet | Sheets, values and formulas. Formatting stays behind. |
 | Numbers (`.numbers`) | Spreadsheet | Each table as a sheet, with its values, formulas, fills and number formats. Charts, pictures and text boxes stay behind. A file from an old version of Numbers brings its values only. |
 | Older Excel (`.xls`) | Spreadsheet | Sheets and values. A formula arrives as the number it showed. |
