@@ -1,7 +1,10 @@
 import { $createCodeNode, $isCodeNode, CodeNode } from "@lexical/code";
 import { HistoryExtension } from "@lexical/history";
 import {
+  $createLinkNode,
+  $isAutoLinkNode,
   $isLinkNode,
+  $toggleLink,
   AutoLinkNode,
   autoLinkEmailMatcher,
   autoLinkUrlMatcher,
@@ -31,17 +34,22 @@ import {
   UNORDERED_LIST,
 } from "@lexical/markdown";
 import {
+  $createHeadingNode,
   $createQuoteContainerNode,
   $isHeadingNode,
   $isQuoteContainerNode,
   DRAG_DROP_PASTE,
   HeadingNode,
+  type HeadingTagType,
   QuoteContainerNode,
   registerRichText,
 } from "@lexical/rich-text";
+import { $setBlocksType } from "@lexical/selection";
+import { $isTableSelection } from "@lexical/table";
 import { $findMatchingParent, IS_APPLE, mergeRegister } from "@lexical/utils";
 import {
   $createParagraphNode,
+  $createTextNode,
   $getRoot,
   $getSelection,
   $insertNodes,
@@ -51,6 +59,8 @@ import {
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
+  COPY_COMMAND,
+  CUT_COMMAND,
   defineExtension,
   type ElementNode,
   FORMAT_ELEMENT_COMMAND,
@@ -66,10 +76,27 @@ import {
   OUTDENT_CONTENT_COMMAND,
   PASTE_COMMAND,
   ParagraphNode,
+  RootNode,
   type TextFormatType,
   TextNode,
 } from "lexical";
 
+import {
+  hasMark,
+  indentLines,
+  inFence,
+  lineStyle,
+  linkAt,
+  type MarkdownEdit,
+  outdentLines,
+  removeLink,
+  setHeading,
+  setLink,
+  toggleFence,
+  toggleList,
+  toggleQuote,
+} from "@/ui/markdown/edits";
+import { $editSource, $readSource, registerMarkdownSource } from "@/ui/markdown/source";
 import {
   $append,
   $readMarkdown,
@@ -80,11 +107,20 @@ import {
   type RichTextFormat,
 } from "@/ui/rich-text/markdown";
 import { $nodesOf, type Block, inOneLine, readPasted } from "@/ui/rich-text/paste";
-import { SourceNode } from "@/ui/rich-text/source";
+import { $markdownNode, MarkdownNode, SourceNode } from "@/ui/rich-text/source";
+import { registerTables, TABLE_NODES } from "@/ui/rich-text/table";
+import { $selectedTable } from "@/ui/table-editing";
 
 /** What the caret is in: a text style, or a list. */
 export type BlockStyle = "paragraph" | `h${1 | 2 | 3 | 4 | 5 | 6}` | ListKind;
 export type ListKind = "bullet" | "number" | "check";
+
+/** Edit the Markdown, where that is what is written in. */
+const $inMarkdown = (edit: MarkdownEdit): boolean => {
+  const source = $markdownNode();
+  if (source) $editSource(source, edit);
+  return source !== null;
+};
 
 /** The style of the block the selection starts in. */
 export const $blockStyle = (): BlockStyle => {
@@ -99,8 +135,19 @@ export const $blockStyle = (): BlockStyle => {
 };
 
 /** Make the selection a list, or text again where it is that list. */
-export const $toggleList = (type: ListKind) =>
-  $blockStyle() === type ? $removeList() : $insertList(type);
+export const $toggleList = (type: ListKind) => {
+  if ($inMarkdown(toggleList(type))) return;
+  if ($blockStyle() === type) $removeList();
+  else $insertList(type);
+};
+
+/** Make the selection a heading, or text again. */
+export const $setTextStyle = (style: "paragraph" | HeadingTagType) => {
+  if ($inMarkdown(setHeading(style === "paragraph" ? 0 : Number(style.slice(1))))) return;
+  $setBlocksType($getSelection(), () =>
+    style === "paragraph" ? $createParagraphNode() : $createHeadingNode(style)
+  );
+};
 
 /** What the selection starts in that `is` finds. */
 const $around = <T extends LexicalNode>(
@@ -129,6 +176,7 @@ const $blocksSelected = (): LexicalNode[] => {
 
 /** Quote the blocks selected, or take them out of their quote. */
 export const $toggleQuote = () => {
+  if ($inMarkdown(toggleQuote)) return;
   const quote = $around($isQuoteContainerNode);
   if (quote) {
     for (const child of quote.getChildren()) quote.insertBefore(child);
@@ -157,6 +205,7 @@ const $leaveQuote = (): boolean => {
 
 /** Make the blocks selected one of code, or the code text again. */
 export const $toggleCode = () => {
+  if ($inMarkdown(toggleFence) || $selectedTable()) return;
   const code = $around($isCodeNode);
   const blocks = code ? [code] : $blocksSelected();
   if (!blocks.length) return;
@@ -173,6 +222,101 @@ export const $selectedLink = (): LinkNode | null => {
   return $isRangeSelection(selection)
     ? $findMatchingParent(selection.anchor.getNode(), $isLinkNode)
     : null;
+};
+
+/** Where the link the selection starts in goes; null outside one. */
+export const $linkUrl = (): string | null => {
+  const source = $markdownNode();
+  const state = source && $readSource(source);
+  return source ? ((state && linkAt(state)?.url) ?? null) : ($selectedLink()?.getURL() ?? null);
+};
+
+/** Have the link the selection starts in go to `url`, or link what is selected
+ *  there. With nothing selected, `typed` stands for its words. */
+export const $setLink = (url: string, typed: string) => {
+  const source = $markdownNode();
+  if (source) {
+    if (!$readSource(source)) source.selectEnd();
+    $editSource(source, setLink(url, typed));
+    return;
+  }
+  if (!$getSelection()) {
+    // Nobody has been in the text yet: the link goes at its end.
+    $getRoot().selectEnd();
+    $selectedLink()?.selectNext(0, 0);
+  }
+  const link = $selectedLink();
+  const selection = $getSelection();
+  if ($isAutoLinkNode(link)) {
+    // A bare address says where it goes: to go elsewhere it is a link of its own.
+    link.replace($createLinkNode(url), true);
+  } else if (link) link.setURL(url);
+  else if ($isRangeSelection(selection) && selection.isCollapsed()) {
+    // No words to press yet: the address stands for them.
+    $insertNodes([$createLinkNode(url).append($createTextNode(typed))]);
+  } else $toggleLink(url, { rel: null });
+};
+
+/** Leave the words of the link the selection starts in. */
+export const $removeLink = () => {
+  if ($inMarkdown(removeLink)) return;
+  const link = $selectedLink();
+  if (link) $unlink(link);
+};
+
+/** What the selection is, for the buttons that change it. */
+export interface Marks {
+  bold: boolean;
+  italic: boolean;
+  strikethrough: boolean;
+  code: boolean;
+  quote: boolean;
+  codeBlock: boolean;
+  /** In a link that can be taken off: not a bare address, which is always one. */
+  link: boolean;
+  linked: boolean;
+  table: boolean;
+  style: BlockStyle;
+}
+
+/** Null where there is nothing to say it of. */
+export const $marks = (): Marks | null => {
+  const source = $markdownNode();
+  if (source) {
+    const state = $readSource(source);
+    if (!state) return null;
+    const { heading, list, quote } = lineStyle(state);
+    const linked = linkAt(state) !== null;
+    return {
+      bold: hasMark(state, "bold"),
+      italic: hasMark(state, "italic"),
+      strikethrough: hasMark(state, "strikethrough"),
+      code: hasMark(state, "code"),
+      quote,
+      codeBlock: inFence(state),
+      link: linked,
+      linked,
+      table: false,
+      style: list ?? (heading ? (`h${heading}` as HeadingTagType) : "paragraph"),
+    };
+  }
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) && !$isTableSelection(selection)) return null;
+  const has = (format: TextFormatType) =>
+    $isRangeSelection(selection) && selection.hasFormat(format);
+  const link = $selectedLink();
+  return {
+    bold: has("bold"),
+    italic: has("italic"),
+    strikethrough: has("strikethrough"),
+    code: has("code"),
+    quote: $inQuote(),
+    codeBlock: $inCode(),
+    link: link !== null && !$isAutoLinkNode(link),
+    linked: link !== null,
+    table: $selectedTable() !== null,
+    style: $blockStyle(),
+  };
 };
 
 /** A list is as deep as its items: one inside another gives it its items. */
@@ -263,6 +407,10 @@ const $insertBlocks = (nodes: readonly ElementNode[]) => {
 /** Put in what `markdown` holds where the caret is, or last. */
 export const $insertMarkdown = (markdown: string, reading: Reading) => {
   if (!$getSelection()) $getRoot().selectEnd();
+  if ($markdownNode()) {
+    if (markdown) $getSelection()?.insertRawText(markdown);
+    return;
+  }
   $insertBlocks($readMarkdown(markdown, reading).map(({ node }) => node));
 };
 
@@ -281,15 +429,21 @@ const $paste = (
   if (!data || !selection) return false;
   const html = data.getData("text/html");
   const plain = data.getData("text/plain");
-  if ($inCode()) {
+  const source = $markdownNode();
+  if ($inCode() && !source) {
     event.preventDefault();
-    selection.insertRawText(plain);
+    if (plain) selection.insertRawText(plain);
     return true;
   }
   // A picture copied from a page comes with its HTML too.
   const files = Array.from(data.files ?? []);
   if (files.length && !plain.trim() && editor.dispatchCommand(DRAG_DROP_PASTE, files)) {
     event.preventDefault();
+    return true;
+  }
+  if (source) {
+    event.preventDefault();
+    if (plain) selection.insertRawText(plain.replace(/\r\n?/g, "\n"));
     return true;
   }
   const own = data.getData("application/x-lexical-editor");
@@ -312,6 +466,18 @@ const $paste = (
   if (!blocks.length) return false;
   event.preventDefault();
   $insertBlocks($nodesOf(singleLine ? inOneLine(blocks) : blocks));
+  return true;
+};
+
+/** What is copied of the Markdown is its characters, and nothing else. */
+const $copyMarkdown = (event: ClipboardEvent | KeyboardEvent | null, cut: boolean): boolean => {
+  const source = $markdownNode();
+  const selection = $getSelection();
+  if (!source || !$isRangeSelection(selection) || selection.isCollapsed()) return false;
+  if (!event || !("clipboardData" in event) || !event.clipboardData) return false;
+  event.preventDefault();
+  event.clipboardData.setData("text/plain", selection.getTextContent());
+  if (cut) selection.removeText();
   return true;
 };
 
@@ -351,6 +517,8 @@ export const richTextExtension = ({
     ...(formats.has("quote") ? [QuoteContainerNode] : []),
     ...(formats.has("codeBlock") ? [CodeNode, SourceNode] : []),
     ...(formats.has("autolink") ? [AutoLinkNode] : []),
+    ...(formats.has("table") ? TABLE_NODES : []),
+    MarkdownNode,
   ];
   const nested = formats.has("nestedList");
 
@@ -362,6 +530,19 @@ export const richTextExtension = ({
     const blocks = [ParagraphNode, ...(headings.length ? [HeadingNode] : [])];
     return mergeRegister(
       registerRichText(editor),
+      registerMarkdownSource(editor, $markdownNode),
+      editor.registerNodeTransform(RootNode, () => document.$hold()),
+      editor.registerCommand(
+        COPY_COMMAND,
+        (event) => $copyMarkdown(event, false),
+        COMMAND_PRIORITY_HIGH
+      ),
+      editor.registerCommand(
+        CUT_COMMAND,
+        (event) => $copyMarkdown(event, true),
+        COMMAND_PRIORITY_HIGH
+      ),
+      ...(formats.has("table") ? [registerTables(editor)] : []),
       registerMarkdownShortcuts(editor, [...transformers, ...shortcutsFor(formats)]),
       ...blocks.map((block) => editor.registerNodeTransform(block as Klass<ElementNode>, $plain)),
       editor.registerNodeTransform(TextNode, (node) => {
@@ -444,14 +625,19 @@ export const richTextExtension = ({
       // The browser's own keys for formats that aren't offered do nothing.
       editor.registerCommand(
         FORMAT_TEXT_COMMAND,
-        (format) => !isOffered(format, formats) || $inCode(),
+        (format) => !isOffered(format, formats) || ($inCode() && !$markdownNode()),
         COMMAND_PRIORITY_CRITICAL
       ),
       editor.registerCommand(FORMAT_ELEMENT_COMMAND, () => true, COMMAND_PRIORITY_CRITICAL),
       // Only a list's item goes in under another.
       editor.registerCommand(
         INDENT_CONTENT_COMMAND,
-        () => !nested || $around($isListNode) === null,
+        () => $inMarkdown(indentLines) || !nested || $around($isListNode) === null,
+        COMMAND_PRIORITY_CRITICAL
+      ),
+      editor.registerCommand(
+        OUTDENT_CONTENT_COMMAND,
+        () => $inMarkdown(outdentLines),
         COMMAND_PRIORITY_CRITICAL
       ),
       ...(singleLine
@@ -503,6 +689,12 @@ export const richTextExtension = ({
       link: "text-primary underline underline-offset-4",
       quote: "not-first:mt-2 border-muted-foreground/30 border-l-2 pl-3 text-muted-foreground",
       code: "not-first:mt-2 block whitespace-pre-wrap rounded bg-muted p-2 font-mono text-xs",
+      table: "border-collapse",
+      tableScrollableWrapper: "not-first:mt-2 overflow-x-auto",
+      tableCell: "min-w-16 border border-border px-2 py-1 text-start align-top",
+      tableCellHeader: "font-semibold",
+      tableCellSelected: "bg-muted",
+      tableSelection: "[&_*::selection]:bg-transparent",
       text: {
         bold: "font-semibold",
         italic: "italic",

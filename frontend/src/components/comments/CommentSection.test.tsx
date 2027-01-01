@@ -329,7 +329,7 @@ describe("CommentSection", () => {
     );
 
     await screen.findByText("What I said");
-    expect(screen.queryByRole("button", { name: /^edit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^edit$/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^delete/i })).toBeInTheDocument();
   });
 
@@ -360,7 +360,7 @@ describe("CommentSection", () => {
     };
     renderPage(Toggled, { auth: { user: author } });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /^edit/i }));
+    await user.click(await screen.findByRole("button", { name: /^edit$/i }));
     const editing = () => screen.findByText(/^What I said/, { selector: "[role=textbox] *" });
     await typeRich((await editing()).closest("[role=textbox]") as HTMLElement, " and more");
 
@@ -385,7 +385,7 @@ describe("CommentSection", () => {
       { auth: { user: author } }
     );
     await screen.findByText("What I said");
-    expect(screen.getByRole("button", { name: /^edit/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^edit$/i })).toBeInTheDocument();
   });
 
   it("hides the composer from a moderator too, who still acts on comments", async () => {

@@ -1,24 +1,37 @@
-import { AtSign, FolderOpen, Hash } from "lucide-react";
-import { Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { AtSign, FolderOpen, Hash, TextSearch } from "lucide-react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { CommentReferences } from "@/components/comments/CommentReferences";
 import { ImageChooserDialog } from "@/components/tools/files/ImageChooser";
+import { useMentionedPeople } from "@/hooks/useMentionedPeople";
 import { useStoredOpen } from "@/hooks/useStoredOpen";
+import {
+  collectCommentReferences,
+  withMentionNames,
+  withoutMentionNames,
+} from "@/lib/commentReferences";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { imageMarkdown } from "@/lib/markdownEditing";
 import { ENTITY_TRIGGER, USER_TRIGGER } from "@/lib/mentions";
 import { FACES, isStoredUpload } from "@/lib/remarkProse";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
+import { getUserDisplayName } from "@/lib/userDisplay";
 import { cn } from "@/ui/lib/utils";
 import { MORE_FORMATS, RICH_TEXT_FORMATS } from "@/ui/rich-text/markdown";
 import type { RichTextHandle } from "@/ui/rich-text/rich-text";
 import RichTextEditor from "@/ui/rich-text/rich-text-editor";
 import { Toggle } from "@/ui/toggle";
 
-import { MarkdownMentionPicker } from "./MarkdownMentionPicker";
 import type { MentionComposerProps } from "./MentionComposer";
-import type { MentionMenuHandle } from "./MentionMenu";
 import { MentionPicker, type MentionPickerHandle } from "./MentionPicker";
 import { mentionExtension, mentionTransformer } from "./mentionNode";
 
@@ -43,10 +56,23 @@ export default function MentionEditor({
   const contents = useMemo(() => [value], [value]);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<MentionPickerHandle>(null);
-  const menu = useRef<MentionMenuHandle>(null);
   // Whether the Markdown view has the picker too, where `@` and `#` may be
   // only that.
   const [suggests, setSuggests] = useStoredOpen("initiative-markdown-view", "mentions", true);
+  // The Markdown says who a mention is of, which is kept without a name.
+  const mentioned = useMemo(() => collectCommentReferences(contents).userIds, [contents]);
+  const people = useMentionedPeople(mentioned);
+  const named = useRef(new Map<number, string>());
+  const show = useCallback(
+    (markdown: string) =>
+      withMentionNames(markdown, (id) => {
+        const person = people.get(id);
+        const name = person && getUserDisplayName(person);
+        if (name) named.current.set(id, name);
+        return name;
+      }),
+    [people]
+  );
   const text = useRef<RichTextHandle>(null);
   const [uploads, setUploads] = useState(0);
   const [choosing, setChoosing] = useState(false);
@@ -83,18 +109,11 @@ export default function MentionEditor({
                 onMouseDown={(event) => event.preventDefault()}
                 onPressedChange={setSuggests}
               >
-                <AtSign aria-hidden />
+                <TextSearch aria-hidden />
               </Toggle>
             ),
-            children: suggests && (
-              <MarkdownMentionPicker
-                ref={menu}
-                initiativeId={initiativeId}
-                subject={subject}
-                box={box}
-                insert={(markdown) => text.current?.insert(markdown)}
-              />
-            ),
+            show,
+            read: (shown) => withoutMentionNames(shown, (id) => named.current.get(id)),
           }}
           className={cn(compact ? "min-h-14" : "min-h-24", className)}
           extension={mentionExtension}
@@ -134,8 +153,8 @@ export default function MentionEditor({
             },
           ]}
           onKeyDown={(event) => {
-            const open = [picker.current, menu.current].find((each) => each?.open);
-            if (!open) {
+            const open = picker.current;
+            if (!open?.open) {
               onKeyDown?.(event);
               return;
             }
@@ -148,7 +167,14 @@ export default function MentionEditor({
               event.preventDefault();
           }}
         >
-          <MentionPicker ref={picker} initiativeId={initiativeId} subject={subject} box={box} />
+          <MentionPicker
+            ref={picker}
+            initiativeId={initiativeId}
+            subject={subject}
+            box={box}
+            suggests={suggests}
+            onName={(id, name) => named.current.set(id, name)}
+          />
         </RichTextEditor>
       </div>
       {/* On its own, so that loading it doesn't take the text away. */}

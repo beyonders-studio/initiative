@@ -42,6 +42,7 @@ import { LayoutExtension } from "@/ui/editor/extensions/layout-extension";
 import { LinkSanitizeExtension } from "@/ui/editor/extensions/link-sanitize-extension";
 import { DocumentListExtension } from "@/ui/editor/extensions/list-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { MarkdownSourceExtension } from "@/ui/editor/extensions/markdown-source-extension";
 import { PageSetupExtension } from "@/ui/editor/extensions/page-setup-extension";
 import { ParagraphSpacingExtension } from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { ShapesExtension } from "@/ui/editor/extensions/shapes-extension";
@@ -158,6 +159,7 @@ export function documentExtension({
       HeadingAnchorExtension,
       DocumentListExtension,
       MarkdownShortcutsExtension,
+      MarkdownSourceExtension,
       SuggestionsExtension,
       ...(extension ? [extension] : []),
     ],

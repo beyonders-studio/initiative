@@ -10,6 +10,7 @@ import {
   ListNode,
 } from "@lexical/list";
 import { HeadingNode, QuoteContainerNode } from "@lexical/rich-text";
+import { $isTableNode } from "@lexical/table";
 import {
   $createLineBreakNode,
   $createParagraphNode,
@@ -31,7 +32,8 @@ import {
   RichTextDocument,
   type RichTextFormat,
 } from "./markdown";
-import { SourceNode } from "./source";
+import { MarkdownNode, SourceNode } from "./source";
+import { $rowsOf, TABLE_NODES } from "./table";
 
 const reading = (formats: readonly RichTextFormat[] = RICH_TEXT_FORMATS): Reading => ({
   formats: new Set(formats),
@@ -52,6 +54,8 @@ const open = (markdown: string, formats?: readonly RichTextFormat[]) => {
       QuoteContainerNode,
       CodeNode,
       SourceNode,
+      MarkdownNode,
+      ...TABLE_NODES,
     ],
     onError: (error) => {
       throw error;
@@ -423,21 +427,74 @@ describe("the formats an app asks for", () => {
     expect(edited(markdown, undefined, ALL)).toBe(markdown);
   });
 
-  it.each(["| a | b |\n|---|---|\n| **1** | 2 |", "<details>\nb\n</details>", "---", "- - a"])(
-    "leave the rest as it is written: %j",
-    (markdown) => {
-      expect(read(markdown, ALL)).toEqual([markdown]);
-      expect(read(rewritten(markdown), ALL)).toEqual([markdown]);
-    }
-  );
+  it.each([
+    [
+      "| a | b |\n|---|---|\n| **1** | 2 |",
+      [
+        ["a", "b"],
+        [{ bold: "1" }, "2"],
+      ],
+    ],
+    [
+      "a | b\n:-: | --:\n1",
+      [
+        ["a", "b"],
+        ["1", ""],
+      ],
+    ],
+    ["| a |\n|---|\n| b \\| `c\\|d` \\\\ |", [["a"], ["b | c|d \\"]]],
+    ["|  |\n|---|\n| - b |", [[""], ["- b"]]],
+  ])("draw a table, and write one that reads the same: %j", (markdown, cells) => {
+    const $cells = () => {
+      const [table] = $getRoot().getChildren();
+      if (!$isTableNode(table)) return null;
+      return $rowsOf(table).map((row) =>
+        row.map((cell) => {
+          const [line] = cell.getChildren();
+          const held = $isElementNode(line) ? line.getChildren().map($outline) : [];
+          return held.length === 1 ? held[0] : cell.getTextContent();
+        })
+      );
+    };
+    const shown = open(markdown, ALL);
+    expect(shown.editor.read($cells)).toEqual(cells);
+    expect(open(rewritten(markdown), ALL).editor.read($cells)).toEqual(cells);
+    expect(rewritten(rewritten(markdown))).toBe(rewritten(markdown));
+    expect(edited(markdown, undefined, ALL)).toBe(markdown);
+  });
 
-  it("keep a table a table as its Markdown is changed", () => {
+  it("have a link to an address between `<>` as one", () => {
+    const markdown = "[a](<https://a.test/b_(c)>) b";
+    for (const written of [markdown, rewritten(markdown)]) {
+      expect(read(written, ALL)).toEqual(["[a](https://a.test/b_(c)) b"]);
+    }
+  });
+
+  it("write a table as most do, with its columns' sides", () => {
+    expect(rewritten("a|b|c\n:-|:-:|-:\n1|2")).toBe(
+      "| a | b | c |\n| --- | :---: | ---: |\n| 1 | 2 |  |"
+    );
+  });
+
+  it.each([
+    "| a |\n|---|\n| b | c |",
+    "| a | b |\n|---|",
+    "<details>\nb\n</details>",
+    "---",
+    "- - a",
+  ])("leave the rest as it is written: %j", (markdown) => {
+    expect(read(markdown, ALL)).toEqual([markdown]);
+    expect(read(rewritten(markdown), ALL)).toEqual([markdown]);
+  });
+
+  it("keep a table that isn't drawn a table as its Markdown is changed", () => {
     const addRow = () => {
       const table = $getRoot().getChildren().find($isElementNode);
       table?.append($createLineBreakNode(), $createTextNode("| *c* | 1\\|2 |"));
     };
     const table = "| a | b |\n|---|---|\n| **1** | 2 |";
-    expect(edited(`${table}\n\nend`, addRow, ALL)).toBe(`${table}\n| *c* | 1\\|2 |\n\nend`);
+    const undrawn = ALL.filter((format) => format !== "table");
+    expect(edited(`${table}\n\nend`, addRow, undrawn)).toBe(`${table}\n| *c* | 1\\|2 |\n\nend`);
     expect(edited(`> ${table.replaceAll("\n", "\n> ")}\n\nend`, addToLast, ALL)).toBe(
       `> ${table.replaceAll("\n", "\n> ")}\n\nchanged`
     );

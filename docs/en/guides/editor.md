@@ -493,7 +493,7 @@ A wiki page lists its headings in the page tree instead. See [Wikis](wikis.md).
 
 ## See a page as Markdown
 
-**View** › **Layout** › **Markdown source** turns the whole page into its Markdown text, and **Web layout** turns the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and turn it back.
+**View** › **Layout** › **Markdown source** turns the whole page into its Markdown text, and **Web layout** turns the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and turn it back. The keys for bold, italic and the rest write their marks there, and ++enter++ goes on with a list.
 
 Whatever you leave alone in the Markdown comes back exactly as it was, with its colors, cell borders, picture sizes and widgets. A paragraph, table or picture you change there is read from its Markdown, so it keeps what Markdown can say (bold, links, headings) and loses the rest.
 

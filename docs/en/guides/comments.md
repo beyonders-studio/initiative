@@ -22,9 +22,11 @@ Your comment shows straight away for everyone who can see the thing. People who 
 
 ## Format a comment
 
-A comment looks as it will once it's posted while you write it. The bar above the box has headings, **Bold**, **Italic**, **Strikethrough**, **Inline code**, links, **Bulleted list**, **Numbered list**, **Checklist**, **Quote** and **Code block**. On a narrow screen some of these are behind a button at its end.
+A comment looks as it will once it's posted while you write it. The bar above the box has headings, **Bold**, **Italic**, **Strikethrough**, **Inline code**, links, **Bulleted list**, **Numbered list**, **Checklist**, **Quote**, **Code block** and **Insert Table**. On a narrow screen some of these are behind a button at its end.
 
-Markdown works as you type too: `**` around a word makes it bold, and `- ` starts a list. Paste Markdown and it arrives formatted. To write the Markdown itself, press **Edit as Markdown** at the end of the bar, and again to go back. `@`, `#` and `[[` open the picker there too; **Mention picker** in its bar turns that off on this device.
+Markdown works as you type too: `**` around a word makes it bold, and `- ` starts a list. Paste Markdown and it arrives formatted. To write the Markdown itself, press **Edit as Markdown** at the end of the bar, and again to go back. The bar and its keys work there too, and write the marks for you. So do `@`, `#` and `[[`; **Mention picker** in the bar stops them opening the picker on this device.
+
+**Insert Table** asks how big a table you want. ++tab++ moves to the next cell, and adds a row from the last one; ++enter++ moves down, and out of the table from the last row. With your cursor in a table, the same button is **Table actions**: add, delete, move and sort its rows and columns.
 
 ## Mention someone or link to something in a comment
 

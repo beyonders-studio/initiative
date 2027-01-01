@@ -149,28 +149,59 @@ describe("the mention composer", () => {
     await waitFor(() => expect(value()).toBe("see #project[Roadmap](9)"));
   });
 
+  const raw = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Edit as Markdown" }));
+    return field();
+  };
+
+  it("names who is mentioned in the Markdown, and keeps them without", async () => {
+    server.use(
+      http.get("*/api/v1/c/:communityId/users/search", () =>
+        HttpResponse.json({
+          items: [buildUserSummary({ id: 4, display_name: "Ada King" })],
+          total: 1,
+          page: 1,
+          page_size: 100,
+        })
+      )
+    );
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderWithProviders(<Host initial="hi @[](4) @[Cy](5)" onChange={onChange} />);
+    await field();
+    const box = await raw(user);
+    await waitFor(() => expect(box).toHaveTextContent("hi @[Ada King](4) @[Cy](5)"));
+    expect(onChange).not.toHaveBeenCalled();
+    await typeRich(box, "!");
+    expect(value()).toBe("hi @[](4) @[Cy](5)!");
+  });
+
   it("picks in the Markdown view too, until that is turned off", async () => {
     const user = userEvent.setup();
     renderWithProviders(<Host initial="hi" />);
     await field();
-    await user.click(screen.getByRole("button", { name: "Edit as Markdown" }));
+    const box = await raw(user);
 
-    await user.keyboard(" @ad");
+    await typeRich(box, " @ad");
     await user.click(await screen.findByRole("button", { name: "pick-person" }));
-    expect(value()).toBe("hi @[](4) ");
-    expect(await field()).toHaveFocus();
+    await waitFor(() => expect(value()).toBe("hi @[](4) "));
+    expect(box).toHaveTextContent("hi @[Ada](4)");
     expect(screen.queryByRole("button", { name: "pick-person" })).toBeNull();
 
-    await user.keyboard("[[Roadmap");
+    await typeRich(box, "[[Roadmap");
     await user.click(await screen.findByRole("button", { name: "pick-create" }));
     await user.click(await screen.findByRole("button", { name: "make-it" }));
-    expect(value()).toBe("hi @[](4) #project[Roadmap](9) ");
+    await waitFor(() => expect(value()).toBe("hi @[](4) #project[Roadmap](9) "));
 
     const toggle = screen.getByRole("button", { name: "Mention picker", pressed: true });
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await user.keyboard("@ad");
+    await typeRich(box, "@ad");
     expect(value()).toMatch(/ @ad$/);
     expect(screen.queryByRole("button", { name: "pick-person" })).toBeNull();
+
+    // Its own button still asks for it.
+    await user.click(screen.getByRole("button", { name: "Mention a member" }));
+    expect(await screen.findByRole("button", { name: "pick-person" })).toBeInTheDocument();
   });
 });

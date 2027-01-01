@@ -11,7 +11,7 @@
  * each comment asking for itself.
  */
 
-import { TRIGGER_WORD, typeForTrigger } from "@/lib/mentions";
+import { TRIGGER_WORD, typeForTrigger, userMentionSyntax } from "@/lib/mentions";
 import { referenceRef } from "@/lib/smartChips";
 
 //: `#task[Label](12)` — the trigger word, then a label, then the id.
@@ -46,3 +46,30 @@ export const collectCommentReferences = (contents: string[]): CommentReferences 
 
   return { refs: [...refs].sort(), userIds: [...userIds].sort((a, b) => a - b) };
 };
+
+/**
+ * `text` with every nameless mention of somebody `nameOf` knows written out
+ * with their name, `@[Ada](4)`, so that Markdown opened for writing says who it
+ * points at.
+ */
+export const withMentionNames = (
+  text: string,
+  nameOf: (userId: number) => string | undefined
+): string =>
+  text.replace(USER_MENTION_PATTERN, (written, label: string, id: string) => {
+    const name = label ? undefined : nameOf(Number(id));
+    return name ? userMentionSyntax(name, Number(id)) : written;
+  });
+
+/** `text` with the names {@link withMentionNames} writes left out again. Any
+ *  other name stays: it may be all there is of somebody who is gone. */
+export const withoutMentionNames = (
+  text: string,
+  nameOf: (userId: number) => string | undefined
+): string =>
+  text.replace(USER_MENTION_PATTERN, (written, label: string, id: string) => {
+    const name = label ? nameOf(Number(id)) : undefined;
+    return name && written === userMentionSyntax(name, Number(id))
+      ? userMentionSyntax("", Number(id))
+      : written;
+  });

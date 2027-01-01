@@ -1,15 +1,7 @@
-import { $createLinkNode, $isAutoLinkNode, $toggleLink } from "@lexical/link";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createHeadingNode } from "@lexical/rich-text";
-import { $setBlocksType } from "@lexical/selection";
 import { IS_APPLE } from "@lexical/utils";
 import {
-  $createParagraphNode,
-  $createTextNode,
-  $getRoot,
   $getSelection,
-  $insertNodes,
-  $isRangeSelection,
   $setSelection,
   type BaseSelection,
   COMMAND_PRIORITY_HIGH,
@@ -31,6 +23,7 @@ import {
   ListTodoIcon,
   SquareCodeIcon,
   StrikethroughIcon,
+  TableIcon,
   TextQuoteIcon,
   UnlinkIcon,
 } from "lucide-react";
@@ -52,6 +45,7 @@ import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { FieldContext } from "@/ui/field";
@@ -59,21 +53,25 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { useRovingFocus } from "@/ui/lib/rovingFocus";
 import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
+import { cn } from "@/ui/lib/utils";
 import { OverflowToolbar, type OverflowToolbarItem, ToolbarDivider } from "@/ui/overflow-toolbar";
 import {
-  $blockStyle,
-  $inCode,
-  $inQuote,
-  $selectedLink,
+  $linkUrl,
+  $marks,
+  $removeLink,
+  $setLink,
+  $setTextStyle,
   $toggleCode,
   $toggleList,
   $toggleQuote,
-  type BlockStyle,
   type ListKind,
+  type Marks,
 } from "@/ui/rich-text/extension";
-import { $unlink, MORE_FORMATS, type RichTextFormat } from "@/ui/rich-text/markdown";
+import { MORE_FORMATS, type RichTextFormat } from "@/ui/rich-text/markdown";
 import { usePictureTool } from "@/ui/rich-text/picture";
 import type { RichTextTool } from "@/ui/rich-text/rich-text";
+import { $selectedTable } from "@/ui/table-editing";
+import { $tableEdits, TABLE_EDIT_GROUPS, TableSizeGrid } from "@/ui/table-menu";
 import { Toggle } from "@/ui/toggle";
 
 const TEXT_STYLES = {
@@ -115,7 +113,7 @@ interface Linking {
 let asked = 0;
 const $linking = (): Linking => ({
   asked: ++asked,
-  url: $selectedLink()?.getURL() ?? null,
+  url: $linkUrl(),
   selection: $getSelection()?.clone() ?? null,
 });
 
@@ -145,23 +143,7 @@ function LinkForm({ linking, onDone }: { linking: Linking; onDone: () => void })
       input.current?.focus();
       return;
     }
-    done(() => {
-      if (!$getSelection()) {
-        // Nobody has been in the text yet: the link goes at its end.
-        $getRoot().selectEnd();
-        $selectedLink()?.selectNext(0, 0);
-      }
-      const link = $selectedLink();
-      const selection = $getSelection();
-      if ($isAutoLinkNode(link)) {
-        // A bare address says where it goes: to go elsewhere it is a link of its own.
-        link.replace($createLinkNode(url), true);
-      } else if (link) link.setURL(url);
-      else if ($isRangeSelection(selection) && selection.isCollapsed()) {
-        // No words to press yet: the address stands for them.
-        $insertNodes([$createLinkNode(url).append($createTextNode(typed.trim()))]);
-      } else $toggleLink(url, { rel: null });
-    });
+    done(() => $setLink(url, typed.trim()));
   };
 
   return (
@@ -210,18 +192,6 @@ function LinkForm({ linking, onDone }: { linking: Linking; onDone: () => void })
   );
 }
 
-interface Marks {
-  bold: boolean;
-  italic: boolean;
-  strikethrough: boolean;
-  code: boolean;
-  quote: boolean;
-  codeBlock: boolean;
-  /** In a link that can be taken off: not a bare address, which is always one. */
-  link: boolean;
-  linked: boolean;
-  style: BlockStyle;
-}
 const NONE: Marks = {
   bold: false,
   italic: false,
@@ -231,8 +201,37 @@ const NONE: Marks = {
   codeBlock: false,
   link: false,
   linked: false,
+  table: false,
   style: "paragraph",
 };
+
+/** What can be done to the table the selection is in. */
+function TableEdits() {
+  const { t } = useTranslation("editor");
+  const [editor] = useLexicalComposerContext();
+  const edits = editor.read(() => {
+    const selected = $selectedTable();
+    return selected && $tableEdits(editor, selected);
+  });
+  if (!edits) return null;
+  return Object.entries(TABLE_EDIT_GROUPS)
+    .map(([group, ids]) => ({ group, ids: ids.filter((id) => edits[id].shown !== false) }))
+    .filter(({ ids }) => ids.length > 0)
+    .map(({ group, ids }, index) => (
+      <Fragment key={group}>
+        {index > 0 && <DropdownMenuSeparator />}
+        {ids.map((id) => {
+          const { Icon, count, run } = edits[id];
+          return (
+            <DropdownMenuItem key={id} onSelect={run}>
+              <Icon aria-hidden />
+              {t(`tableCommands.${id}`, { count })}
+            </DropdownMenuItem>
+          );
+        })}
+      </Fragment>
+    ));
+}
 
 /**
  * The formats offered and the app's tools, as buttons: one Tab stop, the arrow
@@ -266,20 +265,8 @@ export function RichTextToolbar({
   useEffect(() => {
     const read = () =>
       editor.read(() => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return;
-        const link = $selectedLink();
-        const now: Marks = {
-          bold: selection.hasFormat("bold"),
-          italic: selection.hasFormat("italic"),
-          strikethrough: selection.hasFormat("strikethrough"),
-          code: selection.hasFormat("code"),
-          quote: $inQuote(),
-          codeBlock: $inCode(),
-          link: link !== null && !$isAutoLinkNode(link),
-          linked: link !== null,
-          style: $blockStyle(),
-        };
+        const now = $marks();
+        if (!now) return;
         setOn((before) =>
           Object.entries(now).every(([name, value]) => before[name as keyof Marks] === value)
             ? before
@@ -314,25 +301,19 @@ export function RichTextToolbar({
   );
 
   const change = (run: () => void) => editor.update(run);
-  const setTextStyle = (next: string) =>
-    change(() =>
-      $setBlocksType($getSelection(), () =>
-        next === "paragraph"
-          ? $createParagraphNode()
-          : $createHeadingNode(next as Exclude<TextStyle, "paragraph">)
-      )
-    );
+  const setTextStyle = (next: string) => change(() => $setTextStyle(next as TextStyle));
   const toggle = (
     label: string,
     shortcut: string | null,
     icon: ReactNode,
     pressed: boolean,
-    run: () => void
+    run: () => void,
+    off = false
   ) => (
     <Toggle
       size="sm"
       pressed={pressed}
-      disabled={disabled}
+      disabled={disabled || off}
       aria-label={label}
       title={shortcut ? `${label} (${shortcut})` : label}
       // The text keeps the selection this is for.
@@ -380,7 +361,15 @@ export function RichTextToolbar({
   ): OverflowToolbarItem => ({
     id: kind,
     startsGroup: kind === "bullet",
-    node: toggle(label, shortcut, icon, on.style === kind, () => change(() => $toggleList(kind))),
+    node: toggle(
+      label,
+      shortcut,
+      icon,
+      on.style === kind,
+      () => change(() => $toggleList(kind)),
+      // A table's cell holds a line of words.
+      on.table
+    ),
   });
   const textStyle = on.style in TEXT_STYLES ? (on.style as TextStyle) : "paragraph";
   const backToText = (event: Event) => {
@@ -395,7 +384,7 @@ export function RichTextToolbar({
           type="button"
           variant="ghost"
           size="sm"
-          disabled={disabled}
+          disabled={disabled || on.table}
           aria-label={`${t("textStyle")}: ${t(TEXT_STYLES[textStyle])}`}
         >
           {t(TEXT_STYLES[textStyle])}
@@ -413,12 +402,29 @@ export function RichTextToolbar({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+  const table = (
+    <DropdownMenu onOpenChange={onMenu}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          disabled={disabled}
+          className={cn(on.table && "bg-accent text-accent-foreground")}
+          aria-label={t(on.table ? "tableActions" : "insertTable")}
+          title={t(on.table ? "tableActions" : "insertTable")}
+        >
+          <TableIcon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={backToText}>
+        {on.table ? <TableEdits /> : <TableSizeGrid editor={editor} />}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   const unlink = press(t("richText.removeLink"), <UnlinkIcon aria-hidden />, () => {
     setLinking(null);
-    change(() => {
-      const link = $selectedLink();
-      if (link) $unlink(link);
-    });
+    change($removeLink);
     editor.focus();
   });
   const appTool = ({ label, icon: Icon, onSelect, choices }: RichTextTool) =>
@@ -517,12 +523,18 @@ export function RichTextToolbar({
       ? [
           {
             id: "codeBlock",
-            node: toggle(t("blockCode"), null, <SquareCodeIcon aria-hidden />, on.codeBlock, () =>
-              change($toggleCode)
+            node: toggle(
+              t("blockCode"),
+              null,
+              <SquareCodeIcon aria-hidden />,
+              on.codeBlock,
+              () => change($toggleCode),
+              on.table
             ),
           },
         ]
       : []),
+    ...(formats.has("table") ? [{ id: "table", node: table }] : []),
     ...[...tools, ...(picture.tool ? [picture.tool] : [])].map((tool, index) => ({
       id: tool.id,
       startsGroup: index === 0,

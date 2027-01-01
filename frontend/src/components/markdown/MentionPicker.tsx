@@ -13,14 +13,36 @@ import {
   COMMAND_PRIORITY_LOW,
   type NodeKey,
 } from "lexical";
-import { type Ref, type RefObject, useEffect, useImperativeHandle, useState } from "react";
+import {
+  type Ref,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 
-import { type ActiveMention, activeMention } from "@/lib/mentions";
+import type { SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
+import { type MentionChoice, MentionPopover } from "@/components/comments/MentionPopover";
+import { CreateReferencedThingDialog } from "@/components/references/CreateReferencedThingDialog";
+import {
+  type ActiveMention,
+  activeMention,
+  entityMentionSyntax,
+  userMentionSyntax,
+} from "@/lib/mentions";
+import { $isMarkdownNode } from "@/ui/rich-text/source";
 
-import { MentionMenu, type MentionMenuHandle, type Typing, under } from "./MentionMenu";
 import { $createMentionNode } from "./mentionNode";
 
-export interface MentionPickerHandle extends MentionMenuHandle {
+// Matches the popover's width (w-64), to keep it within the box.
+const POPOVER_WIDTH = 256;
+
+export interface MentionPickerHandle {
+  /** Whether it is open, and has the keyboard. */
+  open: boolean;
+  close: () => void;
   /** Write a bare trigger where the caret is, which opens it. */
   ask: (trigger: string) => void;
 }
@@ -32,37 +54,72 @@ interface Place {
   end: number;
 }
 
+interface Typing {
+  active: ActiveMention;
+  place: Place;
+  /** Whether it is the text's Markdown it is typed in. */
+  raw: boolean;
+}
+
 /** The mention the caret is at the end of. */
-const $typing = (): { active: ActiveMention; place: Place } | null => {
+const $typing = (): Typing | null => {
   const selection = $getSelection();
   if (!$isRangeSelection(selection) || !selection.isCollapsed()) return null;
   const node = selection.anchor.getNode();
-  if (!$isTextNode(node) || node.hasFormat("code") || $isCodeNode(node.getParent())) return null;
+  if (!$isTextNode(node) || node.hasFormat("code")) return null;
+  const raw = $isMarkdownNode(node.getParent());
+  if ($isCodeNode(node.getParent()) && !raw) return null;
   const end = selection.anchor.offset;
   const before = node.getPreviousSibling();
   const last = $isTextNode(before) ? before.getTextContent().slice(-1) : "";
   const active = activeMention(last + node.getTextContent().slice(0, end));
   if (!active || active.length > end) return null;
-  return { active, place: { key: node.getKey(), start: end - active.length, end } };
+  // One already written, `@[Ada](4)`, isn't being typed.
+  if (raw && active.user && active.query.startsWith("[")) return null;
+  return { active, raw, place: { key: node.getKey(), start: end - active.length, end } };
+};
+
+/** Under `word` in `box`, and not past its side. */
+const under = (word: DOMRect, box: HTMLElement) => {
+  const edge = box.getBoundingClientRect();
+  const room = Math.max(0, edge.width - POPOVER_WIDTH);
+  return {
+    top: word.bottom - edge.top + 4,
+    left: Math.min(Math.max(0, word.left - edge.left), room),
+  };
 };
 
 /**
- * The picker over a mention being typed in the editor it is in. While it is
+ * The picker over a mention being typed in the editor it is in, in its text or
+ * its Markdown, and the dialog that makes a thing not there yet. While it is
  * open it owns the keyboard. `box` is what it is placed against.
  */
 export const MentionPicker = ({
   initiativeId,
   subject,
   box,
+  suggests,
+  onName,
   ref,
 }: {
   initiativeId: number;
   subject?: string | null;
   box: RefObject<HTMLElement | null>;
+  /** Whether typing in the Markdown opens it, where `@` may be only that. A
+   *  button that asks for it always does. */
+  suggests: boolean;
+  /** Somebody was written into the Markdown by this name. */
+  onName: (userId: number, name: string) => void;
   ref: Ref<MentionPickerHandle>;
 }) => {
   const [editor] = useLexicalComposerContext();
-  const [typing, setTyping] = useState<Typing<Place> | null>(null);
+  const [typing, setTyping] = useState<
+    (Typing & { anchor: { top: number; left: number } | null }) | null
+  >(null);
+  // A name `[[` could not find, and where it was asked for: the made thing
+  // goes there, so making it never costs the writer their place.
+  const [creating, setCreating] = useState<{ name: string; place: Place } | null>(null);
+  const asked = useRef(false);
 
   useEffect(
     () =>
@@ -73,7 +130,8 @@ export const MentionPicker = ({
             editor.isEditable() && root?.contains(document.activeElement)
               ? editorState.read($typing)
               : null;
-          if (!found) {
+          if (!found) asked.current = false;
+          if (!found || (found.raw && !suggests && !asked.current)) {
             setTyping(null);
             return;
           }
@@ -94,7 +152,7 @@ export const MentionPicker = ({
           COMMAND_PRIORITY_LOW
         )
       ),
-    [editor, box]
+    [editor, box, suggests]
   );
 
   useImperativeHandle(
@@ -115,6 +173,7 @@ export const MentionPicker = ({
                   (node.getPreviousSibling()?.getTextContent() ?? "")
                 : "";
               // It only counts at a word boundary.
+              asked.current = true;
               selection.insertText(/[^\s([{]$/.test(before) ? ` ${trigger}` : trigger);
             }),
           { defaultSelection: "rootEnd" }
@@ -130,19 +189,62 @@ export const MentionPicker = ({
       if ($isTextNode(node)) node.select(start, Math.min(end, node.getTextContentSize()));
       const after = $isTextNode(node) ? node.getTextContent().slice(end) : "";
       const spaced = /^\s/.test(after);
+      if ($isMarkdownNode(node?.getParent())) {
+        $getSelection()?.insertText(spaced ? written : `${written} `);
+        return;
+      }
       $insertNodes([$createMentionNode(written), ...(spaced ? [] : [$createTextNode(" ")])]);
     });
     editor.focus();
   };
 
+  const choose = (choice: MentionChoice) => {
+    if (!typing) return;
+    const { place, raw } = typing;
+    setTyping(null);
+    // Making something needs a dialog, which says which tools this initiative
+    // has and which the writer may add.
+    if (!choice.user && "create" in choice) {
+      setCreating({ name: choice.create, place });
+      return;
+    }
+    if (!choice.user) {
+      const { entity_type, title, entity_id } = choice.suggestion;
+      put(place, entityMentionSyntax(entity_type as SearchEntityType, title, entity_id));
+      return;
+    }
+    // Stored without a name, which is only ever read: as Markdown is, here.
+    if (raw) onName(choice.id, choice.label);
+    put(place, userMentionSyntax(raw ? choice.label : "", choice.id));
+  };
+
   return (
-    <MentionMenu
-      typing={typing}
-      onClose={() => setTyping(null)}
-      put={put}
-      focus={() => editor.focus()}
-      initiativeId={initiativeId}
-      subject={subject}
-    />
+    // What these wait for (their words, say) doesn't take the text away.
+    <Suspense fallback={null}>
+      {typing && (
+        <MentionPopover
+          active={typing.active}
+          initiativeId={initiativeId}
+          subject={subject}
+          anchor={typing.anchor}
+          onSelect={choose}
+          onClose={() => setTyping(null)}
+        />
+      )}
+      {creating && (
+        <CreateReferencedThingDialog
+          name={creating.name}
+          initiativeId={initiativeId}
+          onCreated={(made) => {
+            setCreating(null);
+            put(creating.place, entityMentionSyntax(made.entityType, made.name, made.entityId));
+          }}
+          onClose={() => {
+            setCreating(null);
+            editor.focus();
+          }}
+        />
+      )}
+    </Suspense>
   );
 };

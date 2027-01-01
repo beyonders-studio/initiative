@@ -32,11 +32,13 @@ export interface RichTextTool extends RichTextChoice {
 
 /** What the app adds to the text's Markdown view. */
 export interface RichTextMarkdownView {
-  /** Controls in its bar. */
+  /** Controls at the end of the toolbar, while it is open. */
   bar?: ReactNode;
-  /** Plug-ins, drawn after the Markdown, with its box at hand from
-   *  `useMarkdownBox`. */
-  children?: ReactNode;
+  /** How it shows the Markdown: with a name where only a person's number is
+   *  kept, say. Another function shows it again, where nobody has written. */
+  show?: (markdown: string) => string;
+  /** The Markdown for what it shows: `show`, the other way. */
+  read?: (shown: string) => string;
 }
 
 export interface RichTextPictures {
@@ -79,8 +81,8 @@ export interface RichTextProps
   disabled?: boolean;
   /** What can be written, and is kept of what is pasted: `RICH_TEXT_FORMATS`
    *  (bold, italic, links, headings and flat lists) unless given. Strikethrough,
-   *  code, quotes, checklists, lists in lists and bare addresses as links
-   *  (`MORE_FORMATS`) have to be asked for. Read when the editor is made, as
+   *  code, quotes, checklists, lists in lists, tables and bare addresses as
+   *  links (`MORE_FORMATS`) have to be asked for. Read when the editor is made, as
    *  `singleLine` is; others make it again. */
   formats?: readonly RichTextFormat[];
   /** One line: Enter adds none, and pasted lines are joined. */
@@ -98,8 +100,8 @@ export interface RichTextProps
   /** The most the Markdown may be. More can be written, and is said to be too
    *  much: the app is what doesn't take it. */
   maxLength?: number;
-  /** A button that turns the text into its Markdown to write in, and back.
-   *  Not for a single line. */
+  /** A button that turns the text into its Markdown to write in, and back. The
+   *  toolbar, keys, pictures and plug-ins work in both. Not for a single line. */
   markdownView?: boolean | RichTextMarkdownView;
   /** A key pressed in the text, ahead of the editor: `preventDefault` keeps it
    *  from it. */
@@ -130,10 +132,10 @@ const RichTextEditor = lazy(() => import("@/ui/rich-text/rich-text-editor"));
  * headings and flat lists, fewer of them, or more. Nobody has to write
  * or read the marks; with `markdownView`, whoever wants to can.
  *
- * What a value holds beyond that (a table, HTML, a format not offered)
- * is shown as it is written. It is kept to the letter until its own paragraph
- * is changed, and as plain words after; with `codeBlock` offered, it is a block
- * of its Markdown to edit, and stays a table.
+ * What a value holds beyond that (HTML, a format not offered) is shown as it
+ * is written. It is kept to the letter until its own paragraph is changed, and
+ * as plain words after; with `codeBlock` offered, it is a block of its Markdown
+ * to edit, and stays what it is.
  */
 export function RichText(props: RichTextProps) {
   return (

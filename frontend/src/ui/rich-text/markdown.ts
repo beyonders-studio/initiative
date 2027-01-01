@@ -7,10 +7,13 @@
  * and takes a table, code or a quote apart, so the blocks are found here, and
  * each one's words given to Lexical.
  *
- * **What can't be held** (a table, a picture, code, a quote, a list in a list,
- * or any other format the editor doesn't offer) is shown as the characters it is
+ * **What can't be held** (HTML, a picture, code, a quote, a list in a list, or
+ * any other format the editor doesn't offer) is shown as the characters it is
  * written in. Nothing is dropped. Where code can be written, such a block is
  * edited as its own Markdown (`SourceNode`), and stays what it is.
+ *
+ * **The Markdown view** has all of it as one block of Markdown
+ * (`MarkdownNode`), which is then what is read.
  */
 
 import { $createCodeNode, $isCodeNode } from "@lexical/code";
@@ -48,11 +51,13 @@ import {
   $isQuoteContainerNode,
   type HeadingTagType,
 } from "@lexical/rich-text";
+import { $isTableNode } from "@lexical/table";
 import {
   $createLineBreakNode,
   $createParagraphNode,
   $createTextNode,
   $getRoot,
+  $getSelection,
   $isElementNode,
   $isTextNode,
   type ElementNode,
@@ -60,7 +65,21 @@ import {
   type NodeKey,
 } from "lexical";
 
-import { $createSourceNode, $isSourceNode } from "@/ui/rich-text/source";
+import { $replaceInSource } from "@/ui/markdown/source";
+import {
+  type ColumnAlign,
+  escapeCell,
+  readDivider,
+  rowCells,
+  writeDivider,
+} from "@/ui/markdown/table";
+import {
+  $createMarkdownNode,
+  $createSourceNode,
+  $isSourceNode,
+  $markdownNode,
+} from "@/ui/rich-text/source";
+import { $createTable, $rowsOf } from "@/ui/rich-text/table";
 
 /** What an editor offers unless it is told. */
 export const RICH_TEXT_FORMATS = ["bold", "italic", "link", "heading", "list"] as const;
@@ -75,6 +94,7 @@ export const MORE_FORMATS = [
   "checklist",
   "nestedList",
   "autolink",
+  "table",
 ] as const;
 export type RichTextFormat = (typeof RICH_TEXT_FORMATS)[number] | (typeof MORE_FORMATS)[number];
 
@@ -112,7 +132,7 @@ const BREAK = "\f";
 
 const SCHEME = "[a-zA-Z][a-zA-Z\\d+.-]{1,31}:";
 /** Not where a link's own address starts. */
-const WORDS = "(?<!\\]\\([ \\t\\n]*)";
+const WORDS = "(?<!\\]\\([ \\t\\n]*<?)";
 /** What is read before the marks are: an escape, code, a picture, an address
  *  between `<>`, a tag, a character's name and a line's end. */
 const FIRST = new RegExp(
@@ -262,7 +282,7 @@ interface Item {
 
 /** What a block is, and the words it holds. */
 interface Found {
-  kind: "paragraph" | "literal" | "bullet" | "number" | "quote" | "code" | HeadingTagType;
+  kind: "paragraph" | "literal" | "bullet" | "number" | "quote" | "code" | "table" | HeadingTagType;
   words: string;
   end: number;
   items?: Item[];
@@ -271,6 +291,9 @@ interface Found {
   /** A quote's lines, without its marks. */
   lines?: string[];
   language?: string;
+  /** A table's rows, its header first, and where its columns' words are. */
+  rows?: string[][];
+  aligns?: ColumnAlign[];
 }
 
 /** An item of other than one paragraph: its words, those of paragraphs after
@@ -365,7 +388,7 @@ const endsInWords = (lines: string[], reading: Reading) => {
     kind = found.kind;
     at = found.end;
   }
-  return kind !== "code" && !kind.startsWith("h") && !blank(lines.at(-1) ?? "");
+  return kind !== "code" && kind !== "table" && !kind.startsWith("h") && !blank(lines.at(-1) ?? "");
 };
 
 const findBlock = (lines: string[], at: number, reading: Reading): Found => {
@@ -417,7 +440,15 @@ const findBlock = (lines: string[], at: number, reading: Reading): Found => {
   const item = ITEM.exec(line);
   if (item) return findList(lines, at, item, reading);
   if (line.includes("|") && COLUMNS.test(lines[at + 1] ?? "")) {
-    return literal(until((each) => blank(each) || interrupts(each)));
+    const end = until((each) => blank(each) || interrupts(each));
+    const aligns = readDivider(lines[at + 1]);
+    const rows = [line, ...lines.slice(at + 2, end)].map(rowCells);
+    // A cell past the header's would be left out of the table.
+    const whole =
+      rows[0].length === aligns.length && rows.every((row) => row.length <= aligns.length);
+    return formats.has("table") && whole
+      ? { kind: "table", words: "", end, rows, aligns }
+      : literal(end);
   }
   const end = until((each) => blank(each) || interrupts(each) || UNDERLINE.test(each));
   const words = lines.slice(at, end).join("\n").trim();
@@ -454,6 +485,12 @@ const $nodeFor = (lines: string[], at: number, found: Found, reading: Reading): 
       $blocksIn(found.lines ?? [], reading).map(({ node }) => node)
     );
     return quote;
+  }
+  if (kind === "table") {
+    const rows = (found.rows ?? []).map((row) =>
+      row.map((cell) => $appendWords($createParagraphNode(), cell, reading))
+    );
+    return $createTable(rows, found.aligns);
   }
   if (kind === "code") {
     const code = $createCodeNode(language || undefined);
@@ -664,6 +701,23 @@ const $writeBlocks = (reading: Reading): Written[] => {
         reading
       );
       text = inner ? inner.replace(/^/gm, "> ").replace(/^> $/gm, ">") : "";
+    } else if ($isTableNode(node)) {
+      const rows = $rowsOf(node);
+      const [header = "", ...body] = rows.map((cells) => {
+        const texts = cells.map((cell) =>
+          cell
+            .getChildren()
+            .filter($isElementNode)
+            .map((line) => edged(linesOf(mended($words(line))).join(" ")))
+            .join(" ")
+        );
+        return `| ${texts.map(escapeCell).join(" | ")} |`;
+      });
+      const aligns = (rows[0] ?? []).map((cell) => {
+        const align = cell.getFormatType();
+        return align === "center" || align === "right" ? align : undefined;
+      });
+      text = header && [header, writeDivider(aligns), ...body].join("\n");
     } else if ($isSourceNode(node)) {
       text = node.getTextContent().replace(/^(?:[ \t]*\n)+|\s+$/g, "");
     } else if ($isCodeNode(node)) {
@@ -712,6 +766,14 @@ const runsOn = (source: string, reading: Reading) => {
   return findBlock([...lines, "", "a"], 0, reading).end > lines.length;
 };
 
+/** How the Markdown view shows Markdown, and what is said of what it shows: a
+ *  name where only a person's number is kept, say. */
+export interface MarkdownShown {
+  show: (markdown: string) => string;
+  read: (shown: string) => string;
+}
+const AS_IT_IS: MarkdownShown = { show: (markdown) => markdown, read: (shown) => shown };
+
 /**
  * The Markdown an editor shows, and which of its blocks each of its nodes was
  * read from: a node that still says what it did is written as it was.
@@ -720,10 +782,58 @@ export class RichTextDocument {
   private markdown = "";
   private blocks: readonly { key: NodeKey; source: string; says?: string }[] = [];
 
-  constructor(private readonly reading: Reading) {}
+  /** What the Markdown view was shown. */
+  private shown = "";
+
+  constructor(
+    private readonly reading: Reading,
+    /** Whether it is its Markdown that is shown, to write in. */
+    private raw = false,
+    private readonly as = AS_IT_IS
+  ) {}
+
+  get isRaw() {
+    return this.raw;
+  }
+
+  /** Show what is written as its Markdown, or as what that says again. */
+  $turn(raw: boolean) {
+    const markdown = this.$read();
+    this.raw = raw;
+    this.$show(markdown);
+  }
+
+  /** Keep the Markdown view to its one block, whatever was deleted. */
+  $hold() {
+    const blocks = $getRoot().getChildren();
+    if (!this.raw || (blocks.length === 1 && $markdownNode())) return;
+    const held = $createMarkdownNode();
+    $append(held, blocks.map((block) => block.getTextContent()).join("\n"));
+    $getRoot().clear().append(held);
+    if ($getSelection()) held.selectEnd();
+  }
+
+  /** Show the Markdown view's text as it is shown by now, where nobody has
+   *  written in it. */
+  $showAgain() {
+    const source = $markdownNode();
+    if (!source || source.getTextContent() !== this.shown) return;
+    const next = linesIn(this.as.show(this.markdown)).join("\n");
+    if (next === this.shown) return;
+    this.shown = next;
+    $replaceInSource(source, 0, source.getTextContentSize(), next);
+  }
 
   /** Show `markdown`, in place of what is there. */
   $show(markdown: string) {
+    if (this.raw) {
+      this.markdown = markdown;
+      this.shown = linesIn(this.as.show(markdown)).join("\n");
+      const source = $createMarkdownNode();
+      $append(source, this.shown);
+      $getRoot().clear().append(source);
+      return;
+    }
     const blocks = $readMarkdown(markdown, this.reading);
     $appendBlocks(
       $getRoot().clear(),
@@ -736,6 +846,7 @@ export class RichTextDocument {
   /** Take what the editor made of what it was shown as what that says. Read
    *  once it has settled: it joins neighbouring text of one look, say. */
   $settle() {
+    if (this.raw) return;
     const says = new Map(
       $writeBlocks(this.reading).map(({ node, text }) => [node.getKey(), text()])
     );
@@ -745,6 +856,11 @@ export class RichTextDocument {
   /** The Markdown for what the editor holds: what it was shown, to the
    *  letter, while it says the same. */
   $read(): string {
+    if (this.raw) {
+      const text = $markdownNode()?.getTextContent() ?? "";
+      const said = this.as.read(text);
+      return said === this.as.read(this.shown) ? this.markdown : said;
+    }
     const from = new Map(this.blocks.map((block) => [block.key, block]));
     const held = $writeBlocks(this.reading).flatMap(({ node, text }) => {
       const block = from.get(node.getKey());

@@ -32,12 +32,13 @@ import {
   RICH_TEXT_FORMATS,
   RichTextDocument,
 } from "@/ui/rich-text/markdown";
-import { MarkdownToggle, MarkdownView } from "@/ui/rich-text/markdown-view";
+import { MarkdownToggle } from "@/ui/rich-text/markdown-toggle";
 import {
   Pictures,
   PicturesContext,
   pictureExtension,
   pictureTransformer,
+  withPictures,
 } from "@/ui/rich-text/picture";
 import type { RichTextHandle, RichTextProps } from "@/ui/rich-text/rich-text";
 import { RichTextToolbar } from "@/ui/rich-text/toolbar";
@@ -49,10 +50,16 @@ function Sync({
   document,
   value,
   onChange,
+  written,
+  show,
 }: {
   document: RichTextDocument;
   value: string;
   onChange?: (markdown: string) => void;
+  /** Whether its Markdown is what is written in. */
+  written: boolean;
+  /** How that is shown. */
+  show?: (markdown: string) => string;
 }) {
   const [editor] = useLexicalComposerContext();
   // What the two last agreed on: shown from outside, or said from in here.
@@ -80,6 +87,24 @@ function Sync({
     editor.read(() => document.$settle());
     editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
   }, [editor, document, value]);
+
+  useEffect(() => {
+    if (document.isRaw === written) return;
+    editor.update(() => document.$turn(written), {
+      discrete: true,
+      tag: [SHOWN, HISTORY_MERGE_TAG],
+    });
+    editor.read(() => document.$settle());
+    editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+    // The keyboard goes along.
+    editor.focus(undefined, { defaultSelection: "rootEnd" });
+  }, [editor, document, written]);
+
+  // Another `show` is what shows it again.
+  useEffect(() => {
+    if (!document.isRaw) return;
+    editor.update(() => document.$showAgain(), { tag: [SHOWN, HISTORY_MERGE_TAG] });
+  }, [editor, document, show]);
 
   return null;
 }
@@ -270,20 +295,14 @@ export default function RichTextEditor({
   });
   const shown = useRef(value);
   shown.current = value;
-  // Whether its Markdown is what is written in, and what turning to it or back
-  // does as it happens: the keyboard goes along, and has not left.
+  // Whether its Markdown is what is written in.
   const [raw, setRaw] = useState(false);
   const turnable = Boolean(markdownView) && !readOnly && !singleLine;
   const written = raw && turnable;
-  const turning = useRef(false);
-  const turn = () => {
-    turning.current = true;
-    setRaw(!raw);
-  };
-  useEffect(() => {
-    turning.current = false;
-  }, [written]);
-  // A picture on its way has its place in the one it was put in.
+  const view = typeof markdownView === "object" ? markdownView : undefined;
+  const latest = useRef({ view, written });
+  latest.current = { view, written };
+  // A picture on its way has its place in the view it was put in.
   const [arriving, setArriving] = useState(0);
   const upload = pictures?.upload;
   const counted = pictures && {
@@ -296,8 +315,6 @@ export default function RichTextEditor({
       }),
   };
   const made = useMemo(() => {
-    // Made again from what was written there.
-    if (written) return null;
     const {
       editable,
       extension,
@@ -315,7 +332,13 @@ export default function RichTextEditor({
       safe,
       plain,
     };
-    const document = new RichTextDocument(reading);
+    const document = new RichTextDocument(reading, latest.current.written, {
+      show: (markdown) => latest.current.view?.show?.(markdown) ?? markdown,
+      read: (shown) => {
+        const text = withPictures(shown);
+        return latest.current.view?.read?.(text) ?? text;
+      },
+    });
     const more = [...(extension ? [extension] : []), ...(pictured ? [pictureExtension] : [])];
     return {
       reading,
@@ -333,13 +356,8 @@ export default function RichTextEditor({
         pasteMarkdown,
       }),
     };
-  }, [offered, singleLine, written]);
+  }, [offered, singleLine]);
   const menus = useRef(0);
-  const tooLong = over > 0 && (
-    <p id={overId} role="status" className="px-3 pb-2 text-destructive text-xs">
-      {t("richText.tooLong", { count: over })}
-    </p>
-  );
 
   return (
     <PicturesContext value={counted}>
@@ -355,77 +373,67 @@ export default function RichTextEditor({
         )}
         onBlur={(event) => {
           // Moving between the text, its toolbar and its menus stays in it.
-          if (menus.current || turning.current || event.currentTarget.contains(event.relatedTarget))
-            return;
+          if (menus.current || event.currentTarget.contains(event.relatedTarget)) return;
           onBlur?.();
         }}
         onKeyDown={(event) => {
           // Escape in a control goes back to the text; only there is it the host's.
-          if (event.key !== "Escape" || inText(event.target)) return;
-          if (!(event.target instanceof HTMLTextAreaElement)) event.stopPropagation();
+          if (event.key === "Escape" && !inText(event.target)) event.stopPropagation();
         }}
       >
-        {made ? (
-          <LexicalExtensionComposer
-            key={`${offered} ${singleLine}`}
-            extension={made.extension}
-            contentEditable={null}
-          >
-            {!readOnly && (made.reading.formats.size > 0 || tools || pictures || turnable) && (
-              <RichTextToolbar
-                formats={made.reading.formats}
-                tools={tools}
-                disabled={disabled}
-                trailing={
-                  turnable && (
+        <LexicalExtensionComposer
+          key={`${offered} ${singleLine}`}
+          extension={made.extension}
+          contentEditable={null}
+        >
+          {!readOnly && (made.reading.formats.size > 0 || tools || pictures || turnable) && (
+            <RichTextToolbar
+              formats={made.reading.formats}
+              tools={tools}
+              disabled={disabled}
+              trailing={
+                turnable && (
+                  <>
+                    {written && view?.bar}
                     <MarkdownToggle
-                      pressed={false}
+                      pressed={written}
                       disabled={disabled || arriving > 0}
-                      onPress={turn}
+                      onPress={() => setRaw(!raw)}
                     />
-                  )
-                }
-                onMenu={(open) => {
-                  menus.current = Math.max(0, menus.current + (open ? 1 : -1));
-                }}
-              />
-            )}
-            <Text
-              {...own}
-              {...control}
-              readOnly={readOnly}
-              disabled={disabled}
-              singleLine={singleLine}
-              placeholder={placeholder}
-              autoFocus={autoFocus || turning.current}
-              className={className}
+                  </>
+                )
+              }
+              onMenu={(open) => {
+                menus.current = Math.max(0, menus.current + (open ? 1 : -1));
+              }}
             />
-            {tooLong}
-            {pictures && !readOnly && <Pictures />}
-            <Sync document={made.document} value={value} onChange={onChange} />
-            <Host handle={ref} reading={made.reading} onKeyDown={onKeyDown} />
-            {children}
-          </LexicalExtensionComposer>
-        ) : (
-          <>
-            <MarkdownView
-              {...(typeof markdownView === "object" && markdownView)}
-              {...control}
-              handle={ref}
-              value={value}
-              onChange={onChange}
-              onKeyDown={onKeyDown}
-              onDone={turn}
-              busy={arriving > 0}
-              disabled={disabled}
-              focus={turning.current}
-              pictures={counted}
-              placeholder={placeholder}
-              className={className}
-            />
-            {tooLong}
-          </>
-        )}
+          )}
+          <Text
+            {...own}
+            {...control}
+            readOnly={readOnly}
+            disabled={disabled}
+            singleLine={singleLine}
+            placeholder={placeholder}
+            autoFocus={autoFocus}
+            className={className}
+          />
+          {over > 0 && (
+            <p id={overId} role="status" className="px-3 pb-2 text-destructive text-xs">
+              {t("richText.tooLong", { count: over })}
+            </p>
+          )}
+          {pictures && !readOnly && <Pictures />}
+          <Sync
+            document={made.document}
+            value={value}
+            onChange={onChange}
+            written={written}
+            show={view?.show}
+          />
+          <Host handle={ref} reading={made.reading} onKeyDown={onKeyDown} />
+          {children}
+        </LexicalExtensionComposer>
       </div>
     </PicturesContext>
   );

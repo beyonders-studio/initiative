@@ -1,6 +1,6 @@
 import type { TextMatchTransformer } from "@lexical/markdown";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   $create,
@@ -19,9 +19,11 @@ import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Field } from "@/ui/field";
+import { $selectSource } from "@/ui/markdown/source";
 
 import { MORE_FORMATS, RICH_TEXT_FORMATS } from "./markdown";
 import { RichText, type RichTextHandle, type RichTextProps } from "./rich-text";
+import { $markdownNode } from "./source";
 import { linkAddress } from "./toolbar";
 
 // jsdom lays nothing out, which Lexical asks of a range.
@@ -502,9 +504,27 @@ it("makes a typed address one a link can go to", () => {
 });
 
 describe("the Markdown view", () => {
-  const TABLE = "**a**\n\n| b |\n|---|";
+  const MIXED = "**a**\n\n| b |\n|---|";
+  const ALL = [...RICH_TEXT_FORMATS, ...MORE_FORMATS];
   const toggle = () => button("Edit as Markdown");
-  const source = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" });
+  const text = () => screen.getByRole("textbox", { name: "Notes" });
+  const source = () => editor.read(() => $getRoot().getTextContent());
+  /** Select from `start` to `end` of the Markdown. */
+  const select = (start: number, end = start) =>
+    update(() => {
+      const held = $markdownNode();
+      if (held) $selectSource(held, start, end);
+    });
+  const type = (words: string) =>
+    update(() => {
+      const selection = $getSelection();
+      if ($isRangeSelection(selection)) selection.insertRawText(words);
+    });
+  const openRaw = async (value: string, props: Partial<RichTextProps> = {}) => {
+    const opened = await open(value, { markdownView: true, formats: ALL, ...props });
+    await userEvent.click(toggle());
+    return opened;
+  };
 
   it("is only there for who asks for it", async () => {
     await open("a");
@@ -513,17 +533,16 @@ describe("the Markdown view", () => {
 
   it("writes the Markdown, which the text then shows", async () => {
     const onBlur = vi.fn();
-    const { said } = await open(TABLE, { markdownView: true, onBlur });
+    const { said } = await open(MIXED, { markdownView: true, onBlur });
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(toggle());
 
-    expect(source()).toHaveValue(TABLE);
-    expect(source()).toHaveFocus();
-    expect(source()).toHaveAccessibleDescription("Shown to everyone.");
+    expect(source()).toBe(MIXED);
+    expect(text()).toHaveAccessibleDescription("Shown to everyone.");
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
     expect(said).not.toHaveBeenCalled();
-    await userEvent.keyboard("{Enter}{Enter}_c_");
-    expect(said).toHaveBeenLastCalledWith(`${TABLE}\n\n_c_`);
+    await type("\n\n_c_");
+    expect(said).toHaveBeenLastCalledWith(`${MIXED}\n\n_c_`);
 
     said.mockClear();
     await userEvent.click(toggle());
@@ -533,37 +552,167 @@ describe("the Markdown view", () => {
     expect(onBlur).not.toHaveBeenCalled();
   });
 
-  it("hears the app's keys, and takes what it puts in", async () => {
-    const ref = createRef<RichTextHandle>();
-    const onKeyDown = vi.fn();
-    const { said } = await open("a", { markdownView: true, ref, onKeyDown });
-    await userEvent.click(toggle());
+  it("has the toolbar's buttons and keys write marks", async () => {
+    const { said } = await openRaw("one\ntwo");
+    await select(0, 3);
+    await userEvent.click(button("Bold"));
+    expect(said).toHaveBeenLastCalledWith("**one**\ntwo");
+    expect(button("Bold")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(button("Bold"));
+    expect(said).toHaveBeenLastCalledWith("one\ntwo");
 
-    act(() => ref.current?.insert("b"));
-    expect(said).toHaveBeenLastCalledWith("ab");
-    await userEvent.keyboard("{Escape}");
-    expect(onKeyDown.mock.lastCall?.[0].key).toBe("Escape");
-    await userEvent.keyboard("{Alt>}{F10}{/Alt}");
-    expect(toggle()).toHaveFocus();
-    await userEvent.keyboard("{Escape}");
-    expect(source()).toHaveFocus();
+    await select(0, 7);
+    await userEvent.click(button("Bulleted list"));
+    expect(said).toHaveBeenLastCalledWith("- one\n- two");
+    expect(button("Bulleted list")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(button("Checklist"));
+    expect(said).toHaveBeenLastCalledWith("- [ ] one\n- [ ] two");
+
+    await update(() => void $getRoot().selectEnd());
+    await update(() => void editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined));
+    await type("three");
+    expect(said).toHaveBeenLastCalledWith("- [ ] one\n- [ ] two\n- [ ] three");
   });
 
-  it("keeps a picture pasted, and waits for it", async () => {
+  it("links what is selected, and changes where a link goes", async () => {
+    const { said } = await openRaw("see docs");
+    await select(4, 8);
+    await userEvent.click(button("Insert link"));
+    await userEvent.type(screen.getByLabelText("Link address"), "a.test{Enter}");
+    expect(said).toHaveBeenLastCalledWith("see [docs](https://a.test)");
+
+    await select(6);
+    await userEvent.click(button("Insert link"));
+    expect(screen.getByLabelText("Link address")).toHaveValue("https://a.test");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(button("Remove link"));
+    expect(said).toHaveBeenLastCalledWith("see docs");
+  });
+
+  it("stays one block of Markdown when all of it is deleted", async () => {
+    const { said } = await openRaw("a\n\nb");
+    await update(() => void $getRoot().clear());
+    expect(said).toHaveBeenLastCalledWith("");
+    await type("# c");
+    expect(said).toHaveBeenLastCalledWith("# c");
+    expect(editor.read(() => $markdownNode()?.getTextContent())).toBe("# c");
+  });
+
+  it("hears the app's keys, and takes what it puts in", async () => {
+    const ref = createRef<RichTextHandle>();
+    const { said } = await openRaw("a", { ref });
+    act(() => ref.current?.insert("**b**"));
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith("a**b**"));
+    await paste({ "text/html": "<b>c</b>", "text/plain": "# c" });
+    expect(said).toHaveBeenLastCalledWith("a**b**# c");
+  });
+
+  it("shows the Markdown as the app would have it, and says it as it is", async () => {
+    const { said } = await openRaw("hi 4", {
+      markdownView: {
+        bar: <button type="button">Its own</button>,
+        show: (markdown) => markdown.replace("4", "Ada"),
+        read: (shown) => shown.replace("Ada", "4"),
+      },
+    });
+    expect(source()).toBe("hi Ada");
+    expect(button("Its own")).toBeInTheDocument();
+    expect(said).not.toHaveBeenCalled();
+    await type("!");
+    expect(said).toHaveBeenLastCalledWith("hi 4!");
+  });
+
+  it("holds a picture's place until it is there", async () => {
     let keep: (address: string) => void = () => {};
-    const upload = () => new Promise<string>((done) => (keep = done));
-    const { said } = await open("a", {
-      markdownView: true,
+    let lose: (error: Error) => void = () => {};
+    const upload = () =>
+      new Promise<string>((done, failed) => {
+        keep = done;
+        lose = failed;
+      });
+    const { said } = await openRaw("a", {
       pictures: { show: (address) => address, upload },
     });
-    await userEvent.click(toggle());
-    fireEvent.paste(source(), {
-      clipboardData: { files: [new File(["x"], "cup.png", { type: "image/png" })] },
+    await paste({}, [new File(["x"], "cup.png", { type: "image/png" })]);
+
+    expect(source()).toMatch(/^a!\[Uploading cup…\]\(uploading:\d+\)$/);
+    expect(said).not.toHaveBeenCalled();
+    expect(toggle()).toBeDisabled();
+    await type(" b");
+    expect(said).toHaveBeenLastCalledWith("a b");
+    await act(async () => keep("/cup"));
+    expect(said).toHaveBeenLastCalledWith("a![cup](/cup) b");
+    expect(toggle()).toBeEnabled();
+
+    await paste({}, [new File(["x"], "pot.png", { type: "image/png" })]);
+    await act(async () => lose(new Error()));
+    expect(source()).toBe("a![cup](/cup) b");
+  });
+});
+
+describe("a table", () => {
+  const TABLE = "| a | b |\n| --- | ---: |\n| 1 | 2 |";
+  const cell = (words: string) =>
+    update(() => {
+      const found = $getRoot()
+        .getAllTextNodes()
+        .find((node) => node.getTextContent() === words);
+      found?.selectEnd();
     });
 
-    expect(toggle()).toBeDisabled();
-    await act(async () => keep("/cup"));
-    expect(said).toHaveBeenLastCalledWith("a![cup](/cup)");
-    expect(toggle()).toBeEnabled();
+  it("is drawn, and changed in its cells", async () => {
+    const { said } = await open(TABLE, { formats: [...MORE_FORMATS, "bold"] });
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    expect(said).not.toHaveBeenCalled();
+    await cell("1");
+    await update(() => {
+      const selection = $getSelection();
+      if ($isRangeSelection(selection)) selection.insertText("|5");
+    });
+    expect(said).toHaveBeenLastCalledWith(TABLE.replace("1 ", "1\\|5 "));
+  });
+
+  it("gains and loses rows and columns from its button", async () => {
+    const { said } = await open(TABLE, { formats: MORE_FORMATS });
+    await cell("2");
+    await userEvent.click(button("Table actions"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Insert row below" }));
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith(`${TABLE}\n|  |  |`));
+
+    await cell("a");
+    await userEvent.click(button("Table actions"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete column" }));
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith("| b |\n| ---: |\n| 2 |\n|  |"));
+  });
+
+  it("goes in from its button, in the text and in its Markdown", async () => {
+    const { said } = await open("x", { formats: MORE_FORMATS, markdownView: true });
+    const insert = async () => {
+      await userEvent.click(button("Insert Table"));
+      const grid = screen.getByRole("menuitem", { name: "1 × 1 table" });
+      await act(async () => grid.focus());
+      await userEvent.keyboard("{ArrowRight}{ArrowDown}{Enter}");
+    };
+    const made = "|  |  |\n| --- | --- |\n|  |  |";
+    await update(() => void $getRoot().selectEnd());
+    await insert();
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith(`x\n\n${made}`));
+
+    await userEvent.click(button("Edit as Markdown"));
+    await update(() => {
+      const held = $markdownNode();
+      if (held) $selectSource(held, 0);
+    });
+    await insert();
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith(`x\n\n${made}\n\n${made}`));
+  });
+
+  it("is kept of a pasted page, a line in each cell", async () => {
+    const { said } = await open("", { formats: [...MORE_FORMATS, "bold"] });
+    await paste({
+      "text/html":
+        '<table><tr><td>a</td><td align="center"><p>b</p><p>c</p></td></tr><tr><td colspan="2"><b>1|2</b></td></tr></table>',
+    });
+    expect(said).toHaveBeenLastCalledWith("| a | b c |\n| --- | :---: |\n| **1\\|2** |  |");
   });
 });

@@ -5,13 +5,21 @@
 
 import { $isCodeNode } from "@lexical/code";
 import { buildEditorFromExtensions } from "@lexical/extension";
-import { $getRoot, type LexicalEditor, type SerializedEditorState } from "lexical";
+import { INSERT_UNORDERED_LIST_COMMAND } from "@lexical/list";
+import {
+  $getRoot,
+  FORMAT_TEXT_COMMAND,
+  INSERT_PARAGRAPH_COMMAND,
+  type LexicalEditor,
+  type SerializedEditorState,
+} from "lexical";
 import { describe, expect, it } from "vitest";
 
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import { documentExtension } from "@/ui/editor/document-extension";
 import { markdownTransformers } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { toggleMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
+import { $selectSource } from "@/ui/markdown/source";
 
 const transformers = markdownTransformers([]);
 
@@ -177,5 +185,49 @@ describe("a body's Markdown source", () => {
     expect(bodyOf(editor)).toHaveLength(1);
     toggle(editor);
     expect(bodyOf(editor)).toEqual(before);
+  });
+});
+
+describe("writing in a body's Markdown source", () => {
+  const sourceOf = (editor: LexicalEditor) => editor.read(() => $getRoot().getTextContent());
+  const select = (editor: LexicalEditor, start: number, end = start) =>
+    editor.update(
+      () => {
+        const source = $getRoot().getFirstChild();
+        if ($isCodeNode(source)) $selectSource(source, start, end);
+      },
+      { discrete: true }
+    );
+
+  it("has the formatting keys write marks, and Enter go on with a list", () => {
+    const editor = open([paragraph(text("one"))]);
+    toggle(editor);
+    select(editor, 0, 3);
+    editor.update(() => void editor.dispatchCommand(FORMAT_TEXT_COMMAND, "bold"), {
+      discrete: true,
+    });
+    expect(sourceOf(editor)).toBe("**one**");
+
+    editor.update(() => void editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined), {
+      discrete: true,
+    });
+    select(editor, sourceOf(editor).length);
+    editor.update(() => void editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined), {
+      discrete: true,
+    });
+    expect(sourceOf(editor)).toBe("- **one**\n- ");
+
+    toggle(editor);
+    expect(bodyOf(editor)).toMatchObject([{ type: "list" }]);
+  });
+
+  it("leaves a code block of a page alone", () => {
+    const code = element("code", [text("one")], { language: "js" });
+    const editor = open([code, LAST]);
+    select(editor, 0, 3);
+    editor.update(() => void editor.dispatchCommand(FORMAT_TEXT_COMMAND, "bold"), {
+      discrete: true,
+    });
+    expect(editor.read(() => $getRoot().getFirstChild()?.getTextContent())).toBe("one");
   });
 });

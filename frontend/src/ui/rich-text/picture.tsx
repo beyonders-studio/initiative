@@ -41,7 +41,9 @@ import { usePhotoCapture } from "@/ui/image-picker";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { cn } from "@/ui/lib/utils";
+import { $replaceInSource } from "@/ui/markdown/source";
 import type { RichTextChoice, RichTextPictures, RichTextTool } from "@/ui/rich-text/rich-text";
+import { $markdownNode } from "@/ui/rich-text/source";
 
 export const PicturesContext = createContext<RichTextPictures | undefined>(undefined);
 
@@ -56,6 +58,21 @@ const UPLOADING = "uploading:";
 const kept = new Map<string, string>();
 const addressOf = (src: string) => kept.get(src) ?? src;
 let uploads = 0;
+
+/** The words of each picture on its way, and how the Markdown view shows its
+ *  place until it is there. */
+const coming = new Map<string, string>();
+const PLACE = /!\[(?:\\.|[^\]\\])*\]\((uploading:\d+)\)/g;
+
+/** What the Markdown view's text says of its pictures: nothing of one on its
+ *  way, and where one is that has been kept. */
+export const withPictures = (shown: string) =>
+  shown.replace(PLACE, (written, uploading: string) => {
+    const alt = coming.get(uploading);
+    if (alt === undefined) return written;
+    const address = kept.get(uploading);
+    return address ? pictureMarkdown(address, alt) : "";
+  });
 
 class PictureNode extends DecoratorNode<ReactNode> {
   $config() {
@@ -107,6 +124,13 @@ const PICTURE =
   /!\[((?:\\.|[^\]\\])*)\]\([ \t]*(<[^<>\n]*>|(?:\\.|[^\s()\\]|\([^\s()]*\))+)(?:\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))?[ \t]*\)/;
 const unescaped = (written: string) => written.replace(/\\([!-/:-@[-`{-~])/g, "$1");
 
+const pictureMarkdown = (src: string, alt: string, title = "") => {
+  const words = alt.replace(/[\\[\]*_`~<&]/g, "\\$&");
+  const about = title && ` "${title.replace(/[\\"]/g, "\\$&")}"`;
+  const address = /[\s()\\<>]/.test(src) ? `<${src.replace(/[\\<>]/g, "\\$&")}>` : src;
+  return `![${words}](${address}${about})`;
+};
+
 /** How a picture is written. One whose address isn't safe stays as it is. */
 export const pictureTransformer = (safe: (url: string) => boolean): TextMatchTransformer => ({
   type: "text-match",
@@ -126,28 +150,33 @@ export const pictureTransformer = (safe: (url: string) => boolean): TextMatchTra
     const src = addressOf($getState(node, srcState));
     // Not until there is a picture.
     if (src.startsWith(UPLOADING)) return "";
-    const alt = $getState(node, altState).replace(/[\\[\]*_`~<&]/g, "\\$&");
-    const title = $getState(node, titleState).replace(/[\\"]/g, "\\$&");
-    const address = /[\s()\\<>]/.test(src) ? `<${src.replace(/[\\<>]/g, "\\$&")}>` : src;
-    return `![${alt}](${address}${title && ` "${title}"`})`;
+    return pictureMarkdown(src, $getState(node, altState), $getState(node, titleState));
   },
 });
 
 /** Put pictures in where the caret is, each on a line of its own, and keep
- *  them: the picture is there at once, and goes again if it can't be kept. */
+ *  them: the picture is there at once, and goes again if it can't be kept. In
+ *  the Markdown view, `waiting` says so in its place. */
 const addPictures = (
   editor: LexicalEditor,
   files: readonly File[],
   { upload }: RichTextPictures,
+  waiting: (name: string) => string,
   failed: (error: unknown) => void
 ) => {
   if (!upload || !editor.isEditable()) return;
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     const uploading = `${UPLOADING}${++uploads}`;
     const alt = file.name.replace(/\.[^.]+$/, "");
+    const place = `![${waiting(alt).replace(/[\\[\]]/g, "\\$&")}](${uploading})`;
+    coming.set(uploading, alt);
     let key: NodeKey;
     editor.update(() => {
       if (!$getSelection()) $getRoot().selectEnd();
+      if ($markdownNode()) {
+        $getSelection()?.insertRawText(index ? `\n${place}` : place);
+        return;
+      }
       const picture = $createPicture(uploading, alt);
       key = picture.getKey();
       const selection = $getSelection();
@@ -160,6 +189,12 @@ const addPictures = (
     const settle = (change: (node: PictureNode) => void) =>
       editor.update(
         () => {
+          const source = $markdownNode();
+          if (source) {
+            const at = source.getTextContent().indexOf(place);
+            if (at >= 0) $replaceInSource(source, at, at + place.length, withPictures(place));
+            return;
+          }
           const node = $getNodeByKey(key);
           if (node instanceof PictureNode) change(node);
         },
@@ -185,8 +220,12 @@ const useAddPictures = () => {
   const pictures = useContext(PicturesContext);
   return (files: readonly File[]) => {
     if (!pictures) return;
-    addPictures(editor, files, pictures, (error) =>
-      host.toast.error(pictures.failed?.(error) ?? t("pictureNotAdded"))
+    addPictures(
+      editor,
+      files,
+      pictures,
+      (name) => t("richText.uploadingPicture", { name }),
+      (error) => host.toast.error(pictures.failed?.(error) ?? t("pictureNotAdded"))
     );
   };
 };

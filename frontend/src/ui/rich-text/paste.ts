@@ -13,7 +13,9 @@ import {
   type ElementNode,
 } from "lexical";
 
+import type { ColumnAlign } from "@/ui/markdown/table";
 import { $append, $appendBlocks, type Reading } from "@/ui/rich-text/markdown";
+import { $createTable } from "@/ui/rich-text/table";
 
 const MARKS = ["bold", "italic", "strikethrough", "code"] as const;
 type Mark = (typeof MARKS)[number];
@@ -40,7 +42,8 @@ export type Block =
   | { kind: "paragraph" | HeadingTagType; runs: Run[] }
   | ListBlock
   | { kind: "quote"; blocks: Block[] }
-  | { kind: "code"; text: string };
+  | { kind: "code"; text: string }
+  | { kind: "table"; rows: Run[][][]; aligns: ColumnAlign[] };
 
 const UNREAD = new Set(["HEAD", "SCRIPT", "STYLE", "TEMPLATE", "TITLE"]);
 const BLOCKS =
@@ -149,6 +152,11 @@ export const $nodesOf = (blocks: readonly Block[]): ElementNode[] =>
         $append(code, block.text);
         return code;
       }
+      case "table":
+        return $createTable(
+          block.rows.map((row) => row.map((runs) => $withRuns($createParagraphNode(), runs))),
+          block.aligns
+        );
       case "paragraph":
         return $withRuns($createParagraphNode(), block.runs);
       default:
@@ -159,6 +167,7 @@ export const $nodesOf = (blocks: readonly Block[]): ElementNode[] =>
 const runsOf = (block: Block): Run[][] => {
   if (block.kind === "code") return [[{ text: block.text, marks: [] }]];
   if (block.kind === "quote") return block.blocks.flatMap(runsOf);
+  if (block.kind === "table") return block.rows.flat();
   if (!("items" in block)) return [block.runs];
   return block.items.flatMap((item) => [item.runs, ...item.lists.flatMap(runsOf)]);
 };
@@ -195,8 +204,8 @@ const tickOf = (item: HTMLElement): boolean | undefined => {
 
 /**
  * The blocks a pasted page's HTML holds, in the formats offered. Everything
- * else is its plain words: a table's rows are lines, and where they aren't
- * offered, a list in a list is more of its items, and code and quotes are text.
+ * else is its plain words: where they aren't offered, a table's rows are lines,
+ * a list in a list is more of its items, and code and quotes are text.
  */
 export const readPasted = (html: string, reading: Reading): Block[] => {
   const { formats } = reading;
@@ -263,6 +272,33 @@ export const readPasted = (html: string, reading: Reading): Block[] => {
       blocks = around;
       if (quoted.length) blocks.push({ kind: "quote", blocks: quoted });
       return;
+    }
+    if (node instanceof HTMLTableElement && formats.has("table") && !outer) {
+      const cells = [...node.rows].map((row) => [...row.cells]);
+      // One cell is a page's layout, not a table.
+      if (cells.flat().length > 1) {
+        const around = blocks;
+        const rows = cells.map((row) =>
+          row.flatMap((cell) => {
+            blocks = [];
+            const look = lookOf(cell, within, reading);
+            for (const child of cell.childNodes) read(child, look);
+            finish();
+            const [line] = inOneLine(blocks);
+            const words = line && "runs" in line ? line.runs : [];
+            // One across several columns leaves the rest of them empty.
+            return [words, ...Array.from({ length: cell.colSpan - 1 }, () => [])];
+          })
+        );
+        const aligns = cells[0].flatMap((cell): ColumnAlign[] => {
+          const align = cell.style.textAlign || cell.getAttribute("align");
+          const side = align === "center" || align === "right" ? align : undefined;
+          return Array.from({ length: cell.colSpan }, () => side);
+        });
+        blocks = around;
+        blocks.push({ kind: "table", rows, aligns });
+        return;
+      }
     }
     const nested = formats.has("nestedList") && Boolean(outer?.block.items.length);
     if ((tagName === "UL" || tagName === "OL") && formats.has("list") && (!outer || nested)) {
