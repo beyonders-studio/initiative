@@ -783,7 +783,8 @@ def _render_tables(
     """A sheet's tables as Excel's own, each in a table style of the workbook,
     once its cells are written. One Excel takes no table for is left as cells:
     the look its style gives each is returned, for those in the range in
-    ``used``."""
+    ``used`` where there are too many; for the others, the text color a cell's
+    own fill needs."""
     drawn: dict[tuple[int, int], dict[str, Any]] = {}
     room = _MAX_DRAWN_CELLS
     lines = _layer(content, "rows")
@@ -796,6 +797,16 @@ def _render_tables(
             continue
         top, left = at
         spec = TABLE_STYLES_BY_NAME.get(str(entry.get("style")))
+        shape = TableShape(
+            rows=rows,
+            cols=cols,
+            header_rows=1 if entry.get("headerRow") else 0,
+            total_row=entry.get("totalRow") is True,
+            first_column=entry.get("firstColumn") is True,
+            last_column=entry.get("lastColumn") is True,
+            row_stripes=entry.get("rowStripes") is True,
+            column_stripes=entry.get("columnStripes") is True,
+        )
         columns = _table_columns(content, results, merges, entry, at)
         if columns is not None:
             corner = f"{get_column_letter(left + cols)}{top + rows}"
@@ -815,22 +826,36 @@ def _render_tables(
                 showColumnStripes=entry.get("columnStripes") is True,
             )
             sheet.add_table(table)
+            # The style's white text is for the style's dark fill, which only
+            # its header, total, first and last column have.
+            edges = {
+                *((row, col) for row in (0, rows - 1) for col in range(cols)),
+                *((row, col) for row in range(rows) for col in (0, cols - 1)),
+            }
+            for row, col in edges if spec else ():
+                here = (top + row, left + col)
+                own = _effective_style(
+                    _layer(content, "columns"),
+                    lines,
+                    _layer(content, "cellStyles"),
+                    *here,
+                )
+                if (
+                    own.get("fill")
+                    and not own.get("color")
+                    and not _ink(own, theme)
+                    and _ink(table_cell_look(spec, shape, row, col), theme)
+                ):
+                    drawn[here] = {"color": "#000000"}
             continue
-        height = min(rows, used[0] - top + 1)
-        width = min(cols, used[1] - left + 1)
+        # Its blank cells too, where there is room for them all.
+        height, width = rows, cols
+        if height * width > room:
+            height = min(rows, used[0] - top + 1)
+            width = min(cols, used[1] - left + 1)
         room -= max(height, 0) * max(width, 0)
         if spec is None or room < 0:
             continue
-        shape = TableShape(
-            rows=rows,
-            cols=cols,
-            header_rows=1 if entry.get("headerRow") else 0,
-            total_row=entry.get("totalRow") is True,
-            first_column=entry.get("firstColumn") is True,
-            last_column=entry.get("lastColumn") is True,
-            row_stripes=entry.get("rowStripes") is True,
-            column_stripes=entry.get("columnStripes") is True,
-        )
         blocks = {(r, c): (h, w) for r, c, h, w in merges}
         stripe = -shape.header_rows
         for row in range(height):
@@ -906,8 +931,6 @@ def _table_columns(
                 )
             elif isinstance(last, str):
                 column.totalsRowLabel = last.removeprefix("'")
-            elif last is not None:
-                return None
         columns.append(column)
     return columns
 

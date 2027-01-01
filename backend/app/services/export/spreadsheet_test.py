@@ -607,6 +607,30 @@ def test_a_table_is_excels_own_and_comes_back_as_it_was() -> None:
     assert list(read["tables"].values()) == [TABLE]
 
 
+def test_a_table_keeps_a_number_for_its_total_and_its_theme_alone() -> None:
+    """The workbook's theme comes back where only a table is in its colors. A
+    cell filled white in the style's dark header has dark text."""
+    white = {"0:1": {"style": {"fill": "#ffffff"}}}
+    content = _with_table({**LOOT, "2:1": 500}, cellStyles=white)
+
+    sheet = _rendered(content, THEME)
+    assert len(sheet.tables) == 1 and sheet["B3"].value == 500
+    assert sheet["B1"].font.color.rgb == "FF000000"
+
+    data = render_xlsx(_with_table(LOOT), title="B", data={"theme": THEME})
+    _, theme = parse_workbook("b.xlsx", data)
+    assert theme is not None
+
+
+def test_a_table_drawn_as_cells_has_its_blank_rows() -> None:
+    table = {**TABLE, "rows": 6, "totalRow": False}
+    cells = {"0:0": "Item", "0:1": "Item", "1:0": "Dagger"}
+
+    sheet = _rendered(_workbook(_sheet("Loot", cells, tables={"t1": table})), THEME)
+
+    assert sheet["B6"].fill.fill_type == "solid"
+
+
 @pytest.mark.parametrize(
     ("cells", "extra"),
     [

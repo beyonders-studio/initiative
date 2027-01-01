@@ -831,6 +831,29 @@ def test_a_table_style_draws_under_each_cells_own_format():
     assert plain[1]["border"] == plain[0]["border"] | plain[1]["border"]
 
 
+def test_a_cells_own_format_is_over_its_table_style_in_word():
+    """One side of its own leaves the style's others; a white fill in the dark
+    header has dark text; and bold turned off is off."""
+    import docx
+
+    state = _styled()
+    header, body, _ = state["root"]["children"][0]["children"]
+    header["children"][0] |= {"backgroundColor": "#ffffff", "$": {"bold": False}}
+    red = {"style": "thin", "color": "#ff0000"}
+    body["children"][0]["$"] = {"border": {"top": red}}
+    blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+
+    (table,) = blocks
+    (white, _), (lined, _), _ = table["styles"]
+    assert (white["color"], white["bold"]) == ("#000000", False)
+    assert lined["border"]["top"] == red
+    assert lined["border"]["left"] == lined["border"]["bottom"] != red
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    (drawn,) = docx.Document(io.BytesIO(out)).tables
+    run = drawn.cell(0, 0).paragraphs[0].runs[0]
+    assert run.bold is False and str(run.font.color.rgb) == "000000"
+
+
 def test_a_table_style_is_words_own():
     import docx
     from docx.oxml.ns import qn

@@ -1005,7 +1005,8 @@ class _Parser:
         styles: list[list[dict]],
     ) -> list[list[dict]]:
         """Each cell's format over what its table's style draws on it. Cells
-        in the same place in the style share its look."""
+        in the same place in the style share its look. A cell whose own fill
+        needs it has its text color set in ``styles`` too, for Word."""
         out = [list(row) for row in styles]
         placed: set[tuple[int, int]] = set()
         for r, line in enumerate(_grid(spans)):
@@ -1018,13 +1019,16 @@ class _Parser:
                 look = table_cell_look(
                     spec, shape, r, c, row_span=row_span, col_span=col_span
                 )
-                own = styles[row][index]
+                look, own = self.look(look), styles[row][index]
+                if "color" in look and "fill" in own and "color" not in own:
+                    # The style's white text is for the style's dark fill.
+                    own = styles[row][index] = {**own, "color": "#000000"}
                 # Each of the cell's colors with its own name in the theme,
                 # never the style's.
                 look = {
                     key: value
-                    for key, value in self.look(look).items()
-                    if key.removesuffix("Theme") not in own
+                    for key, value in look.items()
+                    if key == "border" or key.removesuffix("Theme") not in own
                 }
                 out[row][index] = _readable(over_table(look, own))
         return out
@@ -2451,7 +2455,8 @@ def render_docx(
                 paragraph.add_run().add_break(WD_BREAK.LINE)
                 continue
             r = paragraph.add_run(text)
-            r.bold = bool(run.get("bold")) or None
+            # Off is said too: a table's style may have it on.
+            r.bold = run.get("bold")
             r.italic = bool(run.get("italic")) or None
             r.font.strike = bool(run.get("strike")) or None
             r.underline = bool(run.get("underline")) or None

@@ -682,6 +682,8 @@ def _table_style(name: str | None, theme: _Theme) -> str | None:
     Another is left to the server, which drops a name it does not have."""
     own = _EXCEL_TABLE_STYLE.fullmatch(name or "")
     if own is None:
+        if (name or "").rpartition("-")[2] in _TABLE_COLORS[1:]:
+            theme.used = theme.used or "body" in theme.fonts
         return name
     number = int(own["number"]) - 1
     family, color = divmod(number, 7)
