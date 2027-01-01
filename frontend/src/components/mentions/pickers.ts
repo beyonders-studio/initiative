@@ -1,8 +1,8 @@
 import { $getSelection, $isRangeSelection, $isTextNode, type LexicalEditor } from "lexical";
-import { AtSign, Brackets, Hash } from "lucide-react";
+import { AtSign, Hash } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ENTITY_TRIGGER, LINK_TRIGGER_OPEN, USER_TRIGGER } from "@/lib/mentions";
+import { ENTITY_TRIGGER, USER_TRIGGER } from "@/lib/mentions";
 
 /** The editors whose picker was asked for from a button, until what it was
  *  asked with is gone. */
@@ -35,6 +35,5 @@ export const useMentionPickers = () => {
   return [
     { id: "mention-user", trigger: USER_TRIGGER, label: t("insertUserMention"), Icon: AtSign },
     { id: "mention-entity", trigger: ENTITY_TRIGGER, label: t("insertEntityMention"), Icon: Hash },
-    { id: "mention-tool", trigger: LINK_TRIGGER_OPEN, label: t("insertToolLink"), Icon: Brackets },
   ];
 };

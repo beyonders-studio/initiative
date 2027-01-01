@@ -149,9 +149,8 @@ describe("the Insert tab on a phone", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Insert" }));
     await userEvent.click(screen.getByRole("button", { name: "Add from Initiative" }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Mention a member",
-      "Link anything in this initiative",
-      "Link or make a tool",
+      "Mention someone",
+      "Link an item",
       "Status",
       "Smart chip",
       "Embed",

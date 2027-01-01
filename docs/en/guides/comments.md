@@ -30,8 +30,8 @@ Markdown works as you type too: `**` around a word makes it bold, and `- ` start
 
 ## Mention someone or link to something in a comment
 
-- Type `@` and a name to mention a person, or pick **Mention a member** from the Initiative logo in the bar, which has the next two as well. They get a notification.
-- Type `#` and a name to link anything in the initiative, or select **Link anything in this initiative**.
+- Type `@` and a name to mention a person, or pick **Mention someone** from the Initiative logo in the bar. They get a notification.
+- Type `#` and a name to link anything in the initiative, or pick **Link an item** from the same menu.
 - Type `[[` to link to a tool, or make a new one from the name you typed.
 
 [Mentions & links](mentions-and-links.md) has the details.
