@@ -760,19 +760,24 @@ export const RibbonSubmenu = ({
   icon,
   label,
   value,
+  controls = false,
   children,
 }: {
   icon: ReactNode;
   label: string;
   value?: string;
+  /** It holds fields and buttons, rather than a menu's entries. */
+  controls?: boolean;
   children: ReactNode;
 }) => (
   <DropdownMenuSub>
     <DropdownMenuSubTrigger
+      aria-haspopup={controls ? "dialog" : "menu"}
       onPointerLeave={(event) => {
         // Where there is little room the submenu opens over its entry, and this
         // menu would take focus back from it, and close it.
-        const menu = (at: EventTarget | null) => at instanceof Element && at.closest("[role=menu]");
+        const menu = (at: EventTarget | null) =>
+          at instanceof Element && at.closest("[data-radix-menu-content]");
         const into = menu(event.relatedTarget);
         if (into && into !== menu(event.currentTarget)) event.preventDefault();
       }}
@@ -781,7 +786,9 @@ export const RibbonSubmenu = ({
       {label}
       {value ? <span className="ml-auto pl-4 text-muted-foreground text-xs">{value}</span> : null}
     </DropdownMenuSubTrigger>
-    <DropdownMenuSubContent className="min-w-48">{children}</DropdownMenuSubContent>
+    <DropdownMenuSubContent className="min-w-48" role={controls ? "dialog" : "menu"}>
+      {children}
+    </DropdownMenuSubContent>
   </DropdownMenuSub>
 );
 
