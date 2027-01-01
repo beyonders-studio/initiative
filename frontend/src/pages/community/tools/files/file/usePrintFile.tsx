@@ -18,11 +18,13 @@ import { DropdownMenuItem } from "@/ui/dropdown-menu";
  * and a whiteboard the picture it does, so each is for whoever may export it.
  * An uploaded file's is in its viewer, which knows the version it shows.
  * `save` stores what the page holds: the server makes the PDF from its own copy,
- * which the page's saves reach a while after the edit.
+ * which the page's saves reach a while after the edit. `covered` is while an
+ * older version is drawn in its place, which Ctrl+P must not take for this one.
  */
 export function usePrintFile(
   file: ExportableItem | undefined,
-  save: () => Promise<void>
+  save: () => Promise<void>,
+  covered = false
 ): {
   item: ReactNode;
   button: ReactNode;
@@ -84,7 +86,7 @@ export function usePrintFile(
   const print = () => {
     if (!busy) void (isDocument ? printDocument() : printWhiteboard());
   };
-  usePrintShortcut(printable ? print : null);
+  usePrintShortcut(printable && !covered ? print : null);
   if (!printable) return { item: null, button: null };
 
   return {
