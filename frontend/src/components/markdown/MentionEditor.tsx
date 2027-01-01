@@ -46,7 +46,12 @@ export default function MentionEditor({
     focus: () => text.current?.focus(),
     insert: (markdown) => text.current?.insert(markdown),
   }));
-  useEffect(() => onUploading?.(uploads > 0), [uploads, onUploading]);
+  useEffect(() => {
+    if (!uploads) return;
+    onUploading?.(true);
+    // Closed on the way, it has nothing left to wait for.
+    return () => onUploading?.(false);
+  }, [uploads, onUploading]);
 
   return (
     <CommentReferences contents={contents}>

@@ -6,8 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderPage } from "@/__tests__/helpers/render";
 import { pressRich, typeRich } from "@/__tests__/helpers/richText";
 import type { FieldSaveKind } from "@/hooks/useFieldSave";
+import { uploadPastedImage } from "@/lib/attachmentUtils";
 
 import { DescriptionField } from "./DescriptionField";
+
+vi.mock("@/lib/attachmentUtils", async (original) => ({
+  ...(await original<typeof import("@/lib/attachmentUtils")>()),
+  uploadPastedImage: vi.fn(),
+}));
 
 interface Thing {
   description: string | null;
@@ -117,6 +123,25 @@ describe("a description", () => {
     expect(patch.mock.calls[0][2]).toEqual({ description: "one two", description_base: "one" });
     await editButton();
     expect(screen.getByText("one two")).toBeInTheDocument();
+  });
+
+  it("can be saved after it is left with a picture on its way", async () => {
+    vi.mocked(uploadPastedImage).mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    draw("one");
+    await user.click(await editButton());
+    await typeRich(await box(), " two");
+    await user.upload(
+      document.querySelector('input[type="file"]') as HTMLInputElement,
+      new File(["x"], "shot.png", { type: "image/png" })
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+
+    await user.click(await editButton());
+    await typeRich(await box(), " three");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
   it("isn't saved while it is longer than it may be", async () => {

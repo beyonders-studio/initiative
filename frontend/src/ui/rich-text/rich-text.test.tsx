@@ -357,6 +357,20 @@ describe("the formats an app asks for", () => {
     expect(said).toHaveBeenLastCalledWith("- [x] a\n- [x] b");
   });
 
+  it.each([
+    ["- [ ] a\n- b", "- [x] a\n- b"],
+    ["1. [ ] a\n2. b", "1. [x] a\n2. b"],
+  ])("have a box on one item of a list: %j", async (markdown, ticked) => {
+    const { said } = await open(markdown, { formats });
+    const box = screen.getByRole("checkbox");
+    expect(box).toHaveAttribute("aria-checked", "false");
+    expect(box).toHaveClass("before:border");
+    act(() => box.focus());
+    await userEvent.keyboard(" ");
+    expect(box).toHaveAttribute("aria-checked", "true");
+    expect(said).toHaveBeenLastCalledWith(ticked);
+  });
+
   it("are kept of what is pasted", async () => {
     const { said } = await open("", { formats });
     await paste({
