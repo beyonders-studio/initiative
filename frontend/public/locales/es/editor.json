@@ -745,5 +745,12 @@
     "locked": "Está bloqueado. Desbloquéalo para cambiarlo.",
     "unlock": "Desbloquear"
   },
-  "cropPicture": "Recortar"
+  "cropPicture": "Recortar",
+  "richText": {
+    "linkAddress": "Dirección del enlace",
+    "badAddress": "Escribe una dirección web o un correo electrónico.",
+    "addLink": "Añadir enlace",
+    "saveLink": "Guardar enlace",
+    "removeLink": "Quitar enlace"
+  }
 }

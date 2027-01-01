@@ -745,5 +745,12 @@
     "locked": "Dies ist gesperrt. Entsperre es, um es zu ändern.",
     "unlock": "Entsperren"
   },
-  "cropPicture": "Zuschneiden"
+  "cropPicture": "Zuschneiden",
+  "richText": {
+    "linkAddress": "Linkadresse",
+    "badAddress": "Gib eine Webadresse oder eine E-Mail-Adresse ein.",
+    "addLink": "Link hinzufügen",
+    "saveLink": "Link speichern",
+    "removeLink": "Link entfernen"
+  }
 }

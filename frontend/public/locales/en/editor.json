@@ -745,5 +745,12 @@
     "locked": "This is locked. Unlock it to change it.",
     "unlock": "Unlock"
   },
-  "cropPicture": "Crop"
+  "cropPicture": "Crop",
+  "richText": {
+    "linkAddress": "Link address",
+    "badAddress": "Enter a web address or an email address.",
+    "addLink": "Add link",
+    "saveLink": "Save link",
+    "removeLink": "Remove link"
+  }
 }

@@ -1,0 +1,295 @@
+import { $isLinkNode, LinkNode } from "@lexical/link";
+import { $createListItemNode, $createListNode, ListItemNode, ListNode } from "@lexical/list";
+import { HeadingNode } from "@lexical/rich-text";
+import {
+  $createLineBreakNode,
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $isElementNode,
+  $isLineBreakNode,
+  $isTextNode,
+  createEditor,
+  type ElementNode,
+  type LexicalNode,
+} from "lexical";
+import { describe, expect, it } from "vitest";
+
+import { type Reading, RICH_TEXT_FORMATS, RichTextDocument, type RichTextFormat } from "./markdown";
+
+const reading = (formats: readonly RichTextFormat[] = RICH_TEXT_FORMATS): Reading => ({
+  formats: new Set(formats),
+  transformers: [],
+  safe: (url) => !url.startsWith("javascript:"),
+});
+
+/** An editor shown `markdown`. */
+const open = (markdown: string, formats?: readonly RichTextFormat[]) => {
+  const editor = createEditor({
+    nodes: [HeadingNode, LinkNode, ListNode, ListItemNode],
+    onError: (error) => {
+      throw error;
+    },
+  });
+  const document = new RichTextDocument(reading(formats));
+  editor.update(() => document.$show(markdown), { discrete: true });
+  editor.read(() => document.$settle());
+  return { editor, document };
+};
+
+/** Words as HTML would have them, to compare at a glance. */
+const $words = (parent: LexicalNode): string => {
+  if ($isLineBreakNode(parent)) return "\n";
+  if ($isTextNode(parent)) {
+    const look = `${parent.hasFormat("bold") ? "B" : ""}${parent.hasFormat("italic") ? "I" : ""}`;
+    return look ? `<${look}>${parent.getTextContent()}</>` : parent.getTextContent();
+  }
+  const words = $isElementNode(parent) ? parent.getChildren().map($words).join("") : "";
+  if (!$isLinkNode(parent)) return words;
+  const title = parent.getTitle();
+  return `[${words}](${parent.getURL()}${title ? ` ${title}` : ""})`;
+};
+const read = (markdown: string, formats?: readonly RichTextFormat[]) =>
+  open(markdown, formats).editor.read(() =>
+    $getRoot()
+      .getChildren<ElementNode>()
+      .filter((node) => !node.isEmpty())
+      .map((node) => {
+        if (node instanceof ListNode)
+          return [node.getListType(), ...node.getChildren().map($words)];
+        return node instanceof HeadingNode ? [node.getTag(), $words(node)] : $words(node);
+      })
+  );
+
+describe("Markdown as it is read", () => {
+  it.each([
+    ["**Water**: hot\n_Time_: 3 min", ["<B>Water</>: hot\n<I>Time</>: 3 min"]],
+    ["**Note:**&#115;tir", ["<B>Note:</>stir"]],
+    ["**a _b_** _c_", ["<B>a </><BI>b</> <I>c</>"]],
+    ["***a***", ["<BI>a</>"]],
+    ["snake_case_name 2 * 3 * 4", ["snake_case_name 2 * 3 * 4"]],
+    // An empty line in a paragraph, and a break with nothing after it.
+    ["a\n\\\nb&#10;", ["a\n\nb\n"]],
+    ["a  \nb\\\nc", ["a\nb\nc"]],
+    ["2 \\* 3 \\[x\\] \\_y\\_ \\\\ \\<b> \\&amp; &amp;", ["2 * 3 [x] _y_ \\ <b> &amp; &"]],
+    ["1\\. a\n\\- b\n\\# c", ["1. a\n- b\n# c"]],
+    [
+      '[**There**](<https://a.test/b_(c)> "The \\"one\\"")',
+      ['[<B>There</>](https://a.test/b_(c) The "one")'],
+    ],
+    [
+      "Look\\![here](/p) <https://a.test/x>",
+      ["Look![here](/p) [https://a.test/x](https://a.test/x)"],
+    ],
+    ["**see [a](/b)**", ["<B>see </>[<B>a</>](/b)"]],
+    ["### Steps ##\nGo.\n\nTitle\n===", [["h3", "Steps"], "Go.", ["h1", "Title"]]],
+    [
+      "- one\n- two\n  lines\n\n* b",
+      [
+        ["bullet", "one", "two\nlines"],
+        ["bullet", "b"],
+      ],
+    ],
+    [
+      "1. a\n2. b\n\n1) c",
+      [
+        ["number", "a", "b"],
+        ["number", "c"],
+      ],
+    ],
+  ])("%j", (markdown, blocks) => {
+    expect(read(markdown)).toEqual(blocks);
+  });
+
+  it.each([
+    "| a | b |\n|---|---|\n| **1** | 2 |",
+    "see ![a](/b.png)",
+    "use `**a**`",
+    "```\na\n\n# b\n```",
+    "> a\n> b",
+    "a<br>b",
+    "---",
+    "~~a~~",
+    "- a\n  - b",
+    "- a\n\n  b",
+    "3. a\n4. b",
+    "[](/a)",
+    "[a](javascript:b)",
+  ])("has what it can't hold as it is written: %j", (markdown) => {
+    expect(read(markdown)).toEqual([markdown]);
+  });
+
+  it("has a format that isn't offered as it is written", () => {
+    expect(read("# a\n\n- b\n\n**c** _d_ [e](/f)", ["bold"])).toEqual([
+      "# a",
+      "- b",
+      "<B>c</> _d_ [e](/f)",
+    ]);
+  });
+});
+
+interface Run {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+}
+const $append = <T extends ElementNode>(parent: T, runs: readonly Run[]): T => {
+  for (const { text, bold, italic } of runs) {
+    for (const [at, line] of text.split("\n").entries()) {
+      if (at > 0) parent.append($createLineBreakNode());
+      const node = $createTextNode(line);
+      if (bold) node.toggleFormat("bold");
+      if (italic) node.toggleFormat("italic");
+      if (line) parent.append(node);
+    }
+  }
+  return parent;
+};
+/** The Markdown after `change` in an editor shown `markdown`. */
+const edited = (markdown: string, change: () => void = () => {}) => {
+  const { editor, document } = open(markdown);
+  editor.update(change, { discrete: true });
+  return editor.read(() => document.$read());
+};
+const write = (...runs: Run[]) =>
+  edited("", () => void $getRoot().clear().append($append($createParagraphNode(), runs)));
+
+/** Each character with its look, but for spaces: one at a line's end is left
+ *  off, and the look of any other can't be seen. */
+const letters = (runs: readonly Run[]) => {
+  const each = runs.flatMap(({ text, bold, italic }) =>
+    Array.from(text, (char) => [
+      char,
+      /\s/.test(char) ? "" : `${bold ? "B" : ""}${italic ? "I" : ""}`,
+    ])
+  );
+  const beside = (at: number, step: number) => {
+    let pos = at;
+    while (each[pos]?.[0] === " ") pos += step;
+    return each[pos]?.[0] ?? "\n";
+  };
+  return each.filter(
+    ([char], at) => char !== " " || (beside(at, -1) !== "\n" && beside(at, 1) !== "\n")
+  );
+};
+const lettersOf = (markdown: string) =>
+  open(markdown).editor.read(() => {
+    const blocks = $getRoot().getChildren<ElementNode>();
+    expect(
+      blocks.map((node) => node.getType()),
+      markdown
+    ).toEqual(["paragraph"]);
+    return letters(
+      blocks[0].getChildren().map((node) => ({
+        text: node.getTextContent(),
+        bold: $isTextNode(node) && node.hasFormat("bold"),
+        italic: $isTextNode(node) && node.hasFormat("italic"),
+      }))
+    );
+  });
+
+describe("Markdown as it is written", () => {
+  it("reads back the same wherever marks meet", () => {
+    const looks = [{}, { bold: true }, { italic: true }, { bold: true, italic: true }];
+    const pieces = ["a", " a", "a ", "(a)", ":", " ", "a\n", "*", "&", "amp;", "1. ", "~~", "é"];
+    const wrong: string[] = [];
+    for (const one of looks) {
+      for (const two of looks) {
+        for (const three of looks) {
+          for (const first of pieces) {
+            for (const second of pieces) {
+              const runs = [
+                { text: first, ...one },
+                { text: second, ...two },
+                { text: "b", ...three },
+              ];
+              const markdown = write(...runs);
+              if (JSON.stringify(lettersOf(markdown)) !== JSON.stringify(letters(runs))) {
+                wrong.push(`${JSON.stringify(runs)} as ${JSON.stringify(markdown)}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it.each([
+    "# a",
+    "- a",
+    "1. a\n> b",
+    "---",
+    "a|b\n-|-",
+    "a\n| - |",
+    "a\n===",
+    "<b>&amp;`c`",
+    "\n\n",
+    "!",
+    "[a](/b)",
+    "&#38; \\&amp;",
+    "```\na",
+    "\u00a0a\u00a0",
+    "https://a.test/b_c_d",
+    "<https://a.test>",
+  ])("writes characters that would read as marks as themselves: %j", (text) => {
+    expect(lettersOf(write({ text })), write({ text })).toEqual(letters([{ text }]));
+  });
+
+  it("keeps a `!` and a link after it apart", () => {
+    expect(edited("Look\\![here](/p?a&amp;b) x", addToLast)).toBe("Look\\![here](/p?a&b)changed");
+  });
+
+  it("keeps a heading's line breaks, and a backslash before one", () => {
+    const more = () =>
+      void $append($getRoot().getFirstChildOrThrow<ElementNode>(), [{ text: "\\\n\nb" }]);
+    const markdown = edited("# a", more);
+    expect(markdown).toBe("# a\\\\&#10;&#10;b");
+    expect(read(markdown)).toEqual([["h1", "a\\\n\nb"]]);
+  });
+
+  it("keeps two lists in a row apart", () => {
+    const lists = (...kinds: ("bullet" | "number")[]) =>
+      edited("", () => {
+        const root = $getRoot().clear();
+        for (const kind of kinds) {
+          const item = $append($createListItemNode(), [{ text: "a" }]);
+          root.append($createListNode(kind).append(item), $createParagraphNode());
+        }
+      });
+    expect(lists("bullet", "bullet", "bullet")).toBe("- a\n\n* a\n\n- a");
+    expect(lists("number", "number")).toBe("1. a\n\n1) a");
+  });
+});
+
+const addToLast = () => {
+  const text = $getRoot().getLastDescendant();
+  if ($isTextNode(text)) text.setTextContent("changed");
+};
+
+describe("Markdown through the editor", () => {
+  const all = [
+    "__Water__: hot\n*Time*: 3 min  ",
+    "Title\n---",
+    "| a |\n|---|\n| b |",
+    "* one\n* two\n\n- a\n- b",
+    "```\ncode\n\n\nmore\n```",
+    "**Note:**&#115;tir [x](/a)[y](/a)",
+  ].join("\n\n");
+
+  it("is to the letter what it was while nothing changed", () => {
+    for (const markdown of [all, "", "\n", ` ${all}\n\n`, "1. a\n\n1) b"]) {
+      expect(edited(markdown)).toBe(markdown);
+    }
+  });
+
+  it("changes only the block that changed", () => {
+    expect(edited(`${all}\n\nend`, addToLast)).toBe(`${all}\n\nchanged`);
+    expect(edited("> a\n\n`b`", addToLast)).toBe("> a\n\nchanged");
+    expect(edited("* a\n\n`b`", addToLast)).toBe("* a\n\nchanged");
+    // Code left open would take in what comes after it.
+    const more = () => void $getRoot().append($append($createParagraphNode(), [{ text: "b" }]));
+    expect(edited("| a |\n|---|", more)).toBe("| a |\n|---|\n\nb");
+    expect(edited("```\na", more)).toBe("\\`\\`\\`\na\n\nb");
+  });
+});
