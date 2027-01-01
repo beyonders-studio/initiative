@@ -82,6 +82,11 @@ const paste = (data: Record<string, string>, files: File[] = []) =>
     editor.dispatchCommand(PASTE_COMMAND, event as ClipboardEvent);
   });
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const textStyle = () => screen.getByRole("combobox", { name: /^Text style/ });
+const pickStyle = async (name: string) => {
+  await userEvent.click(textStyle());
+  await userEvent.click(await screen.findByRole("option", { name }));
+};
 
 describe("RichText", () => {
   it("is a field's control, and shows the text without its marks", async () => {
@@ -115,8 +120,7 @@ describe("RichText", () => {
     await userEvent.click(button("Bulleted list"));
     expect(said).toHaveBeenLastCalledWith("- **one**");
     await userEvent.click(button("Bulleted list"));
-    await userEvent.click(button(/^Text style/));
-    await userEvent.click(screen.getByRole("menuitemradio", { name: "Heading 2" }));
+    await pickStyle("Heading 2");
     expect(said).toHaveBeenLastCalledWith("## **one**");
   });
 
@@ -151,10 +155,10 @@ describe("RichText", () => {
     const left = vi.fn();
     await open("one", { onBlur: left });
     await userEvent.click(button("Bold"));
-    await userEvent.click(button(/^Text style/));
+    await userEvent.click(textStyle());
     await userEvent.keyboard("{Escape}");
     button("Bold").focus();
-    button(/^Text style/).focus();
+    textStyle().focus();
     expect(left).not.toHaveBeenCalled();
     act(() => button("Elsewhere").focus());
     expect(left).toHaveBeenCalledTimes(1);
@@ -206,7 +210,8 @@ describe("RichText", () => {
       singleLine: true,
     });
     expect(text).toHaveAttribute("aria-multiline", "false");
-    expect(screen.queryByRole("button", { name: /list|Text style/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /list/ })).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
 
     await update(() => void $getRoot().selectEnd());
     await act(async () => editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined));
@@ -315,16 +320,22 @@ describe("the formats an app asks for", () => {
   it("have buttons and keys", async () => {
     const { said } = await open("a", { formats });
     await update(() => void $getRoot().getFirstDescendant()?.selectStart());
-    await userEvent.click(button("Quote"));
-    expect(said).toHaveBeenLastCalledWith("> a");
-    expect(button("Quote")).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(button("Quote"));
-    expect(said).toHaveBeenLastCalledWith("a");
-    await userEvent.click(button("Code block"));
-    expect(said).toHaveBeenLastCalledWith("```\na\n```");
-    expect(button("Code block")).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(button("Code block"));
-    expect(said).toHaveBeenLastCalledWith("a");
+    for (const [style, markdown] of [
+      ["Quote", "> a"],
+      ["Heading 2", "> ## a"],
+      ["Quote", "> a"],
+      ["Normal text", "a"],
+      ["Code block", "```\na\n```"],
+      ["Heading 1", "# a"],
+      ["Quote", "> a"],
+      ["Code block", "> ```\n> a\n> ```"],
+      ["Quote", "> a"],
+      ["Normal text", "a"],
+    ]) {
+      await pickStyle(style);
+      expect(said).toHaveBeenLastCalledWith(markdown);
+      expect(textStyle()).toHaveAccessibleName(`Text style: ${style}`);
+    }
     await press("Digit9", { shiftKey: true });
     expect(said).toHaveBeenLastCalledWith("- [ ] a");
     expect(button("Checklist")).toHaveAttribute("aria-pressed", "true");
@@ -572,6 +583,22 @@ describe("the Markdown view", () => {
     await update(() => void editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined));
     await type("three");
     expect(said).toHaveBeenLastCalledWith("- [ ] one\n- [ ] two\n- [ ] three");
+  });
+
+  it("has the text styles write marks", async () => {
+    const { said } = await openRaw("one");
+    await select(1);
+    for (const [style, markdown] of [
+      ["Heading 2", "## one"],
+      ["Quote", "> one"],
+      ["Code block", "```\none\n```"],
+      ["Quote", "> one"],
+      ["Normal text", "one"],
+    ]) {
+      await pickStyle(style);
+      expect(said).toHaveBeenLastCalledWith(markdown);
+      expect(textStyle()).toHaveAccessibleName(`Text style: ${style}`);
+    }
   });
 
   it("links what is selected, and changes where a link goes", async () => {

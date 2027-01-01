@@ -8,8 +8,11 @@ import {
   $isElementNode,
   $isRangeSelection,
   $isTextNode,
+  $setSelection,
   BLUR_COMMAND,
   COMMAND_PRIORITY_LOW,
+  type EditorState,
+  FOCUS_COMMAND,
   type LexicalNode,
   type NodeKey,
 } from "lexical";
@@ -17,9 +20,9 @@ import {
   type Ref,
   type RefObject,
   Suspense,
+  useCallback,
   useEffect,
   useImperativeHandle,
-  useRef,
   useState,
 } from "react";
 
@@ -28,6 +31,7 @@ import {
   type MentionChoice,
   MentionPopover,
 } from "@/components/mentions/MentionPopover";
+import { askedFor, askForMention } from "@/components/mentions/pickers";
 import { CreateReferencedThingDialog } from "@/components/references/CreateReferencedThingDialog";
 import { type ActiveMention, activeMention } from "@/lib/mentions";
 import { $readSource, $selectSource } from "@/ui/markdown/source";
@@ -195,67 +199,67 @@ export const MentionPicker = ({
   // A name `[[` could not find, and where it was asked for: the made thing
   // goes there, so making it never costs the writer their place.
   const [creating, setCreating] = useState<{ name: string; typed: Typing } | null>(null);
-  const asked = useRef(false);
 
-  useEffect(
-    () =>
-      mergeRegister(
-        editor.registerUpdateListener(({ editorState }) => {
-          const root = editor.getRootElement();
-          const found =
-            editor.isEditable() && root?.contains(document.activeElement)
-              ? editorState.read(() => $typing({ $isSource, embeds, things }))
-              : null;
-          if (!found) asked.current = false;
-          if (!found || (found.typing.raw && !suggests && !asked.current)) {
-            setTyping(null);
-            return;
+  const close = useCallback(() => {
+    askedFor.delete(editor);
+    setTyping(null);
+  }, [editor]);
+
+  useEffect(() => {
+    /** Open or close it, and say whether a mention is being typed. */
+    const look = (editorState: EditorState, focused: boolean) => {
+      const found = editor.isEditable()
+        ? editorState.read(() => $typing({ $isSource, embeds, things }))
+        : null;
+      if (!found || !focused || (found.typing.raw && !suggests && !askedFor.has(editor))) {
+        setTyping(null);
+        return found !== null;
+      }
+      const { node, from, to } = found.word;
+      const range = editorState.read(() => createDOMRange(editor, node, from, node, to));
+      setTyping({
+        ...found.typing,
+        anchor: range && box.current ? beside(range.getBoundingClientRect(), box.current) : null,
+      });
+      return true;
+    };
+    return mergeRegister(
+      editor.registerUpdateListener(({ editorState }) => {
+        const focused = editor.getRootElement()?.contains(document.activeElement) ?? false;
+        // Gone once what it was asked with is.
+        if (!look(editorState, focused)) askedFor.delete(editor);
+      }),
+      // Asked for from a menu, which has the focus until it closes.
+      editor.registerCommand(
+        FOCUS_COMMAND,
+        () => {
+          if (askedFor.has(editor) && look(editor.getEditorState(), true)) {
+            // The page's own caret may have been left anywhere meanwhile.
+            editor.update(() => $setSelection($getSelection()?.clone() ?? null));
           }
-          const { node, from, to } = found.word;
-          const range = editorState.read(() => createDOMRange(editor, node, from, node, to));
-          setTyping({
-            ...found.typing,
-            anchor:
-              range && box.current ? beside(range.getBoundingClientRect(), box.current) : null,
-          });
-        }),
-        editor.registerCommand(
-          BLUR_COMMAND,
-          () => {
-            setTyping(null);
-            return false;
-          },
-          COMMAND_PRIORITY_LOW
-        )
+          return false;
+        },
+        COMMAND_PRIORITY_LOW
       ),
-    [editor, box, suggests, $isSource, embeds, things]
-  );
+      editor.registerCommand(
+        BLUR_COMMAND,
+        () => {
+          setTyping(null);
+          return false;
+        },
+        COMMAND_PRIORITY_LOW
+      )
+    );
+  }, [editor, box, suggests, $isSource, embeds, things]);
 
   useImperativeHandle(
     ref,
     () => ({
       open: typing !== null,
-      close: () => setTyping(null),
-      ask: (trigger) =>
-        editor.focus(
-          () =>
-            editor.update(() => {
-              const selection = $getSelection();
-              if (!$isRangeSelection(selection)) return;
-              const anchor = selection.isBackward() ? selection.focus : selection.anchor;
-              const node = anchor.getNode();
-              const before = $isTextNode(node)
-                ? node.getTextContent().slice(0, anchor.offset) ||
-                  (node.getPreviousSibling()?.getTextContent() ?? "")
-                : "";
-              // It only counts at a word boundary.
-              asked.current = true;
-              selection.insertText(/[^\s([{]$/.test(before) ? ` ${trigger}` : trigger);
-            }),
-          { defaultSelection: "rootEnd" }
-        ),
+      close,
+      ask: (trigger) => askForMention(editor, trigger),
     }),
-    [editor, typing]
+    [editor, typing, close]
   );
 
   /** Put a mention in place of what was typed, and the caret after it. */
@@ -301,7 +305,7 @@ export const MentionPicker = ({
           anchor={typing.anchor}
           field={editor.getRootElement()}
           onSelect={choose}
-          onClose={() => setTyping(null)}
+          onClose={close}
         />
       )}
       {creating && (

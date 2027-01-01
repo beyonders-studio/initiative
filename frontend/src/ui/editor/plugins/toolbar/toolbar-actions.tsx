@@ -172,10 +172,6 @@ export interface EditorAction extends RibbonChoice {
   choices?: EditorAction[];
 }
 
-/** A picker in the row drawn flat, like the buttons beside it. */
-export const TOOLBAR_SELECT =
-  "h-8 w-auto gap-1 border-transparent px-2 shadow-none hover:bg-accent";
-
 /** A shortcut on the modifier this platform uses: ⌘B on a Mac, Ctrl+B elsewhere. */
 export const shortcutOf = (key: string) => `${IS_APPLE ? "⌘" : "Ctrl+"}${key}`;
 

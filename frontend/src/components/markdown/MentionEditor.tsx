@@ -1,5 +1,5 @@
 import { $createTextNode, $getSelection, $insertNodes } from "lexical";
-import { AtSign, FolderOpen, Hash, TextSearch } from "lucide-react";
+import { FolderOpen, TextSearch } from "lucide-react";
 import {
   Suspense,
   useCallback,
@@ -12,12 +12,14 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { CommentReferences } from "@/components/comments/CommentReferences";
+import { LogoOutlineIcon } from "@/components/icons/LogoIcon";
 import {
   type Mention,
   MentionPicker,
   type MentionPickerHandle,
   type MentionPlace,
 } from "@/components/mentions/MentionPicker";
+import { useMentionPickers } from "@/components/mentions/pickers";
 import { ImageChooserDialog } from "@/components/tools/files/ImageChooser";
 import { useMentionedPeople } from "@/hooks/useMentionedPeople";
 import { useStoredOpen } from "@/hooks/useStoredOpen";
@@ -28,12 +30,7 @@ import {
 } from "@/lib/commentReferences";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { imageMarkdown } from "@/lib/markdownEditing";
-import {
-  ENTITY_TRIGGER,
-  entityMentionSyntax,
-  USER_TRIGGER,
-  userMentionSyntax,
-} from "@/lib/mentions";
+import { entityMentionSyntax, userMentionSyntax } from "@/lib/mentions";
 import { FACES, isStoredUpload } from "@/lib/remarkProse";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
 import { getUserDisplayName } from "@/lib/userDisplay";
@@ -68,6 +65,7 @@ export default function MentionEditor({
   const contents = useMemo(() => [value], [value]);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<MentionPickerHandle>(null);
+  const pickers = useMentionPickers();
   // Whether the Markdown view has the picker too, where `@` and `#` may be
   // only that.
   const [suggests, setSuggests] = useStoredOpen("initiative-markdown-view", "mentions", true);
@@ -163,16 +161,15 @@ export default function MentionEditor({
           }}
           tools={[
             {
-              id: "mention-user",
-              label: t("insertUserMention"),
-              icon: AtSign,
-              onSelect: () => picker.current?.ask(USER_TRIGGER),
-            },
-            {
-              id: "mention-entity",
-              label: t("insertEntityMention"),
-              icon: Hash,
-              onSelect: () => picker.current?.ask(ENTITY_TRIGGER),
+              id: "initiative",
+              label: t("insertFromInitiative"),
+              icon: LogoOutlineIcon,
+              choices: pickers.map(({ id, trigger, label, Icon }) => ({
+                id,
+                label,
+                icon: Icon,
+                onSelect: () => picker.current?.ask(trigger),
+              })),
             },
           ]}
           onKeyDown={(event) => {

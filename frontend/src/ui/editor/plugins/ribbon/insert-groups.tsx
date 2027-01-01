@@ -6,7 +6,7 @@ import {
   $isRangeSelection,
   type LexicalCommand,
 } from "lexical";
-import { type JSX, useState } from "react";
+import { type JSX, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Checkbox } from "@/ui/checkbox";
@@ -173,11 +173,55 @@ const HostInserts = ({ actions }: { actions: readonly HostAction[] }) =>
     )
   );
 
+/** All of it in the host's menu, on a phone's one row. */
+const LiveMenu = ({ actions, menu }: { actions: readonly HostAction[]; menu: HostInsertMenu }) => {
+  const { t } = useTranslation("editor");
+  const { activeEditor } = useToolbarContext();
+  const pickers = useHostActions(menu.actions);
+  const inserts = useHostActions(actions);
+  return (
+    <RibbonMenu look="icon" icon={menu.icon} label={menu.label}>
+      {pickers.length > 0 && (
+        <>
+          <RibbonChoices choices={pickers} />
+          <DropdownMenuSeparator />
+        </>
+      )}
+      <RibbonChoices
+        choices={[
+          {
+            id: "status",
+            label: t("status"),
+            icon: <RibbonIcon name="status" />,
+            run: () => activeEditor.dispatchCommand(INSERT_STATUS_COMMAND, undefined),
+          },
+        ]}
+      />
+      {inserts.map((action) =>
+        action.choices ? (
+          <RibbonSubmenu key={action.id} icon={action.icon} label={action.label}>
+            <RibbonChoices choices={action.choices} />
+          </RibbonSubmenu>
+        ) : (
+          <RibbonChoices key={action.id} choices={[action]} />
+        )
+      )}
+    </RibbonMenu>
+  );
+};
+
 /** What stays up to date in the document, two rows of it, so all of it shows
  *  beside the other groups. */
-const LiveInserts = ({ actions }: { actions: readonly HostAction[] }) => {
+const LiveInserts = ({
+  actions,
+  menu,
+}: {
+  actions: readonly HostAction[];
+  menu?: HostInsertMenu;
+}) => {
   const { t } = useTranslation("editor");
   const { compact } = useRibbon();
+  if (compact && menu) return <LiveMenu actions={actions} menu={menu} />;
   const commands = (
     <>
       <Insert look="small" icon="status" label={t("status")} command={INSERT_STATUS_COMMAND} />
@@ -326,9 +370,19 @@ const BlocksMenu = ({
   );
 };
 
+/** The host's own menu, which holds what it puts in where there is no room for
+ *  a button each. */
+export interface HostInsertMenu {
+  label: string;
+  icon: ReactNode;
+  /** What is only in the menu, ahead of the rest. */
+  actions: readonly HostAction[];
+}
+
 /** What the host offers to put in a document. */
 export interface HostInsertActions {
   inserts: readonly HostAction[];
+  insertMenu?: HostInsertMenu;
   /** Where else a picture can come from. */
   pictures: readonly HostPicture[];
   /** What a link can go to, ahead of an address typed. */
@@ -338,7 +392,7 @@ export interface HostInsertActions {
 /** `slim` for suggesting, which carries words: the symbols alone, and a
  *  comment. `comments` where the document takes comments on its words. */
 export function useInsertGroups(
-  { inserts, pictures, links }: HostInsertActions,
+  { inserts, insertMenu, pictures, links }: HostInsertActions,
   setIsLinkEditMode: (value: boolean) => void,
   slim: boolean,
   headerFooter: HeaderFooterCommandsProps,
@@ -366,7 +420,7 @@ export function useInsertGroups(
         <VideoMenu />
       </>
     ),
-    group("live", <LiveInserts actions={inserts} />),
+    group("live", <LiveInserts actions={inserts} menu={insertMenu} />),
     group("headerFooter", <HeaderFooterCommands {...headerFooter} />),
     group(
       "text",

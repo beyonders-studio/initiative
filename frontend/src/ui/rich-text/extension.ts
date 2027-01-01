@@ -216,6 +216,38 @@ export const $toggleCode = () => {
   made.selectEnd();
 };
 
+/** What a block of text is, as the text style picker has it. */
+export type TextStyle = "paragraph" | HeadingTagType | "quote" | "code";
+
+/** The text style the selection starts in, of its `marks`: a heading in a quote
+ *  is a heading. */
+export const textStyleOf = ({ style, quote, codeBlock }: Marks): TextStyle => {
+  if (codeBlock) return "code";
+  if (/^h\d$/.test(style)) return style as HeadingTagType;
+  return quote ? "quote" : "paragraph";
+};
+
+/** Make the blocks selected what `next` says. */
+export const $pickTextStyle = (next: TextStyle) => {
+  const before = $marks();
+  if (!before || textStyleOf(before) === next) return;
+  // Code is only code: out of it first, for anything else.
+  if (before.codeBlock) $toggleCode();
+  const now = $marks();
+  if (!now) return;
+  const isHeading = /^h\d$/.test(now.style);
+  if (next === "code") {
+    // In Markdown the marks are words, which the code would hold.
+    if (isHeading) $setTextStyle("paragraph");
+    if (now.quote && $markdownNode()) $toggleQuote();
+    $toggleCode();
+  } else if (next === "quote") {
+    if (isHeading) $setTextStyle("paragraph");
+    if (!now.quote) $toggleQuote();
+  } else if (next !== "paragraph" || isHeading) $setTextStyle(next);
+  else if (now.quote) $toggleQuote();
+};
+
 /** The link the selection starts in. */
 export const $selectedLink = (): LinkNode | null => {
   const selection = $getSelection();

@@ -1,4 +1,5 @@
 import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { $createParagraphNode, $createTextNode, $getRoot, type LexicalEditor } from "lexical";
 import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -39,8 +40,8 @@ const drawnEditor = () =>
     return (root as Editable).__lexicalEditor;
   });
 
-function Harness({ subject }: { subject?: string }) {
-  return <Editor showToolbar={false} initiativeId={7} subject={subject} supportsEntityMentions />;
+function Harness({ subject, toolbar = false }: { subject?: string; toolbar?: boolean }) {
+  return <Editor showToolbar={toolbar} initiativeId={7} subject={subject} supportsEntityMentions />;
 }
 
 /** Type into the document the way a person would, via the editor's own API —
@@ -137,5 +138,24 @@ describe("a page does not point at itself", () => {
       timeout: 4000,
     });
     expect(asked.every((value) => value === null)).toBe(true);
+  });
+});
+
+describe("the Insert tab on a phone", () => {
+  it("holds the pickers, chips, embeds and widgets in one menu", async () => {
+    server.use(communityHttp.get("/search/suggest", () => HttpResponse.json({ items: [] })));
+    renderPage(() => <Harness toolbar />);
+    editor = await drawnEditor();
+    await userEvent.click(await screen.findByRole("tab", { name: "Insert" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add from Initiative" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Mention a member",
+      "Link anything in this initiative",
+      "Link or make a tool",
+      "Status",
+      "Smart chip",
+      "Embed",
+      "Widget",
+    ]);
   });
 });

@@ -22,7 +22,7 @@ Your comment shows straight away for everyone who can see the thing. People who 
 
 ## Format a comment
 
-A comment looks as it will once it's posted while you write it. The bar above the box has headings, **Bold**, **Italic**, **Strikethrough**, **Inline code**, links, **Bulleted list**, **Numbered list**, **Checklist**, **Quote**, **Code block** and **Insert Table**. On a narrow screen some of these are behind a button at its end.
+A comment looks as it will once it's posted while you write it. The bar above the box has the text styles (**Normal text**, **Heading 1** to **Heading 6**, **Quote** and **Code block**), **Bold**, **Italic**, **Strikethrough**, **Inline code**, links, **Bulleted list**, **Numbered list**, **Checklist** and **Insert Table**. On a narrow screen some of these are behind a button at its end.
 
 Markdown works as you type too: `**` around a word makes it bold, and `- ` starts a list. Paste Markdown and it arrives formatted. To write the Markdown itself, press **Edit as Markdown** at the end of the bar, and again to go back. The bar and its keys work there too, and write the marks for you. So do `@`, `#` and `[[`; **Mention picker** in the bar stops them opening the picker on this device.
 
@@ -30,7 +30,7 @@ Markdown works as you type too: `**` around a word makes it bold, and `- ` start
 
 ## Mention someone or link to something in a comment
 
-- Type `@` and a name to mention a person, or select **Mention a member**. They get a notification.
+- Type `@` and a name to mention a person, or pick **Mention a member** from the Initiative logo in the bar, which has the next two as well. They get a notification.
 - Type `#` and a name to link anything in the initiative, or select **Link anything in this initiative**.
 - Type `[[` to link to a tool, or make a new one from the name you typed.
 

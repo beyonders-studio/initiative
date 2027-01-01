@@ -12,7 +12,6 @@ import {
 } from "lexical";
 import {
   BoldIcon,
-  ChevronDownIcon,
   CodeIcon,
   IndentDecreaseIcon,
   IndentIncreaseIcon,
@@ -21,10 +20,8 @@ import {
   ListIcon,
   ListOrderedIcon,
   ListTodoIcon,
-  SquareCodeIcon,
   StrikethroughIcon,
   TableIcon,
-  TextQuoteIcon,
   UnlinkIcon,
 } from "lucide-react";
 import {
@@ -43,8 +40,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
@@ -58,32 +53,24 @@ import { OverflowToolbar, type OverflowToolbarItem, ToolbarDivider } from "@/ui/
 import {
   $linkUrl,
   $marks,
+  $pickTextStyle,
   $removeLink,
   $setLink,
-  $setTextStyle,
-  $toggleCode,
   $toggleList,
-  $toggleQuote,
   type ListKind,
   type Marks,
+  type TextStyle,
+  textStyleOf,
 } from "@/ui/rich-text/extension";
 import { MORE_FORMATS, type RichTextFormat } from "@/ui/rich-text/markdown";
 import { usePictureTool } from "@/ui/rich-text/picture";
 import type { RichTextTool } from "@/ui/rich-text/rich-text";
 import { $selectedTable } from "@/ui/table-editing";
 import { $tableEdits, TABLE_EDIT_GROUPS, TableSizeGrid } from "@/ui/table-menu";
+import { TextStyleSelect } from "@/ui/text-style-select";
 import { Toggle } from "@/ui/toggle";
 
-const TEXT_STYLES = {
-  paragraph: "blockNormal",
-  h1: "blockH1",
-  h2: "blockH2",
-  h3: "blockH3",
-  h4: "blockH4",
-  h5: "blockH5",
-  h6: "blockH6",
-} as const;
-type TextStyle = keyof typeof TEXT_STYLES;
+const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
 const key = (name: string, shift = false) =>
   IS_APPLE ? `${shift ? "⇧" : ""}⌘${name}` : `Ctrl+${shift ? "Shift+" : ""}${name}`;
@@ -301,7 +288,6 @@ export function RichTextToolbar({
   );
 
   const change = (run: () => void) => editor.update(run);
-  const setTextStyle = (next: string) => change(() => $setTextStyle(next as TextStyle));
   const toggle = (
     label: string,
     shortcut: string | null,
@@ -371,36 +357,27 @@ export function RichTextToolbar({
       on.table
     ),
   });
-  const textStyle = on.style in TEXT_STYLES ? (on.style as TextStyle) : "paragraph";
+  // A table's cell holds a line of words; a table can be quoted.
+  const styles: TextStyle[] = [
+    "paragraph",
+    ...(formats.has("heading") && !on.table ? HEADINGS : []),
+    ...(formats.has("quote") ? (["quote"] as const) : []),
+    ...(formats.has("codeBlock") && !on.table ? (["code"] as const) : []),
+  ];
   const backToText = (event: Event) => {
     event.preventDefault();
     editor.focus();
   };
 
   const textStyles = (
-    <DropdownMenu onOpenChange={onMenu}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={disabled || on.table}
-          aria-label={`${t("textStyle")}: ${t(TEXT_STYLES[textStyle])}`}
-        >
-          {t(TEXT_STYLES[textStyle])}
-          <ChevronDownIcon aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" onCloseAutoFocus={backToText}>
-        <DropdownMenuRadioGroup value={textStyle} onValueChange={setTextStyle}>
-          {Object.entries(TEXT_STYLES).map(([each, label]) => (
-            <DropdownMenuRadioItem key={each} value={each}>
-              {t(label)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <TextStyleSelect
+      value={textStyleOf(on)}
+      styles={styles}
+      disabled={disabled || styles.length === 1}
+      onPick={(next) => change(() => $pickTextStyle(next))}
+      onOpenChange={onMenu}
+      onCloseAutoFocus={backToText}
+    />
   );
   const table = (
     <DropdownMenu onOpenChange={onMenu}>
@@ -452,12 +429,13 @@ export function RichTextToolbar({
         </DropdownMenuContent>
       </DropdownMenu>
     ) : (
-      press(label, <Icon aria-hidden />, onSelect)
+      press(label, <Icon aria-hidden />, () => onSelect?.())
     );
 
+  const hasStyles = (["heading", "quote", "codeBlock"] as const).some((each) => formats.has(each));
   const nests = formats.has("nestedList") && on.style in { bullet: 1, number: 1, check: 1 };
   const items: OverflowToolbarItem[] = [
-    ...(formats.has("heading") ? [{ id: "style", node: textStyles }] : []),
+    ...(hasStyles ? [{ id: "style", node: textStyles }] : []),
     ...mark("bold", t("bold"), key("B"), <BoldIcon aria-hidden />),
     ...mark("italic", t("italic"), key("I"), <ItalicIcon aria-hidden />),
     ...mark("strikethrough", t("strikethrough"), key("X", true), <StrikethroughIcon aria-hidden />),
@@ -508,33 +486,7 @@ export function RichTextToolbar({
           },
         ]
       : []),
-    ...(formats.has("quote")
-      ? [
-          {
-            id: "quote",
-            startsGroup: true,
-            node: toggle(t("blockQuote"), null, <TextQuoteIcon aria-hidden />, on.quote, () =>
-              change($toggleQuote)
-            ),
-          },
-        ]
-      : []),
-    ...(formats.has("codeBlock")
-      ? [
-          {
-            id: "codeBlock",
-            node: toggle(
-              t("blockCode"),
-              null,
-              <SquareCodeIcon aria-hidden />,
-              on.codeBlock,
-              () => change($toggleCode),
-              on.table
-            ),
-          },
-        ]
-      : []),
-    ...(formats.has("table") ? [{ id: "table", node: table }] : []),
+    ...(formats.has("table") ? [{ id: "table", startsGroup: true, node: table }] : []),
     ...[...tools, ...(picture.tool ? [picture.tool] : [])].map((tool, index) => ({
       id: tool.id,
       startsGroup: index === 0,

@@ -26,7 +26,8 @@ export interface RichTextChoice {
 
 /** A button of the app's in the toolbar: one that does a thing, or opens a
  *  menu of `choices`. */
-export interface RichTextTool extends RichTextChoice {
+export interface RichTextTool extends Omit<RichTextChoice, "onSelect"> {
+  onSelect?: () => void;
   choices?: readonly RichTextChoice[];
 }
 

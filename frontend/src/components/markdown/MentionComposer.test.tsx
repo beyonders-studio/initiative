@@ -201,7 +201,8 @@ describe("the mention composer", () => {
     expect(screen.queryByRole("button", { name: "pick-person" })).toBeNull();
 
     // Its own button still asks for it.
-    await user.click(screen.getByRole("button", { name: "Mention a member" }));
+    await user.click(screen.getByRole("button", { name: "Add from Initiative" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Mention a member" }));
     expect(await screen.findByRole("button", { name: "pick-person" })).toBeInTheDocument();
   });
 });

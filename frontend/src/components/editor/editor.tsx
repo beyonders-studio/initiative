@@ -10,7 +10,12 @@ import {
   EditorSubjectContext,
 } from "@/components/editor/context/editor-initiative-context";
 import { DocumentSuggestions } from "@/components/editor/DocumentSuggestions";
-import { insertActions, pictureActions, useLinkActions } from "@/components/editor/host-actions";
+import {
+  insertActions,
+  pictureActions,
+  useInsertMenu,
+  useLinkActions,
+} from "@/components/editor/host-actions";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import {
   AIWritingMenu,
@@ -44,6 +49,7 @@ export interface EditorProps
     | "plugins"
     | "pickerOptions"
     | "insertActions"
+    | "insertMenu"
     | "pictureActions"
     | "linkActions"
     | "aiActions"
@@ -143,6 +149,7 @@ export function Editor({
     : undefined;
   const linkActions = useLinkActions(initiativeId, subject ?? null);
   const writes = supportsEntityMentions && !readOnly;
+  const insertMenu = useInsertMenu(writes && initiativeId !== null);
 
   return (
     // Outside the composer on purpose: embeds render as Lexical decorators,
@@ -224,6 +231,7 @@ export function Editor({
             ...(aiWriting ? [ContinueWritingPickerPlugin(t)] : []),
           ]}
           insertActions={writes ? insertActions(t, initiativeId) : []}
+          insertMenu={insertMenu}
           pictureActions={readOnly ? [] : pictureActions(t, initiativeId)}
           linkActions={writes ? linkActions : []}
           aiActions={aiWriting ? writingActions : []}

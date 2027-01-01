@@ -21,6 +21,8 @@
   "empty": "No comments yet. Be the first to contribute.",
   "formattingSyntax": "Formatting",
   "insertEntityMention": "Link anything in this initiative",
+  "insertFromInitiative": "Add from Initiative",
+  "insertToolLink": "Link or make a tool",
   "insertUserMention": "Mention a member",
   "loadOlder": "Load older comments",
   "loading": "Loading comments...",

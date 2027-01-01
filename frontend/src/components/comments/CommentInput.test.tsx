@@ -57,7 +57,8 @@ describe("the comment field", () => {
     const box = await field();
     await typeRich(box, "");
 
-    await user.click(screen.getByRole("button", { name: "Mention a member" }));
+    await user.click(screen.getByRole("button", { name: "Add from Initiative" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Mention a member" }));
 
     await waitFor(() => expect(value()).toBe("ask @"));
     expect(await screen.findByText("picker")).toBeInTheDocument();
