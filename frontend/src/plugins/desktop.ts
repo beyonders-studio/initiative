@@ -48,6 +48,8 @@ export interface DesktopPlugin {
     url: string;
     returnPath: string;
   }): Promise<{ returned: string | null }>;
+  /** Show a PDF in a window of its own, to look over and print from there. */
+  previewPdf(options: { pdf: ArrayBuffer; title: string }): Promise<void>;
   /** Let the page open its Home widgets in windows of their own (named
    *  `home-widget:…`), and say whether one can be kept on top here. */
   allowPopOuts(): Promise<{ pin: boolean }>;

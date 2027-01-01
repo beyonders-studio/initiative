@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Seven more built-in themes.** Common (close to Word and Excel's own colors), Ledger, Chronicle, Masquerade, Grove, Inkwell and Grimoire.
 
   ![The Design tab's themes, each drawn in its own colors and fonts](docs/images/releases/theme-gallery.webp)
+- **Table styles.** Pick one of 28 looks for a table in a document, wiki page or spreadsheet, with striped rows, a header and a total row in your theme's colors. Stripes follow the rows as you add and sort them, and a cell you colored yourself keeps its color.
+
+  ![A spreadsheet table with a blue header, striped rows and a total, under the Table design tab's options and styles](docs/images/releases/table-styles.webp)
+- **Tables in spreadsheets.** **Home** › **Format as Table**, or **Insert** › **Table**, turns a block of cells into a table. It takes in the next row as you type under it, and sorts on its own, apart from the cells around it.
 - **Themes travel with Office files.** Convert a Word or Excel file and it keeps its theme; export one and its colors follow the theme when you change it in Office.
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
@@ -45,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Export your community's audit log.** Superadmins pick a start, an end and CSV or JSON Lines under **Community Settings** › **Data**, and get an email with a link when the file is ready. **Server operators:** it needs [a second container](https://docs.initiativepm.app/en/running-a-server/audit-log-export/) that reads your log store, and is off until you set `AUDIT_EXPORT_ENABLED`.
 
   ![The Export the audit log section of a community's Data settings, with a start and an end, CSV picked and an Export button](docs/images/releases/audit-export.webp)
-- **Print a file.** **Print** is beside **Download** on PDFs, pictures, text, Markdown, saved emails and web pages, above a whiteboard, and under **File** in a document. It prints the file by itself, without the page around it.
+- **Print a file.** **Print**, or **Ctrl+P** (**Cmd+P** on a Mac), prints an open document, whiteboard, PDF, picture, text file, email or web page without the page around it. The desktop app previews documents and PDFs first, and the phone apps print documents, whiteboards, PDFs and pictures.
 
   ![A picture opened in Files, with Print between Open in new tab and Download above it](docs/images/releases/print-file.webp)
 - **Advanced invites.** **Advanced invite**, beside **Generate invite**, takes you through who an invite is for, the initiatives they join with a role in each, and its limits. Paste in email addresses and each gets its own link, which works only for an account with that address.
@@ -72,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Export as has your latest changes.** On a document, spreadsheet, whiteboard or wiki page, it saves what you just typed first, instead of leaving it out until the next autosave.
+- **Readable text on filled cells.** In documents and spreadsheets, text, headings and links are dark on a pale cell and light on a dark one, in dark mode too. Text you gave a color keeps it.
 - **Tags don't disappear.** Everyone in a community sees its tags, and everyone in an initiative sees that initiative's, even when what a tag is on is private or in the trash. A required tag is asked of every member, where a hidden one was skipped.
 - **An initiative's tags stay in it.** Search no longer shows an initiative's tags to people outside it.
 - **Daily backups on PostgreSQL 19.** The Docker image's daily database backup no longer fails with a version mismatch.

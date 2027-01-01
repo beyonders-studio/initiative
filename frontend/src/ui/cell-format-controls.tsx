@@ -25,6 +25,7 @@ import {
   type CellStyle,
   type CellStyleSpec,
   type CellVAlign,
+  cellInk,
   pickCellStyle,
   styleToCss,
 } from "@/ui/cell-format";
@@ -264,7 +265,12 @@ export const CellStyleGallery = ({
           current === spec.name && "ring-2 ring-primary"
         )}
         // Every style at one size, so the gallery stays a grid.
-        style={{ fontFamily: "var(--theme-body)", ...styleToCss(spec.look), fontSize: undefined }}
+        style={{
+          fontFamily: "var(--theme-body)",
+          color: cellInk(spec.look),
+          ...styleToCss(spec.look),
+          fontSize: undefined,
+        }}
       >
         {name}
       </button>

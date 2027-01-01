@@ -92,7 +92,11 @@ Everything else says it can't be previewed and offers a download.
 
 In a document, select **File** › **Print**. It prints as its PDF does, with the paper and margins from its [**Layout** tab](editor.md#set-up-the-page-for-printing). Above a whiteboard, select **Print**, and the whole drawing fits on one page. Both are for whoever can [export the file](#download-a-copy-in-another-format).
 
-The phone apps can't print. Open the file in your phone's browser instead. To print a spreadsheet, export it as **Excel (XLSX)** and print it from there.
+On any file with **Print**, ++ctrl+p++ (++cmd+p++ on a Mac) does the same thing. If you've clicked inside a text file, email or web page, click outside it first, or your browser prints the whole page instead.
+
+The desktop app opens documents and PDFs in a preview window first. Look through the pages, then select the printer button at the top, or press ++ctrl+p++ (++cmd+p++ on a Mac) again, to pick a printer. The print window starts on your printer's usual paper, so if your document is on another size or on its side, choose that there too.
+
+The phone apps print documents, whiteboards, PDFs and pictures through your phone's own print window. For a text or Markdown file, an email or a web page, open the file in your phone's browser instead. To print a spreadsheet, export it as **Excel (XLSX)** and print it from there.
 
 ## Keep earlier versions of an upload
 
@@ -239,6 +243,23 @@ Each sheet in the file arrives as a new sheet here.
 2. Pick from the **Home** tab: the font and its size, colors, **Borders**, where the words sit, **Merge cells**, and a **Number format** (**Number**, **Currency**, **Percent**, **Date**) with its **Decimal places**, **Thousands separator** and how **Negative numbers** look.
 
 **Home** also has ready-made cell styles, each drawn as it will look, and **Clear formatting** puts the cells back to plain. The **Design** tab gives the whole spreadsheet [a theme](editor.md#give-a-document-a-theme).
+
+### Turn cells into a table
+
+A table gives a block of cells one look, with a header on top and every other row striped.
+
+1. Click any cell in the block. To choose the cells yourself, select them.
+2. Choose **Home** › **Format as Table**, or **Insert** › **Table**.
+3. Point at a style to try it on your cells, and select the one you want.
+
+Click in the table and a **Table design** tab appears, with the same styles and the parts to show: **Header row**, **Total row**, **Striped rows**, **First column**, **Last column** and **Striped columns**.
+
+- Type in the empty row right under a table and the table takes that row in. One with a **Total row** stays the size it is, so insert a row above the total.
+- Sorting a column of a table sorts the table's rows alone. The header stays on top and the total stays last.
+- To change which cells a table covers, select them, starting from a cell in the table, and choose **Resize to selection**.
+- **Make plain cells** takes the table away and leaves everything you typed.
+
+What you set on a cell yourself goes over the table's style.
 
 ### Freeze the header rows
 

@@ -1,5 +1,5 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { PaintBucket, Square, SquareCheck } from "lucide-react";
+import { PaintBucket } from "lucide-react";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -17,6 +17,7 @@ import {
   $getCellStyle,
   $setCellStyle,
   previewCellStyle,
+  previewTableFormat,
 } from "@/ui/editor/extensions/table-cell-format-extension";
 import {
   $columnWidths,
@@ -26,6 +27,7 @@ import {
   AUTO_FITS,
   type AutoFit,
 } from "@/ui/editor/extensions/table-commands-extension";
+import { $getTableFormat, $setTableFormat } from "@/ui/editor/extensions/table-style";
 import {
   type EditorAction,
   type TableActionId,
@@ -43,6 +45,7 @@ import {
 } from "@/ui/ribbon";
 import { RibbonIcon, type RibbonIconName } from "@/ui/ribbon-icons";
 import { $selectedCells, $selectedTable } from "@/ui/table-editing";
+import { TableStyleGallery, TableSwitches } from "@/ui/table-style-controls";
 
 /** The table's commands by id. One that cannot be used where the selection
  *  is, such as merging a single cell, is there but disabled. */
@@ -94,25 +97,48 @@ const useCellFormat = () => {
   return { style, onChange };
 };
 
-/** Word's Table Style Options: which of the cells are headers. */
-const HeaderTicks = () => {
+/** The selected table's style, and what changes it. */
+const useTableFormat = () => {
+  const [editor] = useLexicalComposerContext();
+  const format = useEditorValue(editor, () => {
+    const selected = $selectedTable();
+    return selected ? $getTableFormat(selected.table) : {};
+  });
+  const onChange = (patch: Parameters<typeof $setTableFormat>[1]) =>
+    editor.update(() => {
+      const selected = $selectedTable();
+      if (selected) $setTableFormat(selected.table, patch);
+    });
+  return { format, onChange };
+};
+
+/** Word's Table Style Options. The headers are the cells' own, set as the
+ *  table's menu sets them. */
+const Options = () => {
   const command = useTableCommand();
+  const { format, onChange } = useTableFormat();
   return (
-    <RibbonRows>
-      {(["headerRow", "headerColumn"] as const).map((id) => {
-        const { label, active, run } = command(id);
-        return (
-          <RibbonButton
-            key={id}
-            look="small"
-            icon={active ? <SquareCheck /> : <Square />}
-            label={label}
-            pressed={Boolean(active)}
-            onClick={run}
-          />
-        );
-      })}
-    </RibbonRows>
+    <TableSwitches
+      format={format}
+      onToggle={(part, on) => {
+        if (part === "headerRow") command("headerRow").run();
+        else if (part === "firstColumn") command("headerColumn").run();
+        else onChange({ [part]: on });
+      }}
+    />
+  );
+};
+
+const TableStyles = () => {
+  const [editor] = useLexicalComposerContext();
+  const { format, onChange } = useTableFormat();
+  return (
+    <TableStyleGallery
+      // What a first style comes with, drawn on the tiles that offer it.
+      format={format.style ? format : { ...format, rowStripes: true }}
+      onPick={(style) => onChange({ style })}
+      onPreview={(preview) => previewTableFormat(editor, preview)}
+    />
   );
 };
 
@@ -261,7 +287,8 @@ export function useTableGroups(): { design: RibbonGroup[]; layout: RibbonGroup[]
   const group = (id: string, label: string, node: JSX.Element) => ({ id, label, node });
   return {
     design: [
-      group("options", t("ribbon.options"), <HeaderTicks />),
+      group("options", t("ribbon.options"), <Options />),
+      group("tableStyles", t("ui:tableStyles.label"), <TableStyles />),
       group("cellStyles", t("ui:cellStyles.label"), <CellStyles />),
       group("borders", t("ui:cellFormat.borders"), <Borders />),
     ],

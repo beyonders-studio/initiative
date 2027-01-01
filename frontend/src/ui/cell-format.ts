@@ -20,7 +20,7 @@ import type { CSSProperties } from "react";
 import type { Theme } from "@/api/generated/initiativeAPI.schemas";
 import { fontFamily, fontName } from "@/ui/fonts";
 import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
-import { colorCss, colorHex, isPresetColor } from "@/ui/lib/colors";
+import { colorCss, colorHex, colorInk, isPresetColor } from "@/ui/lib/colors";
 import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 
 export type CellAlign = "left" | "center" | "right";
@@ -259,6 +259,17 @@ export const styleToCss = (style: CellStyle): CSSProperties => {
     if (edge) css[BORDER_CSS_PROPERTY[side]] = borderCss(edge);
   }
   return css;
+};
+
+/** The text that reads on a cell's fill, for text with no color of its own.
+ *  On a see-through one it is worked out as it is drawn, from the fill over the
+ *  page. It is for drawing alone: it is not in {@link styleToCss}, so a copied
+ *  cell does not carry it as if somebody had picked it. */
+export const cellInk = ({ fill }: CellStyle): string | undefined => {
+  if (!fill?.startsWith("#") || fill.length !== 9) return colorInk(fill);
+  const opacity = Math.round((Number.parseInt(fill.slice(7), 16) / 255) * 100);
+  const shown = `color-mix(in srgb, ${fill.slice(0, 7)} ${opacity}%, var(--background))`;
+  return `oklch(from ${shown} clamp(0.2, (0.6 - l) * 1000000, 1) 0 0)`;
 };
 
 /** ``style`` for HTML that leaves the app, which has no theme to draw it in:

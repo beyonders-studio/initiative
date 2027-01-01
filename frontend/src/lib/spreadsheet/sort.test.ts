@@ -53,6 +53,16 @@ describe("sortSheetByColumn", () => {
     expect(sorted(cells, 0, { startRow: 1 })).toEqual(["Header", 1, 2, 3]);
   });
 
+  it("leaves rows below endRow where they are", () => {
+    const order = sortSheetByColumn(
+      cellMap({ "0:0": 3, "1:0": 1, "2:0": 2, "3:0": 0 }),
+      {},
+      {},
+      { column: 0, direction: "asc", endRow: 2 }
+    );
+    expect(order).toEqual([1, 2, 0]);
+  });
+
   it("takes rows that only hold formatting into the band", () => {
     const order = sortSheetByColumn(
       cellMap({ "0:0": 2, "1:0": 1 }),

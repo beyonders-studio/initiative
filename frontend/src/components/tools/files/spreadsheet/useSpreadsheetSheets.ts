@@ -19,7 +19,7 @@ import {
   ensureSheetContainer,
   ensureWorkbook,
   extentOf,
-  isWidgetKey,
+  isPlacedKey,
   readCellAt,
   readSheetOrder,
   readSheetView,
@@ -156,11 +156,11 @@ export const useSpreadsheetSheets = ({
       let everything = false;
       for (const event of events) {
         const [id, part] = event.path as [SheetId | undefined, string | undefined];
-        // A widget placed or removed is a key of its sheet's container.
+        // A widget or a table placed or removed is a key of its sheet's container.
         if (
           id !== undefined &&
           part === undefined &&
-          Array.from(event.keys.keys()).every(isWidgetKey)
+          Array.from(event.keys.keys()).every(isPlacedKey)
         ) {
           formats.add(id);
         } else if (

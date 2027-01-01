@@ -17,6 +17,7 @@
 
 import { type CellStyle, sanitizeStyle } from "@/ui/cell-format";
 import { numberFormat } from "@/ui/lib/intl";
+import { overTable } from "@/ui/table-style";
 
 import type { CellValue } from "./coords";
 
@@ -246,21 +247,23 @@ export interface StylePreview {
  * later wins per-property): row → column → cell. Spread-merge means a
  * cell-level ``bold:false`` overrides a column-level ``bold:true`` while
  * leaving an unrelated column ``fill`` intact. A ``preview`` is drawn in the
- * layer applying it would change.
+ * layer applying it would change. ``table`` is what the cell's table draws,
+ * under them all.
  */
 export const resolveCellStyle = (
   row: number,
   col: number,
   fmt: SpreadsheetFormatting,
-  preview?: StylePreview
+  preview?: StylePreview,
+  table?: CellStyle
 ): CellStyle => {
   const layer = (style: CellStyle | undefined, mode: StylePreview["mode"]) =>
     (preview?.mode === mode ? (mergeStyle(style, preview.patch) as CellStyle) : style) ?? {};
-  return {
+  return overTable(table, {
     ...layer(fmt.rows[String(row)]?.style, "rows"),
     ...layer(fmt.columns[String(col)]?.style, "columns"),
     ...layer(fmt.cellStyles[`${row}:${col}`]?.style, "range"),
-  };
+  });
 };
 
 /** Resolve the effective number format: per-cell override wins over the
@@ -273,7 +276,8 @@ export const resolveCellFormat = (
   fmt.cellStyles[`${row}:${col}`]?.format ?? fmt.columns[String(col)]?.format;
 
 /** A cell's look and number format as it shows them, its row's and column's
- *  included: what goes with it where it is copied or filled to. */
+ *  included: what goes with it where it is copied or filled to. Its table's
+ *  look isn't, being the table's to draw where the cell lands. */
 export const resolveCellFmt = (
   row: number,
   col: number,

@@ -26,10 +26,12 @@ import {
   usePutVideoThumbnail,
   useUploadFileVersion,
 } from "@/hooks/useFiles";
+import { usePrintShortcut } from "@/hooks/usePrintShortcut";
 import { toast } from "@/lib/mascotToast";
 import { PDF_OPTIONS } from "@/lib/pdfjs";
 import {
   canPrint,
+  canPrintPages,
   printElement,
   printMessage,
   printPdf,
@@ -311,6 +313,7 @@ export const UploadedFileViewer = ({
     if (!inlineUrl || !canPrint()) return null;
     const name = displayFilename || t("viewer.file");
     if (isPdf) return pdfError ? null : () => printPdf(inlineUrl, name);
+    if (!isImage && !canPrintPages()) return null;
     if (previewed) {
       return preview
         ? () =>
@@ -335,7 +338,7 @@ export const UploadedFileViewer = ({
   })();
 
   const handlePrint = async () => {
-    if (!printShown) return;
+    if (!printShown || printing) return;
     setPrinting(true);
     try {
       await printShown();
@@ -346,6 +349,7 @@ export const UploadedFileViewer = ({
       setPrinting(false);
     }
   };
+  usePrintShortcut(printShown && (() => void handlePrint()));
 
   const onDocumentLoadSuccess = async (pdf: PDFDocumentProxy) => {
     measuredPdfRef.current = pdf;

@@ -395,6 +395,26 @@
       "more_other": "{{count}} de plus"
     }
   },
+  "tableStyles": {
+    "label": "Styles de tableau",
+    "name": "{{look}}, {{color}}",
+    "none": "Aucun",
+    "gray": "Gris",
+    "looks": {
+      "lines": "Lignes",
+      "header": "En-tête",
+      "grid": "Grille",
+      "filled": "Rempli"
+    },
+    "parts": {
+      "headerRow": "Ligne d'en-tête",
+      "totalRow": "Ligne des totaux",
+      "rowStripes": "Lignes à bandes",
+      "firstColumn": "Première colonne",
+      "lastColumn": "Dernière colonne",
+      "columnStripes": "Colonnes à bandes"
+    }
+  },
   "cellStyles": {
     "label": "Styles de cellules",
     "groups": {

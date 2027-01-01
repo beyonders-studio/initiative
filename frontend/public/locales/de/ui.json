@@ -395,6 +395,26 @@
       "more_other": "{{count}} weitere"
     }
   },
+  "tableStyles": {
+    "label": "Tabellenformatvorlagen",
+    "name": "{{look}}, {{color}}",
+    "none": "Keine",
+    "gray": "Grau",
+    "looks": {
+      "lines": "Linien",
+      "header": "Kopfzeile",
+      "grid": "Gitter",
+      "filled": "Gefüllt"
+    },
+    "parts": {
+      "headerRow": "Kopfzeile",
+      "totalRow": "Ergebniszeile",
+      "rowStripes": "Gebänderte Zeilen",
+      "firstColumn": "Erste Spalte",
+      "lastColumn": "Letzte Spalte",
+      "columnStripes": "Gebänderte Spalten"
+    }
+  },
   "cellStyles": {
     "label": "Zellenformatvorlagen",
     "groups": {

@@ -213,6 +213,11 @@
     "sortMergedBlocked": "Hebe vor dem Sortieren die Verbindung der Zellen auf, die mehr als eine Zeile umfassen.",
     "savedValue": "Diese Formel nutzt eine Funktion, die es hier nicht gibt. Sie kann den Wert aus der Ursprungsdatei zeigen, der nicht aktualisiert wird.",
     "cutUnderWidget": "Verschiebe das Widget von diesen Zellen, bevor du sie verschiebst.",
+    "table": {
+      "format": "Als Tabelle formatieren",
+      "resize": "Auf Auswahl anpassen",
+      "toCells": "In Zellen umwandeln"
+    },
     "widget": {
       "insert": "Widget"
     },

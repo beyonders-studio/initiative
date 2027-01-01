@@ -577,7 +577,11 @@ export const FilePage = () => {
   const exportAs = useExportAsMenu(Tool.file, file && { ...file, content: contentForSave }, {
     save: saveForExport,
   });
-  const print = usePrintFile(file && { ...file, content: contentForSave }, saveForExport);
+  const print = usePrintFile(
+    file && { ...file, content: contentForSave },
+    saveForExport,
+    Boolean(history.view)
+  );
 
   const setFeaturedImage = useCallback(
     (url: string | null) => {

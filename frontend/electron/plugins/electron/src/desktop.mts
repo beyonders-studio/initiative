@@ -51,6 +51,15 @@ interface VendorPage {
   returned: string | null;
 }
 
+/** The session print previews open in: held in memory, apart from the app's own. */
+const PREVIEW_PARTITION = "print-preview";
+
+/** The address a preview reads its PDF from, answered from memory. */
+const PREVIEW_SCHEME = "print-preview";
+
+/** What a preview may load: its PDF, and Chromium's viewer for it. */
+const PREVIEW_LOADS = [`${PREVIEW_SCHEME}:`, "chrome-extension:", "chrome:", "blob:", "data:"];
+
 /**
  * How long a reloaded page has to stay up before its process ending reloads it
  * again. One that keeps ending is left for the person to reload (the menu's
@@ -103,6 +112,7 @@ interface ContextMenuWords {
  * itself (`allowPopOuts`), and keep one on top (`pinPopOut`). A page whose
  * process ends is reloaded (`pageGone`). A right click on a field, selected
  * text, a link or a picture gives the menu a browser would (`setContextMenu`).
+ * A PDF to print shows first in a window of its own (`previewPdf`).
  */
 export class Desktop {
   static __capacitorElectronPlugin = {
@@ -117,6 +127,7 @@ export class Desktop {
       "setOpenAtLogin",
       "setTitleBarColors",
       "openVendorPage",
+      "previewPdf",
       "allowPopOuts",
       "pinPopOut",
       "showMain",
@@ -134,6 +145,7 @@ export class Desktop {
   /** Shown notifications, held until they are clicked or dismissed. */
   private readonly shown = new Set<InstanceType<typeof Notification>>();
   private vendorPage: VendorPage | null = null;
+  private preview: { window: InstanceType<typeof BrowserWindow>; pdf: ArrayBuffer } | null = null;
   private popOutsAllowed = false;
   private reloadedAt = Number.NEGATIVE_INFINITY;
 
@@ -195,6 +207,16 @@ export class Desktop {
         return;
       }
       callback({});
+    });
+    const previews = session.fromPartition(PREVIEW_PARTITION);
+    previews.protocol.handle(
+      PREVIEW_SCHEME,
+      () =>
+        new Response(this.preview?.pdf ?? null, { headers: { "Content-Type": "application/pdf" } })
+    );
+    // A PDF can name addresses of its own; none is asked for from here.
+    previews.webRequest.onBeforeRequest(({ url }, callback) => {
+      callback({ cancel: !PREVIEW_LOADS.includes(new URL(url).protocol) });
     });
   }
 
@@ -396,6 +418,59 @@ export class Desktop {
       });
       window.loadURL(url).catch(() => undefined);
     });
+  }
+
+  /**
+   * Show a PDF in Chromium's own viewer, to look over and print from there. The
+   * PDF is anyone's upload, so its window is sandboxed, has no way to the app
+   * and no network. A newer one takes its place.
+   */
+  async previewPdf({ pdf, title }: { pdf: ArrayBuffer; title: string }) {
+    this.preview?.window.close();
+    const window = new BrowserWindow({
+      parent: mainWindow() ?? undefined,
+      width: 1000,
+      height: 800,
+      title,
+      autoHideMenuBar: true,
+      webPreferences: { partition: PREVIEW_PARTITION, sandbox: true, plugins: true },
+    });
+    const preview = { window, pdf };
+    this.preview = preview;
+    window.on("closed", () => {
+      if (this.preview === preview) {
+        this.preview = null;
+      }
+    });
+    window.on("page-title-updated", (event) => event.preventDefault());
+    const openLink = (url: string) => {
+      if (isWebAddress(url)) {
+        void shell.openExternal(url);
+      }
+    };
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      openLink(url);
+      return { action: "deny" };
+    });
+    window.webContents.on("will-navigate", (event) => {
+      event.preventDefault();
+      openLink(event.url);
+    });
+    // The viewer leaves the shortcut to the browser around it.
+    window.webContents.on("before-input-event", (event, { type, key, control, meta }) => {
+      if (
+        type === "keyDown" &&
+        key.toLowerCase() === "p" &&
+        (process.platform === "darwin" ? meta : control)
+      ) {
+        event.preventDefault();
+        window.webContents.print();
+      }
+    });
+    // The viewer names a download after the address.
+    const name = encodeURIComponent(title.replace(/\.pdf$/i, ""));
+    // Closed before it loaded is not a print that failed.
+    await window.loadURL(`${PREVIEW_SCHEME}://pdf/${name}.pdf`).catch(() => undefined);
   }
 
   /**

@@ -213,6 +213,11 @@
     "sortMergedBlocked": "Annulez la fusion des cellules qui couvrent plusieurs lignes avant de trier.",
     "savedValue": "Cette formule utilise une fonction qui n’existe pas ici. Elle peut afficher la valeur enregistrée dans le fichier d’origine, qui ne se met pas à jour.",
     "cutUnderWidget": "Déplacez le widget hors de ces cellules avant de les déplacer.",
+    "table": {
+      "format": "Mettre sous forme de tableau",
+      "resize": "Ajuster à la sélection",
+      "toCells": "Convertir en cellules"
+    },
     "widget": {
       "insert": "Widget"
     },

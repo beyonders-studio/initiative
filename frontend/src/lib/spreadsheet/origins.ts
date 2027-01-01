@@ -28,6 +28,7 @@ export const SPREADSHEET_ORIGINS = {
   SORT: "spreadsheet-sort",
   STRUCTURE: "spreadsheet-structure",
   WIDGET: "spreadsheet-widget",
+  TABLE: "spreadsheet-table",
   SHEET_ADD: "spreadsheet-sheet-add",
   SHEET_RENAME: "spreadsheet-sheet-rename",
   SHEET_DELETE: "spreadsheet-sheet-delete",

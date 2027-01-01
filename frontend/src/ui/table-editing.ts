@@ -19,6 +19,7 @@ import {
 import { $findMatchingParent } from "@lexical/utils";
 import { $getSelection, $isElementNode, $isRangeSelection } from "lexical";
 
+import { $hasTotalRow } from "@/ui/editor/extensions/table-style";
 import { host } from "@/ui/host";
 
 export type SelectedTable = NonNullable<ReturnType<typeof $selectedTable>>;
@@ -71,7 +72,8 @@ export function $selectedTable() {
 }
 
 /** Sort a table's rows by what one column holds, as the app's spreadsheet
- *  sorts (`host.sortCells`). Its header rows stay on top. */
+ *  sorts (`host.sortCells`). Its header rows stay on top, and its total row
+ *  last. */
 export function $sortTable(table: TableNode, column: number, descending: boolean) {
   const rows = table.getChildren().filter($isTableRowNode);
   const header = rows.findIndex(
@@ -81,9 +83,11 @@ export function $sortTable(table: TableNode, column: number, descending: boolean
         .every((cell) => $isTableCellNode(cell) && cell.hasHeaderState(TableCellHeaderStates.ROW))
   );
   if (header < 0) return;
+  const total = $hasTotalRow(table) ? rows.splice(Math.max(header, rows.length - 1)) : [];
   const body = rows.slice(header);
   const texts = body.map((row) => row.getChildAtIndex(column)?.getTextContent() ?? "");
   for (const index of host.sortCells(texts, descending)) table.append(body[index]);
+  table.append(...total);
 }
 
 /** Tab in a table's last cell adds a row and moves into it, as a word
