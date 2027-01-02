@@ -1,3 +1,4 @@
+import { partialMatchKey } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import type { SerializedEditorState } from "lexical";
 import { ListTree, Loader2, Maximize2, Minimize2, Save } from "lucide-react";
@@ -5,7 +6,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 
 import { API_BASE_URL } from "@/api/client";
-import { generateSummary, notifyMentions } from "@/api/generated/files/files";
+import { generateSummary, notifyMentions, readFile } from "@/api/generated/files/files";
 import {
   ContentKind,
   FileKind,
@@ -71,6 +72,11 @@ import { FileCollections } from "./FileCollections";
 import { FileFeaturedImage } from "./FileFeaturedImage";
 import { useLightOrDark } from "./LightOrDark";
 import { usePrintFile } from "./usePrintFile";
+
+/** Whether two bodies hold the same values. Postgres keeps a body's keys in an
+ *  order of its own, so its text never matches the editor's. Each way round
+ *  stops at the first difference; both together are equality. */
+const sameBody = (a: unknown, b: unknown) => partialMatchKey([a], [b]) && partialMatchKey([b], [a]);
 
 export const FilePage = () => {
   const { t } = useTranslation(["files", "properties", "common", "editor"]);
@@ -210,8 +216,15 @@ export const FilePage = () => {
 
   const saved = useMemo(() => (file ? fileBody(file.file_type).saved(file) : undefined), [file]);
   const editedBody = edited?.fileId === fileId ? edited.content : undefined;
-  const savedJson = useMemo(() => JSON.stringify(saved), [saved]);
-  const editedJson = useMemo(() => JSON.stringify(editedBody), [editedBody]);
+  const bodyIsDirty = useMemo(
+    () => editedBody !== undefined && !sameBody(editedBody, saved),
+    [editedBody, saved]
+  );
+  // An edit the saved body holds is done with. Kept, it would read as unsaved
+  // work once somebody else's edit moves the saved body on.
+  useEffect(() => {
+    if (editedBody !== undefined && !bodyIsDirty) setEdited(null);
+  }, [editedBody, bodyIsDirty]);
   // What a save carries for the body: the edit, or the saved body echoed back.
   const contentForSave = (editedBody ?? saved) as Record<string, unknown>;
   // Server-computed: already capped at "read" when the community's content is
@@ -227,10 +240,8 @@ export const FilePage = () => {
   // Split by what a save would carry: a rename and the rest of the file
   // are committed on different terms — see the autosave effect.
   const nameIsDirty = Boolean(file) && title?.trim() !== file?.name?.trim();
-  const bodyIsDirty =
-    (editedBody !== undefined && editedJson !== savedJson) ||
-    (file?.featured_image_url ?? null) !== featuredImageUrl;
-  const isDirty = canEditFile && (nameIsDirty || bodyIsDirty);
+  const imageIsDirty = (file?.featured_image_url ?? null) !== featuredImageUrl;
+  const isDirty = canEditFile && (nameIsDirty || bodyIsDirty || imageIsDirty);
 
   const titleIsDirty = canEditFile && nameIsDirty;
 
@@ -295,6 +306,23 @@ export const FilePage = () => {
   });
   const theme = useThemeMenu(Tool.file, file);
   const lightOrDark = useLightOrDark(communityId, fileId ?? 0);
+  // What follows the server having the edit, by a save or through the room.
+  const bodyReachedServer = useCallback(() => {
+    // Clear the write-ahead cache — the server's copy is now up-to-date.
+    clearWhiteboardSceneCache(fileId ?? 0);
+    // Fire-and-forget: notify users who were newly mentioned
+    const newMentionIds = findNewMentions(
+      saved as SerializedEditorState | undefined,
+      editedBody as SerializedEditorState | undefined
+    );
+    if (newMentionIds.length > 0) {
+      notifyMentions(communityId, fileId ?? 0, {
+        mentioned_user_ids: newMentionIds,
+      }).catch((err) => console.error("Failed to notify mentions:", err));
+    }
+  }, [communityId, fileId, saved, editedBody]);
+  // The last edit read back from a live room, so each is read back once.
+  const readBackRef = useRef<unknown>(undefined);
   const saveFile = useUpdateFile(fileId ?? 0, {
     onSuccess: (_updated, sent) => {
       // Only if the field still holds the name this save carried: an autosave
@@ -307,18 +335,7 @@ export const FilePage = () => {
       if (!isAutosaveRef.current) {
         toast.success(t("detail.saved"));
       }
-      // Clear the write-ahead cache — the DB is now up-to-date.
-      clearWhiteboardSceneCache(fileId ?? 0);
-      // Fire-and-forget: notify users who were newly mentioned
-      const newMentionIds = findNewMentions(
-        saved as SerializedEditorState | undefined,
-        editedBody as SerializedEditorState | undefined
-      );
-      if (newMentionIds.length > 0) {
-        notifyMentions(communityId, fileId ?? 0, {
-          mentioned_user_ids: newMentionIds,
-        }).catch((err) => console.error("Failed to notify mentions:", err));
-      }
+      bodyReachedServer();
     },
     onSettled: () => {
       isAutosaveRef.current = false;
@@ -350,17 +367,31 @@ export const FilePage = () => {
     // to be let go — leaving the page still flushes it (see the unmount/unload
     // flush below) — while the body carries on saving on its own schedule.
     const savesName = nameIsDirty && !titleHasFocus;
-    // Nothing this pass would write. The collaborating branch below checks
-    // this too: the room owns the content column while it is live, but an open
-    // file nobody is editing has no rendering to report and no name to send.
-    if (!savesName && !bodyIsDirty) {
+    // Nothing this pass would write.
+    if (!savesName && !bodyIsDirty && !imageIsDirty) {
       return;
     }
     // When collaborating, the room is the writer of this file's content
     // column: it renders the content from its Yjs state, and saves the two
     // together. The PATCH carries the rest, at the body's own pace.
     if (collaboration.isCollaborating) {
+      const hasRest = savesName || imageIsDirty;
+      if (!hasRest && readBackRef.current === editedBody) return;
       const timer = setTimeout(() => {
+        if (!hasRest) {
+          // Only the body changed, and the room has it: read the file as the
+          // room holds it, so the page's saved copy catches up.
+          readBackRef.current = editedBody;
+          readFile(communityId, fileId ?? 0)
+            .then((current) => {
+              setFileCache(current.id, current);
+              bodyReachedServer();
+            })
+            .catch(() => {
+              readBackRef.current = undefined;
+            });
+          return;
+        }
         isAutosaveRef.current = true;
         saveFile.mutate({
           ...(savesName ? { name: title?.trim() } : null),
@@ -383,10 +414,15 @@ export const FilePage = () => {
     autosaveEnabled,
     nameIsDirty,
     bodyIsDirty,
+    imageIsDirty,
     canEditFile,
     saveFile,
+    communityId,
     fileId,
     title,
+    editedBody,
+    bodyReachedServer,
+    setFileCache,
     contentForSave,
     featuredImageUrl,
     collaboration.isCollaborating,

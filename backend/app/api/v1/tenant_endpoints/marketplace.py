@@ -358,7 +358,7 @@ async def read_marketplace_listing(
             ],
             404: [InitiativeMessages.NOT_FOUND, MarketplaceMessages.LISTING_NOT_FOUND],
             409: [*LISTING_CODES, MarketplaceMessages.LISTING_HAS_NO_EXAMPLE],
-            422: WIDGET_CODES,
+            422: [*WIDGET_CODES, QueryMessages.SHEET_UNREADABLE],
             503: [FileMessages.SCANNER_UNAVAILABLE],
         }
     ),

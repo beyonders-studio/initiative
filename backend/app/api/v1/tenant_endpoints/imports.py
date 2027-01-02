@@ -49,6 +49,7 @@ from app.core.messages import (
     InitiativeMessages,
     KindMessages,
     PluginDataMessages,
+    QueryMessages,
     ResumableMessages,
 )
 from app.core.version import get_version
@@ -154,7 +155,7 @@ def _started(outcome: InlineImport | DataJob, guild_context: GuildContext) -> Re
             ],
             404: [InitiativeMessages.NOT_FOUND],
             413: [ImportEngineMessages.IMPORT_TOO_LARGE],
-            422: WIDGET_CODES,
+            422: [*WIDGET_CODES, QueryMessages.SHEET_UNREADABLE],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
         }
     ),
@@ -212,7 +213,7 @@ async def import_envelope(
             ],
             404: [InitiativeMessages.NOT_FOUND],
             413: [ImportEngineMessages.IMPORT_TOO_LARGE],
-            422: WIDGET_CODES,
+            422: [*WIDGET_CODES, QueryMessages.SHEET_UNREADABLE],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
             503: [FileMessages.SCANNER_UNAVAILABLE],
         }
@@ -321,7 +322,7 @@ async def preview_foreign_import(
             ],
             404: [InitiativeMessages.NOT_FOUND],
             413: [ImportEngineMessages.IMPORT_TOO_LARGE],
-            422: WIDGET_CODES,
+            422: [*WIDGET_CODES, QueryMessages.SHEET_UNREADABLE],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
         }
     ),

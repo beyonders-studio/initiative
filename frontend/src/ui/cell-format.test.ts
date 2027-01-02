@@ -61,6 +61,14 @@ describe("sanitizeStyle", () => {
     expect(portableStyle({ color: "blue", fill: "#fff7cc80" }).color).toMatch(/^#[0-9a-f]{6}$/);
   });
 
+  it("keeps a cell style by name, and a theme color by its role and step", () => {
+    const kept = { style: "good", fill: "theme:accent-lighter-80" };
+    expect(sanitizeStyle(kept)).toEqual(kept);
+    for (const color of ["theme:accent-10", "theme:accent-", "theme:constructor"]) {
+      expect(sanitizeStyle({ style: "shiny", color })).toBeUndefined();
+    }
+  });
+
   it("keeps a font a cell can quote", () => {
     expect(sanitizeStyle({ fontFamily: "Georgia" })).toEqual({ fontFamily: "Georgia" });
     for (const fontFamily of ['Arial", red', "Back\\slash", "Line\nbreak", "  ", "x".repeat(65)]) {

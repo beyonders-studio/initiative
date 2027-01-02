@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import atexit
 import base64
+import json
 import secrets
 import threading
 from datetime import UTC, datetime, time, timedelta
@@ -30,11 +31,13 @@ __all__ = [
     "bootstrap",
     "draw_shapes",
     "render",
+    "sheet_normalize",
     "sheet_range",
     "sheet_values",
     "sheet_without_tables",
     "shutdown",
     "smart_chips",
+    "table_looks",
     "task_embeds",
     "widget_tables",
     "write_dates",
@@ -133,8 +136,8 @@ async def render(
 ) -> Any:
     """The editor JSON a Yjs state reads as: as it stands, every suggestion in
     it left out, or, with ``suggestions``, as the live editor holds it. With
-    ``sheet``, a spreadsheet's saved content, or ``None`` where the state
-    holds no workbook."""
+    ``sheet``, what :func:`sheet_normalize` answers for the spreadsheet, or
+    ``None`` where the state holds no workbook."""
     reply = await _ask(
         {
             "op": "render",
@@ -143,7 +146,7 @@ async def render(
             "sheet": sheet,
         }
     )
-    return reply["content"]
+    return json.loads(reply["normalized"]) if sheet else reply["content"]
 
 
 async def from_markdown(text: str, *, plain: bool = False) -> dict:
@@ -185,6 +188,17 @@ async def sheet_range(content: dict, range_: str | None) -> dict:
     return await _ask({"op": "sheet", "content": content, "range": range_})
 
 
+def sheet_normalize(content: Any) -> dict[str, Any]:
+    """A spreadsheet's content as it is saved: ``{"content"}``, the workbook with
+    what is malformed in it dropped or repaired, or ``{"refused"}``, the
+    :class:`~app.core.messages.FileMessages` code for content that is no
+    workbook (``lib/spreadsheet/content.ts``). Only the shape and the place of
+    its widgets are checked: each sheet has up to 1,000, and two sheets may have
+    one of the same id. Blocks, as :func:`sheet_values` does."""
+    request = {"op": "sheet_normalize", "content": json.dumps(content)}
+    return json.loads(_answer(request)["normalized"])
+
+
 def sheet_values(content: dict, *, only: int | None = None) -> list[dict[str, Any]]:
     """What each formula cell of a spreadsheet's stored content shows, as the
     grid shows it: per sheet, in the content's order, ``cells``, ``{"value"}`` or
@@ -212,6 +226,24 @@ def draw_shapes(shapes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rectangle for a name the editor does not know (``serverEditor.ts``).
     Blocks: for a caller already off the event loop, as a renderer is."""
     return _answer({"op": "draw_shapes", "shapes": shapes})["shapes"]
+
+
+def table_looks(
+    parts: dict[str, Any], shape: dict[str, Any], cells: list[tuple[int, ...]]
+) -> list[dict[str, Any]]:
+    """What a table's style, by its ``parts``, draws on ``cells``, each
+    ``(row, column, rows, columns, stripe)``, its stripe its row's place among
+    those shown under the header: a ``CellStyle`` each, shared by the cells
+    that look alike, or nothing on any where the editor gave no answer. Blocks,
+    as :func:`draw_shapes` does."""
+    if not cells:
+        return []
+    table = {"parts": parts, "shape": shape, "cells": cells}
+    try:
+        drawn = _answer({"op": "table_looks", "table": table})
+    except EditorError:
+        return [{}] * len(cells)
+    return [drawn["looks"][index] for index in drawn["cells"]]
 
 
 def write_dates(dates: list[dict[str, str]], now: str) -> list[str]:

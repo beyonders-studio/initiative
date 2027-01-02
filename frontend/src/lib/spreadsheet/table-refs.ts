@@ -3,6 +3,8 @@
  * ``Sales[[#Totals],[Amount]]`` its cell in the total row, as Excel writes
  * them. ``[@Amount]`` is the cell of the formula's own row, in its own table.
  */
+import { cutText, isLongerThan } from "@/ui/lib/cut";
+
 import {
   type CellRange,
   type CellValue,
@@ -33,25 +35,32 @@ const readsAsCell = (name: string): boolean => {
 /** Whether a formula can name a table this. */
 export const isTableName = (name: unknown): name is string =>
   typeof name === "string" &&
-  name.length <= MAX_TABLE_NAME &&
+  !isLongerThan(name, MAX_TABLE_NAME) &&
   NAME_START.test(name) &&
   [...name].every((char) => NAME_CHAR.test(char)) &&
   !readsAsCell(name) &&
   !/^(true|false)$/i.test(name);
 
 /** ``name``, or it with the first number that makes it free. ``taken`` holds
- *  names by {@link tableNameKey}, and gains it. */
-export const freeTableName = (name: string, taken: Set<string>): string => {
-  const base = name.slice(0, MAX_TABLE_NAME - 6);
+ *  names by {@link tableNameKey}, and gains it. ``reached`` keeps the number each
+ *  name got to, for naming many at once. */
+export const freeTableName = (
+  name: string,
+  taken: Set<string>,
+  reached?: Map<string, number>
+): string => {
+  const base = cutText(name, MAX_TABLE_NAME - 6);
   let free = name;
-  for (let n = 2; taken.has(tableNameKey(free)); n++) free = `${base}_${n}`;
+  let n = reached?.get(tableNameKey(base)) ?? 2;
+  for (; taken.has(tableNameKey(free)); n++) free = `${base}_${n}`;
+  reached?.set(tableNameKey(base), n);
   taken.add(tableNameKey(free));
   return free;
 };
 
-/** The name a new table gets: the first free ``Table1``, ``Table2``… */
-export const newTableName = (taken: Set<string>): string => {
-  let n = 1;
+/** The name a new table gets: the first free ``Table1``, ``Table2``… from
+ *  number ``n`` on. */
+export const newTableName = (taken: Set<string>, n = 1): string => {
   while (taken.has(`table${n}`)) n++;
   taken.add(`table${n}`);
   return `Table${n}`;

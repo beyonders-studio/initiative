@@ -292,12 +292,7 @@ async def _content(
             data,
             strict=True,
         )
-        return (
-            normalize_file_content(content, file_type=FileType.sheet),
-            [],
-            [],
-            theme,
-        )
+        return content, [], [], theme
     if source in _WITH_COMMENTS:
         content, pictures, comments, theme = await asyncio.to_thread(
             _document, source, data, guild_id

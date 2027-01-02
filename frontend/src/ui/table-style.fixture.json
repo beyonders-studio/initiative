@@ -1,5 +1,5 @@
 {
-  "$comment": "What a table's style draws on a cell. Read by frontend/src/ui/table-style.test.ts and backend/app/core/table_styles_test.py, which hold the two to the same rules.",
+  "$comment": "What a table's style draws on a cell. Read by frontend/src/ui/table-style.test.ts.",
   "own": {
     "Bands": {
       "rowStripe": {

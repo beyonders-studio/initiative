@@ -18,6 +18,11 @@ A request is one of:
 - ``{"op": "markdown", "text": <text>, "plain": <bool>}``, answered
   ``{"content": <editor JSON>}``: the text read as Markdown, as the editor's
   own Markdown view reads it, or, ``plain``, as paragraphs;
+- ``{"op": "sheet_normalize", "content": <JSON text>}``, answered
+  ``{"normalized": <JSON text>}``: a spreadsheet's content as it is saved, its
+  widgets still to be checked and counted, as ``{"content"}``, or
+  ``{"refused"}``, the error for content that is no workbook. Both are text, so
+  that a large workbook is read and written once;
 - ``{"op": "sheet", "content": <spreadsheet content>, "range": <A1 range or
   null>}``, answered ``{"columns", "rows", "sheets"}``: the range as a
   dashboard statement reads it, or ``{"refused", "sheets"}`` naming what the
@@ -31,6 +36,9 @@ A request is one of:
   name one of ``tables``, by ``"r:c"`` key, with the cells it stands for;
 - ``{"op": "draw_shapes", "shapes": [...]}``, answered ``{"shapes": [...]}``:
   each document shape drawn as the page draws it;
+- ``{"op": "table_looks", "table": {"parts", "shape", "cells"}}``, answered
+  ``{"looks": [...], "cells": [...]}``: what a table's style draws on each of
+  ``cells``, as an index into the different looks;
 - ``{"op": "write_dates", "dates": [...], "now": <a wall clock's ISO time>}``,
   answered ``{"dates": [...]}``: each date field as the page writes it.
 - ``{"op": "widget_tables", "tables": [...], "locale": <language tag>,
@@ -43,8 +51,8 @@ A request is one of:
   page writes on each smart chip.
 
 ``bootstrap``, ``render`` and ``apply`` with ``"sheet": true`` do the same for
-a spreadsheet: its Yjs state and its saved content (``render`` answers
-``{"content": null}`` for a state holding no workbook).
+a spreadsheet: its Yjs state and its saved content. ``render`` answers as
+``sheet_normalize`` does, its text ``null`` for a state holding no workbook.
 
 A request the editor refuses is answered ``{"error"}``; one that runs out of
 heap also carries ``"replace": true``, and the worker exits. So does one that
@@ -60,9 +68,14 @@ import base64
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from py_mini_racer import JSEvalException, JSOOMException, MiniRacer
+from py_mini_racer import (
+    JSEvalException,
+    JSFunction,
+    JSOOMException,
+    MiniRacer,
+)
 
 _FORMULA_OPS = ("sheet", "sheet_values", "sheet_without_tables")
 
@@ -85,7 +98,7 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
             rendered = engine.call(
                 "serverEditor.sheetRender", base64.b64decode(request["state"]).hex()
             )
-            return {"content": json.loads(rendered)}
+            return {"normalized": rendered}
         if request["op"] == "bootstrap":
             content = request.get("content")
             state = engine.call(
@@ -119,6 +132,11 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                     )
                 )
             }
+        if request["op"] == "sheet_normalize":
+            # Called as a function: ``engine.call`` writes its arguments into a
+            # script to run, which takes seconds for a large workbook.
+            normalize = cast(JSFunction, engine.eval("serverEditor.sheetNormalize"))
+            return {"normalized": cast(str, normalize(request["content"]))}
         if request["op"] == "sheet":
             return json.loads(
                 engine.call(
@@ -155,6 +173,10 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                     )
                 )
             }
+        if request["op"] == "table_looks":
+            return json.loads(
+                engine.call("serverEditor.tableLooks", json.dumps(request["table"]))
+            )
         if request["op"] == "write_dates":
             return {
                 "dates": json.loads(

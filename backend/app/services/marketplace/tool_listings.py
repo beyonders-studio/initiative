@@ -31,6 +31,7 @@ guild-routed session of the member installing.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
@@ -353,7 +354,7 @@ async def install_tool_listing(
         body = shift_dates(tool, body, (start - DATE_ANCHOR).days)
 
     importer = _importer(tool)
-    importer.validate(_named(tool, body, listing.name))
+    await asyncio.to_thread(importer.validate, _named(tool, body, listing.name))
     initiative = await load_target_initiative(
         session,
         guild_id=guild_id,
@@ -375,7 +376,9 @@ async def install_tool_listing(
         raise ImportEngineError(
             ImportEngineMessages.IMPORT_QUOTA_EXCEEDED, status_code=400
         ) from exc
-    validated = importer.validate(_named(tool, body, listing.name))
+    validated = await asyncio.to_thread(
+        importer.validate, _named(tool, body, listing.name)
+    )
     result = await apply_one_envelope(
         session,
         importer=importer,

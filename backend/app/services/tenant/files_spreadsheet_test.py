@@ -1,23 +1,27 @@
-"""Unit tests for the spreadsheet-content normalizer.
-
-The normalizer decides what a saved workbook contains: it builds its output
-from an allow-list of known keys, so anything it doesn't name is discarded.
-That makes it the place a schema addition is most easily forgotten, and the
-failure is quiet — the live collaborative file keeps carrying the new
-field, so the feature works for a whole session and is gone on reload.
-"""
+"""What the server adds to the editor's spreadsheet rules, which have their own
+tests beside them (``frontend/src/lib/spreadsheet/``): it stores what they
+answer, raises what they refuse, and checks the widgets."""
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from app.core.messages import FileMessages, QueryMessages
+from app.services import editor_engine
+from app.services.import_engine.contract import ImportEngineError
+from app.services.import_engine.importers.file import FileImporter
+from app.services.tenant.dashboard_definition import MAX_WIDGETS
 from app.services.tenant.files_spreadsheet import (
     FileContentError,
+    UncheckedSpreadsheetError,
+    check_widgets,
     normalize_spreadsheet_content,
 )
+from app.services.tenant.spreadsheet_import import parse_spreadsheet_file
 
 FIXTURE = (
     Path(__file__).parents[4]
@@ -46,219 +50,88 @@ def _leaf_paths(value: Any, prefix: str = "") -> set[str]:
 
 
 @pytest.mark.always
-def test_schema_fixture_survives_normalization() -> None:
-    """Every field the shared fixture defines comes back out.
-
-    The fixture is one maximal sheet, shared with the client parser, which
-    asserts the same thing in ``frontend/src/lib/spreadsheet/content.test.ts``.
-    Add a field to the schema and both sides fail until they carry it.
-    """
+def test_a_sheet_comes_back_whole_without_the_widgets_a_dashboard_refuses() -> None:
+    """Every field the shared fixture defines is kept, through the editor's
+    rules and the widget check; a widget of no known type is dropped, and its
+    sheet saves."""
     if not FIXTURE.exists():  # a backend-only checkout has no frontend tree
         pytest.skip("frontend tree not present")
 
     sheet = json.loads(FIXTURE.read_text())["sheet"]
-    # The fixture sheet is hidden, and a workbook with nothing on show has
-    # its first sheet revealed — so it needs a companion to stay hidden and
-    # prove the flag survives.
-    normalized = normalize_spreadsheet_content(
-        {
-            "schema_version": 3,
-            "kind": "spreadsheet",
-            "sheets": [{"id": "visible", "name": "Visible"}, sheet],
-        }
-    )
-    kept = _leaf_paths(normalized["sheets"][1])
-    assert sorted(path for path in _leaf_paths(sheet) if path not in kept) == []
+    [[widget_id, placed]] = sheet["widgets"].items()
+    refused = {**placed, "widget": {**placed["widget"], "type": "no-such-widget"}}
+    visible = {"id": "visible", "name": "Visible", "widgets": {"w-refused": refused}}
+
+    first, second = normalize_spreadsheet_content(
+        {"schema_version": 3, "kind": "spreadsheet", "sheets": [visible, sheet]}
+    )["sheets"]
+
+    assert "widgets" not in first
+    assert list(second["widgets"]) == [widget_id]
+    assert _leaf_paths(sheet) - _leaf_paths(second) == set()
 
 
-def test_only_a_set_hidden_flag_is_stored_and_one_sheet_stays_on_show() -> None:
-    """Only the flag being set means anything: ``true`` stays on its line, and
-    ``false`` leaves nothing behind rather than filling every saved workbook
-    with noise. Every sheet hidden leaves nothing to render, and xlsx cannot
-    express it at all, so the first sheet is shown regardless of what the
-    payload asked for."""
-    normalized = normalize_spreadsheet_content(
-        {
-            "schema_version": 3,
-            "kind": "spreadsheet",
-            "sheets": [
-                {
-                    "id": "s1",
-                    "name": "S",
-                    "cells": {},
-                    "columns": {
-                        "0": {"hidden": False},
-                        "1": {"hidden": False, "width": 90},
-                        "4": {"hidden": True},
-                    },
-                    "rows": {"9": {"hidden": True, "height": 30}},
-                }
-            ],
-        }
-    )
-    sheet = normalized["sheets"][0]
-    assert sheet["columns"] == {"1": {"width": 90}, "4": {"hidden": True}}
-    assert sheet["rows"] == {"9": {"hidden": True, "height": 30}}
+def test_widgets_are_counted_and_told_apart_once_they_are_checked() -> None:
+    """A refused widget takes no id and no place, a repeated id is the first
+    good one's, and a workbook holds as many as a dashboard."""
+    good = {"type": "stat", "binding": {"source": "query", "sql": "SELECT 1 AS n"}}
 
-    normalized = normalize_spreadsheet_content(
-        {
-            "schema_version": 3,
-            "kind": "spreadsheet",
-            "sheets": [
-                {"id": "s1", "name": "One", "hidden": True},
-                {"id": "s2", "name": "Two", "hidden": True},
-            ],
-        }
-    )
-    states = [sheet.get("hidden") for sheet in normalized["sheets"]]
-    assert states == [None, True]
+    def widgets(prefix: str, count: int, widget: dict[str, Any]) -> dict[str, Any]:
+        block = {"cell": "0:0", "rows": 1, "cols": 1, "widget": widget}
+        return {f"{prefix}{index}": block for index in range(count)}
 
-
-def test_a_font_is_kept_only_as_a_name_the_grid_can_quote() -> None:
-    names = {
-        "0": "Georgia",
-        "1": 'Arial", red',
-        "2": "Back\\slash",
-        "3": "Line\nbreak",
-        "4": "   ",
-        "5": "x" * 65,
-    }
-    normalized = normalize_spreadsheet_content(
-        {
-            "schema_version": 3,
-            "kind": "spreadsheet",
-            "sheets": [
-                {
-                    "id": "s1",
-                    "name": "S",
-                    "cells": {},
-                    "columns": {
-                        key: {"width": 90, "style": {"fontFamily": name}}
-                        for key, name in names.items()
-                    },
-                }
-            ],
-        }
-    )
-    columns = normalized["sheets"][0]["columns"]
-    assert {key: column.get("style") for key, column in columns.items()} == {
-        "0": {"fontFamily": "Georgia"},
-        **{key: None for key in "12345"},
-    }
-
-
-def test_a_cell_keeps_a_style_by_name_and_its_theme_colors() -> None:
-    """A cell style is kept by a name the list has, and a theme color as its
-    role and step; anything else is dropped, as a bad color always is."""
-    kept = {"style": "good", "fill": "theme:accent-lighter-80"}
-    sheet = _sheet(
-        name="S",
-        cells={},
-        columns={
-            "0": {"width": 90, "style": kept},
-            "1": {"width": 90, "style": {"style": "shiny", "color": "theme:accent-10"}},
-        },
-    )
-    assert sheet["columns"]["0"]["style"] == kept
-    assert "style" not in sheet["columns"]["1"]
-
-
-def _sheet(**fields: Any) -> dict:
-    """One sheet of a workbook built from ``fields``, normalized."""
-    return normalize_spreadsheet_content(
-        {"schema_version": 3, "kind": "spreadsheet", "sheets": [{"id": "s1", **fields}]}
-    )["sheets"][0]
-
-
-def test_merges_keep_whole_blocks_inside_the_grid_the_first_of_any_overlap_wins():
-    sheet = _sheet(
-        merges={
-            "0:0": {"rows": 2, "cols": 2},
-            # Overlaps the block above, which comes first.
-            "1:1": {"rows": 2, "cols": 2},
-            "00:5": {"rows": 1, "cols": 3},
-            # One cell is no merge; nor is a block past the grid's edge.
-            "4:4": {"rows": 1, "cols": 1},
-            "9:999": {"rows": 1, "cols": 2},
-            "99999:0": {"rows": 2, "cols": 1},
-            "7:0": {"rows": True, "cols": 2},
-            "8:0": {"rows": 2},
-            "bad": {"rows": 2, "cols": 2},
-            # Starts below the first block, beside the overlap that was dropped.
-            "2:0": {"rows": 1, "cols": 2},
-            "3:2": {"rows": 2, "cols": 1},
-        }
-    )
-    assert sheet["merges"] == {
-        "0:0": {"rows": 2, "cols": 2},
-        "0:5": {"rows": 1, "cols": 3},
-        "2:0": {"rows": 1, "cols": 2},
-        "3:2": {"rows": 2, "cols": 1},
-    }
-    # A sheet with none stores none.
-    assert "merges" not in _sheet(merges={})
-    with pytest.raises(FileContentError):
-        _sheet(merges=[])
-
-
-def test_a_cached_value_is_kept_only_for_a_formula():
-    sheet = _sheet(
-        cells={
-            "0:0": "=XLOOKUP(1,B1:B2,C1:C2)",
-            "0:1": 3,
-            "0:2": "'=1+1",
-            "1:0": "=A1",
-        },
-        cached={"0:0": "hit", "0:1": 3, "0:2": 2, "01:0": True, "2:0": 1, "9:9": [1]},
-    )
-    assert sheet["cached"] == {"0:0": "hit", "1:0": True}
-    assert "cached" not in _sheet(cells={"0:0": 1}, cached={"0:0": 1})
-
-
-def test_sheet_names_are_told_apart_as_the_browser_tells_them_apart():
-    """``sheetNameKey`` lower-cases; case folding would also make ``ß`` and
-    ``ss`` one name, which the browser keeps as two."""
-    normalized = normalize_spreadsheet_content(
-        {
-            "schema_version": 3,
-            "kind": "spreadsheet",
-            "sheets": [
-                {"name": "Straße"},
-                {"name": "STRASSE"},
-                {"name": "strasse"},
-                {"name": "﻿Data　 Two"},
-            ],
-        }
-    )
-    assert [sheet["name"] for sheet in normalized["sheets"]] == [
-        "Straße",
-        "STRASSE",
-        "strasse 2",
-        "Data Two",
-    ]
-
-
-def test_tables_keep_the_first_of_two_that_overlap_and_only_what_is_on() -> None:
-    table = {"cell": "1:1", "rows": 3, "cols": 2, "style": "header-gray"}
     content = {
-        "schema_version": 3,
         "sheets": [
+            {"widgets": widgets("a", MAX_WIDGETS, {"type": "no-such-widget"})},
+            {"widgets": widgets("a", 2, good)},
+            {"widgets": widgets("a", 3, good)},
+            {"widgets": widgets("b", MAX_WIDGETS, good)},
+        ]
+    }
+
+    kept = [list(s.get("widgets", {})) for s in check_widgets(content)["sheets"]]
+
+    assert kept[:3] == [[], ["a0", "a1"], ["a2"]]
+    assert len(kept[3]) == MAX_WIDGETS - 3
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"schema_version": 2, "cells": {"0:0": "x"}},
+        {"sheets": [{"cells": {"0:0": math.nan}}]},
+        {"sheets": [{"cells": {"0:0": math.inf}}]},
+    ],
+)
+def test_a_payload_that_cannot_be_stored_is_refused(payload: dict[str, Any]) -> None:
+    with pytest.raises(FileContentError) as refused:
+        normalize_spreadsheet_content(payload)
+    assert refused.value.code == FileMessages.SPREADSHEET_INVALID_PAYLOAD
+
+
+def test_a_workbook_the_editor_gives_no_answer_on_is_not_taken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A save says to try again, and so does the one envelope of a backup that
+    holds it, leaving the rest; a file being read is too large, as where the
+    worker reading it gives no answer."""
+
+    def no_answer(content: Any) -> dict[str, Any]:
+        raise editor_engine.EditorError("timeout")
+
+    monkeypatch.setattr(editor_engine, "sheet_normalize", no_answer)
+    with pytest.raises(UncheckedSpreadsheetError) as unchecked:
+        normalize_spreadsheet_content({"sheets": []})
+    assert unchecked.value.code == QueryMessages.SHEET_UNREADABLE
+    with pytest.raises(ImportEngineError) as left_out:
+        FileImporter().validate(
             {
-                "id": "s1",
-                "name": "One",
-                "tables": {
-                    "b": {**table, "cell": "2:2"},
-                    "a": {**table, "headerRow": True, "totalRow": False, "other": 1},
-                    "c": {**table, "cell": "4:1", "style": "no-such-style"},
-                    "d": {**table, "cell": "9:9", "rows": 0},
-                },
+                "type": "initiative-file",
+                "file_type": "sheet",
+                "name": "Budget",
             }
-        ],
-    }
-
-    [sheet] = normalize_spreadsheet_content(content)["sheets"]
-
-    assert sheet["tables"] == {
-        "a": {**table, "headerRow": True, "name": "Table1"},
-        "c": {"cell": "4:1", "rows": 3, "cols": 2, "name": "Table2"},
-    }
+        )
+    assert left_out.value.code == QueryMessages.SHEET_UNREADABLE
+    with pytest.raises(FileContentError) as too_large:
+        parse_spreadsheet_file("a.csv", b"a,b\n")
+    assert too_large.value.code == FileMessages.SPREADSHEET_FILE_TOO_LARGE

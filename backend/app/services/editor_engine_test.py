@@ -6,8 +6,9 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
-from pycrdt import Doc
+from pycrdt import Doc, Map
 
+from app.core.messages import FileMessages
 from app.services import editor_engine
 from app.services.editor_engine import EditorError
 
@@ -434,6 +435,88 @@ async def test_a_version_put_back_replaces_the_suggestions_too():
 
     rendered = await editor_engine.render(_merged(state, update), suggestions=True)
     assert _without_defaults(rendered) == _without_defaults(earlier)
+
+
+def test_a_spreadsheets_content_is_answered_as_it_is_saved():
+    """What is malformed is dropped or repaired, and a widget's own content is
+    left as it came for the caller to check. What is no object is an empty
+    workbook."""
+    widget = {"type": "stat", "binding": {"source": "nowhere"}, "odd": [1, None]}
+    answered = editor_engine.sheet_normalize(
+        {
+            "schema_version": 3,
+            "sheets": [
+                {
+                    "name": "Q1/Q2",
+                    "cells": {"01:0": "é", "1:1": None},
+                    "columns": {"0": {"width": 5}, "x": {"width": 50}},
+                    "widgets": {
+                        "w": {"cell": "0:0", "rows": 1, "cols": 2, "widget": widget}
+                    },
+                }
+            ],
+        }
+    )
+    assert answered == {
+        "content": {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [
+                {
+                    "id": "s1",
+                    "name": "Q1Q2",
+                    "dimensions": {"rows": 100, "cols": 26},
+                    "cells": {"1:0": "é"},
+                    "columns": {"0": {"width": 24}},
+                    "rows": {},
+                    "cellStyles": {},
+                    "frozen": {"rows": 0, "cols": 0},
+                    "widgets": {
+                        "w": {"cell": "0:0", "rows": 1, "cols": 2, "widget": widget}
+                    },
+                }
+            ],
+        }
+    }
+    # Half of an escaped pair is no text a database takes; a backslash is.
+    [odd] = editor_engine.sheet_normalize(
+        {"sheets": [{"cells": {"0:0": "a\ud800b", "0:1": "😀\\ud800"}}]}
+    )["content"]["sheets"]
+    assert odd["cells"] == {"0:0": "a\ufffdb", "0:1": "😀\\ud800"}
+    [empty] = editor_engine.sheet_normalize(None)["content"]["sheets"]
+    assert (empty["id"], empty["name"], empty["cells"]) == ("s1", "Sheet1", {})
+
+
+async def test_a_live_spreadsheet_is_read_by_the_rules_a_saved_one_is():
+    """Its state is its clients' to write."""
+    content = {"sheets": [{"cells": {"0:0": "a"}, "merges": {}}]}
+    room = Doc()
+    room.apply_update(await editor_engine.bootstrap(content, sheet=True))
+    sheet = room.get("sheets", type=Map)["s1"]
+    sheet["cells"]["1:0"] = {"nested": 1}
+    sheet["columns"]["0"] = {"width": 99_999, "other": 1}
+    expected = {"sheets": [{"cells": {"0:0": "a"}, "columns": {"0": {"width": 2000}}}]}
+    assert await editor_engine.render(
+        bytes(room.get_update()), sheet=True
+    ) == editor_engine.sheet_normalize(expected)
+    empty = bytes(Doc().get_update())
+    assert await editor_engine.render(empty, sheet=True) is None
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        {"schema_version": 2, "sheets": []},
+        {"sheets": {}},
+        {"sheets": [{"cells": {"0:0": [1]}}]},
+        # Python writes it, and it is no JSON.
+        {"sheets": [{"cells": {"0:0": float("nan")}}]},
+    ],
+)
+def test_content_that_is_no_workbook_is_refused_by_its_error(content):
+    assert editor_engine.sheet_normalize(content) == {
+        "refused": FileMessages.SPREADSHEET_INVALID_PAYLOAD
+    }
 
 
 def test_a_workbooks_formulas_read_as_the_grid_shows_them():

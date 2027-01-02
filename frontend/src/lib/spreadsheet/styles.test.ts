@@ -110,12 +110,19 @@ describe("sanitizeFormatting", () => {
       columns: {
         "007": { width: 99999 },
         "not-an-index": { width: 100 },
+        "1000": { width: 100 },
+        "8": { hidden: false },
+        "9": { hidden: true, width: 90.5 },
       },
-      rows: { "0": { height: 0 } },
-      cellStyles: { "01:02": { style: { bold: true } }, bad: { style: {} } },
+      rows: { "0": { height: 0 }, "100000": { height: 20 } },
+      cellStyles: {
+        "01:02": { style: { bold: true } },
+        bad: { style: { bold: true } },
+        "0:1000": { style: { bold: true } },
+      },
       frozen: { rows: 50, cols: -2 },
     });
-    expect(out.columns).toEqual({ "7": { width: 2000 } });
+    expect(out.columns).toEqual({ "7": { width: 2000 }, "9": { hidden: true } });
     expect(out.rows).toEqual({ "0": { height: 16 } });
     expect(out.cellStyles).toEqual({ "1:2": { style: { bold: true } } });
     expect(out.frozen).toEqual({ rows: 8, cols: 0 });

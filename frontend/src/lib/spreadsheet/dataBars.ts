@@ -1,14 +1,14 @@
 /**
  * Data bars: a bar in each cell of a block, as long as its number is large.
  *
- * Pure. Mirrors ``_normalize_data_bars`` in
- * ``backend/app/services/tenant/files_spreadsheet.py``.
+ * Pure.
  */
 import { sanitizeStyle } from "@/ui/cell-format";
 import { colorCss } from "@/ui/lib/colors";
 
-import { MAX_COLS, MAX_ROWS } from "./bounds";
-import { type CellRange, type CellValue, parseKey, rangeContains } from "./coords";
+import { placedBlock } from "./bounds";
+import { type CellRange, type CellValue, isRecord, parseKey, rangeContains } from "./coords";
+import { isId } from "./sheets";
 
 /** Bars over ``rows`` x ``cols`` cells from ``cell``. The shortest stands for
  *  ``min`` and the longest for ``max``, or for zero or the block's lowest and
@@ -24,9 +24,8 @@ export interface DataBars {
   max?: number;
 }
 
-/** At most this many per sheet, as the backend allows. */
+/** At most this many per sheet. */
 export const MAX_DATA_BARS = 1_000;
-const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** What a bar below zero is drawn in, as in Excel. */
 const NEGATIVE = "#ff0000";
@@ -38,27 +37,26 @@ export const dataBarsRange = ({ cell, rows, cols }: DataBars): CellRange => {
 
 /** A sheet's data bars, in the order they were made. */
 export const sanitizeDataBars = (raw: unknown): Record<string, DataBars> => {
-  const out: Record<string, DataBars> = {};
-  if (typeof raw !== "object" || raw === null) return out;
-  for (const [id, entry] of Object.entries(raw as Record<string, Partial<DataBars> | null>)) {
-    if (Object.keys(out).length >= MAX_DATA_BARS) break;
-    if (!ID_RE.test(id) || typeof entry !== "object" || entry === null) continue;
-    const at = typeof entry.cell === "string" ? parseKey(entry.cell) : null;
-    const { rows, cols } = entry as DataBars;
-    const color = sanitizeStyle({ color: entry.color })?.color;
-    if (!at || !color || !Number.isInteger(rows) || !Number.isInteger(cols)) continue;
-    if (rows < 1 || cols < 1 || at[0] + rows > MAX_ROWS || at[1] + cols > MAX_COLS) continue;
-    out[id] = {
-      cell: `${at[0]}:${at[1]}`,
-      rows,
-      cols,
-      color,
-      ...(entry.gradient === true ? { gradient: true } : {}),
-      ...(Number.isFinite(entry.min) ? { min: entry.min } : {}),
-      ...(Number.isFinite(entry.max) ? { max: entry.max } : {}),
-    };
+  const out: [string, DataBars][] = [];
+  for (const [id, entry] of Object.entries(isRecord(raw) ? raw : {})) {
+    if (out.length >= MAX_DATA_BARS) break;
+    const block = isId(id) && isRecord(entry) ? placedBlock(entry) : null;
+    if (!block) continue;
+    const { color: given, gradient, min, max } = entry as Partial<DataBars>;
+    const color = sanitizeStyle({ color: given })?.color;
+    if (!color) continue;
+    out.push([
+      id,
+      {
+        ...block,
+        color,
+        ...(gradient === true ? { gradient } : {}),
+        ...(Number.isFinite(min) ? { min } : {}),
+        ...(Number.isFinite(max) ? { max } : {}),
+      },
+    ]);
   }
-  return out;
+  return Object.fromEntries(out);
 };
 
 /** A cell's bar: where it starts and ends, as shares of the cell's width. */

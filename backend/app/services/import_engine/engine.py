@@ -208,7 +208,7 @@ async def start_envelope_import(
     if not isinstance(envelope_type, str):
         raise ImportEngineError(ImportEngineMessages.IMPORT_UNKNOWN_TYPE)
     importer = get_importer(envelope_type, routed_tools(session))
-    validated = importer.validate(envelope)
+    validated = await asyncio.to_thread(importer.validate, envelope)
     initiative = await load_target_initiative(
         session,
         guild_id=guild_id,

@@ -124,6 +124,7 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
     if format in ("pdf", "docx") and "blocks" in item.data:
         # A PDF draws a document's shapes, and a Word file names their presets.
         lexical.draw_shapes(item.data["blocks"])
+        lexical.style_tables(item.data["blocks"])
     # An overridden-format item names itself so the bundle entry carries the
     # right extension (the request-level fallback would use the wrong one).
     filename: str | None = item.filename or (

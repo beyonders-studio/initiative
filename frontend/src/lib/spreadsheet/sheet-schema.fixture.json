@@ -1,5 +1,5 @@
 {
-  "$comment": "One maximal sheet, carrying every field the persisted v3 workbook schema defines. Two tests read it and assert that nothing in it is dropped: frontend/src/lib/spreadsheet/content.test.ts (the client parser) and backend/app/services/tenant/files_spreadsheet_test.py (the normalizer, which is the authority on writes and builds its output from an allow-list of known keys). Add a field here when you add one to the schema, and both sides fail until they carry it. Without that, a field the client invents is silently dropped on save — and because the live Yjs document still carries it, the feature works for a whole session and vanishes on reload.",
+  "$comment": "One maximal sheet, carrying every field the persisted v3 workbook schema defines. frontend/src/lib/spreadsheet/content.test.ts reads it and asserts that nothing in it is dropped by the parser, which the server runs on every save and which builds its output from the keys it knows. Add a field here when you add one to the schema. Without that, a field the client invents is silently dropped on save — and because the live Yjs document still carries it, the feature works for a whole session and vanishes on reload.",
   "sheet": {
     "id": "s1",
     "name": "Fixture",
@@ -173,7 +173,40 @@
         "firstColumn": true,
         "lastColumn": true,
         "rowStripes": true,
-        "columnStripes": true
+        "columnStripes": true,
+        "name": "Sales",
+        "filterButtons": true,
+        "filters": {
+          "0": {
+            "values": ["Tea", 3],
+            "blanks": true
+          },
+          "1": {
+            "conditions": [{ "test": "greater", "value": 2 }],
+            "any": true
+          }
+        }
+      }
+    },
+    "filterPanels": {
+      "p-fixture": {
+        "cell": "6:4",
+        "rows": 5,
+        "cols": 2,
+        "table": "t-fixture",
+        "column": 1,
+        "title": "Kind"
+      }
+    },
+    "dataBars": {
+      "b-fixture": {
+        "cell": "7:1",
+        "rows": 3,
+        "cols": 1,
+        "color": "theme:accent",
+        "gradient": true,
+        "min": 0,
+        "max": 10
       }
     },
     "cached": {

@@ -2,10 +2,9 @@
  * A table's filters: which of its rows show, by what their cells hold. Kept
  * with the table, so everyone sees the same rows, as in Excel.
  *
- * Pure. Mirrors ``_normalize_filter`` in
- * ``backend/app/services/tenant/files_spreadsheet.py``.
+ * Pure.
  */
-import type { CellRange, CellValue } from "./coords";
+import { type CellRange, type CellValue, isRecord, isScalar } from "./coords";
 
 export const FILTER_TESTS = [
   "equals",
@@ -39,9 +38,6 @@ export interface ColumnFilter {
 /** Filters by the place of their column in the table, from 0. */
 export type TableFilters = Record<string, ColumnFilter>;
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
 const isBlank = (value: CellValue | undefined): value is null | undefined | "" =>
   value === null || value === undefined || value === "";
 
@@ -62,7 +58,7 @@ export const sanitizeFilter = (raw: unknown): ColumnFilter | undefined => {
   }
   if (!Array.isArray(raw.values)) return undefined;
   const values = raw.values.filter(
-    (value) => ["string", "number", "boolean"].includes(typeof value) && value !== ""
+    (value): value is string | number | boolean => isScalar(value) && !isBlank(value)
   );
   return { values, ...(raw.blanks === true ? { blanks: true } : {}) };
 };
