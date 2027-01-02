@@ -60,8 +60,37 @@ vi.mock("@/components/tools/files/WhiteboardFileEditor", () => ({
   WhiteboardFileEditor: () => <div>whiteboard canvas</div>,
 }));
 
+// A workbook as the editor writes it, and as Postgres gives it back: the same
+// values, their keys in another order.
+const cellsOf = (cells: Record<string, unknown>) => ({
+  schema_version: 3,
+  kind: "spreadsheet",
+  sheets: [{ id: "s1", name: "Sheet1", cells }],
+});
+const workbook = cellsOf({ "10:2": 1, "0:0": "a" });
+const savedWorkbook = {
+  kind: "spreadsheet",
+  sheets: [{ id: "s1", name: "Sheet1", cells: { "0:0": "a", "10:2": 1 } }],
+  schema_version: 3,
+};
+const editedWorkbook = cellsOf({ "10:2": 2, "0:0": "a" });
+vi.mock("@/components/tools/files/SpreadsheetFileEditor", () => ({
+  SpreadsheetFileEditor: ({ onContentChange }: { onContentChange: (c: unknown) => void }) => (
+    <>
+      <button type="button" onClick={() => onContentChange(workbook)}>
+        report the workbook
+      </button>
+      <button type="button" onClick={() => onContentChange(editedWorkbook)}>
+        edit a cell
+      </button>
+    </>
+  ),
+}));
+
 const roomSave = vi.fn(async () => {});
-const editedBody = { root: { children: [{ type: "edited" }] } };
+const editedBody = {
+  root: { children: [{ type: "edited" }, { type: "mention", mentionUserId: 5 }] },
+};
 
 // Stands in for Lexical, exposing the two things these tests drive: a body
 // edit, reported back the way the real editor reports one, and the menus the
@@ -199,11 +228,11 @@ describe("renaming a file", () => {
     expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
   });
 
-  it("keeps the room's save running while the name field is held", async () => {
+  it("leaves the body to the room while the name field is held", async () => {
     collaborating.value = true;
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderDoc();
+    const { unmount } = renderDoc();
 
     const input = await screen.findByDisplayValue("Original");
     await user.click(await screen.findByRole("button", { name: "edit the body" }));
@@ -212,8 +241,12 @@ describe("renaming a file", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(11_000));
 
+    expect(patches).toEqual([]);
+
+    // Leaving still saves the name.
+    unmount();
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).not.toHaveProperty("name");
+    expect(patches[0]).toMatchObject({ name: "Renamed" });
   });
 
   it("does not PATCH on a loop while collaborating with nothing edited", async () => {
@@ -261,6 +294,80 @@ describe("renaming a file", () => {
 
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).toMatchObject({ name: "Renamed", content: editedBody });
+  });
+});
+
+describe("an open spreadsheet", () => {
+  beforeEach(() => {
+    stored = { ...stored, file_type: "sheet", content: savedWorkbook, can: ownerCan() };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  const press = async (name: string) => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(await screen.findByRole("button", { name }));
+  };
+
+  it.each([false, true])(
+    "sends no save for the saved values in another key order (collaborating: %s)",
+    async (live) => {
+      collaborating.value = live;
+      const { unmount } = renderDoc();
+      await press("report the workbook");
+
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      unmount();
+      await act(() => vi.advanceTimersByTimeAsync(100));
+
+      expect(patches).toEqual([]);
+    }
+  );
+
+  it("saves an edited cell", async () => {
+    renderDoc();
+    await press("edit a cell");
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ content: editedWorkbook });
+  });
+
+  it("saves an edited cell on the way out", async () => {
+    const { unmount } = renderDoc();
+    await press("edit a cell");
+    unmount();
+
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ content: editedWorkbook });
+  });
+});
+
+describe("editing in a live room", () => {
+  it("reads the body back once, and tells who it newly mentions", async () => {
+    collaborating.value = true;
+    const mentioned: unknown[] = [];
+    let reads = 0;
+    server.use(
+      communityHttp.get("/files/:fileId", () => {
+        reads += 1;
+        return HttpResponse.json(stored);
+      }),
+      communityHttp.post("/files/:fileId/mentions", async ({ request }) => {
+        mentioned.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderDoc();
+    await user.click(await screen.findByRole("button", { name: "edit the body" }));
+    const before = reads;
+
+    // The room's copy still reads otherwise, as a document with suggestions does.
+    await act(() => vi.advanceTimersByTimeAsync(45_000));
+
+    expect(reads - before).toBe(1);
+    expect(mentioned).toEqual([{ mentioned_user_ids: [5] }]);
+    expect(patches).toEqual([]);
   });
 });
 
