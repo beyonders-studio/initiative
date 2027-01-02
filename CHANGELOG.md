@@ -83,7 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Export as has your latest changes.** On a document, spreadsheet, whiteboard or wiki page, it saves what you just typed first, instead of leaving it out until the next autosave.
-- **An open file stays quiet.** A spreadsheet nobody is typing in no longer saves itself every few seconds and reloads your lists.
+- **Spreadsheets save only your changes.** One left open saves when somebody changes it, and doesn't reload your lists in between.
 - **Excel templates calculate.** In a workbook you convert or import, totals that use a table's or a cell's name update as you edit.
 - **Numbers and Pages files keep more.** Numbers files saved from 2013 to 2017 bring their formulas, colors and column widths, and tables in Pages files keep their text formatting.
 - **Readable text on filled cells.** In documents and spreadsheets, text, headings and links are dark on a pale cell and light on a dark one, in dark mode too. Text you gave a color keeps it.
