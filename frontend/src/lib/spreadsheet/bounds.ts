@@ -6,8 +6,8 @@
  * it:
  *
  * - **the ceiling** ({@link CEILING}) — the hard maximum a workbook may
- *   reach. The backend normalizer enforces the same numbers and drops
- *   anything past them, so a write beyond here is a write that disappears.
+ *   reach. A cell past it is refused when the file is saved, so a write
+ *   beyond here is a write that disappears.
  * - **the canvas** ({@link SheetBounds}) — how far the grid currently
  *   renders. Grows as data or scrolling reaches its edge, never past the
  *   ceiling.
@@ -36,7 +36,7 @@ import {
 export const DEFAULT_ROWS = 100;
 export const DEFAULT_COLS = 26;
 
-/** The hard ceiling, matching the backend normalizer. */
+/** The hard ceiling. */
 export const MAX_ROWS = 100_000;
 export const MAX_COLS = 1_000;
 
@@ -47,6 +47,41 @@ export interface SheetBounds {
 }
 
 export const CEILING: SheetBounds = { rows: MAX_ROWS, cols: MAX_COLS };
+
+/** The ``rows`` x ``cols`` cells from ``cell`` that something placed on a sheet
+ *  covers; ``null`` for none, or for any outside the grid. */
+export const placedBlock = (entry: {
+  cell?: unknown;
+  rows?: unknown;
+  cols?: unknown;
+}): { cell: string; rows: number; cols: number } | null => {
+  const at = typeof entry.cell === "string" ? parseKey(entry.cell) : null;
+  const { rows, cols } = entry as { rows: number; cols: number };
+  if (!at || !Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1)
+    return null;
+  if (at[0] + rows > MAX_ROWS || at[1] + cols > MAX_COLS) return null;
+  return { cell: keyOf(at[0], at[1]), rows, cols };
+};
+
+/** ``items``, which are in order of their places ({@link byPlace}), without one
+ *  that overlaps an item before it, at most ``max`` of them. */
+export const withoutOverlap = <T extends { range: CellRange }>(items: T[], max: number): T[] => {
+  const kept: T[] = [];
+  // The last row each column is covered to by a kept item. Each of those starts
+  // at or above the one being looked at, so the two overlap where a column they
+  // share is covered down to its first row.
+  const covered = new Array<number>(MAX_COLS).fill(-1);
+  for (const item of items) {
+    if (kept.length >= max) break;
+    const { r1, c1, r2, c2 } = item.range;
+    let col = c1;
+    while (col <= c2 && covered[col] < r1) col++;
+    if (col <= c2) continue;
+    covered.fill(r2, c1, c2 + 1);
+    kept.push(item);
+  }
+  return kept;
+};
 
 /** A cell coordinate. */
 export interface CellPos {

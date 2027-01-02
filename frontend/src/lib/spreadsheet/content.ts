@@ -4,34 +4,50 @@
  *
  * ``File.content`` holds a JSON snapshot of the whole workbook — the
  * live state is a set of Y.Maps synced over the collaboration provider, and
- * this is what the autosave PATCH writes. The backend normalizer in
- * ``backend/app/services/tenant/files_spreadsheet.py`` validates the
- * same shape; keep the two in step.
+ * this is what the autosave PATCH writes. {@link parseSpreadsheetContent} is
+ * what says whether a workbook is valid, in the browser and on the server, which
+ * runs it on every save (``sheetNormalize`` in ``lib/yjs/serverEditor.ts``) and
+ * then checks what the widgets hold (``dashboard_definition.py``).
  *
  * The shape is ``{schema_version: 3, kind, sheets: [...]}`` — the whole
  * workbook, each sheet carrying its ``id``, ``name``, ``dimensions``,
  * ``cells`` and its formatting (``columns`` / ``rows`` / ``cellStyles`` /
- * ``frozen`` / ``merges``), plus ``cached``: what another app last computed
+ * ``frozen``), its ``merges``, and ``cached``: what another app last computed
  * for a formula, shown where our evaluator lacks the function. A sheet with
  * dashboard widgets over its cells carries them as ``widgets``, by id, and one
  * with tables as ``tables``, with their ``filterPanels``, and with data bars as
- * ``dataBars``; one without has none. Beside the sheets, ``tableStyles`` are the
- * table styles the workbook has of its own, by name.
+ * ``dataBars``; one without any of these has none. Beside the sheets,
+ * ``tableStyles`` are the table styles the workbook has of its own, by name.
  *
  * Everything here is by position (``"r:c"``) with A1 formulas. The live
  * document keys rows and columns by id instead (``workbookDoc.ts``); this is
  * the form everything outside it reads.
  */
 
-import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from "@/lib/spreadsheet/bounds";
-import { type CellRange, type CellValue, parseKey } from "@/lib/spreadsheet/coords";
+import {
+  DEFAULT_COLS,
+  DEFAULT_ROWS,
+  MAX_COLS,
+  MAX_ROWS,
+  placedBlock,
+  withoutOverlap,
+} from "@/lib/spreadsheet/bounds";
+import {
+  byPlace,
+  type CellRange,
+  type CellValue,
+  isRecord,
+  isScalar,
+  keyOf,
+  parseKey,
+} from "@/lib/spreadsheet/coords";
 import { type DataBars, sanitizeDataBars } from "@/lib/spreadsheet/dataBars";
 import { type FilterPanel, sanitizeFilterPanels } from "@/lib/spreadsheet/filterPanels";
 import { isFormula } from "@/lib/spreadsheet/formula-refs";
 import {
   DEFAULT_SHEET_ID,
+  isId,
   MAX_SHEETS,
-  newSheetId,
   type SheetId,
   sanitizeSheetName,
   uniqueSheetName,
@@ -40,7 +56,6 @@ import {
   type CellFmt,
   type ColumnFmt,
   type RowFmt,
-  type SpreadsheetFormatting,
   sanitizeFormatting,
 } from "@/lib/spreadsheet/styles";
 import { nameTables, type SheetTable, sanitizeTables } from "@/lib/spreadsheet/tables";
@@ -64,7 +79,7 @@ export interface SpreadsheetSheetContent {
   cellStyles: Record<string, CellFmt>;
   frozen: { rows: number; cols: number };
   /** Merged blocks, by their top-left cell. */
-  merges: Record<string, CellSpan>;
+  merges?: Record<string, CellSpan>;
   /** Dashboard widgets over the cells, by id. */
   widgets?: Record<string, SheetWidget>;
   /** Its tables, by id. */
@@ -73,7 +88,8 @@ export interface SpreadsheetSheetContent {
   filterPanels?: Record<string, FilterPanel>;
   /** Bars in its cells, by id. */
   dataBars?: Record<string, DataBars>;
-  cached: Record<string, CellValue>;
+  /** What another app last computed for its formulas. */
+  cached?: Record<string, CellValue>;
 }
 
 /** A dashboard widget drawn over ``rows`` x ``cols`` cells from ``cell``. */
@@ -90,7 +106,7 @@ export interface CellSpan {
   cols: number;
 }
 
-/** At most this many merged blocks per sheet, as the backend allows. */
+/** At most this many merged blocks per sheet. */
 export const MAX_MERGES = 10_000;
 
 export interface SpreadsheetContent {
@@ -108,47 +124,53 @@ export const whereAny = <K extends string, T extends object>(
 ): Partial<Record<K, T>> =>
   Object.keys(entries).length > 0 ? ({ [key]: entries } as Record<K, T>) : {};
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const clampDim = (value: unknown, fallback: number, max: number): number => {
-  const n = typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : fallback;
-  return Math.min(Math.max(n, fallback), max);
+/** A side of the grid as ``value`` gives it, or ``usual``, which covers the cells,
+ *  where it gives none. To be edited in, a grid is no smaller than usual. */
+const gridSide = (value: unknown, usual: number, max: number, saving: boolean): number => {
+  const given = Number.isInteger(value) && (value as number) > 0 ? (value as number) : usual;
+  return Math.min(saving ? given : Math.max(given, usual), max);
 };
 
-/** Keep only the scalar entries under canonical ``"r:c"`` keys. Mirrors the
- *  backend's key canonicalization so ``"01:2"`` and ``"1:2"`` can't both
- *  survive into the Y.Map as separate cells. */
-const sanitizeCells = (raw: unknown): Record<string, CellValue> => {
+/** The cells that hold something, under canonical ``"r:c"`` keys, so ``"01:2"``
+ *  and ``"1:2"`` can't both reach the Y.Map as separate cells. What is no cell
+ *  is refused, not only dropped: it would be data lost. */
+const sanitizeCells = (raw: unknown, refuse?: () => void): Record<string, CellValue> => {
   const out: Record<string, CellValue> = {};
-  if (!isRecord(raw)) return out;
-  for (const [key, value] of Object.entries(raw)) {
-    const m = /^(\d+):(\d+)$/.exec(key);
-    if (!m) continue;
-    if (value === null || value === "") continue;
-    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean")
-      continue;
-    out[`${Number(m[1])}:${Number(m[2])}`] = value;
+  for (const [key, value] of Object.entries(isRecord(raw) ? raw : {})) {
+    const at = parseKey(key);
+    if (!at || at[0] >= MAX_ROWS || at[1] >= MAX_COLS || !isScalar(value)) refuse?.();
+    else if (value !== null && value !== "") out[keyOf(at[0], at[1])] = value;
   }
   return out;
+};
+
+/** The values kept for ``cells`` that are formulas: only a formula has a value
+ *  someone else computed. */
+const sanitizeCached = (
+  raw: unknown,
+  cells: Record<string, CellValue>
+): Record<string, CellValue> => {
+  const out: Record<string, CellValue> = {};
+  for (const [key, value] of Object.entries(isRecord(raw) ? raw : {})) {
+    const at = value !== null && isScalar(value) ? parseKey(key) : null;
+    const canonical = at && keyOf(at[0], at[1]);
+    if (canonical && isFormula(cells[canonical])) out[canonical] = value as CellValue;
+  }
+  return out;
+};
+
+const blockRange = ({ cell, rows, cols }: CellSpan & { cell: string }): CellRange => {
+  const [r1, c1] = parseKey(cell) as [number, number];
+  return { r1, c1, r2: r1 + rows - 1, c2: c1 + cols - 1 };
 };
 
 /** Merged blocks inside the sheet that don't overlap: the first one in
  *  (row, col) order wins a contested cell. */
 export const sanitizeMerges = (raw: unknown): Record<string, CellSpan> => {
-  if (!isRecord(raw)) return {};
   const blocks: CellRange[] = [];
-  for (const [key, value] of Object.entries(raw)) {
-    const at = parseKey(key);
-    if (!at || !isRecord(value)) continue;
-    const { rows, cols } = value;
-    if (!Number.isInteger(rows) || !Number.isInteger(cols)) continue;
-    const [r1, c1] = at;
-    const r2 = r1 + (rows as number) - 1;
-    const c2 = c1 + (cols as number) - 1;
-    if (r2 < r1 || c2 < c1 || (r2 === r1 && c2 === c1)) continue;
-    if (r2 >= MAX_ROWS || c2 >= MAX_COLS) continue;
-    blocks.push({ r1, c1, r2, c2 });
+  for (const [cell, span] of Object.entries(isRecord(raw) ? raw : {})) {
+    const block = isRecord(span) ? placedBlock({ ...span, cell }) : null;
+    if (block && block.rows * block.cols > 1) blocks.push(blockRange(block));
   }
   return separateMerges(blocks);
 };
@@ -156,51 +178,46 @@ export const sanitizeMerges = (raw: unknown): Record<string, CellSpan> => {
 /** ``blocks`` by their top-left cell, leaving out one that overlaps a block
  *  before it in (row, col) order, at most {@link MAX_MERGES} of them. */
 export const separateMerges = (blocks: CellRange[]): Record<string, CellSpan> => {
-  blocks.sort((a, b) => a.r1 - b.r1 || a.c1 - b.c1);
-  const out: Record<string, CellSpan> = {};
-  let kept = 0;
-  // The kept blocks reaching the row being looked at: one that ends above it
-  // can't overlap it or anything after it.
-  let open: CellRange[] = [];
-  for (const b of blocks) {
-    if (kept >= MAX_MERGES) break;
-    open = open.filter((k) => k.r2 >= b.r1);
-    if (open.some((k) => b.c1 <= k.c2 && k.c1 <= b.c2)) continue;
-    open.push(b);
-    kept++;
-    out[`${b.r1}:${b.c1}`] = { rows: b.r2 - b.r1 + 1, cols: b.c2 - b.c1 + 1 };
-  }
-  return out;
+  const kept = withoutOverlap(
+    blocks.sort(byPlace).map((range) => ({ range })),
+    MAX_MERGES
+  );
+  return Object.fromEntries(
+    kept.map(({ range: { r1, c1, r2, c2 } }) => [
+      keyOf(r1, c1),
+      { rows: r2 - r1 + 1, cols: c2 - c1 + 1 },
+    ])
+  );
 };
-
-/** A widget's id, unique across the workbook, as the backend allows. */
-const WIDGET_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The cells a widget covers. */
-export const widgetRange = ({ cell, rows, cols }: SheetWidget): CellRange => {
-  const [r1, c1] = parseKey(cell) as [number, number];
-  return { r1, c1, r2: r1 + rows - 1, c2: c1 + cols - 1 };
-};
+export const widgetRange = (widget: SheetWidget): CellRange => blockRange(widget);
+
+/** At most this many of a sheet's widgets are handed on, when it is saved, for
+ *  the backend to check. */
+export const MAX_WIDGETS_TO_CHECK = 1_000;
 
 /** A sheet's widgets inside the grid, with ``taken`` holding the ids the
  *  workbook's sheets before it kept: an id is kept once, and no more than
- *  {@link MAX_WIDGETS} in all. The widget itself is the backend's to check
- *  closely, so only its shape is checked here. */
-export const sanitizeWidgets = (raw: unknown, taken: Set<string>): Record<string, SheetWidget> => {
-  const out: Record<string, SheetWidget> = {};
-  if (!isRecord(raw)) return out;
-  for (const [id, entry] of Object.entries(raw)) {
-    if (taken.size >= MAX_WIDGETS) break;
-    if (!WIDGET_ID_RE.test(id) || taken.has(id) || !isRecord(entry)) continue;
-    const at = typeof entry.cell === "string" ? parseKey(entry.cell) : null;
-    const { rows, cols, widget } = entry as { rows: number; cols: number; widget: unknown };
-    if (!at || !Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) continue;
-    if (at[0] + rows > MAX_ROWS || at[1] + cols > MAX_COLS) continue;
-    if (!isRecord(widget) || typeof widget.type !== "string" || !isRecord(widget.binding)) continue;
+ *  ``max`` in all. Only the widget's shape is checked here: what it holds is
+ *  the backend's to check (``dashboard_definition.py``). */
+export const sanitizeWidgets = (
+  raw: unknown,
+  taken: Set<string>,
+  max = MAX_WIDGETS
+): Record<string, SheetWidget> => {
+  const out: [string, SheetWidget][] = [];
+  for (const [id, entry] of Object.entries(isRecord(raw) ? raw : {})) {
+    if (taken.size >= max) break;
+    if (!isId(id) || taken.has(id) || !isRecord(entry)) continue;
+    const block = placedBlock(entry);
+    const { widget } = entry;
+    if (!block || !isRecord(widget) || typeof widget.type !== "string" || !isRecord(widget.binding))
+      continue;
     taken.add(id);
-    out[id] = { cell: `${at[0]}:${at[1]}`, rows, cols, widget: widget as SheetWidget["widget"] };
+    out.push([id, { ...block, widget: widget as SheetWidget["widget"] }]);
   }
-  return out;
+  return Object.fromEntries(out);
 };
 
 const boundsOf = (cells: Record<string, CellValue>): { rows: number; cols: number } => {
@@ -214,88 +231,119 @@ const boundsOf = (cells: Record<string, CellValue>): { rows: number; cols: numbe
   return { rows, cols };
 };
 
+/** A sheet's maps, each refused where it is anything else. */
+const SHEET_MAPS = [
+  "cells",
+  "dimensions",
+  "columns",
+  "rows",
+  "cellStyles",
+  "merges",
+  "widgets",
+  "tables",
+  "cached",
+] as const;
+
 /** Read one ``sheets[i]`` entry of a payload. */
 const parseSheet = (
   raw: unknown,
-  fallbackId: SheetId,
-  fallbackName: string,
+  refuse: (() => void) | undefined,
+  own: OwnTableStyles,
   widgetIds: Set<string>
-): SpreadsheetSheetContent => {
+): Omit<SpreadsheetSheetContent, "id" | "name"> => {
+  if (raw !== null && !isRecord(raw)) refuse?.();
   const src = isRecord(raw) ? raw : {};
-  const cells = sanitizeCells(src.cells);
+  for (const key of SHEET_MAPS) if (src[key] !== undefined && !isRecord(src[key])) refuse?.();
+  const cells = sanitizeCells(src.cells, refuse);
   const bounds = boundsOf(cells);
   const dims = isRecord(src.dimensions) ? src.dimensions : {};
-  const formatting: SpreadsheetFormatting = sanitizeFormatting(src);
-  const widgets = sanitizeWidgets(src.widgets, widgetIds);
-  const tables = sanitizeTables(src.tables);
+  const tables = sanitizeTables(src.tables, own);
+  const saving = refuse !== undefined;
+  const dimensions = {
+    rows: gridSide(dims.rows, Math.max(DEFAULT_ROWS, bounds.rows), MAX_ROWS, saving),
+    cols: gridSide(dims.cols, Math.max(DEFAULT_COLS, bounds.cols), MAX_COLS, saving),
+  };
+  // A save counts the workbook's widgets, and tells their ids apart, once the
+  // backend has found them valid.
+  const widgets = saving
+    ? sanitizeWidgets(src.widgets, new Set(), MAX_WIDGETS_TO_CHECK)
+    : sanitizeWidgets(src.widgets, widgetIds);
   return {
-    id: typeof src.id === "string" && src.id ? src.id : fallbackId,
-    name: sanitizeSheetName(typeof src.name === "string" ? src.name : "") || fallbackName,
     ...(src.hidden === true ? { hidden: true as const } : {}),
-    dimensions: {
-      rows: clampDim(dims.rows, Math.max(DEFAULT_ROWS, bounds.rows), MAX_ROWS),
-      cols: clampDim(dims.cols, Math.max(DEFAULT_COLS, bounds.cols), MAX_COLS),
-    },
+    dimensions,
     cells,
-    columns: formatting.columns,
-    rows: formatting.rows,
-    cellStyles: formatting.cellStyles,
-    frozen: formatting.frozen,
-    merges: sanitizeMerges(src.merges),
+    ...sanitizeFormatting(src, dimensions),
+    ...whereAny("merges", sanitizeMerges(src.merges)),
     ...whereAny("widgets", widgets),
     ...whereAny("tables", tables),
     ...whereAny("filterPanels", sanitizeFilterPanels(src.filterPanels, tables)),
     ...whereAny("dataBars", sanitizeDataBars(src.dataBars)),
-    // Only a formula has a value someone else computed.
-    cached: Object.fromEntries(
-      Object.entries(sanitizeCells(src.cached)).filter(([key]) => isFormula(cells[key]))
-    ),
+    ...whereAny("cached", sanitizeCached(src.cached, cells)),
   };
+};
+
+/** ``id`` where it can be a sheet's and is free, else one by the sheet's place:
+ *  the same for everyone who reads the same content. */
+const sheetIdOf = (id: unknown, index: number, taken: Set<SheetId>): SheetId => {
+  if (isId(id) && !taken.has(id)) return id;
+  const base = index === 0 ? DEFAULT_SHEET_ID : `s${index + 1}`;
+  let free = base;
+  for (let n = 1; taken.has(free); n++) free = `${base}_${n}`;
+  return free;
 };
 
 /**
  * Coerce an arbitrary ``file.content`` blob into the canonical v3
- * workbook. Never throws — the backend is the authority on hard rejects,
- * the client stays forgiving — and never returns zero sheets, because an
- * editor with no sheet to show has nothing to render.
+ * workbook. It never returns zero sheets, because an editor with no sheet to
+ * show has nothing to render.
+ *
+ * What is malformed is dropped or repaired. ``refuse`` is for content about to
+ * be saved: called where that would lose what a person wrote, or the content is
+ * of another version or shape, it throws, and the save is refused. The browser
+ * gives none, so it shows what it can and never throws.
  *
  * Sheet ids and names are made unique here rather than trusted: a duplicate
  * name would make ``=Sheet2!A1`` ambiguous, and a duplicate id would make
  * two tabs share one Yjs container.
  */
-export const parseSpreadsheetContent = (raw: unknown): SpreadsheetContent => {
+export const parseSpreadsheetContent = (raw: unknown, refuse?: () => void): SpreadsheetContent => {
   const src = isRecord(raw) ? raw : {};
-  const rawSheets = Array.isArray(src.sheets) ? src.sheets.slice(0, MAX_SHEETS) : null;
+  if (src.schema_version !== undefined && src.schema_version !== SPREADSHEET_SCHEMA_VERSION)
+    refuse?.();
+  // A workbook is its sheets: cells or formatting at the top would be lost.
+  const holdsMore = Object.keys(src).some((key) => key !== "schema_version" && key !== "kind");
+  if (!Array.isArray(src.sheets) && holdsMore) refuse?.();
+  const rawSheets = Array.isArray(src.sheets) ? src.sheets.slice(0, MAX_SHEETS) : [];
   // A workbook with no sheets opens on one empty one.
-  const entries = rawSheets && rawSheets.length > 0 ? rawSheets : [{}];
+  const entries = rawSheets.length > 0 ? rawSheets : [{}];
 
-  const seenIds = new Set<SheetId>();
+  const tableStyles = sanitizeTableStyles(src.tableStyles);
+  const ids = new Set<SheetId>();
   const names: string[] = [];
   const widgetIds = new Set<string>();
-  const sheets = entries.map((entry, index) => {
-    const sheet = parseSheet(
-      entry,
-      index === 0 ? DEFAULT_SHEET_ID : newSheetId(),
-      `Sheet${index + 1}`,
-      widgetIds
+  const sheets = entries.map((entry, index): SpreadsheetSheetContent => {
+    const sheet = parseSheet(entry, refuse, tableStyles, widgetIds);
+    const given = isRecord(entry) ? entry : {};
+    const id = sheetIdOf(given.id, index, ids);
+    ids.add(id);
+    const name = uniqueSheetName(
+      sanitizeSheetName(typeof given.name === "string" ? given.name : "") || `Sheet${index + 1}`,
+      names
     );
-    if (seenIds.has(sheet.id)) sheet.id = newSheetId();
-    seenIds.add(sheet.id);
-    sheet.name = uniqueSheetName(sheet.name, names);
-    names.push(sheet.name);
-    return sheet;
+    names.push(name);
+    return { id, name, ...sheet };
   });
 
   // A workbook whose every sheet is hidden has nothing to render, so the
   // first one is shown regardless of what the payload said.
-  if (sheets.length > 0 && sheets.every((sheet) => sheet.hidden)) {
+  if (sheets.every((sheet) => sheet.hidden)) {
     delete sheets[0].hidden;
   }
 
   return {
     schema_version: SPREADSHEET_SCHEMA_VERSION,
     kind: "spreadsheet",
+    ...whereAny("tableStyles", tableStyles),
     sheets: nameTables(sheets).sheets,
-    ...whereAny("tableStyles", sanitizeTableStyles(src.tableStyles)),
   };
 };

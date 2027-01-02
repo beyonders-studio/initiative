@@ -95,7 +95,7 @@ export const evaluatorWorkbook = (
     id,
     name,
     cells: new Map(Object.entries(cells)),
-    cached: new Map(Object.entries(cached)),
+    cached: new Map(Object.entries(cached ?? {})),
     merges,
     tables,
   })),

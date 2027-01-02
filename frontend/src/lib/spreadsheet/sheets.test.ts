@@ -30,6 +30,19 @@ describe("sanitizeSheetName", () => {
     expect(out.length).toBeLessThanOrEqual(MAX_SHEET_NAME_LENGTH);
     expect(out).toBe("x".repeat(30));
   });
+
+  it("does not cut a character in half", () => {
+    const long = `${"x".repeat(29)}${"😀".repeat(3)}`;
+    expect(sanitizeSheetName(long)).toBe(`${"x".repeat(29)}😀😀`);
+    expect(uniqueSheetName("😀".repeat(31), ["😀".repeat(31)])).toBe(`${"😀".repeat(29)} 2`);
+  });
+
+  it("gives the same name when put through again", () => {
+    for (const name of ["' 'x", "'\u00a0'y' '", "\ufeffData\u3000 Two"]) {
+      expect(sanitizeSheetName(sanitizeSheetName(name))).toBe(sanitizeSheetName(name));
+    }
+    expect(sanitizeSheetName("\ufeffData\u3000 Two")).toBe("Data Two");
+  });
 });
 
 describe("uniqueSheetName", () => {
@@ -37,6 +50,7 @@ describe("uniqueSheetName", () => {
     expect(uniqueSheetName("Data", ["Summary"])).toBe("Data");
     expect(uniqueSheetName("budget", ["BUDGET"])).toBe("budget 2");
     expect(uniqueSheetName("Data", ["Data", "Data 2"])).toBe("Data 3");
+    expect(uniqueSheetName("STRASSE", ["Straße"])).toBe("STRASSE");
   });
 
   it("keeps the suffixed name inside the length cap", () => {

@@ -11,6 +11,16 @@ export type CellKey = `${number}:${number}`;
 
 export type CellValue = string | number | boolean | null;
 
+/** Whether a cell can hold ``value``. */
+export const isScalar = (value: unknown): value is CellValue =>
+  value === null ||
+  typeof value === "string" ||
+  typeof value === "boolean" ||
+  Number.isFinite(value);
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 export const keyOf = (row: number, col: number): CellKey => `${row}:${col}` as CellKey;
 
 export const parseKey = (key: string): [number, number] | null => {
@@ -59,6 +69,11 @@ export interface CellRange {
   r2: number;
   c2: number;
 }
+
+/** Ranges by where they start, top to bottom and then left to right, a smaller
+ *  one first. */
+export const byPlace = (a: CellRange, b: CellRange): number =>
+  a.r1 - b.r1 || a.c1 - b.c1 || a.r2 - b.r2 || a.c2 - b.c2;
 
 /** The rectangle spanned by two corners, in any order. */
 export const normalizeRange = (

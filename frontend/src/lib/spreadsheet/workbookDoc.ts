@@ -61,6 +61,7 @@ import { Axis, type LineAxis, newLineId, reorderEntries } from "./axis";
 import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from "./bounds";
 import {
   type CellSpan,
+  MAX_WIDGETS_TO_CHECK,
   type SheetWidget,
   SPREADSHEET_SCHEMA_VERSION,
   type SpreadsheetContent,
@@ -73,6 +74,7 @@ import {
 import {
   type CellRange,
   type CellValue,
+  isScalar,
   keyOf,
   parseKey,
   rangeContains,
@@ -239,9 +241,6 @@ export const ensureSheetContainer = (doc: Y.Doc, id: SheetId): SheetContainer =>
 };
 
 const isCurrent = (doc: Y.Doc): boolean => doc.getMap(Y_WORKBOOK_KEY).get(FORMAT_KEY) === FORMAT;
-
-const isScalar = (value: unknown): value is CellValue =>
-  value === null || ["string", "number", "boolean"].includes(typeof value);
 
 const LINE_ID_RE = /^[A-Za-z0-9]{1,16}$/;
 
@@ -451,19 +450,20 @@ const readPlaced = (
   rows: Axis,
   cols: Axis
 ): Record<string, Record<string, unknown>> => {
-  const placed: Record<string, Record<string, unknown>> = {};
+  const placed: [string, Record<string, unknown>][] = [];
   placedEntries(container, kind).forEach((entry, id) => {
     const { from, to } = placedCorners(entry);
     const b = typeof from === "string" ? blockOf(rows, cols, from, to) : null;
     if (!b) return;
     const size = { rows: b.r2 - b.r1 + 1, cols: b.c2 - b.c1 + 1 };
-    placed[id] = { ...Object.fromEntries(entry.entries()), cell: `${b.r1}:${b.c1}`, ...size };
+    const held = Object.fromEntries(entry.entries());
+    placed.push([id, { ...held, cell: `${b.r1}:${b.c1}`, ...size }]);
   });
-  return placed;
+  return Object.fromEntries(placed);
 };
 
-const readWidgets = (container: SheetContainer | null, rows: Axis, cols: Axis) =>
-  sanitizeWidgets(readPlaced(container, WIDGET_KEY, rows, cols), new Set());
+const readWidgets = (container: SheetContainer | null, rows: Axis, cols: Axis, max?: number) =>
+  sanitizeWidgets(readPlaced(container, WIDGET_KEY, rows, cols), new Set(), max);
 
 /** A sheet's tables, each filter at the place its column has in its table now. */
 const readTables = (
@@ -577,8 +577,6 @@ export const readSheetView = (doc: Y.Doc, id: SheetId, formulas: FormulaSheets):
 export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
   const order = readSheetOrder(doc);
   const formulas = workbookFormulas(doc, order);
-  // Widget ids are the workbook's, not a sheet's.
-  const widgetIds = new Set<string>();
   return {
     schema_version: SPREADSHEET_SCHEMA_VERSION,
     kind: "spreadsheet",
@@ -587,7 +585,13 @@ export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
       const view = readSheetView(doc, meta.id, formulas(meta.id));
       // The canvas covers whatever is in it.
       const { rows, cols } = extentOf(view.cells.keys(), view.dimensions);
-      const widgets = sanitizeWidgets(view.widgets, widgetIds);
+      // As many as a save hands on, past the ones the grid shows.
+      const widgets = readWidgets(
+        sheetContainer(doc, meta.id),
+        view.rowAxis,
+        view.colAxis,
+        MAX_WIDGETS_TO_CHECK
+      );
       return {
         id: meta.id,
         name: meta.name,
@@ -598,13 +602,14 @@ export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
         rows: view.formatting.rows,
         cellStyles: view.formatting.cellStyles,
         frozen: view.formatting.frozen,
-        merges: view.merges,
+        ...whereAny("merges", view.merges),
         ...whereAny("widgets", widgets),
         ...whereAny("tables", view.tables),
         ...whereAny("filterPanels", view.filterPanels),
         ...whereAny("dataBars", view.dataBars),
-        cached: Object.fromEntries(
-          [...view.cached].filter(([key]) => isFormula(view.cells.get(key)))
+        ...whereAny(
+          "cached",
+          Object.fromEntries([...view.cached].filter(([key]) => isFormula(view.cells.get(key))))
         ),
       };
     }),
@@ -729,7 +734,7 @@ export const writeWorkbook = (
       sync(
         part(SHEET_MERGES),
         new Map(
-          Object.entries(sheet.merges).map(([key, span]) => {
+          Object.entries(sheet.merges ?? {}).map(([key, span]) => {
             const [r, c] = parseKey(key) as [number, number];
             return [
               cellKey(key),
@@ -784,7 +789,7 @@ export const writeWorkbook = (
         dataBarsRange,
         ({ cell: _, rows: _rows, cols: _cols, ...look }) => look
       );
-      sync(part(SHEET_CACHED), byCell(sheet.cached));
+      sync(part(SHEET_CACHED), byCell(sheet.cached ?? {}));
     });
     const workbook = doc.getMap(Y_WORKBOOK_KEY);
     if (replace && tableStyles) {

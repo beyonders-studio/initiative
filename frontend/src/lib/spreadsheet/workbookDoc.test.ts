@@ -333,6 +333,19 @@ describe("widgets", () => {
     expect(renderContent(doc).sheets[0].widgets).toEqual({ w1: placed });
     expect(view(seeded(renderContent(doc).sheets)).widgets).toEqual({ w1: placed });
 
+    // A save counts them, once it has checked each: the grid shows only so many.
+    const crowded = seeded([{}]);
+    for (let n = 0; n < 51; n++)
+      writeWidget(
+        crowded,
+        "s1",
+        `w${n}`,
+        { range: { r1: 0, c1: 0, r2: 0, c2: 0 }, widget },
+        WIDGET
+      );
+    expect(Object.keys(view(crowded).widgets)).toHaveLength(50);
+    expect(Object.keys(renderContent(crowded).sheets[0].widgets ?? {})).toHaveLength(51);
+
     deleteLines(doc, "s1", "row", 2, 1, STRUCTURE);
     expect(view(doc).widgets).toEqual({ w1: { ...placed, rows: 3 } });
     // Once none of its cells is left, neither is it, nor in a copy of the sheet.
