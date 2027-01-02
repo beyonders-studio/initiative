@@ -82,6 +82,7 @@ import {
 import { readCell, renderCell } from "@/ui/scene/format";
 import type { TableCell } from "@/ui/scene/sceneSpec";
 import { validateScene } from "@/ui/scene/validateScene";
+import { type TableShape, type TableStyleSpec, tableCellLook } from "@/ui/table-style";
 
 setHost(kitRecords);
 
@@ -576,6 +577,28 @@ function sheetWithoutTables(content: string, tables: string): string {
   );
 }
 
+/**
+ * What a table's style draws on its cells, as the page draws it, for an export:
+ * `cells`, each `[row, column, rows, columns, stripe]` (`tableCellLook`),
+ * answered as the different `looks` and the index of each cell's.
+ */
+function tableLooks(json: string): string {
+  const { parts, shape, cells } = JSON.parse(json) as {
+    parts: TableStyleSpec["parts"];
+    shape: TableShape;
+    cells: [number, number, number, number, number][];
+  };
+  const spec = { name: "", look: "", role: "", parts };
+  const looks = new Map<string, number>();
+  const drawn = cells.map(([top, left, rows, cols, stripe]) => {
+    const at = { top, left, bottom: top + rows - 1, right: left + cols - 1 };
+    const look = JSON.stringify(tableCellLook(spec, shape, at, stripe));
+    if (!looks.has(look)) looks.set(look, looks.size);
+    return looks.get(look);
+  });
+  return `{"looks":[${[...looks.keys()].join()}],"cells":${JSON.stringify(drawn)}}`;
+}
+
 /** Dates written as the page writes them, at `now`, a moment as its reader's
  *  clock shows it. */
 function writeDates(json: string): string {
@@ -730,6 +753,7 @@ function smartChips(json: string): string {
   sheetRange,
   sheetRender,
   sheetValues,
+  tableLooks,
   sheetWithoutTables,
   sheetWrite,
   smartChips,

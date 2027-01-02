@@ -31,6 +31,9 @@ A request is one of:
   name one of ``tables``, by ``"r:c"`` key, with the cells it stands for;
 - ``{"op": "draw_shapes", "shapes": [...]}``, answered ``{"shapes": [...]}``:
   each document shape drawn as the page draws it;
+- ``{"op": "table_looks", "table": {"parts", "shape", "cells"}}``, answered
+  ``{"looks": [...], "cells": [...]}``: what a table's style draws on each of
+  ``cells``, as an index into the different looks;
 - ``{"op": "write_dates", "dates": [...], "now": <a wall clock's ISO time>}``,
   answered ``{"dates": [...]}``: each date field as the page writes it.
 - ``{"op": "widget_tables", "tables": [...], "locale": <language tag>,
@@ -155,6 +158,10 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                     )
                 )
             }
+        if request["op"] == "table_looks":
+            return json.loads(
+                engine.call("serverEditor.tableLooks", json.dumps(request["table"]))
+            )
         if request["op"] == "write_dates":
             return {
                 "dates": json.loads(

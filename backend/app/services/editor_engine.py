@@ -35,6 +35,7 @@ __all__ = [
     "sheet_without_tables",
     "shutdown",
     "smart_chips",
+    "table_looks",
     "task_embeds",
     "widget_tables",
     "write_dates",
@@ -212,6 +213,24 @@ def draw_shapes(shapes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rectangle for a name the editor does not know (``serverEditor.ts``).
     Blocks: for a caller already off the event loop, as a renderer is."""
     return _answer({"op": "draw_shapes", "shapes": shapes})["shapes"]
+
+
+def table_looks(
+    parts: dict[str, Any], shape: dict[str, Any], cells: list[tuple[int, ...]]
+) -> list[dict[str, Any]]:
+    """What a table's style, by its ``parts``, draws on ``cells``, each
+    ``(row, column, rows, columns, stripe)``, its stripe its row's place among
+    those shown under the header: a ``CellStyle`` each, shared by the cells
+    that look alike, or nothing on any where the editor gave no answer. Blocks,
+    as :func:`draw_shapes` does."""
+    if not cells:
+        return []
+    table = {"parts": parts, "shape": shape, "cells": cells}
+    try:
+        drawn = _answer({"op": "table_looks", "table": table})
+    except EditorError:
+        return [{}] * len(cells)
+    return [drawn["looks"][index] for index in drawn["cells"]]
 
 
 def write_dates(dates: list[dict[str, str]], now: str) -> list[str]:
