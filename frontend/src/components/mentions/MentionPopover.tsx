@@ -48,6 +48,9 @@ interface MentionPopoverProps {
   field?: HTMLElement | null;
   onSelect: (choice: MentionChoice) => void;
   onClose: () => void;
+  /** Told when it gets out of the way of what is typed, leaving the keys to
+   *  the field, and when it is back. */
+  onAway?: (away: boolean) => void;
 }
 
 /** One offered row, reduced to what the list renders. */
@@ -117,6 +120,7 @@ export const MentionPopover = ({
   field,
   onSelect,
   onClose,
+  onAway,
 }: MentionPopoverProps) => {
   const { t } = useTranslation(["comments", "common"]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -217,14 +221,19 @@ export const MentionPopover = ({
 
   // Words after a name that nobody has are the sentence going on.
   const wentOn = active.user && active.query.includes(" ") && !rows.length;
+  useEffect(() => {
+    if (!wentOn) return;
+    onAway?.(true);
+    return () => onAway?.(false);
+  }, [wentOn, onAway]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      // A word still being composed has the keys.
-      if (e.isComposing) return;
+      // A word still being composed has the keys, as the sentence does.
+      if (e.isComposing || wentOn) return;
       const waiting = stale || isLoading;
       const picks = e.key === "Enter" || e.key === "Tab";
-      if (!rows.length && e.key !== "Escape" && !(picks && waiting && !wentOn)) return;
+      if (!rows.length && e.key !== "Escape" && !(picks && waiting)) return;
       switch (e.key) {
         case "ArrowDown":
           e.preventDefault();

@@ -196,6 +196,8 @@ export const MentionPicker = ({
 } & Partial<Reads>) => {
   const [editor] = useLexicalComposerContext();
   const [typing, setTyping] = useState<(Typing & { anchor: MentionAnchor | null }) | null>(null);
+  // Whether the list is out of the way: a mention is typed, and none is picked.
+  const [away, setAway] = useState(false);
   // A name `[[` could not find, and where it was asked for: the made thing
   // goes there, so making it never costs the writer their place.
   const [creating, setCreating] = useState<{ name: string; typed: Typing } | null>(null);
@@ -255,11 +257,11 @@ export const MentionPicker = ({
   useImperativeHandle(
     ref,
     () => ({
-      open: typing !== null,
+      open: typing !== null && !away,
       close,
       ask: (trigger) => askForMention(editor, trigger),
     }),
-    [editor, typing, close]
+    [editor, typing, away, close]
   );
 
   /** Put a mention in place of what was typed, and the caret after it. */
@@ -306,6 +308,7 @@ export const MentionPicker = ({
           field={editor.getRootElement()}
           onSelect={choose}
           onClose={close}
+          onAway={setAway}
         />
       )}
       {creating && (
