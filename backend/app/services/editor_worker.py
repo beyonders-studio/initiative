@@ -23,8 +23,12 @@ A request is one of:
   dashboard statement reads it, or ``{"refused", "sheets"}`` naming what the
   range got wrong;
 - ``{"op": "sheet_values", "content": <spreadsheet content>, "only": <sheet
-  index or null>}``, answered ``{"sheets": [...]}``: what each formula cell
-  shows, per sheet, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key;
+  index or null>}``, answered ``{"sheets": [...]}``: per sheet, ``cells``,
+  what each formula cell shows, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key,
+  and ``hidden``, the rows its filters hide;
+- ``{"op": "sheet_without_tables", "content": <spreadsheet content>, "tables":
+  [<name>, ...]}``, answered ``{"sheets": [...]}``: per sheet, the formulas that
+  name one of ``tables``, by ``"r:c"`` key, with the cells it stands for;
 - ``{"op": "draw_shapes", "shapes": [...]}``, answered ``{"shapes": [...]}``:
   each document shape drawn as the page draws it;
 - ``{"op": "write_dates", "dates": [...], "now": <a wall clock's ISO time>}``,
@@ -60,7 +64,7 @@ from typing import Any
 
 from py_mini_racer import JSEvalException, JSOOMException, MiniRacer
 
-_FORMULA_OPS = ("sheet", "sheet_values")
+_FORMULA_OPS = ("sheet", "sheet_values", "sheet_without_tables")
 
 
 def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
@@ -130,6 +134,16 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                         "serverEditor.sheetValues",
                         json.dumps(request["content"]),
                         request.get("only"),
+                    )
+                )
+            }
+        if request["op"] == "sheet_without_tables":
+            return {
+                "sheets": json.loads(
+                    engine.call(
+                        "serverEditor.sheetWithoutTables",
+                        json.dumps(request["content"]),
+                        json.dumps(request["tables"]),
                     )
                 )
             }

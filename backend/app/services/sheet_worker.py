@@ -9,7 +9,7 @@ A request is ``{"path", "theme_slots"}``: an ``.xlsx``/``.xlsm``, ``.xls``, ``.o
 ``.numbers`` workbook on disk. The answer is ``{"sheets": [...]}``, each sheet in the shape a
 spreadsheet file holds one (``name``, ``hidden``, ``cells`` keyed ``"row:col"``
 from zero, ``cellStyles``, and for an ``.xlsx`` or ``.numbers`` its ``cached`` formula results,
-``columns``, ``rows``, ``frozen`` panes, ``merges`` and ``tables``) with ``extent``, the
+``columns``, ``rows``, ``frozen`` panes, ``merges``, ``tables``, ``filterPanels`` and ``dataBars``) with ``extent``, the
 ``[rows, cols]`` its content reaches, in place of its dimensions;
 ``{"too_large": true}`` for a workbook past the bounds (more cells, rows or
 columns than ``<cells>``, ``<rows>`` and ``<cols>``, or, for one calamine reads,
@@ -27,7 +27,8 @@ keeps one. A Numbers sheet is a canvas of tables, and each table is a sheet
 here (:func:`_numbers`). An ``.xlsx`` file's theme colors are kept as the slots
 the request names, ``[Office's name, role, {step: share}]`` in the order a
 workbook numbers them, and its theme comes beside the sheets as ``theme`` where
-a cell uses it (:class:`_Theme`). A sheet marked ``"text": true`` holds every cell as the
+a cell uses it (:class:`_Theme`), as do the table styles made in the workbook
+that its tables wear, by name, as ``table_styles``. A sheet marked ``"text": true`` holds every cell as the
 text it showed. The process's address space is bounded where the platform allows it;
 a read that runs out of memory is answered as too large, with ``"replace":
 true``, and the worker exits.
@@ -37,19 +38,23 @@ from __future__ import annotations
 
 import colorsys
 import re
+import struct
 import warnings
 import zipfile
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, time, timedelta
-from itertools import product
-from typing import Any
+from decimal import Decimal
+from functools import cache, partial
+from itertools import accumulate, product
+from typing import Any, NamedTuple
 
 from defusedxml.ElementTree import fromstring, iterparse
 from openpyxl import load_workbook
 from openpyxl.cell.read_only import ReadOnlyCell
 from openpyxl.packaging.relationship import get_dependents, get_rels_path
-from openpyxl.utils.cell import range_boundaries
-from openpyxl.utils.datetime import MAC_EPOCH, to_excel
+from openpyxl.utils.cell import get_column_letter, range_boundaries
+from openpyxl.utils.datetime import MAC_EPOCH, from_excel, to_excel
+from openpyxl.utils.escape import unescape
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 from openpyxl.worksheet._reader import VALUE_TAG, WorkSheetParser
 from openpyxl.worksheet.formula import ArrayFormula
@@ -382,6 +387,17 @@ class _Cells(WorkSheetParser):
     formula's last result beside it (``"cached"``). It is told of no date
     formats, so a date stays the serial number the file holds it as."""
 
+    def __init__(self, *args: Any) -> None:
+        super().__init__(*args)
+        #: The cells, as the file writes them, whose data bars are one color.
+        self.solid_bars: set[frozenset[str]] = set()
+
+    def parse_extensions(self, element: Any) -> None:
+        for block in element.iter(f"{_X14}conditionalFormatting"):
+            if block.find(f"{_X14}cfRule/{_X14}dataBar[@gradient='0']") is not None:
+                cells = block.findtext(f"{_XM}sqref") or ""
+                self.solid_bars.add(frozenset(cells.split()))
+
     def parse_cell(self, element: Any) -> dict[str, Any]:
         cell = super().parse_cell(element)
         if cell["data_type"] == "f":
@@ -416,6 +432,15 @@ _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 #: The main namespace of a workbook's parts.
 _MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+#: Those of what Excel added to them since.
+_X14 = "{http://schemas.microsoft.com/office/spreadsheetml/2009/9/main}"
+_X15 = "{http://schemas.microsoft.com/office/spreadsheetml/2010/11/main}"
+_XM = "{http://schemas.microsoft.com/office/excel/2006/main}"
+#: A drawing on a sheet, and the filter panel one may hold.
+_XDR = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+_SLICER = "{http://schemas.microsoft.com/office/drawing/2010/slicer}slicer"
+#: How far into a row or column, in EMUs, a drawing reaches to be in it.
+_MIN_OVERLAP = 50_000
 #: Excel numbers its table styles in sevens, each seven one look in gray and
 #: the theme's six accents: the grid's look nearest each.
 _EXCEL_TABLE_STYLE = re.compile(
@@ -437,11 +462,33 @@ _TABLE_COLORS = (
 )
 
 
+#: Excel's names for the parts of a table style the grid draws, and for the
+#: lines between its cells.
+_TABLE_PARTS = {
+    "wholeTable": "whole",
+    "firstColumnStripe": "columnStripe",
+    "secondColumnStripe": "columnStripe2",
+    "firstRowStripe": "rowStripe",
+    "secondRowStripe": "rowStripe2",
+    "headerRow": "headerRow",
+    "totalRow": "totalRow",
+    "firstColumn": "firstColumn",
+    "lastColumn": "lastColumn",
+}
+_INSIDE = {"horizontal": "insideH", "vertical": "insideV"}
+#: The longest formula Excel takes.
+_MAX_FORMULA = 8192
+
+
 class _Theme:
     """A workbook's theme, and the colors cells take from it."""
 
-    def __init__(self, part: bytes | None, slots: list[Any]) -> None:
+    def __init__(
+        self, part: bytes | None, slots: list[Any], palette: list[Any]
+    ) -> None:
         self.slots = slots
+        #: The workbook's numbered colors.
+        self.palette = palette
         self.name = ""
         self.fonts: dict[str, str] = {}
         #: Its colors, by Office's names for them.
@@ -473,6 +520,9 @@ class _Theme:
         """A cell's color as the grid keeps it: ``theme:<role>`` or a step of
         it, or its hex; ``None`` for none, for one with no literal color, and
         for the theme's own color ``default`` names, which is the page's."""
+        if getattr(color, "type", None) == "indexed":
+            known = color.indexed < len(self.palette)
+            return _hex(self.palette[color.indexed]) if known else None
         if getattr(color, "type", None) != "theme":
             return _hex(getattr(color, "rgb", None))
         if not 0 <= color.theme < len(self.slots):
@@ -664,16 +714,255 @@ def _look(
     return entry or None, shows, bool(cell.style_array.quotePrefix)
 
 
-def _table_parts(ws: ReadOnlyWorksheet) -> Iterator[Any]:
-    """Each of a worksheet's tables, which a workbook read a row at a time
-    leaves in parts of their own."""
+def _linked(ws: ReadOnlyWorksheet, kind: str) -> Iterator[Any]:
+    """Each of a worksheet's parts of a ``kind``, such as its tables, which a
+    workbook read a row at a time leaves unread."""
     package = ws.parent._archive
     links = get_rels_path(ws._worksheet_path)
     if links not in package.NameToInfo:
         return
     for link in get_dependents(package, links):
-        if link.Type.endswith("/table") and link.target in package.NameToInfo:
+        if link.Type.endswith(f"/{kind}") and link.target in package.NameToInfo:
             yield fromstring(package.read(link.target))
+
+
+def _own_look(workbook: Any, name: str | None, theme: _Theme) -> dict[str, Any] | None:
+    """What a table style made in the workbook sets on each part of a table;
+    ``None`` for one that isn't there, as Excel's own are not."""
+    styles = getattr(workbook._table_styles, "tableStyle", None) or []
+    style = next((style for style in styles if style.name == name), None)
+    if style is None:
+        return None
+    kept = getattr(workbook._differential_styles, "styles", None) or []
+    return {
+        _TABLE_PARTS[element.type]: {
+            **_part_look(kept[element.dxfId], theme),
+            **({"size": element.size} if element.size else {}),
+        }
+        for element in style.tableStyleElement or ()
+        if element.type in _TABLE_PARTS
+        and element.dxfId is not None
+        and element.dxfId < len(kept)
+    }
+
+
+def _part_look(drawn: Any, theme: _Theme) -> dict[str, Any]:
+    """What a table style sets on one part of a table."""
+    look: dict[str, Any] = {}
+    font, fill, border = drawn.font, drawn.fill, drawn.border
+    for key in ("bold", "italic", "underline", "strike"):
+        if font is not None and getattr(font, key, None) not in (None, False, "none"):
+            look[key] = True
+    color = theme.color(font.color, default="dk1") if font is not None else None
+    if color and color != "#000000":
+        look["color"] = color
+    if getattr(fill, "fill_type", "none") in (None, "solid"):
+        # A table style's solid fill is its background; one never set is clear.
+        for side in (fill.bgColor, fill.fgColor) if fill is not None else ():
+            if getattr(side, "rgb", None) == "00000000":
+                continue
+            if color := theme.color(side):
+                look["fill"] = color
+                break
+    sides = {}
+    for edge in ("top", "right", "bottom", "left", "horizontal", "vertical"):
+        side = getattr(border, edge, None)
+        if side is not None and side.style and side.style != "none":
+            sides[_INSIDE.get(edge, edge)] = {
+                "style": _LINES.get(side.style, side.style),
+                "color": theme.color(side.color) or "#000000",
+            }
+    if sides:
+        look["border"] = sides
+    return look
+
+
+class _Table(NamedTuple):
+    """Where a table is, in rows and columns from one."""
+
+    sheet: str
+    left: int
+    top: int
+    right: int
+    bottom: int
+    #: Its first and last row under the header and above the total.
+    first: int
+    last: int
+    columns: dict[str, int]
+    #: Whether the grid's formulas can name it: one without a header row has
+    #: column names nobody sees.
+    named: bool
+
+
+#: A table's part as a formula names it, and the parts of a formula that may be
+#: a name: a string and a quoted sheet are passed over whole. Every repeat takes
+#: all it can and gives none back, so a formula is read once.
+_ITEM = r"\[(?:'.|[^'\[\]])*+\]"
+_SPECIFIER = rf"\[(?:\s*+@?{_ITEM}(?:\s*+[,:]\s*+{_ITEM})*+\s*+|(?:'.|[^'\[\]])*+)\]"
+_NAMED = re.compile(
+    r""""[^"]*+(?:""[^"]*+)*+"?"""
+    r"""|(?:(?P<sheet>'[^']*+(?:''[^']*+)*+'|(?<![\w.!$\\\]])[\w.]++)!)?+"""
+    r"(?(sheet)|(?<![\w.!$\\\]]))(?P<name>[^\W\d][\w.\\?]*+)"
+    rf"(?P<within>{_SPECIFIER})?+(?P<then>[(!])?+"
+    r"""|'[^']*+(?:''[^']*+)*+'?!?""",
+    re.DOTALL,
+)
+#: A table's own row as a file writes it, which a formula shows as ``[@Amount]``.
+_THIS_ROW = re.compile(
+    rf"\[\[#This Row\](?:\s*+,\s*+(?P<columns>{_ITEM}(?:\s*+:\s*+{_ITEM})?+))?+\s*+\]",
+    re.DOTALL | re.IGNORECASE,
+)
+_ITEMS = re.compile(r"([,:]?)\s*+\[((?:'.|[^'\[\]])*+)\]", re.DOTALL)
+#: What a name may stand for here: cells that stay put, a number or a text.
+_FIXED = re.compile(
+    r"(?:(?P<sheet>'(?:[^']|'')++'|[\w.]++)!)?"
+    r"(?P<cells>\$[A-Z]{1,3}\$\d+(?::\$[A-Z]{1,3}\$\d+)?"
+    r"|\$[A-Z]{1,3}:\$[A-Z]{1,3}|\$\d+:\$\d+)"
+    r'''|-?\d+(?:\.\d+)?|"(?:[^"]|"")*+"'''
+)
+
+
+class _Names:
+    """What a workbook's formulas name rather than point at: its defined names,
+    which the grid has none of, and its tables' columns."""
+
+    def __init__(self, workbook: Any) -> None:
+        self.tables: dict[str, _Table] = {}
+        #: By the sheet whose formulas alone see them, ``None`` for every one's.
+        self.defined = {
+            title and title.lower(): {
+                name.lower(): named.value for name, named in names.items()
+            }
+            for title, names in (
+                (None, workbook.defined_names),
+                *((ws.title, ws.defined_names) for ws in workbook.worksheets),
+            )
+        }
+
+    def add_table(self, sheet: str, part: Any, ref: tuple[int, int, int, int]) -> None:
+        left, top, right, bottom = ref
+        columns = part.iterfind(f"{_MAIN}tableColumns/{_MAIN}tableColumn")
+        self.tables[(part.get("displayName") or "").lower()] = _Table(
+            sheet,
+            left,
+            top,
+            right,
+            bottom,
+            top + int(part.get("headerRowCount", "1")),
+            bottom - int(part.get("totalsRowCount", "0")),
+            {
+                unescape(column.get("name") or "").lower(): left + index
+                for index, column in enumerate(columns)
+            },
+            part.get("headerRowCount", "1") != "0",
+        )
+
+    def spell_out(self, sheets: list[dict[str, Any]]) -> None:
+        """Each sheet's formulas with the cells their names stand for. A name
+        for anything else is left as it is."""
+        if not self.tables and not any(self.defined.values()):
+            return
+        for sheet in sheets:
+            title = sheet["name"]
+            for key, value in sheet["cells"].items():
+                if not isinstance(value, str) or not value.startswith("="):
+                    continue
+                row = int(key.partition(":")[0]) + 1
+                spelled = _NAMED.sub(partial(self._cells, title, row), value)
+                if len(spelled) <= _MAX_FORMULA:
+                    sheet["cells"][key] = spelled
+
+    def _cells(self, sheet: str, row: int, part: re.Match[str]) -> str:
+        """The cells a part of a formula on ``row`` of ``sheet`` names, or the
+        part as it is."""
+        name = (part["name"] or "").lower()
+        scope = (part["sheet"] or sheet).strip("'").replace("''", "'")
+        value = None if part["within"] else self._defined(scope, name)
+        if not name or part["then"] or _is_column(part):
+            return part.group()
+        # A name may stand for a table's cells too.
+        named = (value and _NAMED.fullmatch(value)) or part
+        if table := self.tables.get((named["name"] or "").lower()):
+            if table.named:
+                return _THIS_ROW.sub(_this_row, named.group())
+            cells = self._within(table, named["within"] or "[]", sheet, row)
+            return cells or part.group()
+        fixed = value and _FIXED.fullmatch(value)
+        if not fixed:
+            return part.group()
+        on = (fixed["sheet"] or "").strip("'").replace("''", "'")
+        return fixed["cells"] if on == sheet else fixed.group()
+
+    def _defined(self, sheet: str, name: str) -> str | None:
+        own = self.defined.get(sheet.lower(), {})
+        return own.get(name) or self.defined[None].get(name)
+
+    def _within(self, table: _Table, within: str, sheet: str, row: int) -> str | None:
+        """The cells a formula on ``row`` names in a table, ``Table[Column]`` or
+        ``Table[[#Headers],[First]:[Last]]``; ``None`` where it has none."""
+        inner = within[1:-1].strip()
+        this_row = inner.startswith("@")
+        inner = inner.removeprefix("@")
+        items = _ITEMS.findall(inner) if inner.startswith("[") else [("", inner)]
+        rows = [(row, row)] if this_row else []
+        columns: list[int] = []
+        for joined, item in items:
+            if item.startswith("#"):
+                this_row = this_row or item.lower() == "#this row"
+                span = {
+                    "#all": (table.top, table.bottom),
+                    "#headers": (table.top, table.first - 1),
+                    "#data": (table.first, table.last),
+                    "#totals": (table.last + 1, table.bottom),
+                    "#this row": (row, row),
+                }.get(item.lower())
+                if span is None or span[0] > span[1]:
+                    return None
+                rows.append(span)
+            elif item:
+                column = table.columns.get(re.sub(r"'(.)", r"\1", item).lower())
+                if column is None or (columns and joined != ":"):
+                    return None
+                columns.append(column)
+        top = min((first for first, _ in rows), default=table.first)
+        bottom = max((last for _, last in rows), default=table.last)
+        if top > bottom or (this_row and not table.first <= row <= table.last):
+            return None
+        left, right = (
+            min(columns, default=table.left),
+            max(columns, default=table.right),
+        )
+        # A row of its own moves with the formula; the rest stays put.
+        fixed = "" if this_row else "$"
+        first, last = (
+            f"${get_column_letter(col)}{fixed}{line}"
+            for col, line in ((left, top), (right, bottom))
+        )
+        prefix = "" if table.sheet == sheet else sheet_prefix(table.sheet)
+        return f"{prefix}{first}" if first == last else f"{prefix}{first}:{last}"
+
+
+def _is_column(part: re.Match[str]) -> bool:
+    """Whether a name is a side of ``A:A``, which is a column before it is one
+    of the workbook's names."""
+    beside = (
+        part.string[part.end() : part.end() + 1],
+        part.string[part.start() - 1 : part.start()],
+    )
+    name = part["name"]
+    return (
+        ":" in beside
+        and len(name) <= 3
+        and name.isascii()
+        and name.isalpha()
+        and name.upper().rjust(3) <= "XFD"
+    )
+
+
+def _this_row(match: re.Match[str]) -> str:
+    columns = match["columns"] or ""
+    plain = re.fullmatch(r"\[(\w+)\]", columns)
+    return f"[@{plain[1] if plain else columns}]"
 
 
 def _table_style(name: str | None, theme: _Theme) -> str | None:
@@ -695,6 +984,205 @@ def _table_style(name: str | None, theme: _Theme) -> str | None:
     return f"{looks[family]}-{_TABLE_COLORS[color]}"
 
 
+#: Excel's conditions on a column by what the grid calls each: those on a
+#: number or a date.
+FILTER_COMPARISONS = {
+    "greaterThan": "greater",
+    "greaterThanOrEqual": "greaterOrEqual",
+    "lessThan": "less",
+    "lessThanOrEqual": "lessOrEqual",
+}
+#: And those on text, by what stands before and after it.
+FILTER_TEXTS = {
+    ("equal", "", ""): "equals",
+    ("equal", "", "*"): "beginsWith",
+    ("equal", "*", ""): "endsWith",
+    ("equal", "*", "*"): "contains",
+    ("notEqual", "", ""): "notEquals",
+    ("notEqual", "*", "*"): "notContains",
+}
+
+
+def _condition(custom: Any) -> dict[str, Any] | None:
+    """One of Excel's conditions on a column, ``None`` for one the grid has
+    no test for."""
+    operator, value = custom.get("operator", "equal"), custom.get("val") or ""
+    if test := FILTER_COMPARISONS.get(operator):
+        try:
+            return {"test": test, "value": _number(float(value))}
+        except ValueError:
+            return {"test": test, "value": value}
+    # ``*`` is any text, and ``~*`` an asterisk.
+    parts = re.fullmatch(r"(\*?)((?:~.|[^*?~])*+)(\*?)", value, re.DOTALL)
+    test = parts and FILTER_TEXTS.get((operator, parts[1], parts[3]))
+    if not test or not parts[2].strip():
+        return None
+    return {"test": test, "value": re.sub(r"~(.)", r"\1", parts[2], flags=re.DOTALL)}
+
+
+def _in_group(value: Any, group: Any) -> bool:
+    """Whether a date is in the year, month or day a filter lists."""
+    if type(value) not in (int, float) or not 0 <= value < 2_958_466:
+        return False
+    when = from_excel(value)
+    return all(
+        getattr(when, part, None) == int(group.get(part))
+        for part in ("year", "month", "day", "hour", "minute", "second")
+        if group.get(part)
+    )
+
+
+def _filters(
+    auto: Any,
+    body: tuple[int, int],
+    left: int,
+    shown: Callable[[int, int], Any],
+    heights: dict[str, Any],
+    days_behind: int,
+) -> dict[str, Any]:
+    """What an ``autoFilter`` shows of a table whose rows are those of ``body``,
+    by column. A file keeps what it filters by as the text a cell shows, and
+    some kinds the grid has no name for: each is the values of the rows it
+    left showing, which are then hidden by the filter alone."""
+    rows = range(body[0], body[1] + 1)
+    hidden = {row for row in rows if heights.get(str(row), {}).get("hidden")}
+    out: dict[str, Any] = {}
+    for column in auto.iter():
+        if not column.tag.endswith("filterColumn"):
+            continue
+        at = int(column.get("colId"))
+        kinds = {kind.tag.rpartition("}")[2]: kind for kind in column}
+        custom = kinds.get("customFilters")
+        conditions = [_condition(each) for each in custom] if custom is not None else []
+        if conditions and all(conditions) and not days_behind:
+            out[str(at)] = {
+                "conditions": conditions,
+                **(
+                    {"any": True}
+                    if len(conditions) > 1 and custom.get("and") not in ("1", "true")
+                    else {}
+                ),
+            }
+            continue
+        if not kinds:
+            continue
+        listed = list(kinds.get("filters", ()))
+        texts = {(each.get("val") or "").lower() for each in listed} - {""}
+        groups = [each for each in listed if each.tag.endswith("dateGroupItem")]
+        values: dict[Any, None] = {}
+        blanks = False
+        for row in rows:
+            value = shown(row, left + at)
+            # A row another column hides is one this column's list may show.
+            if row in hidden and not (
+                str(value).lower() in texts
+                or any(_in_group(value, group) for group in groups)
+            ):
+                continue
+            if value in (None, ""):
+                blanks = True
+            else:
+                values[value] = None
+        filters = kinds.get("filters")
+        blanks = blanks or (
+            filters is not None and filters.get("blank") in ("1", "true")
+        )
+        out[str(at)] = {
+            "values": list(values),
+            **({"blanks": True} if blanks else {}),
+        }
+    if out:
+        for row in hidden:
+            heights[str(row)].pop("hidden")
+    return out
+
+
+def _data_bars(
+    parser: _Cells, theme: _Theme, rows: int, cols: int
+) -> Iterator[dict[str, Any]]:
+    """The bars drawn across a sheet's cells, blank ones too, in the ``rows``
+    and ``cols`` a sheet can have here. An end set by a formula or a share of the values is the
+    lowest or highest of them."""
+    for block in parser.formatting:
+        for rule in block.rules:
+            color = rule.dataBar and theme.color(rule.dataBar.color)
+            if not color:
+                continue
+            areas = frozenset(str(area.coord) for area in block.sqref.ranges)
+            ends = {}
+            for end, given in zip(("min", "max"), rule.dataBar.cfvo, strict=False):
+                if given.type == "num" and isinstance(given.val, (int, float)):
+                    ends[end] = given.val
+            for area in block.sqref.ranges:
+                last_row, last_col = min(area.max_row, rows), min(area.max_col, cols)
+                if area.min_row > last_row or area.min_col > last_col:
+                    continue
+                yield {
+                    "cell": f"{area.min_row - 1}:{area.min_col - 1}",
+                    "rows": last_row - area.min_row + 1,
+                    "cols": last_col - area.min_col + 1,
+                    "color": color,
+                    **({} if areas in parser.solid_bars else {"gradient": True}),
+                    **ends,
+                }
+
+
+def _filter_panels(
+    ws: ReadOnlyWorksheet, tables: dict[str, tuple[str, list[Any]]]
+) -> Iterator[dict[str, Any]]:
+    """Excel's slicers on a sheet: a box of buttons for a column of one of its
+    ``tables``, given by the number a slicer knows each by. What a slicer
+    filters is in a part of its own, its cache."""
+    slicers = {
+        slicer.get("name"): slicer
+        for part in _linked(ws, "slicer")
+        for slicer in part.iter(f"{_X14}slicer")
+    }
+    if not slicers:
+        return
+    package = ws.parent._archive
+    caches = {}
+    for name in package.namelist():
+        if name.startswith("xl/slicerCaches/") and name.endswith(".xml"):
+            part = fromstring(package.read(name))
+            caches[part.get("name")] = part.find(f".//{_X15}tableSlicerCache")
+    for drawing in _linked(ws, "drawing"):
+        for anchor in drawing.iter(f"{_XDR}twoCellAnchor"):
+            held = anchor.find(f".//{_SLICER}")
+            slicer = None if held is None else slicers.get(held.get("name"))
+            cache = None if slicer is None else caches.get(slicer.get("cache"))
+            # One with no such cache filters a pivot table.
+            key, columns = tables.get(
+                "" if cache is None else cache.get("tableId"), ("", [])
+            )
+            ids = [column.get("id") for column in columns]
+            if not key or cache.get("column") not in ids:
+                continue
+            (top, left), (bottom, right) = (
+                [
+                    int(anchor.findtext(f"{_XDR}{end}/{_XDR}{line}") or 0)
+                    - (
+                        end == "to"
+                        and int(anchor.findtext(f"{_XDR}{end}/{_XDR}{line}Off") or 0)
+                        < _MIN_OVERLAP
+                    )
+                    for line in ("row", "col")
+                ]
+                for end in ("from", "to")
+            )
+            column = ids.index(cache.get("column"))
+            title = slicer.get("caption") or ""
+            own = unescape(columns[column].get("name") or "")
+            yield {
+                "cell": f"{top}:{left}",
+                "rows": max(bottom - top + 1, 1),
+                "cols": max(right - left + 1, 1),
+                "table": key,
+                "column": column,
+                **({"title": title} if title.lower() != own.lower() else {}),
+            }
+
+
 def _xlsx_sheet(
     ws: ReadOnlyWorksheet,
     budget: int,
@@ -703,6 +1191,7 @@ def _xlsx_sheet(
     look: Callable[[int], tuple[dict[str, Any] | None, str | None, bool]],
     days_behind: int,
     theme: _Theme,
+    names: _Names,
 ) -> tuple[dict[str, Any], int]:
     """One worksheet, read a row at a time, and the budget it leaves."""
     found: dict[str, Any] = {}
@@ -815,8 +1304,25 @@ def _xlsx_sheet(
             "cols": last_col - left + 1,
         }
         bottom, right = max(bottom, last_row - 1), max(right, last_col - 1)
+
+    def shown(row: int, col: int) -> Any:
+        key = f"{row}:{col}"
+        value = cached.get(key, found.get(key))
+        return value.removeprefix("'") if isinstance(value, str) else value
+
+    def filtered(
+        auto: Any, ref: tuple[int, int, int, int], total: bool
+    ) -> dict[str, Any]:
+        """A table's filter buttons, and what they filter by."""
+        left, top, _, last_row = ref
+        body = top, last_row - 1 - total
+        kept = _filters(auto, body, left - 1, shown, heights, days_behind)
+        return {"filterButtons": True, **({"filters": kept} if kept else {})}
+
     tables: dict[str, Any] = {}
-    for part in _table_parts(ws):
+    #: A table's key and columns, by the number its slicers know it by.
+    numbered: dict[str, tuple[str, list[Any]]] = {}
+    for part in _linked(ws, "table"):
         budget -= 1
         if budget < 0:
             raise _TooLarge
@@ -833,14 +1339,58 @@ def _xlsx_sheet(
             "rowStripes": on.get("showRowStripes") in ("1", "true"),
             "columnStripes": on.get("showColumnStripes") in ("1", "true"),
         }
-        tables[f"t{len(tables) + 1}"] = {
+        auto = part.find(f"{_MAIN}autoFilter")
+        key = f"t{len(tables) + 1}"
+        numbered[part.get("id")] = (
+            key,
+            part.findall(f"{_MAIN}tableColumns/{_MAIN}tableColumn"),
+        )
+        ref = (left, top, last_col, last_row)
+        tables[key] = {
             "cell": f"{top - 1}:{left - 1}",
             "rows": last_row - top + 1,
             "cols": last_col - left + 1,
+            "name": part.get("displayName"),
             "style": _table_style(on.get("name"), theme),
             **{part: True for part, is_on in switches.items() if is_on},
+            **(
+                filtered(auto, ref, switches["totalRow"])
+                if auto is not None and switches["headerRow"]
+                else {}
+            ),
         }
         bottom, right = max(bottom, last_row - 1), max(right, last_col - 1)
+        names.add_table(ws.title, part, ref)
+    # Filters on a block of cells that is no table in the file are a table with
+    # no look here.
+    own = getattr(parser, "auto_filter", None)
+    if own is not None and own.ref:
+        ref = range_boundaries(own.ref)
+        left, top, last_col, last_row = ref
+        if top < last_row <= rows and last_col <= cols:
+            tables[f"t{len(tables) + 1}"] = {
+                "cell": f"{top - 1}:{left - 1}",
+                "rows": last_row - top + 1,
+                "cols": last_col - left + 1,
+                "headerRow": True,
+                **filtered(own.to_tree(), ref, False),
+            }
+    panels: dict[str, Any] = {}
+    for panel in _filter_panels(ws, numbered):
+        if "headerRow" not in tables[panel["table"]]:
+            continue
+        panels[f"p{len(panels) + 1}"] = panel
+        tables[panel["table"]]["filterButtons"] = True
+        top, left = (int(at) for at in panel["cell"].split(":"))
+        if top + panel["rows"] <= rows and left + panel["cols"] <= cols:
+            bottom = max(bottom, top + panel["rows"] - 1)
+            right = max(right, left + panel["cols"] - 1)
+    bars: dict[str, Any] = {}
+    for bar in _data_bars(parser, theme, rows, cols):
+        budget -= 1
+        if budget < 0:
+            raise _TooLarge
+        bars[f"b{len(bars) + 1}"] = bar
     sheet = {
         "name": ws.title,
         "hidden": ws.sheet_state != "visible",
@@ -852,6 +1402,8 @@ def _xlsx_sheet(
         "frozen": frozen,
         "merges": merges,
         "tables": tables,
+        "filterPanels": panels,
+        "dataBars": bars,
         "extent": [
             max(bottom + 1, frozen["rows"] + 1),
             max(right + 1, frozen["cols"] + 1),
@@ -862,13 +1414,15 @@ def _xlsx_sheet(
 
 def _xlsx(
     path: str, budget: int, rows: int, cols: int, slots: list[Any]
-) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-    """The workbook's sheets, and its theme where a cell uses it."""
+) -> dict[str, Any]:
+    """The workbook's sheets, the table styles made in it that they use, and
+    its theme where a cell uses it."""
     workbook = load_workbook(path, read_only=True, keep_links=False)
     try:
         default_font = workbook._fonts[0] if workbook._fonts else None
         days_behind = _DAYS_FROM_1904 if workbook.epoch == MAC_EPOCH else 0
-        theme = _Theme(workbook.loaded_theme, slots)
+        theme = _Theme(workbook.loaded_theme, slots, list(workbook._colors))
+        names = _Names(workbook)
         # Styles belong to the workbook, and most cells share a few of them.
         looks: dict[int, tuple[dict[str, Any] | None, str | None, bool]] = {}
 
@@ -883,18 +1437,33 @@ def _xlsx(
         sheets = []
         for ws in workbook.worksheets:
             sheet, budget = _xlsx_sheet(
-                ws, budget, rows, cols, look, days_behind, theme
+                ws, budget, rows, cols, look, days_behind, theme, names
             )
             sheets.append(sheet)
+        names.spell_out(sheets)
+        worn = {
+            table.get("style") for sheet in sheets for table in sheet["tables"].values()
+        }
+        read = {
+            "sheets": sheets,
+            "table_styles": {
+                name: look
+                for name in sorted(worn - {None})
+                if (look := _own_look(workbook, name, theme)) is not None
+            },
+        }
         if not theme.used:
-            return sheets, None
+            return read
         # A cell in no font of its own is in the workbook's, which may not be
         # its theme's.
         body = theme.font(default_font) or theme.fonts["body"]
-        return sheets, {
-            "name": theme.name,
-            "colors": theme.colors,
-            "fonts": {**theme.fonts, "body": body},
+        return {
+            **read,
+            "theme": {
+                "name": theme.name,
+                "colors": theme.colors,
+                "fonts": {**theme.fonts, "body": body},
+            },
         }
     finally:
         workbook.close()
@@ -964,15 +1533,22 @@ def _calamine(
 
 
 # ── Numbers ──────────────────────────────────────────────────────────────────
-# numbers-parser reads the files Numbers writes now, with their formulas and
-# formats; docling reads older ones too, as the text their cells show. Both are
-# imported when a Numbers file comes, so other workbooks don't pay for them.
+# numbers-parser reads the files Numbers has written since 2013, with their
+# formulas and formats; docling reads older ones, and any it can't, as the text
+# their cells show. Both are imported when a Numbers file comes, so other
+# workbooks don't pay for them.
 
 #: The most docling decompresses of an older file.
 _NUMBERS_BYTES = 200 * 1024 * 1024
 #: ``FormatStructArchive.decimal_places`` from which Numbers shows as many as a
 #: number needs.
 _AUTO_DECIMALS = 253
+#: The fonts and sizes in points its templates give text nobody set.
+_NUMBERS_FONTS = ("Helvetica", "Helvetica Neue")
+_NUMBERS_FONT_PTS = (0, 10, 11)
+_NUMBERS_LINES = {"dashes": "dashed", "dots": "dotted"}
+#: The most empty cells a workbook's lines and stripes are drawn on.
+_MAX_DRAWN = 200_000
 _NEGATIVES = {1: "red", 2: "parens", 3: "redParens"}
 _NUMBERS_OPERATORS = {
     "add": "+",
@@ -988,6 +1564,29 @@ _NUMBERS_OPERATORS = {
     "greater_than": ">",
     "greater_than_or_equal": ">=",
 }
+
+
+#: A cell as Numbers stored one until 2017: after twelve bytes, each of these
+#: its flags say it has, in this order, with the flag of the field it is now.
+#: What a format is for depends on the cell, and a comment or a warning is not
+#: read.
+_OLD_CELL = (
+    (0x2, 4, 0x20),  # its cell style
+    (0x80, 4, 0x40),  # its text style
+    (0x400, 4, 0x80),  # its conditional style, and the rule of it that applies
+    (0x800, 4, 0x100),
+    (0x4, 4, None),  # its format
+    (0x8, 4, 0x200),  # its formula, and the error that gives
+    (0x100, 4, 0x800),
+    (0x200, 4, 0x10),  # its rich text
+    (0x1000, 4, 0),  # its comment
+    (0x2000, 4, 0),  # its import warning
+    (0x10, 4, 0x8),  # its string
+    (0x20, 8, 0x2),  # its number
+    (0x40, 8, 0x4),  # its date
+)
+#: The flag of the format a cell has now, by the cell's type.
+_CELL_FORMATS = {2: 0x2000, 5: 0x8000, 7: 0x10000, 3: 0x20000, 6: 0x40000}
 
 
 class _Unwritable(Exception):
@@ -1122,14 +1721,64 @@ def _numbers_look(cell: Any, model: Any) -> dict[str, Any]:
         style["color"] = color
     if fill and fill != "#ffffff":
         style["fill"] = fill
-    align = model.cell_alignment(cell).horizontal.name.lower()
+    family, size = model.cell_font_family(cell), model.cell_font_size(cell)
+    if family and family not in _NUMBERS_FONTS:
+        style["fontFamily"] = family
+    if size not in _NUMBERS_FONT_PTS:
+        style["fontSize"] = round(size / _PX_TO_POINTS)
+    alignment = model.cell_alignment(cell)
+    align, valign = (
+        alignment.horizontal.name.lower(),
+        alignment.vertical.name.lower(),
+    )
     if align in _ALIGN:
         style["align"] = align
+    # The top is where Numbers puts a cell's words unless told otherwise.
+    if valign != "top":
+        style["valign"] = valign
     number_format = _numbers_format(cell, model)
     return {
         **({"style": style} if style else {}),
         **({"format": number_format} if number_format else {}),
     }
+
+
+def _numbers_border(cell: Any) -> dict[str, Any]:
+    """The lines drawn round a cell."""
+    border = {}
+    for edge in ("top", "right", "bottom", "left"):
+        line = getattr(cell.border, edge)
+        kind = line.style.name.lower() if line is not None else "none"
+        if kind != "none" and line.width > 0:
+            solid = (
+                "thin" if line.width < 2 else "medium" if line.width < 3 else "thick"
+            )
+            border[edge] = {
+                "style": _NUMBERS_LINES.get(kind, solid),
+                "color": _rgb(line.color),
+            }
+    return border
+
+
+def _numbers_stripe(archive: Any, model: Any) -> str | None:
+    """The color a table gives every other row under its header."""
+    from numbers_parser.model import rgb
+
+    banded = fill = None
+    named, followed = archive.table_style.identifier, set()
+    while named in model.objects and named not in followed:
+        followed.add(named)
+        style = model.objects[named]
+        says = style.table_properties
+        if banded is None and says.HasField("banded_rows"):
+            banded = says.banded_rows
+        if fill is None and says.HasField("banded_fill"):
+            fill = says.banded_fill
+        named = style.super.parent.identifier
+    if not banded or fill is None or not fill.HasField("color"):
+        return None
+    color = _rgb(rgb(fill.color))
+    return None if color == "#ffffff" else color
 
 
 def _numbers_format(cell: Any, model: Any) -> dict[str, Any] | None:
@@ -1195,22 +1844,146 @@ def _numbers_names(sheets: list[tuple[str, list[str]]]) -> list[str]:
     ]
 
 
+def _current_cell(old: bytes) -> bytes:
+    """A cell stored as Numbers did until 2017, as it stores one now."""
+    if old[0] != 4:
+        raise ValueError("unknown cell storage")
+    kind, flags = old[1], int.from_bytes(old[4:8], "little")
+    fields: dict[int, bytes] = {}
+    at = 12
+    for flag, size, now in _OLD_CELL:
+        if not flags & flag:
+            continue
+        if at + size > len(old):
+            raise ValueError("cell cut short")
+        now = _CELL_FORMATS.get(kind, 0) if now is None else now
+        fields[now] = old[at : at + size]
+        at += size
+    fields.pop(0, None)
+    if kind == 2 and 0x2 in fields:
+        # A number is kept in decimal now: its digits and their exponent.
+        (number,) = struct.unpack("<d", fields.pop(0x2))
+        sign, digits, exponent = Decimal(repr(number)).as_tuple()
+        decimal = int("".join(map(str, digits))) | (int(exponent) + 6176) << 113
+        fields[0x1] = (decimal | sign << 127).to_bytes(16, "little")
+    return (
+        bytes((5, kind, 0, 0, 0, 0, 0, 0))
+        + sum(fields).to_bytes(4, "little")
+        + b"".join(held for _, held in sorted(fields.items()))
+    )
+
+
+def _current_merge(nodes: Any) -> None:
+    """Write a merged block that names its first and last cell, as files saved
+    until 2017 do, as the one range numbers-parser looks for."""
+    from numbers_parser.generated.TSCEArchives_pb2 import ASTNodeArrayArchive
+
+    if len(nodes) < 3 or nodes[2].AST_node_type != ASTNodeArrayArchive.COLON_NODE:
+        return
+    first, last = nodes[0], nodes[1]
+    for end in (first, last):
+        if not (end.AST_row.absolute and end.AST_column.absolute):
+            return
+    tract = first.AST_colon_tract
+    tract.absolute_row.add(range_begin=first.AST_row.row, range_end=last.AST_row.row)
+    tract.absolute_column.add(
+        range_begin=first.AST_column.column, range_end=last.AST_column.column
+    )
+    first.AST_node_type = ASTNodeArrayArchive.COLON_TRACT_NODE
+
+
+@cache
+def _read_exact_numbers() -> None:
+    """Have numbers-parser read a stored decimal as the number nearest to it:
+    it works it out in binary, a digit off at the end."""
+    from numbers_parser import cell
+    from numbers_parser.constants import DECIMAL128_BIAS
+
+    def unpack(buffer: bytes) -> float:
+        bits = int.from_bytes(buffer[:16], "little")
+        digits, power = bits & ((1 << 113) - 1), (bits >> 113) & 0x3FFF
+        return float(f"{'-' if bits >> 127 else ''}{digits}e{power - DECIMAL128_BIAS}")
+
+    reader: Any = cell
+    reader._unpack_decimal128 = unpack
+
+
+@cache
+def _read_old_cells() -> None:
+    """Have numbers-parser read the cells of files saved until 2017, which it
+    refuses, by writing them as Numbers does now before it gets to them."""
+    from numbers_parser import model
+    from numbers_parser.generated.TSTArchives_pb2 import Tile
+
+    start = model.NumbersModel.set_table_data
+
+    # The first it asks of a table, before its merged blocks and its cells.
+    def set_table_data(self: Any, table_id: int, data: Any) -> None:
+        store = self.table_model(table_id).base_data_store
+        firsts = {node.value: node.key for node in store.rowTileTree.nodes}
+        for each in store.tiles.tiles:
+            tile = self.get_object(each.tile.identifier, Tile)
+            if tile.last_saved_in_BNC:
+                continue
+            if store.HasField("format_table_pre_bnc"):
+                store.format_table.CopyFrom(store.format_table_pre_bnc)
+            for row in tile.rowInfos:
+                found = model.get_storage_buffers_for_row(
+                    row.cell_storage_buffer_pre_bnc,
+                    row.cell_offsets_pre_bnc,
+                    self.number_of_columns(table_id),
+                    False,
+                )
+                cells = [_current_cell(cell) if cell else b"" for cell in found]
+                starts = accumulate(map(len, cells), initial=0)
+                # Offsets are counted in fours, as every field's size is.
+                row.cell_offsets = struct.pack(
+                    f"<{len(cells)}h",
+                    *(
+                        start // 4 if cell else -1
+                        for start, cell in zip(starts, cells, strict=False)
+                    ),
+                )
+                row.cell_storage_buffer = b"".join(cells)
+                row.has_wide_offsets = True
+                # A tile held as many rows as it had room for, and where each
+                # starts is listed; now they all hold the same number.
+                row.tile_row_index += firsts.get(each.tileid, each.tileid * 256)
+            each.tileid = 0
+            tile.last_saved_in_BNC = True
+        for each in self.table_model(table_id).merge_owner.formula_store.formulas:
+            _current_merge(each.formula.AST_node_array.AST_node)
+        start(self, table_id, data)
+
+    model.NumbersModel.set_table_data = set_table_data
+
+
 def _numbers(
     path: str, budget: int, rows: int, cols: int, scan: int
 ) -> list[dict[str, Any]]:
-    from numbers_parser import Document, UnsupportedError
-    from numbers_parser.exceptions import FileFormatError
-
     with zipfile.ZipFile(path) as package:
-        if any(name.startswith("index.xml") for name in package.namelist()):
-            return _numbers_text(package, budget, rows, cols)
-        try:
-            with warnings.catch_warnings():
-                # A version it hasn't seen is still read.
-                warnings.simplefilter("ignore")
-                document = Document(path)
-        except UnsupportedError, FileFormatError:
-            return _numbers_text(package, budget, rows, cols)
+        if not any(name.startswith("index.xml") for name in package.namelist()):
+            try:
+                return _numbers_tables(path, budget, rows, cols, scan)
+            except _TooLarge, MemoryError:
+                raise
+            except Exception:
+                # Its text is worth having where the rest can't be read.
+                pass
+        return _numbers_text(package, budget, rows, cols)
+
+
+def _numbers_tables(
+    path: str, budget: int, rows: int, cols: int, scan: int
+) -> list[dict[str, Any]]:
+    from numbers_parser import Document
+
+    _read_exact_numbers()
+    _read_old_cells()
+    with warnings.catch_warnings():
+        # A version it hasn't seen is still read.
+        warnings.simplefilter("ignore")
+        document = Document(path)
     placed = [
         (sheet.name, sorted(sheet.tables, key=lambda table: table.coordinates[::-1]))
         for sheet in document.sheets
@@ -1227,6 +2000,7 @@ def _numbers(
     )
     # Styles are a table's, and most of its cells share a few of them.
     looks: dict[tuple[Any, ...], dict[str, Any]] = {}
+    drawn = _MAX_DRAWN
     sheets = []
     for name, table in zip(names, tables, strict=True):
         archive = archives[table._table_id]
@@ -1238,6 +2012,8 @@ def _numbers(
         styles: dict[str, Any] = {}
         cached: dict[str, Any] = {}
         merges: dict[str, Any] = {}
+        stripe = _numbers_stripe(archive, model)
+        lined = archive.stroke_sidecar.identifier in model.objects
         for line in table.iter_rows():
             for cell in line:
                 # Covered by a merged one.
@@ -1271,7 +2047,25 @@ def _numbers(
                         looks[worn] = _numbers_look(cell, model)
                     if looks[worn]:
                         styles[key] = looks[worn]
-                budget -= key in found or key in styles
+                under: dict[str, Any] = {}
+                body = cell.row - archive.number_of_header_rows
+                if (
+                    stripe
+                    and body % 2 == 1
+                    and body > 0
+                    and cell.row < footer
+                    and cell.col >= archive.number_of_header_columns
+                    and model.cell_bg_color(cell) is None
+                ):
+                    under["fill"] = stripe
+                if lined and (border := _numbers_border(cell)):
+                    under["border"] = border
+                full = key in found or key in styles
+                if under and (full or drawn > 0):
+                    drawn -= not full
+                    own = styles.get(key, {})
+                    styles[key] = own | {"style": under | own.get("style", {})}
+                budget -= full
                 if budget < 0:
                     raise _TooLarge
         sheets.append(
@@ -1303,7 +2097,7 @@ def _numbers(
 def _numbers_text(
     package: zipfile.ZipFile, budget: int, rows: int, cols: int
 ) -> list[dict[str, Any]]:
-    """An older Numbers file's tables, each cell as the text it shows."""
+    """A Numbers file's tables, each cell as the text it shows."""
     from docling.backend.iwork import numbers_iwa, numbers_xml
 
     index = next((n for n in package.namelist() if n.startswith("index.xml")), None)
@@ -1347,13 +2141,11 @@ def answer(
     request: dict[str, Any], cells: int, rows: int, cols: int, scan: int
 ) -> dict[str, Any]:
     """The sheets a workbook holds, or why it can't be read."""
-    path, theme = request["path"], None
+    path = request["path"]
     try:
         if path.lower().endswith((".xlsx", ".xlsm")):
-            sheets, theme = _xlsx(
-                path, cells, rows, cols, request.get("theme_slots") or []
-            )
-        elif path.lower().endswith(".numbers"):
+            return _xlsx(path, cells, rows, cols, request.get("theme_slots") or [])
+        if path.lower().endswith(".numbers"):
             sheets = _numbers(path, cells, rows, cols, scan)
         else:
             sheets = _calamine(path, cells, rows, cols, scan)
@@ -1363,7 +2155,7 @@ def answer(
         return {"too_large": True, "replace": True}
     except Exception as error:  # every read failure is one answer
         return {"error": str(error) or type(error).__name__}
-    return {"sheets": sheets, **({"theme": theme} if theme else {})}
+    return {"sheets": sheets}
 
 
 def start(arguments: list[str]) -> Callable[[dict[str, Any]], dict[str, Any]]:

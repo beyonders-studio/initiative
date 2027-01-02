@@ -160,13 +160,13 @@ The budget arrived as an Excel file and the minutes as a Word file, and three pe
 
 | Uploaded as | Becomes | What comes over |
 |---|---|---|
-| Excel (`.xlsx`) | Spreadsheet | Sheets, values, formulas, fills, borders, number formats and tables. Charts, pictures and macros stay behind. |
+| Excel (`.xlsx`) | Spreadsheet | Sheets, values, formulas, fills, borders, number formats, data bars, and tables with their names, styles, filters and filter panels (Excel calls those slicers). A cell with a name of its own, such as `TaxRate`, goes into formulas as its address. Charts, pictures, pivot tables and macros stay behind. |
 | OpenDocument (`.ods`) | Spreadsheet | Sheets, values and formulas. Formatting stays behind. |
-| Numbers (`.numbers`) | Spreadsheet | Each table as a sheet, with its values, formulas, fills and number formats. Charts, pictures and text boxes stay behind. A file from an old version of Numbers brings its values only. |
+| Numbers (`.numbers`) | Spreadsheet | Each table as a sheet, with its values, formulas, fonts, colors, borders, merged cells, column widths and number formats. Charts, pictures and text boxes stay behind. A file from Numbers '09 or earlier brings its values only. |
 | Older Excel (`.xls`) | Spreadsheet | Sheets and values. A formula arrives as the number it showed. |
 | CSV, TSV | Spreadsheet | The rows and columns, as one sheet. |
 | Word (`.docx`), OpenDocument (`.odt`) | Text document | Headings, colors, fonts, spacing, lists and their bullets, tables and their column widths, links, pictures and how the text wraps around them, text boxes, footnotes, and the paper and margins. A Word file brings its headers and footers too. A color becomes the nearest of the ready-made ones, so it reads well on a light or dark page. A text box becomes a shape with its text inside. One with a list, a table, a picture, a link or a footnote in it goes into the text instead, after the paragraph it was beside. Comments and their replies arrive [on their words](editor.md#comment-on-words), for people who can edit. Tracked changes arrive accepted. |
-| Pages (`.pages`) | Text document | Text formatting, fonts, sizes, colors, lists, tables, links, pictures, text boxes, footnotes, headers and footers, and headings that use Pages' English style names. Comments and their replies arrive [on their words](editor.md#comment-on-words), for people who can edit. Text in a table keeps its words only. Page layout and charts stay behind. |
+| Pages (`.pages`) | Text document | Text formatting, fonts, sizes, colors, lists, tables, links, pictures, text boxes, footnotes, headers and footers, and headings that use Pages' English style names. Comments and their replies arrive [on their words](editor.md#comment-on-words), for people who can edit. Tables keep their text formatting, cell colors, merged cells and column widths, but not their border lines. A table from Pages '09 or earlier keeps its words only. Page layout and charts stay behind. |
 | Markdown (`.md`) | Text document | Headings, lists, tables, links and formatting. |
 | Plain text (`.txt`) | Text document | The text, as paragraphs. |
 
@@ -261,6 +261,37 @@ Click in the table and a **Table design** tab appears, with the same styles and 
 
 What you set on a cell yourself goes over the table's style.
 
+### Use a table in a formula
+
+Every table has a name, and a formula can use it: `=SUM(Sales[Amount])` adds up the **Amount** column of the table named `Sales`. Add a row to the table and the total counts it.
+
+1. Click in the table and choose **Table design**.
+2. Type a name in the **Table name** box and press ++enter++. It starts with a letter and has no spaces.
+
+Formulas that use the table follow a new name, and a new heading too. In the table itself, `[@Amount]` is the amount on the formula's own row, and `Sales[[#Totals],[Amount]]` is the one in the total row.
+
+### Filter a table
+
+1. Select the arrow in a column's heading.
+2. Untick the values to hide. Or choose a condition, such as **Contains** or **Greater than**, and type what to compare with.
+3. Select **Apply**.
+
+Everyone who opens the spreadsheet sees the same rows, so clear a filter when you're done with it: select the same arrow, then **Clear filter**. Totals made with `SUBTOTAL` count only the rows on show, and `SUM` counts them all.
+
+For a filter you change all day, put its buttons beside the table. Click in the table, choose **Table design** › **Filter panel** and pick a column. Selecting a value in the panel shows that value alone, and **Choose several** lets you add more.
+
+**Table design** › **Filter buttons** takes the arrows away, and the filters and panels with them.
+
+![A table of loot filtered to one town, with a filter panel beside it and bars across its amounts](../images/files/table-filters.webp#only-light)
+![A table of loot filtered to one town, with a filter panel beside it and bars across its amounts](../images/files/table-filters.dark.webp#only-dark)
+
+### Show numbers as bars
+
+1. Select the cells.
+2. Choose **Home** › **Data bars** and pick a color.
+
+Each number gets a bar as long as its share of the largest one, and a number below zero gets a red one. Pick no color to take the bars away.
+
 ### Freeze the header rows
 
 1. Select a cell in the last row (or column) that should stay put.
@@ -339,6 +370,8 @@ Exporting is for whoever can also delete the file (its owner, usually).
 | Whiteboard | **PNG image**, **SVG image**, **Importable file (.json)** |
 | Smart link | **Markdown**, **Importable file (.json)** |
 | Upload | **Original file** |
+
+An Excel copy keeps a table's filters, with the same rows hidden. Filter panels stay here, and Excel's own **Insert Slicer** makes new ones.
 
 An importable file comes back in with **More actions** › **Import from file** on any initiative's **Files** tab, here or on another server. An initiative with **Keep content in this initiative** switched on exports nothing.
 

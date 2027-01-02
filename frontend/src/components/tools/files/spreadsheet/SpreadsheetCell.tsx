@@ -1,3 +1,4 @@
+import { ChevronDown, ListFilter } from "lucide-react";
 import {
   type CSSProperties,
   type FocusEvent,
@@ -7,6 +8,7 @@ import {
   type Ref,
   useMemo,
 } from "react";
+import { useTranslation } from "react-i18next";
 
 import type { FormulaRefToken } from "@/lib/spreadsheet/formula-refs";
 import { Checkbox } from "@/ui/checkbox";
@@ -24,6 +26,8 @@ export interface CellHandlers {
   /** Right-click: the cell a menu acts on. */
   contextMenu: (row: number, col: number) => void;
   toggleBoolean: (row: number, col: number) => void;
+  /** The button of a table's header cell, which its menu opens from. */
+  openFilter: (row: number, col: number, button: HTMLElement) => void;
   draftChange: (draft: string) => void;
   editingKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
   editingBlur: (e: FocusEvent<HTMLInputElement>) => void;
@@ -59,6 +63,9 @@ interface CellViewProps {
   title?: string;
   booleanValue: boolean | null;
   readOnly: boolean;
+  /** Draws a filter button, on a table's header cell: whether its column is
+   *  filtered. */
+  filtered?: boolean;
   /** Set on the cell being edited only: the input draws the draft. */
   editor: {
     draft: DraftStore;
@@ -92,6 +99,40 @@ const cellViewPropsEqual = (prev: CellViewProps, next: CellViewProps): boolean =
       ? shallowEqual(prev[k] as object | null, next[k] as object | null)
       : Object.is(prev[k], next[k])
   );
+
+/** The button on a table's header cell that filters by its column. */
+const FilterButton = ({
+  name,
+  filtered,
+  disabled,
+  onOpen,
+}: {
+  name: string;
+  filtered: boolean;
+  disabled: boolean;
+  onOpen: (button: HTMLElement) => void;
+}) => {
+  const { t } = useTranslation("files");
+  const label = t(filtered ? "spreadsheet.filter.filtered" : "spreadsheet.filter.button", { name });
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      onMouseDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onClick={(event) => onOpen(event.currentTarget)}
+      className={cn(
+        "relative z-[2] ml-1 grid size-5 shrink-0 place-items-center rounded-sm border border-border bg-background text-foreground [&_svg]:size-3.5",
+        disabled ? "opacity-80" : "hover:bg-accent"
+      )}
+    >
+      {filtered ? <ListFilter /> : <ChevronDown />}
+    </button>
+  );
+};
 
 /** The input on the cell being edited. The only part of the cell that
  *  re-renders as the draft changes. */
@@ -136,6 +177,7 @@ export const CellView = memo(function CellView({
   title,
   booleanValue,
   readOnly,
+  filtered,
   editor,
   refHighlight,
   peerColor,
@@ -283,6 +325,14 @@ export const CellView = memo(function CellView({
       onContextMenu={onContextMenu}
     >
       <span className="w-full truncate">{display}</span>
+      {filtered === undefined || (readOnly && !filtered) ? null : (
+        <FilterButton
+          name={display}
+          filtered={filtered}
+          disabled={readOnly}
+          onOpen={(button) => handlers.openFilter(row, col, button)}
+        />
+      )}
       {saved && (
         <span className="pointer-events-none absolute top-0 right-0 border-t-[7px] border-t-amber-500 border-l-[7px] border-l-transparent">
           <span className="sr-only">{title}</span>

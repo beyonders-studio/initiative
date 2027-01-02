@@ -24,7 +24,7 @@ describe("sanitizeTables", () => {
         c: { ...table, cell: "4:1", style: "no-such-style" },
         d: { ...table, cell: "9:9", rows: 0 },
       })
-    ).toEqual({ a: table, c: { cell: "4:1", rows: 3, cols: 2, headerRow: true } });
+    ).toEqual({ a: table, c: { ...table, cell: "4:1", style: "no-such-style" } });
   });
 });
 

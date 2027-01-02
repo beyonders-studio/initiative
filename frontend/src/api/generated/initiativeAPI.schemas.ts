@@ -18565,6 +18565,8 @@ export interface SmartChipStateList {
 
 export type SpreadsheetImportReadSheetsItem = { [key: string]: unknown };
 
+export type SpreadsheetImportReadTableStyles = { [key: string]: unknown };
+
 /**
  * The sheets a file held, ready to be added to a workbook.
  *
@@ -18574,6 +18576,7 @@ export type SpreadsheetImportReadSheetsItem = { [key: string]: unknown };
  */
 export interface SpreadsheetImportRead {
   sheets?: SpreadsheetImportReadSheetsItem[];
+  table_styles?: SpreadsheetImportReadTableStyles;
 }
 
 /**

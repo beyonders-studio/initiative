@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.messages import FileMessages
+from app.core.table_styles import TABLE_STYLES_BY_NAME
 from app.schemas.color import SLOTS_BY_OFFICE
 from app.schemas.tenant.brand import Theme
 from app.services.export.office_theme import EXCEL_ORDER
@@ -75,16 +76,17 @@ WORKBOOK_SUFFIXES = (".xlsx", ".xlsm", ".xls", ".ods", ".numbers")
 
 def parse_spreadsheet_file(
     filename: str, data: bytes, *, strict: bool = False
-) -> list[dict[str, Any]]:
-    """:func:`parse_workbook`'s sheets, for a spreadsheet with a theme of its
+) -> dict[str, Any]:
+    """:func:`parse_workbook`'s content, for a spreadsheet with a theme of its
     own, which a color of the file's theme then follows, as in Excel."""
     return parse_workbook(filename, data, strict=strict)[0]
 
 
 def parse_workbook(
     filename: str, data: bytes, *, strict: bool = False
-) -> tuple[list[dict[str, Any]], Theme | None]:
-    """The sheets a file holds, in canonical workbook form, and its theme
+) -> tuple[dict[str, Any], Theme | None]:
+    """What a spreadsheet file holds to be the workbook a file holds: its
+    sheets and its own table styles, in canonical form, and its theme
     where a cell uses it. ``strict``
     refuses a text table whose encoding isn't read whole, rather than
     reading what it can of it.
@@ -97,10 +99,11 @@ def parse_workbook(
     base = name.rsplit("/", 1)[-1].rsplit(".", 1)[0] or "Imported"
 
     theme = None
+    styles: dict[str, Any] = {}
     if lower.endswith(TEXT_TABLE_SUFFIXES):
         raw = [_parse_csv(data, base, tab=lower.endswith(".tsv"), strict=strict)]
     elif lower.endswith(WORKBOOK_SUFFIXES):
-        raw, theme = _parse_workbook(data, suffix=lower[lower.rindex(".") :])
+        raw, styles, theme = _parse_workbook(data, suffix=lower[lower.rindex(".") :])
     else:
         raise FileContentError(FileMessages.SPREADSHEET_UNREADABLE_FILE)
 
@@ -109,29 +112,42 @@ def parse_workbook(
 
     # One trip through the normalizer the create/patch paths use, so an
     # imported sheet is the same kind of object as any other.
-    sheets = normalize_spreadsheet_content(
-        {"schema_version": 3, "kind": "spreadsheet", "sheets": raw}
-    )["sheets"]
+    content = normalize_spreadsheet_content(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "tableStyles": {
+                name: parts
+                for name, parts in styles.items()
+                if name not in TABLE_STYLES_BY_NAME
+            },
+            "sheets": raw,
+        }
+    )
+    sheets = content["sheets"]
     renamed = _Renamed([sheet["name"] for sheet in raw], sheets)
     for sheet in sheets:
         for key, value in sheet["cells"].items():
             if isinstance(value, str) and value.startswith("="):
                 sheet["cells"][key] = _FORMULA_PARTS.sub(renamed.rewrite, value)
-    return sheets, theme
+    return content, theme
 
 
 # ── formulas ─────────────────────────────────────────────────────────────────
 
 #: The parts of a formula an import may rewrite: a string, which it leaves as
 #: it is; a quoted sheet name or a bare name, either followed by ``!`` when it
-#: names a sheet. Each always takes the whole run it starts, and a bare name
+#: names a sheet, or by a table's columns in brackets, which are left alone.
+#: Each always takes the whole run it starts, and a bare name
 #: starts only where no name was already running, so every character is
 #: looked at once.
 _FORMULA_PARTS = re.compile(
     r'"[^"]*+(?:""[^"]*+)*+"?'
     r"|'[^']*+(?:''[^']*+)*+'?!?"
     r"|(?<![A-Za-z0-9_.\u007f-\U0010ffff])"
-    r"[A-Za-z_\u007f-\U0010ffff][A-Za-z0-9_.\u007f-\U0010ffff]*+!?"
+    r"[A-Za-z_\u007f-\U0010ffff][A-Za-z0-9_.\u007f-\U0010ffff]*+"
+    r"(?:!|\[(?:'.|[^'\[\]]|\[(?:'.|[^'\[\]])*+\])*+\])?+",
+    re.DOTALL,
 )
 #: Excel's mark on a function newer than its file format, and on a name a LET
 #: or LAMBDA makes up, which the grid does not spell.
@@ -325,8 +341,9 @@ def _refuse_oversized_package(data: bytes) -> None:
 
 def _parse_workbook(
     data: bytes, *, suffix: str
-) -> tuple[list[dict[str, Any]], Theme | None]:
-    """The sheets of a workbook and its theme, read by the worker."""
+) -> tuple[list[dict[str, Any]], dict[str, Any], Theme | None]:
+    """The sheets of a workbook, the table styles made in it and its theme,
+    read by the worker."""
     if suffix != ".xls":
         _refuse_oversized_package(data)
     if len(data) > MAX_IMPORT_XLSX_BYTES:
@@ -346,7 +363,7 @@ def _parse_workbook(
         raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE)
     given = read.get("theme")
     theme = given and brand.office_theme(given["name"], given["colors"], given["fonts"])
-    return [
+    sheets = [
         {
             **sheet,
             "dimensions": _dimensions(*sheet["extent"]),
@@ -358,7 +375,8 @@ def _parse_workbook(
             ),
         }
         for sheet in read["sheets"]
-    ], theme
+    ]
+    return sheets, read.get("table_styles") or {}, theme
 
 
 def _dimensions(rows: int, cols: int) -> dict[str, int]:

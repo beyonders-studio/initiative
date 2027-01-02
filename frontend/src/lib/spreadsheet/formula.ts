@@ -22,6 +22,7 @@ import {
   parseKey,
   rangesOverlap,
 } from "@/lib/spreadsheet/coords";
+import { type FilteredTable, filteredRows, overShownRows } from "@/lib/spreadsheet/filteredTotals";
 import {
   type EngineLimits,
   errorCode,
@@ -30,7 +31,9 @@ import {
 } from "@/lib/spreadsheet/formula-engine";
 import { engineError } from "@/lib/spreadsheet/formula-fixes";
 import { isFormula } from "@/lib/spreadsheet/formula-refs";
-import { DEFAULT_SHEET_ID, type SheetId } from "@/lib/spreadsheet/sheets";
+import { DEFAULT_SHEET_ID, type SheetId, sheetNameKey } from "@/lib/spreadsheet/sheets";
+import { type NamedTable, spelledForEngine, tableNameKey } from "@/lib/spreadsheet/table-refs";
+import { namedTables, type SheetTable, tableBody } from "@/lib/spreadsheet/tables";
 
 export { isFormula };
 
@@ -69,6 +72,9 @@ export interface EvaluatorSheet {
   cached?: ReadonlyMap<string, CellValue>;
   /** Merged blocks, by their top-left cell. */
   merges?: Readonly<Record<string, CellSpan>>;
+  /** Its tables, which formulas name and whose filters leave rows out of
+   *  their totals. */
+  tables?: Record<string, SheetTable>;
 }
 
 export interface EvaluatorWorkbook {
@@ -79,15 +85,19 @@ export interface EvaluatorWorkbook {
 
 /** A saved workbook's sheets, as the evaluator takes them. */
 export const evaluatorWorkbook = (
-  sheets: readonly Pick<SpreadsheetSheetContent, "id" | "name" | "cells" | "cached" | "merges">[],
+  sheets: readonly Pick<
+    SpreadsheetSheetContent,
+    "id" | "name" | "cells" | "cached" | "merges" | "tables"
+  >[],
   activeSheetId: SheetId
 ): EvaluatorWorkbook => ({
-  sheets: sheets.map(({ id, name, cells, cached, merges }) => ({
+  sheets: sheets.map(({ id, name, cells, cached, merges, tables }) => ({
     id,
     name,
     cells: new Map(Object.entries(cells)),
     cached: new Map(Object.entries(cached)),
     merges,
+    tables,
   })),
   activeSheetId,
 });
@@ -141,15 +151,17 @@ const toResult = (value: unknown): CellResult => {
   return failed("#VALUE!");
 };
 
-/** The names a formula uses, past its text, quoted sheet names and errors. */
+/** The names a formula uses, past its text, quoted sheet names, errors and what
+ *  a table's name has in brackets. */
 const NAMES =
-  /"(?:[^"]|"")*"|'(?:[^']|'')*'|#[A-Z0-9/]+[!?]?|([\p{L}_\\][\p{L}\p{N}_.]*)(\s*\(|!)?/gu;
+  /"(?:[^"]|"")*"|'(?:[^']|'')*'|#[A-Z0-9/]+[!?]?|\[(?:[^[\]']|'.|\[(?:[^[\]']|'.)*\])*\]|([\p{L}_\\][\p{L}\p{N}_.]*)(\s*\(|!)?/gu;
 const REFERENCE_OR_BOOLEAN = /^([a-z]{1,3}\d*|true|false)$/i;
 
-/** Whether a formula uses a function or a name the engine doesn't know. */
-const usesUnknownName = (formula: string): boolean => {
+/** Whether a formula uses a function or a name the engine doesn't know, other
+ *  than the `tables` of the workbook. */
+const usesUnknownName = (formula: string, tables: ReadonlySet<string>): boolean => {
   for (const [, name, after] of formula.matchAll(NAMES)) {
-    if (!name || after === "!") continue;
+    if (!name || after === "!" || (!after && tables.has(tableNameKey(name)))) continue;
     if (after ? !hasFunction(name) : !REFERENCE_OR_BOOLEAN.test(name)) return true;
   }
   return false;
@@ -221,7 +233,13 @@ interface BookSheet {
   /** Cells a merge hides, held against results that would fill them. */
   blocked: Set<string>;
   results: Map<string, CellResult>;
+  /** The engine's sheet that says which rows of this one a filter hides: a 1
+   *  in the first column. */
+  hides?: string;
 }
+
+/** How often a filter and what it reads are worked out again for each other. */
+const FILTER_ROUNDS = 5;
 
 /** A workbook in the engine, kept in step with ours. */
 export class FormulaBook implements Evaluator {
@@ -231,6 +249,10 @@ export class FormulaBook implements Evaluator {
   private readonly sheets = new Map<SheetId, BookSheet>();
   private readonly idByName = new Map<string, SheetId>();
   private readonly activeId: SheetId;
+  private readonly tables: NamedTable[];
+  private readonly tableNames: ReadonlySet<string>;
+  /** Tables showing some of their rows, which a subtotal counts alone. */
+  private readonly filtered: FilteredTable[];
   /** Whether the last evaluation reached every formula. */
   private finished = true;
 
@@ -262,6 +284,37 @@ export class FormulaBook implements Evaluator {
         results: new Map(),
       });
     }
+    const named = sheets.map((sheet) => ({
+      ...sheet,
+      name: this.sheets.get(sheet.id)?.name ?? sheet.name,
+    }));
+    this.tables = namedTables(named).filter(({ name, sheetName, range, columns, ...parts }) => {
+      try {
+        book.addTable({
+          name,
+          sheet: sheetName,
+          range: [range.r1 + 1, range.c1 + 1, range.r2 + 1, range.c2 + 1],
+          headers: [...columns],
+          headerRow: parts.headerRow,
+          totalsRow: parts.totalRow,
+        });
+        return true;
+      } catch {
+        return false; // a formula that names it says so
+      }
+    });
+    this.tableNames = new Set(this.tables.map(({ name }) => tableNameKey(name)));
+    this.filtered = sheets.flatMap(({ id, tables }) =>
+      Object.values(tables ?? {}).flatMap(({ filters, ...table }) =>
+        filters ? [{ sheet: id, body: tableBody(table), filters, hidden: [] }] : []
+      )
+    );
+    if (this.filtered.length > 0) {
+      for (const sheet of this.sheets.values()) {
+        sheet.hides = `filtered ${sheet.name}`;
+        book.addSheet(sheet.hides);
+      }
+    }
     this.activeId = this.sheets.has(activeSheetId)
       ? activeSheetId
       : (sheets[0]?.id ?? DEFAULT_SHEET_ID);
@@ -287,7 +340,33 @@ export class FormulaBook implements Evaluator {
     }
     do this.workOut(changes);
     while (this.blockHidden(changes));
+    // What a filter shows can follow a formula, and a total what it shows.
+    for (let round = 0; round < FILTER_ROUNDS && this.hideFiltered(); round++) {
+      this.workOut(changes);
+    }
     return changes;
+  }
+
+  /** Say which rows the filters hide, for the totals that leave them out.
+   *  Whether any changed. */
+  private hideFiltered(): boolean {
+    let changed = false;
+    for (const table of this.filtered) {
+      const sheet = this.sheets.get(table.sheet);
+      if (!sheet?.hides) continue;
+      const hidden = filteredRows(table.body, table.filters, (row, col) => {
+        const { error, value } = this.evaluate(row, col, table.sheet);
+        return error ?? value;
+      });
+      const [was, now] = [new Set(table.hidden), new Set(hidden)];
+      for (const row of new Set([...was, ...now])) {
+        if (was.has(row) === now.has(row)) continue;
+        this.book.setValue(sheet.hides, row + 1, 1, now.has(row) ? 1 : null);
+        changed = true;
+      }
+      table.hidden = hidden;
+    }
+    return changed;
   }
 
   private workOut(changes: ResultChanges): void {
@@ -368,15 +447,33 @@ export class FormulaBook implements Evaluator {
       this.book.setValue(sheet.name, row, col, literal(raw));
       return;
     }
-    const saved = cached !== undefined && usesUnknownName(raw) ? cached : undefined;
+    const saved =
+      cached !== undefined && usesUnknownName(raw, this.tableNames) ? cached : undefined;
     sheet.formulas.set(key, saved);
     try {
-      this.book.setFormula(sheet.name, row, col, saved === undefined ? raw : orSaved(raw, saved));
+      const formula = this.forEngine(raw, { sheet: id, row: at[0], col: at[1] });
+      this.book.setFormula(
+        sheet.name,
+        row,
+        col,
+        saved === undefined ? formula : orSaved(formula, saved)
+      );
     } catch {
       sheet.unread.add(key);
       this.book.setValue(sheet.name, row, col, engineError("#VALUE!"));
       this.record(id, sheet, key, failed(GENERIC_ERROR), changes);
     }
+  }
+
+  private forEngine(raw: string, at: { sheet: SheetId; row: number; col: number }): string {
+    if (this.tables.length === 0 && this.filtered.length === 0) return raw;
+    const formula = spelledForEngine(raw, this.tables, at);
+    if (this.filtered.length === 0) return formula;
+    return overShownRows(formula, this.tables, this.filtered, at, {
+      idOf: (name) =>
+        [...this.sheets].find(([, sheet]) => sheetNameKey(sheet.name) === sheetNameKey(name))?.[0],
+      hides: (id) => this.sheets.get(id)?.hides,
+    });
   }
 
   private readRect(rect: Rect, changes: ResultChanges): void {

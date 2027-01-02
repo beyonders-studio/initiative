@@ -113,7 +113,7 @@ describe("useSpreadsheetSheets — importSheets", () => {
     );
 
     act(() => {
-      result.current.importSheets([incoming("Q1", { "0:0": "one" })]);
+      result.current.importSheets({ sheets: [incoming("Q1", { "0:0": "one" })] });
     });
 
     expect(result.current.sheets.map((s) => s.name)).toEqual(["Sheet1", "Q1"]);
@@ -130,9 +130,9 @@ describe("useSpreadsheetSheets — importSheets", () => {
     let added: string[] = [];
     act(() => {
       // The file calls its sheet by an id the workbook already uses.
-      added = result.current.importSheets([
-        { ...incoming("Q1", { "0:0": "one" }), id: "s1" },
-      ]).added;
+      added = result.current.importSheets({
+        sheets: [{ ...incoming("Q1", { "0:0": "one" }), id: "s1" }],
+      }).added;
     });
 
     expect(added[0]).not.toBe("s1");
@@ -147,10 +147,9 @@ describe("useSpreadsheetSheets — importSheets", () => {
     );
 
     act(() => {
-      result.current.importSheets([
-        incoming("Sheet1", { "0:0": "one" }),
-        incoming("Totals", { "0:0": "=Sheet1!A1" }),
-      ]);
+      result.current.importSheets({
+        sheets: [incoming("Sheet1", { "0:0": "one" }), incoming("Totals", { "0:0": "=Sheet1!A1" })],
+      });
     });
 
     const names = result.current.sheets.map((s) => s.name);
@@ -167,10 +166,9 @@ describe("useSpreadsheetSheets — importSheets", () => {
     );
 
     act(() => {
-      result.current.importSheets([
-        incoming("Q1", { "0:0": "one" }),
-        incoming("Q2", { "0:0": "two" }),
-      ]);
+      result.current.importSheets({
+        sheets: [incoming("Q1", { "0:0": "one" }), incoming("Q2", { "0:0": "two" })],
+      });
     });
 
     expect(result.current.sheets.map((s) => s.name)).toEqual(["Sheet1", "Q1", "Q2"]);
@@ -189,13 +187,41 @@ describe("useSpreadsheetSheets — importSheets", () => {
       updates += 1;
     });
     act(() => {
-      result.current.importSheets([
-        incoming("Q1", { "0:0": "one" }),
-        incoming("Q2", { "0:0": "two" }),
-      ]);
+      result.current.importSheets({
+        sheets: [incoming("Q1", { "0:0": "one" }), incoming("Q2", { "0:0": "two" })],
+      });
     });
 
     expect(updates).toBe(1);
+  });
+
+  it("renames a table and a style the workbook has already, in the file's formulas too", () => {
+    const doc = new Y.Doc();
+    const { result } = renderHook(() =>
+      useSpreadsheetSheets({ yDoc: doc, initialContent: content({ "0:0": "kept" }) })
+    );
+    const file = (fill: string) => ({
+      tableStyles: { Ours: { headerRow: { fill } } },
+      sheets: [
+        {
+          ...incoming("Q1", { "0:0": "Paid", "1:0": 4, "3:0": "=SUM(Sales[Paid])" }),
+          tables: {
+            t1: { cell: "0:0", rows: 2, cols: 1, name: "Sales", style: "Ours", headerRow: true },
+          },
+        },
+      ],
+    });
+    act(() => {
+      result.current.importSheets(file("#112233"));
+    });
+    act(() => {
+      result.current.importSheets(file("#445566"));
+    });
+    const { sheets, tableStyles } = result.current.snapshot();
+    expect(Object.keys(tableStyles ?? {})).toEqual(["Ours", "Ours 2"]);
+    const last = sheets[sheets.length - 1];
+    expect(last.tables?.t1).toMatchObject({ name: "Sales_2", style: "Ours 2" });
+    expect(last.cells["3:0"]).toBe("=SUM(Sales_2[Paid])");
   });
 });
 
@@ -221,7 +247,7 @@ describe("useSpreadsheetSheets — a workbook with no room", () => {
 
     let outcome = { added: [] as string[], skipped: 0 };
     act(() => {
-      outcome = result.current.importSheets(file);
+      outcome = result.current.importSheets({ sheets: file });
     });
 
     // One sheet was already there, so the file loses that many plus the five

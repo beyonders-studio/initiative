@@ -25,7 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table styles.** Pick one of 28 looks for a table in a document, wiki page or spreadsheet, with striped rows, a header and a total row in your theme's colors. Cells you colored yourself keep their color, and PDF, Word and Excel copies keep the style.
 
   ![A spreadsheet table with a blue header, striped rows and a total, under the Table design tab's options and styles](docs/images/releases/table-styles.webp)
-- **Tables in spreadsheets.** **Home** › **Format as Table**, or **Insert** › **Table**, turns a block of cells into a table that grows as you type under it and sorts on its own. Excel's tables come in as tables, and go back out as Excel's own.
+- **Tables in spreadsheets.** **Home** › **Format as Table**, or **Insert** › **Table**, turns a block of cells into a table that grows as you type under it and sorts on its own. Excel's tables come in as tables, in their own styles, and go back out as Excel's own.
+- **Filter a table in a spreadsheet.** Pick the values or conditions to show from a column's heading, or put a panel of buttons beside the table. Excel's filters and slicers come in with the file.
+
+  ![A loot table filtered to one town, with a filter panel beside it and bars across its amounts](docs/images/releases/table-filters.webp)
+- **Table names in formulas.** `=SUM(Sales[Amount])` adds up a column of the table named Sales and counts rows you add later. Name a table under **Table design**.
+- **Data bars in cells.** **Home** › **Data bars** draws a bar across each number for its size. They come in from Excel and go back out.
 - **Themes travel with Office files.** Convert a Word or Excel file and it keeps its theme; export one and its colors follow the theme when you change it in Office.
 - **Suggest formatting.** While **Suggesting**, everything on **Home** makes a suggestion: words' font, size and color, and paragraphs' text style, alignment, indents, spacing and lists. Its card says what changed, and **Reject** puts it back.
 
@@ -78,6 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Export as has your latest changes.** On a document, spreadsheet, whiteboard or wiki page, it saves what you just typed first, instead of leaving it out until the next autosave.
+- **Excel templates calculate.** In a workbook you convert or import, totals that use a table's or a cell's name update as you edit.
+- **Numbers and Pages files keep more.** Numbers files saved from 2013 to 2017 bring their formulas, colors and column widths, and tables in Pages files keep their text formatting.
 - **Readable text on filled cells.** In documents and spreadsheets, text, headings and links are dark on a pale cell and light on a dark one, in dark mode too. Text you gave a color keeps it.
 - **Tags don't disappear.** Everyone in a community sees its tags, and everyone in an initiative sees that initiative's, even when what a tag is on is private or in the trash. A required tag is asked of every member, where a hidden one was skipped.
 - **An initiative's tags stay in it.** Search no longer shows an initiative's tags to people outside it.

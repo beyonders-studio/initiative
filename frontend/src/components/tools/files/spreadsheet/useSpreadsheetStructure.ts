@@ -13,20 +13,26 @@ import {
   rangeContains,
   rangesOverlap,
 } from "@/lib/spreadsheet/coords";
+import { type DataBars, dataBarsRange } from "@/lib/spreadsheet/dataBars";
+import { type FilterPanel, filterPanelRange } from "@/lib/spreadsheet/filterPanels";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetMeta } from "@/lib/spreadsheet/sheets";
 import { type SortDirection, sortSheetByColumn } from "@/lib/spreadsheet/sort";
+import type { RowFmt } from "@/lib/spreadsheet/styles";
 import { type SheetTable, sortedTable, tableBody, tableRange } from "@/lib/spreadsheet/tables";
 import {
   deleteLines as deleteDocLines,
   insertLines as insertDocLines,
   reorderLines,
   writeCells,
+  writeDataBars,
+  writeFilterPanel,
   writeFormats,
   writeTable,
   writeWidget,
 } from "@/lib/spreadsheet/workbookDoc";
 
+import { runsLeft } from "./useSpreadsheetFilters";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 import type { SpreadsheetSelection } from "./useSpreadsheetSelection";
 
@@ -46,6 +52,13 @@ interface UseSpreadsheetStructureArgs {
   widgets: Record<string, SheetWidget>;
   /** The sheet's tables, by id. */
   tables: Record<string, SheetTable>;
+  /** Filter panels and data bars, by id. */
+  filterPanels: Record<string, FilterPanel>;
+  dataBars: Record<string, DataBars>;
+  /** The rows as drawn, and those of them a filter hides: a sort leaves them
+   *  where they are, and a delete passes over them. */
+  rows: Record<string, RowFmt>;
+  filtered: ReadonlySet<number>;
   /** Where the selection starts: a sort is of the table it is in, where a column has more
    *  than one. */
   focus: { row: number; col: number };
@@ -69,6 +82,10 @@ export const useSpreadsheetStructure = ({
   formatting,
   widgets,
   tables,
+  filterPanels,
+  dataBars,
+  rows,
+  filtered,
   focus,
   grid,
   setSel,
@@ -104,14 +121,7 @@ export const useSpreadsheetStructure = ({
           return;
         }
         dropClip();
-        const sorted = sortedTable(
-          table,
-          cells,
-          formatting.cellStyles,
-          formatting.rows,
-          col,
-          direction
-        );
+        const sorted = sortedTable(table, cells, formatting.cellStyles, rows, col, direction);
         if (!sorted) return;
         doc.transact(() => {
           writeCells(doc, sheetId, sorted.cells, SPREADSHEET_ORIGINS.SORT);
@@ -139,7 +149,7 @@ export const useSpreadsheetStructure = ({
       if (!order) return;
       doc.transact(() => {
         reorderLines(doc, sheetId, "row", order, SPREADSHEET_ORIGINS.SORT);
-        // A widget or a table sits over the cells rather than in a row, so it
+        // What is placed over the cells isn't in a row, so it
         // stays where it was.
         for (const [id, widget] of Object.entries(widgets)) {
           writeWidget(doc, sheetId, id, { range: widgetRange(widget) }, SPREADSHEET_ORIGINS.SORT);
@@ -147,9 +157,30 @@ export const useSpreadsheetStructure = ({
         for (const [id, each] of Object.entries(tables)) {
           writeTable(doc, sheetId, id, { range: tableRange(each) }, SPREADSHEET_ORIGINS.SORT);
         }
+        for (const [id, panel] of Object.entries(filterPanels)) {
+          const range = filterPanelRange(panel);
+          writeFilterPanel(doc, sheetId, id, { range }, SPREADSHEET_ORIGINS.SORT);
+        }
+        for (const [id, bars] of Object.entries(dataBars)) {
+          writeDataBars(doc, sheetId, id, { range: dataBarsRange(bars) }, SPREADSHEET_ORIGINS.SORT);
+        }
       }, SPREADSHEET_ORIGINS.SORT);
     },
-    [readOnly, sheetId, cells, formatting, widgets, tables, focus, doc, dropClip, t]
+    [
+      readOnly,
+      sheetId,
+      cells,
+      formatting,
+      widgets,
+      tables,
+      filterPanels,
+      dataBars,
+      rows,
+      focus,
+      doc,
+      dropClip,
+      t,
+    ]
   );
 
   // Insert ``count`` lines before (left/above, at the band start) or after
@@ -188,9 +219,13 @@ export const useSpreadsheetStructure = ({
   const deleteLines = useCallback(
     (axis: LineAxis, band: LineBand) => {
       if (readOnly || !sheetId) return;
-      deleteDocLines(doc, sheetId, axis, band.start, band.count, SPREADSHEET_ORIGINS.STRUCTURE);
+      doc.transact(() => {
+        for (const { start, count } of axis === "row" ? runsLeft(band, filtered) : [band]) {
+          deleteDocLines(doc, sheetId, axis, start, count, SPREADSHEET_ORIGINS.STRUCTURE);
+        }
+      }, SPREADSHEET_ORIGINS.STRUCTURE);
     },
-    [readOnly, sheetId, doc]
+    [readOnly, sheetId, doc, filtered]
   );
 
   // Hiding is formatting, not deletion: the cells keep their values, keep

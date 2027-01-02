@@ -218,7 +218,49 @@
       "resize": "Resize to selection",
       "toCells": "Make plain cells",
       "sortMergedBlocked": "Unmerge the table's cells before sorting it.",
-      "cap": "A sheet can hold {{max}} tables."
+      "cap": "A sheet can hold {{max}} tables.",
+      "name": "Table name",
+      "nameRules": "A table name starts with a letter, has no spaces, and can't look like a cell."
+    },
+    "filter": {
+      "group": "Filters",
+      "buttons": "Filter buttons",
+      "button": "Filter {{name}}",
+      "filtered": "{{name}} is filtered",
+      "clear": "Clear filter",
+      "blanks": "(Blanks)",
+      "anyValue": "Any value",
+      "value": "Value",
+      "condition": "Condition",
+      "secondCondition": "Second condition",
+      "join": "How the conditions combine",
+      "and": "And",
+      "or": "Or",
+      "search": "Search values",
+      "all": "Select all",
+      "apply": "Apply",
+      "tests": {
+        "equals": "Equals",
+        "notEquals": "Does not equal",
+        "contains": "Contains",
+        "notContains": "Does not contain",
+        "beginsWith": "Begins with",
+        "endsWith": "Ends with",
+        "greater": "Greater than",
+        "greaterOrEqual": "Greater than or equal to",
+        "less": "Less than",
+        "lessOrEqual": "Less than or equal to"
+      }
+    },
+    "filterPanel": {
+      "insert": "Filter panel",
+      "several": "Choose several",
+      "remove": "Remove panel",
+      "cap": "A sheet can hold {{max}} filter panels."
+    },
+    "dataBars": {
+      "label": "Data bars",
+      "cap": "A sheet can hold {{max}} blocks of data bars."
     },
     "widget": {
       "insert": "Widget"

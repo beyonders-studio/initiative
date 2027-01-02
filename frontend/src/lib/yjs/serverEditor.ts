@@ -48,9 +48,14 @@ import { kitRecords } from "@/lib/kitRecords";
 import { TASK_COLUMNS } from "@/lib/layouts/tasks";
 import { chipDate, chipDisplay } from "@/lib/smartChips";
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
+import { parseKey } from "@/lib/spreadsheet/coords";
+import { filteredRows } from "@/lib/spreadsheet/filters";
 import { createEvaluator, evaluatorWorkbook } from "@/lib/spreadsheet/formula";
 import { startFormulaEngine } from "@/lib/spreadsheet/formula-engine";
+import { isFormula } from "@/lib/spreadsheet/formula-refs";
 import { readRange } from "@/lib/spreadsheet/range";
+import { tableNameKey, withoutTable } from "@/lib/spreadsheet/table-refs";
+import { namedTables, tableBody } from "@/lib/spreadsheet/tables";
 import { renderContent, sheetsRoot, writeWorkbook } from "@/lib/spreadsheet/workbookDoc";
 import { normalizeQueryRows } from "@/lib/widgets/normalize";
 import { BUILTIN_WIDGETS } from "@/lib/widgets/registry";
@@ -475,7 +480,8 @@ function sheetWrite(state: string | null, json: string, clientId: number): strin
   doc.clientID = clientId;
   if (state !== null) applyUpdate(doc, fromHex(state));
   const before = encodeStateVector(doc);
-  writeWorkbook(doc, parseSpreadsheetContent(JSON.parse(json)).sheets, { replace: true });
+  const { sheets, tableStyles = {} } = parseSpreadsheetContent(JSON.parse(json));
+  writeWorkbook(doc, sheets, { replace: true, tableStyles });
   return toHex(state === null ? encodeStateAsUpdate(doc) : encodeStateAsUpdate(doc, before));
 }
 
@@ -507,29 +513,67 @@ function startFormulas(wasm: string): boolean {
 /**
  * What each formula cell of a spreadsheet's stored content shows, as the grid
  * shows it, and each cell its results fill: per sheet, in the content's order,
- * `{value}` or `{error}` by `"r:c"` key, with `fills: [rows, cols]` where it is
- * more than its own cell. Where the grid's evaluator does not know a function,
- * the value the app the workbook came from last computed (`cached`) stands in.
- * `only` names the one sheet whose cells are wanted; the others are left empty.
+ * `cells`, `{value}` or `{error}` by `"r:c"` key, with `fills: [rows, cols]`
+ * where it is more than its own cell; and `hidden`, the rows its filters hide. Where
+ * the grid's evaluator does not know a function, the value the app the workbook
+ * came from last computed (`cached`) stands in. `only` names the one sheet
+ * that is wanted; the others are left empty.
  */
 function sheetValues(content: string, only: number | null): string {
   const { sheets } = parseSpreadsheetContent(JSON.parse(content));
-  const evaluator = createEvaluator(evaluatorWorkbook(sheets, sheets[0].id));
+  const workbook = evaluatorWorkbook(sheets, sheets[0].id);
+  const evaluator = createEvaluator(workbook);
   try {
     return JSON.stringify(
-      sheets.map(({ id }, index) => {
-        if (only !== null && index !== only) return {};
-        return Object.fromEntries(
-          Array.from(evaluator.results(id), ([key, { value, error, fills }]) => [
-            key,
-            { ...(error ? { error } : { value }), fills },
-          ])
-        );
+      sheets.map(({ id, tables = {} }, index) => {
+        if (only !== null && index !== only) return { cells: {}, hidden: [] };
+        const valueAt = (row: number, col: number) => {
+          const { error, value } = evaluator.evaluate(row, col, id);
+          return error ?? value;
+        };
+        return {
+          cells: Object.fromEntries(
+            Array.from(evaluator.results(id), ([key, { value, error, fills }]) => [
+              key,
+              { ...(error ? { error } : { value }), fills },
+            ])
+          ),
+          hidden: Object.values(tables).flatMap((table) =>
+            filteredRows(tableBody(table), table.filters, valueAt)
+          ),
+        };
       })
     );
   } finally {
     evaluator.close();
   }
+}
+
+/** The formulas of a spreadsheet's stored content that name one of `tables`,
+ *  each with the cells that name stands for: per sheet, in the content's order,
+ *  by `"r:c"` key. */
+function sheetWithoutTables(content: string, tables: string): string {
+  const { sheets } = parseSpreadsheetContent(JSON.parse(content));
+  const names = new Set((JSON.parse(tables) as string[]).map(tableNameKey));
+  const named = namedTables(evaluatorWorkbook(sheets, sheets[0].id).sheets).filter(({ name }) =>
+    names.has(tableNameKey(name))
+  );
+  return JSON.stringify(
+    sheets.map(({ id, cells }) =>
+      Object.fromEntries(
+        Object.entries(cells).flatMap(([key, formula]) => {
+          const at = parseKey(key);
+          if (!at || !isFormula(formula)) return [];
+          const plain = named.reduce(
+            (text, table) =>
+              withoutTable(text, table, { sheet: id, row: at[0], col: at[1] }, (cells) => cells),
+            formula
+          );
+          return plain === formula ? [] : [[key, plain]];
+        })
+      )
+    )
+  );
 }
 
 /** Dates written as the page writes them, at `now`, a moment as its reader's
@@ -686,6 +730,7 @@ function smartChips(json: string): string {
   sheetRange,
   sheetRender,
   sheetValues,
+  sheetWithoutTables,
   sheetWrite,
   smartChips,
   startFormulas,

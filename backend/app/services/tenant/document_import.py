@@ -3462,7 +3462,7 @@ class _Pages:
     def blocks(self, container: _Container, blocks: list[dict[str, Any]]) -> None:
         for block in blocks:
             if "rows" in block:
-                self.table(container, block["rows"])
+                self.table(container, block["rows"], block.get("widths", []))
             elif "picture" in block:
                 self.picture(container.block("p"), block["picture"])
             elif "shape" in block:
@@ -3610,17 +3610,35 @@ class _Pages:
                 SubElement(target, "br")
             _add_words(target, look or {}, _PAGES_MARKS.sub("", line))
 
-    def table(self, container: _Container, rows: list[list[list[Any]]]) -> None:
+    def table(
+        self, container: _Container, rows: list[list[list[Any]]], widths: list[float]
+    ) -> None:
         out = container.block("table")
+        _columns(out, [width * 20 for width in widths], "")
         for row in rows:
             tr = SubElement(out, "tr")
-            for text, header, down, across in row:
+            for held, header, down, across, *looks in row:
                 cell = SubElement(tr, "th" if header else "td")
                 if down > 1:
                     cell.set("rowspan", str(down))
                 if across > 1:
                     cell.set("colspan", str(across))
-                self.text(SubElement(cell, "p"), text)
+                if isinstance(held, str):
+                    self.text(SubElement(cell, "p"), held)
+                    continue
+                (look,) = looks
+                css = {
+                    "background-color": look.get("fill"),
+                    "vertical-align": look.get("valign"),
+                }
+                # White is what Pages fills a cell with that nobody filled.
+                _styled(cell, {k: v for k, v in css.items() if v and v != "#ffffff"})
+                self.blocks(_Container(cell), held)
+                if look["side"] not in ("", "left"):
+                    for line in cell.findall("p"):
+                        _styled(line, {"text-align": look["side"]})
+                if not len(cell):
+                    SubElement(cell, "p")
 
     def picture(
         self,

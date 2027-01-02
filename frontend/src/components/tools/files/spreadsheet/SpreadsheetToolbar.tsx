@@ -1,17 +1,21 @@
 import {
   Bold,
+  ChartBarDecreasing,
   Eraser,
   Grid2x2X,
   Italic,
+  ListFilter,
   Redo2,
   Scaling,
   Snowflake,
+  Square,
+  SquareCheck,
   Strikethrough,
   Underline,
   Undo2,
   Upload,
 } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { HISTORY_SHORTCUT, IS_APPLE } from "@/hooks/useYjsHistory";
@@ -34,12 +38,14 @@ import {
   CellColorControls,
   CellPlaceGrid,
   CellStyleGallery,
+  ColorTrigger,
 } from "@/ui/cell-format-controls";
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { type Find, ReplaceBar } from "@/ui/find-bar";
 import { FontMenu } from "@/ui/font-menu";
 import { FontSizePicker } from "@/ui/font-size-picker";
 import { DEFAULT_FONT_NAME } from "@/ui/fonts";
+import { Input } from "@/ui/input";
 import {
   type PageMenus,
   Ribbon,
@@ -117,6 +123,30 @@ const NUMBER_PRESETS: { key: string; value: NumberFormat; sample: string | numbe
   { key: "percent", value: { type: "percent", decimals: 1 }, sample: 0.125 },
   { key: "date", value: { type: "date", pattern: "iso" }, sample: "2026-03-03" },
 ];
+
+/** The name formulas know a table by, changed as the field is left. */
+const TableNameField = ({ name, onRename }: { name: string; onRename: (name: string) => void }) => {
+  const { t } = useTranslation("files");
+  const [typed, setTyped] = useState(name);
+  return (
+    <Input
+      className="h-6 w-36 px-2 text-xs"
+      aria-label={t("spreadsheet.table.name")}
+      title={t("spreadsheet.table.name")}
+      value={typed}
+      onChange={(event) => setTyped(event.target.value)}
+      onBlur={() => {
+        const next = typed.trim();
+        setTyped(name);
+        if (next && next !== name) onRename(next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") setTyped(name);
+      }}
+    />
+  );
+};
 
 /** The spreadsheet's ribbon, laid out as Excel's is. Acts on the current
  *  selection: a cell range applies per-cell overrides, a column
@@ -481,6 +511,7 @@ export const SpreadsheetToolbar = ({
       format={table.format}
       onPick={table.pick}
       onPreview={table.preview}
+      own={table.own}
     />
   );
   const tableDesign = [
@@ -490,10 +521,45 @@ export const SpreadsheetToolbar = ({
       node: table.current && <TableSwitches format={table.current} onToggle={table.toggle} />,
     },
     {
+      id: "tableFilters",
+      label: t("files:spreadsheet.filter.group"),
+      node: (
+        <RibbonRows>
+          <RibbonButton
+            look="small"
+            icon={table.current?.filterButtons ? <SquareCheck /> : <Square />}
+            label={t("files:spreadsheet.filter.buttons")}
+            pressed={Boolean(table.current?.filterButtons)}
+            disabled={!table.current?.headerRow}
+            onClick={() => table.setFilterButtons(!table.current?.filterButtons)}
+          />
+          <RibbonMenu
+            look="small"
+            icon={<ListFilter />}
+            label={t("files:spreadsheet.filterPanel.insert")}
+            disabled={!table.current?.headerRow || !table.current.filterButtons}
+          >
+            <RibbonChoices
+              choices={table.columns.map((name, column) => ({
+                id: String(column),
+                label: name,
+                run: () => table.addPanel(column),
+              }))}
+            />
+          </RibbonMenu>
+        </RibbonRows>
+      ),
+    },
+    {
       id: "tableStyles",
       label: t("ui:tableStyles.label"),
       node: (
-        <TableStyleGallery format={table.format} onPick={table.pick} onPreview={table.preview} />
+        <TableStyleGallery
+          format={table.format}
+          onPick={table.pick}
+          onPreview={table.preview}
+          own={table.own}
+        />
       ),
     },
     {
@@ -501,6 +567,11 @@ export const SpreadsheetToolbar = ({
       label: t("editor:table"),
       node: (
         <RibbonRows>
+          <TableNameField
+            key={table.current?.name}
+            name={table.current?.name ?? ""}
+            onRename={table.rename}
+          />
           <RibbonButton
             look="small"
             icon={<Scaling />}
@@ -572,6 +643,14 @@ export const SpreadsheetToolbar = ({
       label: t("ui:cellStyles.label"),
       node: (
         <>
+          <ColorTrigger
+            look="big"
+            icon={<ChartBarDecreasing />}
+            label={t("files:spreadsheet.dataBars.label")}
+            value={table.barColor ?? ""}
+            active={Boolean(table.barColor)}
+            onPick={(color) => table.setBars(color || undefined)}
+          />
           {tableGallery(t("files:spreadsheet.table.format"))}
           <CellStyleGallery
             style={focusStyle}

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type * as Y from "yjs";
 
-import type { SpreadsheetContent, SpreadsheetSheetContent } from "@/lib/spreadsheet/content";
+import type { SpreadsheetContent } from "@/lib/spreadsheet/content";
 import type { CellValue } from "@/lib/spreadsheet/coords";
+import { isFormula } from "@/lib/spreadsheet/formula-refs";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import {
   MAX_SHEETS,
@@ -14,6 +15,8 @@ import {
   sheetNameKey,
   uniqueSheetName,
 } from "@/lib/spreadsheet/sheets";
+import { renameInFormula, tableNameKey } from "@/lib/spreadsheet/table-refs";
+import { nameTables } from "@/lib/spreadsheet/tables";
 import {
   copySheet,
   ensureSheetContainer,
@@ -23,6 +26,7 @@ import {
   readCellAt,
   readSheetOrder,
   readSheetView,
+  readTableStyles,
   renderContent,
   type SheetView,
   sheetsRoot,
@@ -30,6 +34,7 @@ import {
   writeSheetMeta,
   writeWorkbook,
 } from "@/lib/spreadsheet/workbookDoc";
+import type { OwnTableStyles } from "@/ui/table-style";
 
 /**
  * The workbook level of a spreadsheet file: which sheets exist, what
@@ -48,6 +53,8 @@ export interface SpreadsheetSheetsStore {
   sheets: SheetMeta[];
   /** Every sheet's view, keyed by sheet id. */
   views: Map<SheetId, SheetView>;
+  /** Table styles the workbook has of its own. */
+  tableStyles: OwnTableStyles;
   /** Every sheet's cells, keyed by sheet id — the evaluator's workbook. */
   cellsBySheet: Map<SheetId, Map<string, CellValue>>;
   /** Bumped on any change anywhere in the workbook. */
@@ -72,13 +79,16 @@ export interface SpreadsheetSheetsStore {
   /** Add whole sheets, content and all, as new tabs. Reports the ids added
    *  and how many the workbook had no room for, so a partial import is never
    *  announced as a whole one. */
-  importSheets: (sheets: SpreadsheetSheetContent[]) => {
+  importSheets: (file: ImportedSheets) => {
     added: SheetId[];
     skipped: number;
   };
   /** The whole workbook as saved content. */
   snapshot: () => SpreadsheetContent;
 }
+
+/** What a file brings: its sheets, and the table styles they use of its own. */
+export type ImportedSheets = Pick<SpreadsheetContent, "sheets" | "tableStyles">;
 
 /** Rewrite ``order`` so the tabs are 0..n-1 in ``ids`` order. Must run
  *  inside a transaction. */
@@ -92,6 +102,8 @@ const readViews = (doc: Y.Doc, order: SheetMeta[]): Map<SheetId, SheetView> => {
   const formulas = workbookFormulas(doc, order);
   return new Map(order.map((s) => [s.id, readSheetView(doc, s.id, formulas(s.id))]));
 };
+
+const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 const sameSheets = (a: SheetMeta[], b: SheetMeta[]): boolean =>
   a.length === b.length &&
@@ -136,6 +148,7 @@ export const useSpreadsheetSheets = ({
   const [views, setViews] = useState<Map<SheetId, SheetView>>(() =>
     yDoc ? readViews(yDoc, readSheetOrder(yDoc)) : new Map()
   );
+  const [tableStyles, setTableStyles] = useState(() => readTableStyles(yDoc));
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -145,6 +158,7 @@ export const useSpreadsheetSheets = ({
       const order = readSheetOrder(yDoc);
       setSheets((prev) => (sameSheets(prev, order) ? prev : order));
       setViews(readViews(yDoc, order));
+      setTableStyles(readTableStyles(yDoc));
     };
 
     const handler = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
@@ -230,7 +244,8 @@ export const useSpreadsheetSheets = ({
     };
 
     // The layout's version changes once, when a document from before ids is
-    // converted: every formula reads differently after it.
+    // converted: every formula reads differently after it. Table styles are
+    // kept beside it.
     const layout = yDoc.getMap("workbook");
     root.observeDeep(handler);
     layout.observe(reread);
@@ -330,11 +345,11 @@ export const useSpreadsheetSheets = ({
   );
 
   const importSheets = useCallback(
-    (incoming: SpreadsheetSheetContent[]) => {
-      if (!yDoc || incoming.length === 0) return { added: [], skipped: 0 };
+    ({ sheets: brought, tableStyles: looks = {} }: ImportedSheets) => {
+      if (!yDoc || brought.length === 0) return { added: [], skipped: 0 };
       const current = readSheetOrder(yDoc);
       const room = Math.max(MAX_SHEETS - current.length, 0);
-      const skipped = Math.max(incoming.length - room, 0);
+      const skipped = Math.max(brought.length - room, 0);
       if (room <= 0) return { added: [], skipped };
 
       // Ids are minted here rather than taken from the file, so an imported
@@ -342,13 +357,50 @@ export const useSpreadsheetSheets = ({
       // taken gets a free variant. The file's formulas keep meaning the
       // file's own sheets, under whatever names they had to take.
       const taken = current.map((s) => s.name);
+      // So do its tables, and a style of its own that is not the one the
+      // workbook has by its name.
+      const held = [...readViews(yDoc, current).values()].flatMap(({ tables }) =>
+        Object.values(tables).flatMap(({ name }) => (name ? [tableNameKey(name)] : []))
+      );
+      const named = nameTables(brought.slice(0, room), new Set(held));
+      const styles = readTableStyles(yDoc);
+      const styleNames = new Map<string, string>();
+      for (const [look, parts] of Object.entries(looks)) {
+        let free = look;
+        for (let n = 2; styles[free] && !sameJson(styles[free], parts); n++) free = `${look} ${n}`;
+        styles[free] = parts;
+        styleNames.set(look, free);
+      }
+      // Last first: one's new name can be what a later one was called.
+      const renames = [...named.renamed].reverse();
+      const renamed = (formula: string) => {
+        let out = formula;
+        for (const [table, name] of renames) out = renameInFormula(out, { table, name }, false);
+        return out;
+      };
       const names = new Map<string, SheetId>();
-      const sheets = incoming.slice(0, room).map((sheet) => {
+      const sheets = named.sheets.map((sheet) => {
         const id = newSheetId();
         const name = uniqueSheetName(sheet.name, taken);
         taken.push(name);
         names.set(sheetNameKey(sheet.name), id);
-        return { ...sheet, id, name };
+        return {
+          ...sheet,
+          id,
+          name,
+          cells: Object.fromEntries(
+            Object.entries(sheet.cells).map(([at, value]) => [
+              at,
+              renames.length > 0 && isFormula(value) ? renamed(value) : value,
+            ])
+          ),
+          tables: Object.fromEntries(
+            Object.entries(sheet.tables ?? {}).map(([tableId, table]) => [
+              tableId,
+              { ...table, style: styleNames.get(table.style ?? "") ?? table.style },
+            ])
+          ),
+        };
       });
       // One transaction for the whole file: peers receive the import as a
       // single change, and it is one thing to undo however many tabs it
@@ -357,6 +409,7 @@ export const useSpreadsheetSheets = ({
         replace: false,
         firstOrder: current.length,
         names,
+        tableStyles: styles,
         origin: SPREADSHEET_ORIGINS.IMPORT,
       });
       return { added: sheets.map((s) => s.id), skipped };
@@ -397,6 +450,7 @@ export const useSpreadsheetSheets = ({
   return {
     sheets,
     views,
+    tableStyles,
     cellsBySheet,
     version,
     addSheet,

@@ -34,7 +34,7 @@ import {
   parseCellInput,
 } from "@/lib/spreadsheet/csv";
 import { type Evaluator, isFormula } from "@/lib/spreadsheet/formula";
-import { showFormula, storeFormula } from "@/lib/spreadsheet/formula-refs";
+import { showFormula, storeFormula, translateFormula } from "@/lib/spreadsheet/formula-refs";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId, SheetMeta } from "@/lib/spreadsheet/sheets";
 import {
@@ -93,6 +93,8 @@ interface UseSpreadsheetClipboardArgs {
   views: ReadonlyMap<SheetId, SheetView>;
   /** What the sheet's tables draw on a cell, which goes along as its look. */
   tableLookAt: ReturnType<typeof tableLooks>;
+  /** Rows a filter hides, which a copy leaves out. */
+  filtered: ReadonlySet<number>;
 }
 
 /** Inline CSS, as an element's ``style`` attribute spells it. */
@@ -144,6 +146,7 @@ export const useSpreadsheetClipboard = ({
   setInputsOn,
   views,
   tableLookAt,
+  filtered,
 }: UseSpreadsheetClipboardArgs) => {
   const { t } = useTranslation("files");
   const theme = useFileTheme()?.theme;
@@ -193,27 +196,57 @@ export const useSpreadsheetClipboard = ({
   // A whole-column or whole-row selection has no bounded rectangle, so it
   // takes the focus cell.
   const takenRange = sel.mode === "range" ? selBox : cellRange(sel.focus.row, sel.focus.col);
+  // A copy takes the rows a filter shows, one under the other, from the block
+  // as big as they are at the top of the selection.
+  const copied = useMemo(() => {
+    const { r1, r2 } = takenRange;
+    const shown: number[] = [];
+    for (let row = r1; filtered.size > 0 && row <= r2; row++) {
+      if (!filtered.has(row)) shown.push(row);
+    }
+    if (shown.length === 0 || shown.length === r2 - r1 + 1) return null;
+    const at = (row: number) => shown[row - r1];
+    const reader: typeof clipReader = {
+      raw: (row, col) => {
+        const value = clipReader.raw(at(row), col);
+        return isFormula(value) ? translateFormula(value, row - at(row), 0) : value;
+      },
+      style: (row, col) => clipReader.style(at(row), col),
+      display: (row, col) => clipReader.display(at(row), col),
+      css: (row, col) => clipReader.css(at(row), col),
+      ownCss: (row, col) => clipReader.ownCss(at(row), col),
+      span: () => ({ rows: 1, cols: 1 }),
+      width: clipReader.width,
+      height: (row) => clipReader.height(at(row)),
+    };
+    return { range: { ...takenRange, r2: r1 + shown.length - 1 }, at, reader };
+  }, [takenRange, filtered, clipReader]);
 
   const takeClip = useCallback(
     (mode: ClipMode): Clip | null => {
       if (!activeSheet) return null;
+      const part = mode === "copy" ? copied : null;
       const filled = filledCells(evaluator.results(activeSheet.id), takenRange);
+      const read = part?.reader ?? clipReader;
       const taken = clipFromSelection(
         mode,
         {
           sheetId: activeSheet.id,
           sheetName: activeSheet.name,
-          range: takenRange,
-          merges: grid.blocks,
+          range: part?.range ?? takenRange,
+          merges: part ? [] : grid.blocks,
         },
-        { ...clipReader, raw: (row, col) => clipReader.raw(row, col) ?? filled(row, col) }
+        {
+          ...read,
+          raw: (row, col) => read.raw(row, col) ?? filled(part ? part.at(row) : row, col),
+        }
       );
       // Held by id until the paste, so its formulas go on meaning the cells
       // they did while lines are added, moved or deleted meanwhile.
       const formulas = workbookFormulas(doc)(activeSheet.id);
       return { ...taken, cells: rewriteFormulas(taken.cells, (f) => storeFormula(f, formulas)) };
     },
-    [activeSheet, takenRange, grid, clipReader, evaluator, doc]
+    [activeSheet, takenRange, copied, grid, clipReader, evaluator, doc]
   );
 
   // Cut is driven from the keyboard because a non-editable grid gets no
@@ -239,10 +272,13 @@ export const useSpreadsheetClipboard = ({
       if (!taken || taken.text === "") return;
       e.preventDefault();
       e.clipboardData.setData("text/plain", taken.text);
-      e.clipboardData.setData("text/html", rangeToHtml(takenRange, clipReader));
+      e.clipboardData.setData(
+        "text/html",
+        rangeToHtml(copied?.range ?? takenRange, copied?.reader ?? clipReader)
+      );
       setClip({ ...taken, textOnClipboard: true }); // supersedes any pending cut
     },
-    [takeClip, takenRange, clipReader]
+    [takeClip, takenRange, copied, clipReader]
   );
 
   // Write a block into the sheet, clipped to the ceiling: cells past it can

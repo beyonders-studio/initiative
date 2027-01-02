@@ -29,9 +29,12 @@ interface DragState {
 export const useSpreadsheetResize = ({
   readOnly,
   formatting,
+  rows,
 }: {
   readOnly: boolean;
   formatting: SpreadsheetFormattingStore;
+  /** The rows as drawn, where a filter hides more of them. */
+  rows: SpreadsheetFormattingStore["rows"];
 }) => {
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -62,11 +65,11 @@ export const useSpreadsheetResize = ({
   const rowHeight = useCallback(
     (r: number): number => {
       if (drag?.kind === "row" && drag.index === r) return drag.size;
-      const fmt = formatting.rows[String(r)];
+      const fmt = rows[String(r)];
       if (fmt?.hidden) return 0;
       return fmt?.height ?? ROW_HEIGHT;
     },
-    [drag, formatting.rows]
+    [drag, rows]
   );
 
   // Listeners are attached synchronously here, in the pointerdown handler,

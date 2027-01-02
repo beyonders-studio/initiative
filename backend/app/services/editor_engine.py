@@ -32,6 +32,7 @@ __all__ = [
     "render",
     "sheet_range",
     "sheet_values",
+    "sheet_without_tables",
     "shutdown",
     "smart_chips",
     "task_embeds",
@@ -186,12 +187,22 @@ async def sheet_range(content: dict, range_: str | None) -> dict:
 
 def sheet_values(content: dict, *, only: int | None = None) -> list[dict[str, Any]]:
     """What each formula cell of a spreadsheet's stored content shows, as the
-    grid shows it: per sheet, in the content's order, ``{"value"}`` or
+    grid shows it: per sheet, in the content's order, ``cells``, ``{"value"}`` or
     ``{"error"}`` by ``"r:c"`` key, with the value the workbook's own app last
-    computed where the grid does not know a function. ``only`` is the index
-    of the one sheet whose cells are wanted. Blocks: for a caller already off
-    the event loop, as a renderer is."""
+    computed where the grid does not know a function; and ``hidden``, the rows
+    its tables' filters hide. ``only`` is the index of the one sheet whose cells
+    are wanted. Blocks: for a caller already off the event loop, as a renderer
+    is."""
     return _answer({"op": "sheet_values", "content": content, "only": only})["sheets"]
+
+
+def sheet_without_tables(content: dict, tables: list[str]) -> list[dict[str, str]]:
+    """The formulas of a spreadsheet's stored content that name one of
+    ``tables``, each with the cells the name stands for: per sheet, by ``"r:c"``
+    key. Blocks, as :func:`sheet_values` does."""
+    return _answer(
+        {"op": "sheet_without_tables", "content": content, "tables": tables}
+    )["sheets"]
 
 
 def draw_shapes(shapes: list[dict[str, Any]]) -> list[dict[str, Any]]:

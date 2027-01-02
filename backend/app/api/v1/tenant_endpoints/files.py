@@ -1529,8 +1529,10 @@ async def import_spreadsheet_file(
         )
 
     # Parsing a workbook is CPU work, so it runs off the event loop.
-    sheets = await asyncio.to_thread(
+    content = await asyncio.to_thread(
         spreadsheet_import.parse_spreadsheet_file, upload.filename or "", contents
     )
 
-    return SpreadsheetImportRead(sheets=sheets)
+    return SpreadsheetImportRead(
+        sheets=content["sheets"], table_styles=content.get("tableStyles", {})
+    )

@@ -467,7 +467,8 @@ def test_a_workbooks_formulas_read_as_the_grid_shows_them():
         ],
     }
 
-    assert editor_engine.sheet_values(content) == [
+    values = editor_engine.sheet_values(content)
+    assert [sheet["cells"] for sheet in values] == [
         {
             "0:1": {"value": 6},
             "0:2": {"error": "#DIV/0!"},
@@ -479,7 +480,30 @@ def test_a_workbooks_formulas_read_as_the_grid_shows_them():
         },
         {"1:0": {"value": 5}},
     ]
-    assert editor_engine.sheet_values(content, only=1) == [{}, {"1:0": {"value": 5}}]
+    assert editor_engine.sheet_values(content, only=1) == [
+        {"cells": {}, "hidden": []},
+        {"cells": {"1:0": {"value": 5}}, "hidden": []},
+    ]
+
+
+def test_a_table_gives_the_rows_its_filters_hide_and_its_formulas_in_cells():
+    table = {"cell": "0:0", "rows": 3, "cols": 1, "name": "Sales", "headerRow": True}
+    filters = {"0": {"values": [2]}}
+    sheet = {
+        "cells": {"0:0": "Paid", "1:0": 1, "2:0": 2, "4:0": "=SUBTOTAL(9,Sales[Paid])"},
+        "tables": {"t1": {**table, "filterButtons": True, "filters": filters}},
+    }
+
+    assert editor_engine.sheet_values({"sheets": [sheet]}) == [
+        {
+            "cells": {"4:0": {"value": 2}},
+            "hidden": [1],
+        }
+    ]
+    assert editor_engine.sheet_without_tables({"sheets": [sheet]}, ["sales"]) == [
+        {"4:0": "=SUBTOTAL(9,$A$2:$A$3)"}
+    ]
+    assert editor_engine.sheet_without_tables({"sheets": [sheet]}, ["Sale"]) == [{}]
 
 
 def test_formulas_that_fill_the_memory_cost_one_answer():
@@ -489,7 +513,7 @@ def test_formulas_that_fill_the_memory_cost_one_answer():
     with pytest.raises(editor_engine.EditorError):
         editor_engine.sheet_values({"sheets": [{"cells": greedy}]})
     assert editor_engine.sheet_values({"sheets": [{"cells": {"0:0": "=1+1"}}]}) == [
-        {"0:0": {"value": 2}}
+        {"cells": {"0:0": {"value": 2}}, "hidden": []}
     ]
 
 

@@ -286,17 +286,14 @@ async def _content(
     if target is FileType.sheet:
         # Named with the type's own extension, which is what the importer
         # reads a format from; a text table's one sheet takes the file's name.
-        sheets, theme = await asyncio.to_thread(
+        content, theme = await asyncio.to_thread(
             spreadsheet_import.parse_workbook,
             f"{stem}{spec_of(source).extensions[0]}",
             data,
             strict=True,
         )
         return (
-            normalize_file_content(
-                {"schema_version": 3, "kind": "spreadsheet", "sheets": sheets},
-                file_type=FileType.sheet,
-            ),
+            normalize_file_content(content, file_type=FileType.sheet),
             [],
             [],
             theme,

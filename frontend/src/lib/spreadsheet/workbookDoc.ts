@@ -18,10 +18,15 @@
  *         ├── merges         Y.Map  "rowId:colId" -> "rowId:colId" (top-left -> bottom-right)
  *         ├── cached         Y.Map  "rowId:colId" -> scalar
  *         ├── widget:<id>    Y.Map  at -> {from, to} (corners as "rowId:colId"), widget
- *         └── table:<id>     Y.Map  at -> {from, to}, style, and each part that is on
+ *         ├── table:<id>     Y.Map  at -> {from, to}, name, style, each part that is
+ *         │                         on, and filter:<colId> -> ColumnFilter
+ *         ├── panel:<id>     Y.Map  at -> {from, to}, table, column (a colId), title
+ *         └── bars:<id>      Y.Map  at -> {from, to}, color, gradient, min, max
+ * workbook
+ *   └── style:<name>         the parts of a table style of the workbook's own
  * ```
  *
- * A widget or a table is an entry of its sheet's container rather than of a
+ * A widget, a table, a filter panel or a block of data bars is an entry of its sheet's container rather than of a
  * map of them: a sheet made before them has no such map, and two people
  * placing a first one at once would each make one, of which Yjs keeps
  * only one. Its corners and its settings are entries of their own, so a move
@@ -32,8 +37,8 @@
  * collaborator's typing never lands in the wrong row. Formulas store their
  * references by id too (``formula-refs.ts``), so no structural change
  * rewrites one. ``frozenRows``/``frozenCols`` name the last frozen line, so a
- * line inserted inside the band grows it. A merged block, a widget and a table
- * are kept by the lines at their corners, so each moves and stretches with its
+ * line inserted inside the band grows it. A merged block and whatever is placed
+ * over the cells are kept by the lines at their corners, so each moves and stretches with its
  * cells.
  *
  * Everything outside the live document — saved content, the API, exports —
@@ -50,7 +55,7 @@
 import * as Y from "yjs";
 
 import { MAX_WIDGETS, newPlacedWidgetId } from "@/lib/widgets/definition";
-import type { TableFormat } from "@/ui/table-style";
+import { type OwnTableStyles, sanitizeTableStyles } from "@/ui/table-style";
 
 import { Axis, type LineAxis, newLineId, reorderEntries } from "./axis";
 import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from "./bounds";
@@ -62,9 +67,20 @@ import {
   type SpreadsheetSheetContent,
   sanitizeWidgets,
   separateMerges,
+  whereAny,
   widgetRange,
 } from "./content";
-import { type CellRange, type CellValue, parseKey, rangesOverlap } from "./coords";
+import {
+  type CellRange,
+  type CellValue,
+  keyOf,
+  parseKey,
+  rangeContains,
+  rangesOverlap,
+} from "./coords";
+import { type DataBars, dataBarsRange, sanitizeDataBars } from "./dataBars";
+import { type FilterPanel, filterPanelRange, sanitizeFilterPanels } from "./filterPanels";
+import type { ColumnFilter } from "./filters";
 import {
   type FormulaSheets,
   isFormula,
@@ -84,7 +100,24 @@ import {
   sanitizeColumnFmt,
   sanitizeRowFmt,
 } from "./styles";
-import { type SheetTable, sanitizeTableFormat, sanitizeTables, tableRange } from "./tables";
+import {
+  columnNames,
+  type FormulaPlace,
+  freeTableName,
+  type NamedTable,
+  newTableName,
+  renameInFormula,
+  type TableRename,
+  tableNameKey,
+  withoutTable,
+} from "./table-refs";
+import {
+  namedTables,
+  type SheetTable,
+  sanitizeTables,
+  type TableSettings,
+  tableRange,
+} from "./tables";
 
 export const Y_SHEETS_KEY = "sheets";
 /** Where the layout's version is kept. */
@@ -106,7 +139,16 @@ const SHEET_MERGES = "merges";
 const SHEET_CACHED = "cached";
 const WIDGET_KEY = "widget:";
 const TABLE_KEY = "table:";
-/** Where a widget's or a table's entry keeps its corners. */
+const PANEL_KEY = "panel:";
+const BARS_KEY = "bars:";
+/** What is placed over a sheet's cells, by the key of each kind. */
+const PLACED_KINDS = [WIDGET_KEY, TABLE_KEY, PANEL_KEY, BARS_KEY] as const;
+type PlacedKind = (typeof PLACED_KINDS)[number];
+/** A table's entry keeps a column's filter by the column's id. */
+const FILTER = "filter:";
+/** The workbook's map keeps a table style of its own by name. */
+const STYLE = "style:";
+/** Where a placed entry keeps its corners. */
 const PLACED_AT = "at";
 const WIDGET_SETTINGS = "widget";
 
@@ -154,14 +196,14 @@ export const sheetPart = (container: SheetContainer | null, key: string): Y.Map<
 /** Whether a key of a sheet container is one of its widgets. */
 export const isWidgetKey = (key: string): boolean => key.startsWith(WIDGET_KEY);
 
-/** Whether a key of a sheet container is something placed over its cells: a
- *  widget or a table. */
-export const isPlacedKey = (key: string): boolean => isWidgetKey(key) || key.startsWith(TABLE_KEY);
+/** Whether a key of a sheet container is something placed over its cells. */
+export const isPlacedKey = (key: string): boolean =>
+  PLACED_KINDS.some((kind) => key.startsWith(kind));
 
-/** A sheet's widgets or tables, each its entry by id. */
+/** What a sheet has placed of one kind, each its entry by id. */
 const placedEntries = (
   container: SheetContainer | null,
-  kind: typeof WIDGET_KEY | typeof TABLE_KEY
+  kind: PlacedKind
 ): Map<string, Y.Map<unknown>> => {
   const entries = new Map<string, Y.Map<unknown>>();
   container?.forEach((value, key) => {
@@ -172,7 +214,7 @@ const placedEntries = (
   return entries;
 };
 
-/** Where a widget's or a table's entry says it sits. */
+/** Where a placed entry says it sits. */
 const placedCorners = (entry: Y.Map<unknown>): { from?: unknown; to?: unknown } =>
   (entry.get(PLACED_AT) ?? {}) as { from?: unknown; to?: unknown };
 
@@ -286,6 +328,10 @@ export interface SheetView {
   widgets: Record<string, SheetWidget>;
   /** Tables, by id. */
   tables: Record<string, SheetTable>;
+  /** Filter panels, by id. */
+  filterPanels: Record<string, FilterPanel>;
+  /** Data bars, by id. */
+  dataBars: Record<string, DataBars>;
   dimensions: { rows: number; cols: number };
   /** How far the cells reach: one past the furthest row and column holding
    *  a value. */
@@ -397,15 +443,15 @@ const readMerges = (
   return separateMerges(blocks);
 };
 
-/** Widgets or tables by position. Each shrinks with its cells as a merged
- *  block does, and is gone once none of them is left. */
+/** What is placed of one kind, by position. Each shrinks with its cells as a
+ *  merged block does, and is gone once none of them is left. */
 const readPlaced = (
   container: SheetContainer | null,
-  kind: typeof WIDGET_KEY | typeof TABLE_KEY,
+  kind: PlacedKind,
   rows: Axis,
   cols: Axis
-): Record<string, unknown> => {
-  const placed: Record<string, unknown> = {};
+): Record<string, Record<string, unknown>> => {
+  const placed: Record<string, Record<string, unknown>> = {};
   placedEntries(container, kind).forEach((entry, id) => {
     const { from, to } = placedCorners(entry);
     const b = typeof from === "string" ? blockOf(rows, cols, from, to) : null;
@@ -418,6 +464,51 @@ const readPlaced = (
 
 const readWidgets = (container: SheetContainer | null, rows: Axis, cols: Axis) =>
   sanitizeWidgets(readPlaced(container, WIDGET_KEY, rows, cols), new Set());
+
+/** A sheet's tables, each filter at the place its column has in its table now. */
+const readTables = (
+  container: SheetContainer | null,
+  rows: Axis,
+  cols: Axis
+): Record<string, SheetTable> =>
+  sanitizeTables(
+    Object.fromEntries(
+      Object.entries(readPlaced(container, TABLE_KEY, rows, cols)).map(([id, entry]) => {
+        const first = Number(String(entry.cell).split(":")[1]);
+        const filters = Object.entries(entry).flatMap(([key, filter]) => {
+          const col = key.startsWith(FILTER) ? cols.positionOf(key.slice(FILTER.length)) : null;
+          return col === null || col < first ? [] : [[col - first, filter]];
+        });
+        return [id, { ...entry, filters: Object.fromEntries(filters) }];
+      })
+    )
+  );
+
+/** A sheet's filter panels, each column by its place in the panel's table. */
+const readPanels = (
+  container: SheetContainer | null,
+  rows: Axis,
+  cols: Axis,
+  tables: Record<string, SheetTable>
+): Record<string, FilterPanel> => {
+  const placed = readPlaced(container, PANEL_KEY, rows, cols);
+  for (const entry of Object.values(placed)) {
+    const table = Object.hasOwn(tables, String(entry.table)) ? tables[String(entry.table)] : null;
+    const col = typeof entry.column === "string" ? cols.positionOf(entry.column) : null;
+    entry.column = table && col !== null ? col - tableRange(table).c1 : null;
+  }
+  return sanitizeFilterPanels(placed, tables);
+};
+
+/** The table styles a workbook has of its own. */
+export const readTableStyles = (doc: Y.Doc | null): OwnTableStyles =>
+  sanitizeTableStyles(
+    Object.fromEntries(
+      [...(doc?.getMap(Y_WORKBOOK_KEY).entries() ?? [])].flatMap(([key, parts]) =>
+        key.startsWith(STYLE) ? [[key.slice(STYLE.length), parts]] : []
+      )
+    )
+  );
 
 /** Read one sheet as a {@link SheetView}. Every value is bounded as it is
  *  read: the document is written by browsers directly, so nothing in it is
@@ -454,6 +545,7 @@ export const readSheetView = (doc: Y.Doc, id: SheetId, formulas: FormulaSheets):
   });
 
   const cells = readSheetCells(doc, id, formulas);
+  const tables = readTables(container, rows, cols);
   return {
     rowAxis: rows,
     colAxis: cols,
@@ -471,7 +563,9 @@ export const readSheetView = (doc: Y.Doc, id: SheetId, formulas: FormulaSheets):
     },
     merges: readMerges(container, rows, cols),
     widgets: readWidgets(container, rows, cols),
-    tables: sanitizeTables(readPlaced(container, TABLE_KEY, rows, cols)),
+    tables,
+    filterPanels: readPanels(container, rows, cols, tables),
+    dataBars: sanitizeDataBars(readPlaced(container, BARS_KEY, rows, cols)),
     dimensions: {
       rows: readNumber(meta, META_ROWS, DEFAULT_ROWS, MAX_ROWS),
       cols: readNumber(meta, META_COLS, DEFAULT_COLS, MAX_COLS),
@@ -488,6 +582,7 @@ export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
   return {
     schema_version: SPREADSHEET_SCHEMA_VERSION,
     kind: "spreadsheet",
+    ...whereAny("tableStyles", readTableStyles(doc)),
     sheets: order.map((meta): SpreadsheetSheetContent => {
       const view = readSheetView(doc, meta.id, formulas(meta.id));
       // The canvas covers whatever is in it.
@@ -504,8 +599,10 @@ export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
         cellStyles: view.formatting.cellStyles,
         frozen: view.formatting.frozen,
         merges: view.merges,
-        ...(Object.keys(widgets).length > 0 ? { widgets } : {}),
-        ...(Object.keys(view.tables).length > 0 ? { tables: view.tables } : {}),
+        ...whereAny("widgets", widgets),
+        ...whereAny("tables", view.tables),
+        ...whereAny("filterPanels", view.filterPanels),
+        ...whereAny("dataBars", view.dataBars),
         cached: Object.fromEntries(
           [...view.cached].filter(([key]) => isFormula(view.cells.get(key)))
         ),
@@ -553,6 +650,7 @@ export const writeWorkbook = (
     replace,
     firstOrder = 0,
     names = new Map(sheets.map((s) => [sheetNameKey(s.name), s.id])),
+    tableStyles,
     origin = SPREADSHEET_SEED_ORIGINS.BOOTSTRAP,
   }: {
     replace: boolean;
@@ -560,6 +658,8 @@ export const writeWorkbook = (
     /** What a sheet name in the content's formulas means, when the sheets
      *  were renamed on their way in. */
     names?: Map<string, SheetId>;
+    /** Table styles the workbook gains. */
+    tableStyles?: OwnTableStyles;
     origin?: string;
   }
 ): void => {
@@ -639,7 +739,7 @@ export const writeWorkbook = (
         )
       );
       const syncPlaced = <T>(
-        kind: typeof WIDGET_KEY | typeof TABLE_KEY,
+        kind: PlacedKind,
         placed: Record<string, T>,
         rangeOf: (item: T) => CellRange,
         settingsOf: (item: T) => Record<string, unknown>
@@ -659,12 +759,41 @@ export const writeWorkbook = (
       syncPlaced(WIDGET_KEY, sheet.widgets ?? {}, widgetRange, ({ widget }) => ({
         [WIDGET_SETTINGS]: widget,
       }));
-      syncPlaced(TABLE_KEY, sheet.tables ?? {}, tableRange, (table) => ({
-        ...sanitizeTableFormat({ ...table }),
+      const tables = sheet.tables ?? {};
+      const columnAt = (table: SheetTable, at: number) => cols.idAt(tableRange(table).c1 + at);
+      syncPlaced(TABLE_KEY, tables, tableRange, (table) => {
+        const { cell: _, rows: _rows, cols: _cols, filters, ...settings } = table;
+        return {
+          ...settings,
+          ...Object.fromEntries(
+            Object.entries(filters ?? {}).map(([at, filter]) => [
+              FILTER + columnAt(table, Number(at)),
+              filter,
+            ])
+          ),
+        };
+      });
+      syncPlaced(PANEL_KEY, sheet.filterPanels ?? {}, filterPanelRange, (panel) => ({
+        table: panel.table,
+        column: columnAt(tables[panel.table], panel.column),
+        ...(panel.title ? { title: panel.title } : {}),
       }));
+      syncPlaced(
+        BARS_KEY,
+        sheet.dataBars ?? {},
+        dataBarsRange,
+        ({ cell: _, rows: _rows, cols: _cols, ...look }) => look
+      );
       sync(part(SHEET_CACHED), byCell(sheet.cached));
     });
-    if (!isCurrent(doc)) doc.getMap(Y_WORKBOOK_KEY).set(FORMAT_KEY, FORMAT);
+    const workbook = doc.getMap(Y_WORKBOOK_KEY);
+    if (replace && tableStyles) {
+      for (const name of Object.keys(readTableStyles(doc)))
+        if (!Object.hasOwn(tableStyles, name)) workbook.delete(STYLE + name);
+    }
+    for (const [name, parts] of Object.entries(tableStyles ?? {}))
+      workbook.set(STYLE + name, parts);
+    if (!isCurrent(doc)) workbook.set(FORMAT_KEY, FORMAT);
   }, origin);
 };
 
@@ -682,7 +811,8 @@ export const writeWorkbook = (
 export const ensureWorkbook = (doc: Y.Doc | null, content: SpreadsheetContent): void => {
   if (!doc || isCurrent(doc)) return;
   const held = sheetsRoot(doc).size > 0;
-  writeWorkbook(doc, held ? renderContent(doc).sheets : content.sheets, { replace: held });
+  const { sheets, tableStyles } = held ? renderContent(doc) : content;
+  writeWorkbook(doc, sheets, { replace: held, tableStyles });
 };
 
 // ---------------------------------------------------------------------------
@@ -694,15 +824,66 @@ const cellKeyOf = (rows: Axis, cols: Axis, at: string): string | null => {
   return p ? `${rows.idAt(p[0])}:${cols.idAt(p[1])}` : null;
 };
 
-/** A block's corners as a widget or a table keeps them. */
+/** A block's corners as what is placed over it keeps them. */
 const cornersOf = (rows: Axis, cols: Axis, { r1, c1, r2, c2 }: CellRange) => ({
   from: `${rows.idAt(r1)}:${cols.idAt(c1)}`,
   to: `${rows.idAt(r2)}:${cols.idAt(c2)}`,
 });
 
+/** Every stored formula that may say a table's name put through ``change``,
+ *  which is told where it is. Must run inside a ``doc.transact``. */
+const rewriteFormulas = (
+  doc: Y.Doc,
+  table: string,
+  change: (stored: string, at: FormulaPlace) => string
+): void => {
+  const name = tableNameKey(table);
+  sheetsRoot(doc).forEach((container, sheet) => {
+    const { rows, cols } = axesOf(container as SheetContainer);
+    const cells = sheetPart(container as SheetContainer, SHEET_CELLS);
+    cells?.forEach((value, key) => {
+      if (typeof value !== "string" || !isFormula(value)) return;
+      if (!value.includes("[") && !value.toLowerCase().includes(name)) return;
+      const [row, col] = parseKey(placeOf(rows, cols, key) ?? "") ?? [-1, -1];
+      const next = change(value, { sheet, row, col });
+      if (next !== value) cells.set(key, next);
+    });
+  });
+};
+
+/** Give a table of sheet ``id`` another name, or its columns theirs, in every
+ *  formula that says them. Must run inside a ``doc.transact``. */
+const renameEverywhere = (
+  doc: Y.Doc,
+  id: SheetId,
+  table: SheetTable,
+  next: Omit<TableRename, "table">
+): void => {
+  const { name } = table;
+  if (!name) return;
+  const range = tableRange(table);
+  rewriteFormulas(doc, name, (formula, at) =>
+    renameInFormula(
+      formula,
+      { table: name, ...next },
+      at.sheet === id && rangeContains(range, at.row, at.col)
+    )
+  );
+};
+
+/** The names a table's columns have in the document now. */
+const columnNamesNow = (container: SheetContainer | null, table: SheetTable): string[] => {
+  const { rows, cols } = axesOf(container);
+  const cells = sheetPart(container, SHEET_CELLS);
+  return columnNames(tableRange(table), table.headerRow, {
+    get: (at) => cells?.get(cellKeyOf(rows, cols, at) ?? "") as CellValue | undefined,
+  });
+};
+
 /** Write cells of sheet ``id`` by position: ``null`` or ``""`` clears one,
  *  and a formula is stored by id. Writing a cell drops the value another app
- *  had computed for it. */
+ *  had computed for it. Writing a table's header names its column, in the
+ *  formulas that name it too. */
 export const writeCells = (
   doc: Y.Doc,
   id: SheetId,
@@ -715,8 +896,18 @@ export const writeCells = (
   const cached = sheetPart(container, SHEET_CACHED);
   const { rows, cols } = axesOf(container);
   const formulas = workbookFormulas(doc)(id);
+  const list = [...writes];
+  const written = new Set(list.map(([at]) => at));
+  const renamed = Object.values(readTables(container, rows, cols))
+    .filter((table) => {
+      const { r1, c1, c2 } = tableRange(table);
+      if (!table.name || !table.headerRow) return false;
+      for (let col = c1; col <= c2; col++) if (written.has(keyOf(r1, col))) return true;
+      return false;
+    })
+    .map((table) => ({ table, before: columnNamesNow(container, table) }));
   doc.transact(() => {
-    for (const [at, value] of writes) {
+    for (const [at, value] of list) {
       const key = cellKeyOf(rows, cols, at);
       if (!key) continue;
       if (cached?.has(key)) cached.delete(key);
@@ -726,6 +917,13 @@ export const writeCells = (
       }
       const stored = isFormula(value) ? storeFormula(value, formulas) : value;
       if (cells.get(key) !== stored) cells.set(key, stored);
+    }
+    for (const { table, before } of renamed) {
+      const now = columnNamesNow(container, table);
+      const columns = new Map(
+        before.flatMap((name, at) => (name === now[at] ? [] : [[name.toLowerCase(), now[at]]]))
+      );
+      if (columns.size > 0) renameEverywhere(doc, id, table, { columns });
     }
   }, origin);
 };
@@ -764,8 +962,8 @@ export const writeFormats = (
 const orderPart = (container: SheetContainer | null, axis: LineAxis) =>
   sheetPart(container, axis === "row" ? SHEET_ROW_ORDER : SHEET_COL_ORDER);
 
-/** The last line on ``axis`` that holds a cell, a format, a merge, a widget
- *  or a table. */
+/** The last line on ``axis`` that holds a cell, a format, a merge or something
+ *  placed. */
 const lastUsed = (container: SheetContainer | null, axis: LineAxis): number => {
   const line = axesOf(container)[axis === "row" ? "rows" : "cols"];
   const side = axis === "row" ? 0 : 1;
@@ -780,7 +978,7 @@ const lastUsed = (container: SheetContainer | null, axis: LineAxis): number => {
       if (typeof value === "string") see(splitKey(value)?.[side]);
     });
   }
-  for (const kind of [WIDGET_KEY, TABLE_KEY] as const) {
+  for (const kind of PLACED_KINDS) {
     placedEntries(container, kind).forEach((entry) => {
       const { from, to } = placedCorners(entry);
       for (const end of [from, to]) if (typeof end === "string") see(splitKey(end)?.[side]);
@@ -968,39 +1166,163 @@ export const writeWidget = (
   }, origin);
 };
 
+/** The names tables of the workbook have, by {@link tableNameKey}. */
+const tableNames = (doc: Y.Doc): Set<string> => {
+  const names = new Set<string>();
+  sheetsRoot(doc).forEach((container) => {
+    placedEntries(container as SheetContainer, TABLE_KEY).forEach((entry) => {
+      const name = entry.get("name");
+      if (typeof name === "string") names.add(tableNameKey(name));
+    });
+  });
+  return names;
+};
+
 /**
  * Make ``range`` of sheet ``id`` the table ``tableId``, move or size it to
- * another range, or change its format, a key given as ``undefined`` being
- * cleared; ``null`` removes it, leaving its cells. What ``next`` leaves out
- * stays as it was.
+ * another range, or change its settings, a key given as ``undefined`` being
+ * cleared and a filter by its column's place in the table; ``null`` removes
+ * it, leaving its cells. What ``next`` leaves out stays as it was. Formulas
+ * follow a new name, and point at the cells of a table that is removed.
  */
 export const writeTable = (
   doc: Y.Doc,
   id: SheetId,
   tableId: string,
-  next: { range?: CellRange; format?: TableFormat } | null,
+  next: {
+    range?: CellRange;
+    format?: Omit<TableSettings, "filters">;
+    filters?: Record<string, ColumnFilter | undefined>;
+  } | null,
   origin: string
 ): void => {
   const container = sheetContainer(doc, id);
   if (!container) return;
   const key = TABLE_KEY + tableId;
+  const { rows, cols } = axesOf(container);
   doc.transact(() => {
+    const was = readTables(container, rows, cols)[tableId] as SheetTable | undefined;
     if (!next) {
+      const shown = readSheetOrder(doc).find((sheet) => sheet.id === id);
+      const [named] = was && shown ? tablesNamed(doc, [shown], new Set([tableId])) : [];
       container.delete(key);
+      if (named) {
+        const formulasOn = workbookFormulas(doc);
+        rewriteFormulas(doc, named.name, (formula, at) =>
+          withoutTable(formula, named, at, (cells) =>
+            storeFormula(`=${cells}`, formulasOn(at.sheet)).slice(1)
+          )
+        );
+      }
       return;
     }
     const held = container.get(key);
     const entry: Y.Map<unknown> | null =
       held instanceof Y.Map ? held : next.range ? container.set(key, new Y.Map()) : null;
     if (!entry) return;
-    if (next.range) {
-      const { rows, cols } = axesOf(container);
-      entry.set(PLACED_AT, cornersOf(rows, cols, next.range));
+    if (next.range) entry.set(PLACED_AT, cornersOf(rows, cols, next.range));
+    const { name, ...format } = next.format ?? {};
+    // Every table has a name, and no two have one.
+    if (!was?.name || (name && name !== was.name)) {
+      const taken = tableNames(doc);
+      if (was?.name) taken.delete(tableNameKey(was.name));
+      const given = name ? freeTableName(name, taken) : newTableName(taken);
+      if (was?.name) renameEverywhere(doc, id, was, { name: given });
+      entry.set("name", given);
     }
-    for (const [setting, value] of Object.entries(next.format ?? {})) {
+    for (const [setting, value] of Object.entries(format)) {
       if (value) entry.set(setting, value);
       else entry.delete(setting);
     }
+    // Filters are its header's buttons: they go when those do.
+    const buttons = entry.get("headerRow") && entry.get("filterButtons");
+    if (!buttons) {
+      for (const held of Array.from(entry.keys())) if (held.startsWith(FILTER)) entry.delete(held);
+    } else if (was) {
+      const { c1 } = next.range ?? tableRange(was);
+      for (const [at, filter] of Object.entries(next.filters ?? {})) {
+        const column = FILTER + cols.idAt(c1 + Number(at));
+        if (filter) entry.set(column, filter);
+        else entry.delete(column);
+      }
+    }
+  }, origin);
+};
+
+/** The tables of ``sheets`` that formulas can name, or those in ``only``. */
+const tablesNamed = (doc: Y.Doc, sheets: SheetMeta[], only?: Set<string>): NamedTable[] =>
+  namedTables(
+    sheets.map(({ id, name }) => {
+      const container = sheetContainer(doc, id);
+      const { rows, cols } = axesOf(container);
+      const tables = Object.entries(readTables(container, rows, cols));
+      return {
+        id,
+        name,
+        tables: Object.fromEntries(tables.filter(([table]) => !only || only.has(table))),
+        cells: readSheetCells(doc, id, workbookFormulas(doc)(id)),
+      };
+    })
+  );
+
+/** Place a filter panel over ``range`` of sheet ``id`` for a column of one of
+ *  its tables, or move it; ``null`` removes it. */
+export const writeFilterPanel = (
+  doc: Y.Doc,
+  id: SheetId,
+  panelId: string,
+  next: { range: CellRange; of?: { table: string; col: number } } | null,
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  if (!container) return;
+  const key = PANEL_KEY + panelId;
+  doc.transact(() => {
+    const held = container.get(key);
+    if (!next) {
+      container.delete(key);
+      return;
+    }
+    const entry: Y.Map<unknown> = held instanceof Y.Map ? held : new Y.Map();
+    if (held !== entry) {
+      if (!next.of) return;
+      container.set(key, entry);
+    }
+    const { rows, cols } = axesOf(container);
+    entry.set(PLACED_AT, cornersOf(rows, cols, next.range));
+    if (next.of) {
+      entry.set("table", next.of.table);
+      entry.set("column", cols.idAt(next.of.col));
+    }
+  }, origin);
+};
+
+/** Draw data bars over ``range`` of sheet ``id``, size a block of them to it,
+ *  or remove it with ``null``. */
+export const writeDataBars = (
+  doc: Y.Doc,
+  id: SheetId,
+  barsId: string,
+  next: { range: CellRange; look?: Omit<DataBars, "cell" | "rows" | "cols"> } | null,
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  if (!container) return;
+  const key = BARS_KEY + barsId;
+  doc.transact(() => {
+    const held = container.get(key);
+    if (!next) {
+      container.delete(key);
+      return;
+    }
+    const entry: Y.Map<unknown> = held instanceof Y.Map ? held : new Y.Map();
+    if (held !== entry) {
+      if (!next.look) return;
+      container.set(key, entry);
+    }
+    const { rows, cols } = axesOf(container);
+    entry.set(PLACED_AT, cornersOf(rows, cols, next.range));
+    for (const [setting, value] of Object.entries(next.look ?? {})) entry.set(setting, value);
   }, origin);
 };
 
@@ -1035,9 +1357,26 @@ export const copySheet = (doc: Y.Doc, sourceId: SheetId, copyId: SheetId): void 
       target.set(WIDGET_KEY + newPlacedWidgetId(), new Y.Map(entry.entries()));
     }
   });
-  // A table's id is its sheet's, so a copy keeps it.
-  placedEntries(source, TABLE_KEY).forEach((entry, tableId) => {
-    target.set(TABLE_KEY + tableId, new Y.Map(entry.entries()));
+  // These ids are their sheet's, so a copy keeps them.
+  for (const kind of [TABLE_KEY, PANEL_KEY, BARS_KEY] as const) {
+    placedEntries(source, kind).forEach((entry, placedId) => {
+      target.set(kind + placedId, new Y.Map(entry.entries()));
+    });
+  }
+  // A name is one table's in the workbook: the copy's has its own, which the
+  // copy's formulas say.
+  const taken = tableNames(doc);
+  const cells = sheetPart(target, SHEET_CELLS);
+  placedEntries(target, TABLE_KEY).forEach((entry) => {
+    const table = entry.get("name");
+    if (typeof table !== "string") return;
+    const name = freeTableName(table, taken);
+    entry.set("name", name);
+    cells?.forEach((value, key) => {
+      if (typeof value !== "string" || !isFormula(value)) return;
+      const next = renameInFormula(value, { table, name }, false);
+      if (next !== value) cells.set(key, next);
+    });
   });
 };
 

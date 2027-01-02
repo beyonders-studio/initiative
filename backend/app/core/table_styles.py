@@ -15,16 +15,23 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 #: A table's parts in the order they draw, later ones over earlier, as Word
-#: orders them. Only a stripe draws no line.
+#: orders them. The second of a pair of stripes is only in a workbook's own
+#: styles.
 TABLE_PARTS = (
     "whole",
     "columnStripe",
+    "columnStripe2",
     "rowStripe",
+    "rowStripe2",
     "headerRow",
     "totalRow",
     "firstColumn",
     "lastColumn",
 )
+
+#: The sides a part of a style can draw: those of the block it covers, and
+#: between its cells.
+PART_SIDES = ("top", "right", "bottom", "left", "insideH", "insideV")
 
 #: The parts a table turns on or off, as it keeps them.
 TABLE_SWITCHES = (
@@ -40,7 +47,9 @@ TABLE_SWITCHES = (
 @dataclass(frozen=True)
 class TableStyleSpec:
     """``parts`` is each part's look. A part's ``border`` has the sides of the
-    block it covers, and ``insideH`` and ``insideV`` between its cells."""
+    block it covers, and ``insideH`` and ``insideV`` between its cells. A
+    stripe's ``size`` is how many rows or columns it takes, one where it says
+    none."""
 
     name: str
     look: str
@@ -178,8 +187,19 @@ class _Cell:
     right: int
 
 
+def _stripe(spec: TableStyleSpec, kind: str, at: int) -> tuple[str, int, int]:
+    """Which of two stripes, taking turns, a row or column is in, and how many
+    more of it come before and after."""
+    first = spec.parts.get(kind, {}).get("size", 1)
+    second = spec.parts.get(f"{kind}2", {}).get("size", 1)
+    into = at % (first + second) - first
+    if into < 0:
+        return kind, into + first, -into - 1
+    return f"{kind}2", into, second - into - 1
+
+
 def _parts(
-    shape: TableShape, at: _Cell, stripe: int
+    spec: TableStyleSpec, shape: TableShape, at: _Cell, stripe: int
 ) -> list[tuple[str, tuple[int, int, int, int]]]:
     """The parts a cell is in, in the order they draw, each with the block the
     part covers: its first row and column, and its last."""
@@ -189,17 +209,19 @@ def _parts(
     body = not header and not total
     first = shape.first_column and at.left == 0
     column = at.left - shape.first_column
+    across, left, right = _stripe(spec, "columnStripe", column)
+    down, above, below = _stripe(spec, "rowStripe", stripe)
     found = [
         ("whole", True, (0, 0, last_row, last_col)),
         (
-            "columnStripe",
-            shape.column_stripes and body and not first and column % 2 == 0,
-            (at.top, at.left, at.bottom, at.right),
+            across,
+            shape.column_stripes and body and not first,
+            (0, at.left - left, last_row, at.right + right),
         ),
         (
-            "rowStripe",
-            shape.row_stripes and body and stripe % 2 == 0,
-            (at.top, at.left, at.bottom, at.right),
+            down,
+            shape.row_stripes and body,
+            (at.top - above, 0, at.bottom + below, last_col),
         ),
         ("headerRow", header, (0, 0, shape.header_rows - 1, last_col)),
         ("totalRow", total, (at.top, 0, last_row, last_col)),
@@ -214,12 +236,12 @@ def _parts(
 
 
 def _edges(
-    spec: TableStyleSpec, shape: TableShape, at: _Cell
+    spec: TableStyleSpec, shape: TableShape, at: _Cell, stripe: int
 ) -> dict[str, tuple[int, dict[str, str]]]:
     """Each side's line as the parts the cell is in draw it, with the rank of
     the part it came from."""
     out: dict[str, tuple[int, dict[str, str]]] = {}
-    for part, (top, left, bottom, right) in _parts(shape, at, 1):
+    for part, (top, left, bottom, right) in _parts(spec, shape, at, stripe):
         border = spec.parts.get(part, {}).get("border")
         if not border:
             continue
@@ -256,12 +278,16 @@ def table_cell_look(
     header, where some are hidden. The line between two cells is one line: each
     has it as the later of their parts draws it."""
     at = _Cell(row, col, row + row_span - 1, col + col_span - 1)
+    if stripe is None:
+        stripe = row - shape.header_rows
     look: dict[str, Any] = {}
-    for part, _ in _parts(
-        shape, at, row - shape.header_rows if stripe is None else stripe
-    ):
-        look |= {k: v for k, v in spec.parts.get(part, {}).items() if k != "border"}
-    edges = _edges(spec, shape, at)
+    for part, _ in _parts(spec, shape, at, stripe):
+        look |= {
+            k: v
+            for k, v in spec.parts.get(part, {}).items()
+            if k not in ("border", "size")
+        }
+    edges = _edges(spec, shape, at, stripe)
     for side, facing, inside, across in (
         ("top", "bottom", at.top > 0, replace(at, top=row - 1, bottom=row - 1)),
         (
@@ -278,7 +304,8 @@ def table_cell_look(
         ),
         ("left", "right", at.left > 0, replace(at, left=col - 1, right=col - 1)),
     ):
-        other = _edges(spec, shape, across).get(facing) if inside else None
+        beside = stripe + {"top": -1, "bottom": 1}.get(side, 0)
+        other = _edges(spec, shape, across, beside).get(facing) if inside else None
         if other and (side not in edges or other[0] > edges[side][0]):
             edges[side] = other
     if edges:

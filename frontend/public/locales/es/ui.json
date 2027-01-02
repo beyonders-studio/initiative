@@ -413,7 +413,8 @@
       "firstColumn": "Primera columna",
       "lastColumn": "Última columna",
       "columnStripes": "Columnas con bandas"
-    }
+    },
+    "own": "De este archivo"
   },
   "cellStyles": {
     "label": "Estilos de celda",

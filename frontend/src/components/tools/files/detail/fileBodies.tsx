@@ -8,6 +8,7 @@ import type { FileRead, FileType, ItemMode } from "@/api/generated/initiativeAPI
 import { ContentKind, SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
 import type { SmartLinkContent } from "@/components/tools/files/SmartLinkFileViewer";
 import type { SpreadsheetContent } from "@/components/tools/files/SpreadsheetFileEditor";
+import type { ImportedSheets } from "@/components/tools/files/spreadsheet/useSpreadsheetSheets";
 import type { WhiteboardScene } from "@/components/tools/files/WhiteboardFileEditor";
 import {
   loadWhiteboardScene,
@@ -22,7 +23,6 @@ import { useCommunities, useSelfInCommunity } from "@/hooks/useCommunities";
 import { normalizeEditorState } from "@/lib/editorState";
 import { supportsEntityMentions } from "@/lib/mentions";
 import { referenceRef } from "@/lib/smartChips";
-import type { SpreadsheetSheetContent } from "@/lib/spreadsheet/content";
 import { getUserDisplayName } from "@/lib/userDisplay";
 import { Button } from "@/ui/button";
 import { type EditorFileType, isStoredFileType } from "@/ui/lib/fileTypes";
@@ -278,9 +278,13 @@ const SpreadsheetBody = ({
   // live workbook itself, in one transaction.
   const importSheets = useCallback(
     async (upload: File) => {
-      if (!activeCommunityId) return [];
-      const result = await importSpreadsheetFile(activeCommunityId, file.id, { file: upload });
-      return result.sheets as unknown as SpreadsheetSheetContent[];
+      if (!activeCommunityId) return { sheets: [] };
+      const { sheets, table_styles: tableStyles } = await importSpreadsheetFile(
+        activeCommunityId,
+        file.id,
+        { file: upload }
+      );
+      return { sheets, tableStyles } as unknown as ImportedSheets;
     },
     [activeCommunityId, file.id]
   );

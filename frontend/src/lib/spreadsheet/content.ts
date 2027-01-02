@@ -14,7 +14,9 @@
  * ``frozen`` / ``merges``), plus ``cached``: what another app last computed
  * for a formula, shown where our evaluator lacks the function. A sheet with
  * dashboard widgets over its cells carries them as ``widgets``, by id, and one
- * with tables as ``tables``; one without has none.
+ * with tables as ``tables``, with their ``filterPanels``, and with data bars as
+ * ``dataBars``; one without has none. Beside the sheets, ``tableStyles`` are the
+ * table styles the workbook has of its own, by name.
  *
  * Everything here is by position (``"r:c"``) with A1 formulas. The live
  * document keys rows and columns by id instead (``workbookDoc.ts``); this is
@@ -23,6 +25,8 @@
 
 import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from "@/lib/spreadsheet/bounds";
 import { type CellRange, type CellValue, parseKey } from "@/lib/spreadsheet/coords";
+import { type DataBars, sanitizeDataBars } from "@/lib/spreadsheet/dataBars";
+import { type FilterPanel, sanitizeFilterPanels } from "@/lib/spreadsheet/filterPanels";
 import { isFormula } from "@/lib/spreadsheet/formula-refs";
 import {
   DEFAULT_SHEET_ID,
@@ -39,8 +43,9 @@ import {
   type SpreadsheetFormatting,
   sanitizeFormatting,
 } from "@/lib/spreadsheet/styles";
-import { type SheetTable, sanitizeTables } from "@/lib/spreadsheet/tables";
+import { nameTables, type SheetTable, sanitizeTables } from "@/lib/spreadsheet/tables";
 import { MAX_WIDGETS, type PlacedWidget } from "@/lib/widgets/definition";
+import { type OwnTableStyles, sanitizeTableStyles } from "@/ui/table-style";
 
 export const SPREADSHEET_SCHEMA_VERSION = 3;
 
@@ -64,6 +69,10 @@ export interface SpreadsheetSheetContent {
   widgets?: Record<string, SheetWidget>;
   /** Its tables, by id. */
   tables?: Record<string, SheetTable>;
+  /** Boxes of buttons that filter its tables, by id. */
+  filterPanels?: Record<string, FilterPanel>;
+  /** Bars in its cells, by id. */
+  dataBars?: Record<string, DataBars>;
   cached: Record<string, CellValue>;
 }
 
@@ -88,7 +97,16 @@ export interface SpreadsheetContent {
   schema_version: number;
   kind: "spreadsheet";
   sheets: SpreadsheetSheetContent[];
+  /** Table styles of the workbook's own. */
+  tableStyles?: OwnTableStyles;
 }
+
+/** ``{[key]: entries}``, or nothing where there are none. */
+export const whereAny = <K extends string, T extends object>(
+  key: K,
+  entries: T
+): Partial<Record<K, T>> =>
+  Object.keys(entries).length > 0 ? ({ [key]: entries } as Record<K, T>) : {};
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -224,8 +242,10 @@ const parseSheet = (
     cellStyles: formatting.cellStyles,
     frozen: formatting.frozen,
     merges: sanitizeMerges(src.merges),
-    ...(Object.keys(widgets).length > 0 ? { widgets } : {}),
-    ...(Object.keys(tables).length > 0 ? { tables } : {}),
+    ...whereAny("widgets", widgets),
+    ...whereAny("tables", tables),
+    ...whereAny("filterPanels", sanitizeFilterPanels(src.filterPanels, tables)),
+    ...whereAny("dataBars", sanitizeDataBars(src.dataBars)),
     // Only a formula has a value someone else computed.
     cached: Object.fromEntries(
       Object.entries(sanitizeCells(src.cached)).filter(([key]) => isFormula(cells[key]))
@@ -272,5 +292,10 @@ export const parseSpreadsheetContent = (raw: unknown): SpreadsheetContent => {
     delete sheets[0].hidden;
   }
 
-  return { schema_version: SPREADSHEET_SCHEMA_VERSION, kind: "spreadsheet", sheets };
+  return {
+    schema_version: SPREADSHEET_SCHEMA_VERSION,
+    kind: "spreadsheet",
+    sheets: nameTables(sheets).sheets,
+    ...whereAny("tableStyles", sanitizeTableStyles(src.tableStyles)),
+  };
 };

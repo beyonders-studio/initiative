@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import io
+import struct
 import zipfile
 from pathlib import Path
 from typing import Any
 
+import numbers_parser
 import pytest
 from docling.backend.iwork import archives, pages_iwa
 from docling.backend.iwork.archives import IWAObject, safe_fields
@@ -22,7 +25,9 @@ from numbers_parser.generated.TSWPArchives_pb2 import (
     StorageArchive,
 )
 
+from app.core.file_types import FileType
 from app.services import pages_worker
+from app.services.tenant import document_import
 
 
 def test_a_run_looks_as_its_paragraphs_style_then_its_own_say() -> None:
@@ -263,3 +268,90 @@ def test_notes_boxes_headers_and_page_numbers_are_where_they_stand(
         {"page": {"titlePg": True, "evenAndOddHeaders": False}, "blocks": []},
         {"note": noted, "blocks": [plain(["A leaf.", None, None])]},
     ]
+
+
+def test_a_tables_cells_keep_their_looks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Numbers keeps a table in the same messages, so one it saved stands in."""
+    document = numbers_parser.Document(
+        num_rows=4, num_cols=2, num_header_rows=1, num_header_cols=0
+    )
+    table = document.sheets[0].tables[0]
+    yellow = document.add_style(
+        bold=True,
+        bg_color=numbers_parser.RGB(255, 238, 0),
+        font_color=numbers_parser.RGB(255, 0, 0),
+        font_name="Calibri",
+        alignment=numbers_parser.Alignment("center", "middle"),
+    )
+    table.write(0, 0, "Item")
+    table.write(1, 0, "Tea", style=yellow)
+    table.write(1, 1, 3.5)
+    table.col_width(0, 150)
+    path = tmp_path / "table.numbers"
+    document.save(path)
+    document = numbers_parser.Document(path)
+    model, table = document._model, document.sheets[0].tables[0]
+    archive = model.objects[table._table_id]
+    merged = archive.merge_owner.formula_store.formulas.add(formula_index=0)
+    for col in (0, 1):
+        node = merged.formula.AST_node_array.AST_node.add(AST_node_type=36)
+        node.AST_column.column, node.AST_column.absolute = col, True
+        node.AST_row.row, node.AST_row.absolute = 3, True
+    merged.formula.AST_node_array.AST_node.add(AST_node_type=29)
+    style = model.objects[archive.table_style.identifier].table_properties
+    style.banded_rows = True
+    color = style.banded_fill.color
+    color.model, color.r, color.g, color.b = color.rgb, 0, 0, 1
+    model.save(path, False, None)
+
+    with zipfile.ZipFile(path) as package:
+        objects = archives.read_objects(
+            package, package.infolist(), 10_000_000, 100_000_000, ""
+        )
+        reader = pages_worker._Reader(package, objects)
+    reader.room = 8
+    (info,) = (
+        name
+        for name, each in objects.items()
+        if each.message_type == archives.TST_TABULAR_INFO
+    )
+    blocks = pages_worker._read(reader._drawable_blocks(info), 8)
+
+    class Worker:
+        def ask(self, _: object) -> dict[str, object]:
+            return {"blocks": blocks}
+
+    monkeypatch.setattr(document_import, "_the_pages_pool", Worker)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as package:
+        package.writestr("Index/Document.iwa", "")
+    read = document_import.read_document(FileType.pages, out.getvalue())
+    assert '<col style="width: 218.18px" />' in read.xhtml
+    assert (
+        '<td style="background-color: #ffee00; vertical-align: middle">'
+        '<p style="text-align: center"><strong>'
+        '<span style="color: #ff0000; font-family: Calibri">Tea</span></strong></p></td>'
+    ) in read.xhtml
+    # A number is at the right, the second row under the header is striped,
+    # and the last is one block.
+    assert '<p style="text-align: right"><span' in read.xhtml
+    assert read.xhtml.count("background-color: #0000ff") == 2
+    assert '<td colspan="2"' in read.xhtml
+
+    with zipfile.ZipFile(path) as package, pytest.raises(pages_worker._TooLarge):
+        small = pages_worker._Reader(package, objects)
+        small.room = 7
+        small._drawable_blocks(info)
+
+
+def test_an_older_cell_says_its_styles_and_its_text() -> None:
+    """The layout of a file saved until 2017, after another cell's bytes."""
+    flags = 0x2 | 0x80 | 0x4 | 0x200
+    cell = struct.pack("<BBHII4I", 4, 9, 0, flags, 0, 33, 37, 1, 5)
+    assert pages_worker._iwa_cell_keys(b"before" + cell, 6) == {
+        "cell": 33,
+        "text": 37,
+        "rich": 5,
+    }

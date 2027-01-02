@@ -13,6 +13,7 @@ import type {
 import type { FormulaReply, FormulaRequest } from "./formula.worker";
 import { isFormula } from "./formula-refs";
 import type { SheetId } from "./sheets";
+import { namedTables } from "./tables";
 
 /** The results of every sheet, by `"r:c"` key. A new object for each answer. */
 export type SheetResults = ReadonlyMap<SheetId, ReadonlyMap<string, CellResult>>;
@@ -29,10 +30,27 @@ const formulaKeys = (sheet: EvaluatorSheet): string[] =>
 const sameMerges = (a: EvaluatorSheet["merges"], b: EvaluatorSheet["merges"]): boolean =>
   a === b || JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
+/** What formulas go by of a workbook's tables: their names, where they are,
+ *  their columns and their filters, and nothing of how they look. */
+const tablesSaid = ({ sheets }: EvaluatorWorkbook): string =>
+  JSON.stringify([
+    namedTables(sheets),
+    sheets.map(({ tables }) =>
+      Object.values(tables ?? {}).flatMap(({ cell, rows, cols, totalRow, filters }) =>
+        filters ? [[cell, rows, cols, totalRow, filters]] : []
+      )
+    ),
+  ]);
+
+const sameTables = (a: EvaluatorWorkbook, b: EvaluatorWorkbook): boolean =>
+  ![...a.sheets, ...b.sheets].some((sheet) => sheet.tables) || tablesSaid(a) === tablesSaid(b);
+
 /** Whether the two hold the same sheets under the same names, with the same
- *  merged blocks, so one's cells can be told to the other's workbook. */
+ *  merged blocks and tables, so one's cells can be told to the other's
+ *  workbook. */
 const sameSheets = (a: EvaluatorWorkbook, b: EvaluatorWorkbook): boolean =>
   a.sheets.length === b.sheets.length &&
+  sameTables(a, b) &&
   a.sheets.every(({ id, name, merges }, at) => {
     const other = b.sheets[at];
     return id === other.id && name === other.name && sameMerges(merges, other.merges);
