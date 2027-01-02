@@ -38,16 +38,14 @@ import re
 import zipfile
 from collections.abc import Callable, Iterator
 from copy import deepcopy
-from dataclasses import asdict
 from typing import Any, cast
 
 from app.core.palette import PRESET_HEX
 from app.core.table_styles import (
     TABLE_STYLES_BY_NAME,
-    TableShape,
     TableStyleSpec,
     over_table,
-    table_cell_look,
+    table_shape,
 )
 from app.schemas.color import (
     THEME_COLORS,
@@ -875,10 +873,8 @@ class _Parser:
         ``[colspan, rowspan]``, row by row — and ``width``, the columns of
         the grid those spans sit in. A table whose cells are formatted carries
         ``styles``, each cell's format as the spreadsheet's ``CellStyle``, row
-        by row, its table's style under it; one in a table style, for Word,
-        which has table styles of its own, ``table_style``
-        (:meth:`table_style`) and each cell's format without it,
-        ``own_styles``; one with header rows at its top, ``header_rows``; one whose
+        by row; one in a table style, ``table_style`` (:meth:`table_style`),
+        which :func:`style_tables` draws under them; one with header rows at its top, ``header_rows``; one whose
         columns were resized, ``col_widths`` in px; one fitted to its contents
         or to the text's width, ``auto_fit``; one whose paragraphs set
         their spacing or alignment, ``cell_paragraphs``: each cell's
@@ -943,19 +939,17 @@ class _Parser:
             block["width"] = _grid_width(spans)
         if spec and rows:
             leading = next((i for i, h in enumerate(headers) if not h), len(headers))
-            shape = TableShape(
-                rows=len(rows),
-                cols=_grid_width(spans),
-                header_rows=leading,
-                total_row=kept.get("totalRow") is True,
-                first_column=first_column,
-                last_column=kept.get("lastColumn") is True,
-                row_stripes=kept.get("rowStripes") is True,
-                column_stripes=kept.get("columnStripes") is True,
+            block["table_style"] = self.table_style(
+                spec,
+                table_shape(
+                    kept,
+                    len(rows),
+                    _grid_width(spans),
+                    leading,
+                    firstColumn=first_column,
+                ),
             )
-            block["table_style"] = self.table_style(spec, shape)
-            block["own_styles"] = styles
-            styles = self.styled(spec, shape, spans, styles)
+            block["styles"] = styles
         if any(style for row in styles for style in row):
             block["styles"] = styles
         if any(own for row in paragraphs for cell in row for own in cell):
@@ -988,50 +982,14 @@ class _Parser:
             block["auto_fit"] = fit
         return block
 
-    def table_style(self, spec: TableStyleSpec, shape: TableShape) -> dict:
+    def table_style(self, spec: TableStyleSpec, shape: dict) -> dict:
         """A table's style for Word: its name, each part's look in hex, as
         :meth:`look` has it, and how the table uses it."""
         return {
             "name": spec.name,
             "parts": {part: self.look(look) for part, look in spec.parts.items()},
-            "shape": asdict(shape),
+            "shape": shape,
         }
-
-    def styled(
-        self,
-        spec: TableStyleSpec,
-        shape: TableShape,
-        spans: list[list[list[int]]],
-        styles: list[list[dict]],
-    ) -> list[list[dict]]:
-        """Each cell's format over what its table's style draws on it. Cells
-        in the same place in the style share its look. A cell whose own fill
-        needs it has its text color set in ``styles`` too, for Word."""
-        out = [list(row) for row in styles]
-        placed: set[tuple[int, int]] = set()
-        for r, line in enumerate(_grid(spans)):
-            for c, owner in enumerate(line):
-                if owner is None or owner in placed:
-                    continue
-                placed.add(owner)
-                row, index = owner
-                col_span, row_span = spans[row][index]
-                look = table_cell_look(
-                    spec, shape, r, c, row_span=row_span, col_span=col_span
-                )
-                look, own = self.look(look), styles[row][index]
-                if "color" in look and "fill" in own and "color" not in own:
-                    # The style's white text is for the style's dark fill.
-                    own = styles[row][index] = {**own, "color": "#000000"}
-                # Each of the cell's colors with its own name in the theme,
-                # never the style's.
-                look = {
-                    key: value
-                    for key, value in look.items()
-                    if key == "border" or key.removesuffix("Theme") not in own
-                }
-                out[row][index] = _readable(over_table(look, own))
-        return out
 
     def look(self, look: dict) -> dict:
         """A cell's look with its colors as hex on white, in the document's
@@ -1569,6 +1527,42 @@ def draw_shapes(blocks: list[dict]) -> None:
     for shape, drawing in zip(shapes, drawn, strict=True):
         shape.update(drawing)
         shape["svg"] = _shape_svg(shape)
+
+
+def style_tables(blocks: list[dict]) -> None:
+    """Draw each table's style under its cells' own format, through the
+    server's editor: ``styles`` becomes the two together, and ``own_styles``
+    the format alone, for Word. A cell whose own fill needs it has its text
+    color set in both. Blocks, as :func:`draw_shapes` does."""
+    for block in _dicts(blocks):
+        if block.get("type") != "table" or "table_style" not in block:
+            continue
+        own_styles = block["own_styles"] = block["styles"]
+        styles = block["styles"] = [list(row) for row in own_styles]
+        spans = block.get("spans") or [[[1, 1]] * len(row) for row in block["rows"]]
+        shape = block["table_style"]["shape"]
+        placed: dict[tuple[int, int], tuple[int, ...]] = {}
+        for r, line in enumerate(_grid(spans)):
+            for c, owner in enumerate(line):
+                if owner is not None and owner not in placed:
+                    col_span, row_span = spans[owner[0]][owner[1]]
+                    placed[owner] = r, c, row_span, col_span, r - shape["headerRows"]
+        looks = editor_engine.table_looks(
+            block["table_style"]["parts"], shape, list(placed.values())
+        )
+        for (row, index), look in zip(placed, looks, strict=True):
+            look, own = _readable(look), own_styles[row][index]
+            if "color" in look and "fill" in own and "color" not in own:
+                # The style's white text is for the style's dark fill.
+                own = own_styles[row][index] = {**own, "color": "#000000"}
+            # Each of the cell's colors with its own name in the theme,
+            # never the style's.
+            look = {
+                key: value
+                for key, value in look.items()
+                if key == "border" or key.removesuffix("Theme") not in own
+            }
+            styles[row][index] = _readable(over_table(look, own))
 
 
 def write_dates(blocks: list[dict], now: str | None) -> None:
@@ -2854,7 +2848,7 @@ def render_docx(
         spans = block.get("spans") or [[[1, 1]] * len(row) for row in rows]
         table_style = block.get("table_style")
         # Word's own style has one header row: more are drawn cell by cell.
-        in_style = table_style and table_style["shape"]["header_rows"] <= 1
+        in_style = table_style and table_style["shape"]["headerRows"] <= 1
         styles = block.get("own_styles" if in_style else "styles")
         cell_paragraphs = block.get("cell_paragraphs")
         grid = _grid(spans)
@@ -2872,12 +2866,12 @@ def render_docx(
                 table._tbl.tblPr.append(uses)
             uses.attrib.clear()
             for name, on in (
-                ("firstRow", shape["header_rows"]),
-                ("lastRow", shape["total_row"]),
-                ("firstColumn", shape["first_column"]),
-                ("lastColumn", shape["last_column"]),
-                ("noHBand", not shape["row_stripes"]),
-                ("noVBand", not shape["column_stripes"]),
+                ("firstRow", shape["headerRows"]),
+                ("lastRow", shape["totalRow"]),
+                ("firstColumn", shape["firstColumn"]),
+                ("lastColumn", shape["lastColumn"]),
+                ("noHBand", not shape["rowStripes"]),
+                ("noVBand", not shape["columnStripes"]),
             ):
                 uses.set(qn(f"w:{name}"), "1" if on else "0")
         fit = block.get("auto_fit")

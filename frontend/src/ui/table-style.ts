@@ -4,9 +4,7 @@
  * A table keeps a style's name and which of its parts are on. What that draws
  * on a cell is worked out here from where the cell is, never written to it, so
  * stripes follow the rows and a cell's own formatting draws over them.
- *
- * Mirrors `table_cell_look` in `backend/app/core/table_styles.py`, which the
- * exports use; `table-style.fixture.json` holds the two to the same cases.
+ * The exports ask the server's editor for it (`tableLooks`, `serverEditor.ts`).
  */
 import { type BorderEdge, type BorderSide, type CellStyle, sanitizeStyle } from "@/ui/cell-format";
 import { host } from "@/ui/host";

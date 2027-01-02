@@ -82,10 +82,9 @@ from openpyxl.writer.theme import theme_xml
 from app.core.cell_styles import CELL_STYLES, CellStyleSpec
 from app.core.table_styles import (
     TABLE_STYLES_BY_NAME,
-    TableShape,
     TableStyleSpec,
     over_table,
-    table_cell_look,
+    table_shape,
 )
 from app.schemas.color import (
     SLOTS_BY_ROLE,
@@ -1015,21 +1014,13 @@ def _render_tables(
             continue
         top, left = at
         spec = tables.styles.get(str(entry.get("style")))
-        shape = TableShape(
-            rows=rows,
-            cols=cols,
-            header_rows=1 if entry.get("headerRow") else 0,
-            total_row=entry.get("totalRow") is True,
-            first_column=entry.get("firstColumn") is True,
-            last_column=entry.get("lastColumn") is True,
-            row_stripes=entry.get("rowStripes") is True,
-            column_stripes=entry.get("columnStripes") is True,
-        )
+        header_rows = 1 if entry.get("headerRow") else 0
+        shape = table_shape(entry, rows, cols, header_rows)
         auto = None
-        if shape.header_rows and entry.get("filterButtons"):
+        if header_rows and entry.get("filterButtons"):
             auto = AutoFilter(
                 ref=f"{get_column_letter(left + 1)}{top + 1}"
-                f":{get_column_letter(left + cols)}{top + rows - shape.total_row}",
+                f":{get_column_letter(left + cols)}{top + rows - shape['totalRow']}",
                 filterColumn=[
                     _filter_column(content, int(offset), (top + 1, left), kept)
                     for offset, kept in _layer(entry, "filters").items()
@@ -1060,6 +1051,7 @@ def _render_tables(
                 *((row, col) for row in (0, rows - 1) for col in range(cols)),
                 *((row, col) for row in range(rows) for col in (0, cols - 1)),
             }
+            filled = []
             for row, col in edges if spec else ():
                 here = (top + row, left + col)
                 own = _effective_style(
@@ -1068,13 +1060,13 @@ def _render_tables(
                     _layer(content, "cellStyles"),
                     *here,
                 )
-                if (
-                    own.get("fill")
-                    and not own.get("color")
-                    and not _ink(own, theme)
-                    and _ink(table_cell_look(spec, shape, row, col), theme)
-                ):
-                    drawn[here] = {"color": "#000000"}
+                if own.get("fill") and not own.get("color") and not _ink(own, theme):
+                    filled.append((row, col, 1, 1, row - header_rows))
+            if spec:
+                looks = editor_engine.table_looks(spec.parts, shape, filled)
+                for (row, col, *_), look in zip(filled, looks, strict=True):
+                    if _ink(look, theme):
+                        drawn[top + row, left + col] = {"color": "#000000"}
             continue
         # A sheet has room for one filter outside its tables.
         if auto and not sheet.auto_filter.ref:
@@ -1088,26 +1080,22 @@ def _render_tables(
         if spec is None or room < 0:
             continue
         blocks = {(r, c): (h, w) for r, c, h, w in merges}
-        stripe = -shape.header_rows
+        stripe = -header_rows
+        asked = []
         for row in range(height):
             for col in range(width):
-                here = (top + row, left + col)
-                row_span, col_span = blocks.get(here, (1, 1))
-                drawn[here] = table_cell_look(
-                    spec,
-                    shape,
-                    row,
-                    col,
-                    row_span=min(row_span, rows - row),
-                    col_span=min(col_span, cols - col),
-                    stripe=stripe,
-                )
+                row_span, col_span = blocks.get((top + row, left + col), (1, 1))
+                spans = min(row_span, rows - row), min(col_span, cols - col)
+                asked.append((row, col, *spans, stripe))
             # A hidden row isn't counted toward the stripes.
             is_shown = (
                 top + row not in hidden
                 and _layer(lines, str(top + row)).get("hidden") is not True
             )
-            stripe += is_shown or row < shape.header_rows
+            stripe += is_shown or row < header_rows
+        looks = editor_engine.table_looks(spec.parts, shape, asked)
+        for (row, col, *_), look in zip(asked, looks, strict=True):
+            drawn[top + row, left + col] = look
     return drawn
 
 

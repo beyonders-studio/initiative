@@ -19,6 +19,7 @@ from app.services.export.lexical import (
     page_setup,
     render_docx,
     render_markdown,
+    style_tables,
     task_embeds,
     write_dates,
 )
@@ -802,6 +803,12 @@ def test_a_formatted_table_reaches_word():
     assert table.cell(1, 1).paragraphs[0].runs[0].font.name is None
 
 
+def _styled_blocks(state: dict) -> list[dict]:
+    blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    style_tables(blocks)
+    return blocks
+
+
 def _styled(**state) -> dict:
     """A table of a header, two rows and a cell of its own fill, in a style."""
     own = {**_cell("own"), "backgroundColor": "#ff0000"}
@@ -821,7 +828,7 @@ def _styled(**state) -> dict:
 
 
 def test_a_table_style_draws_under_each_cells_own_format():
-    (table,) = blocks_from_editor_state(_styled(), guild_id=GUILD)[0]
+    (table,) = _styled_blocks(_styled())
 
     header, stripe, plain = table["styles"]
     assert header[0]["bold"] and header[0]["color"] == "#ffffff"
@@ -829,6 +836,19 @@ def test_a_table_style_draws_under_each_cells_own_format():
     assert "fill" not in plain[0]
     assert plain[1]["fill"] == "#ff0000"
     assert plain[1]["border"] == plain[0]["border"] | plain[1]["border"]
+
+
+def test_a_table_keeps_its_cells_own_format_when_the_editor_gives_no_answer(
+    monkeypatch,
+):
+    def refused(request):
+        raise editor_engine.EditorError("the editor ran out of memory")
+
+    monkeypatch.setattr(editor_engine, "_answer", refused)
+    (table,) = _styled_blocks(_styled())
+
+    assert table["styles"] == table["own_styles"]
+    assert table["styles"][2][1]["fill"] == "#ff0000"
 
 
 def test_a_cells_own_format_is_over_its_table_style_in_word():
@@ -841,7 +861,7 @@ def test_a_cells_own_format_is_over_its_table_style_in_word():
     header["children"][0] |= {"backgroundColor": "#ffffff", "$": {"bold": False}}
     red = {"style": "thin", "color": "#ff0000"}
     body["children"][0]["$"] = {"border": {"top": red}}
-    blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    blocks = _styled_blocks(state)
 
     (table,) = blocks
     (white, _), (lined, _), _ = table["styles"]
@@ -860,10 +880,7 @@ def test_a_table_style_is_words_own():
 
     state = _styled(totalRow=True)
     state["root"]["children"] *= 2
-    out = render_docx(
-        {"title": "", "blocks": blocks_from_editor_state(state, guild_id=GUILD)[0]},
-        lambda key: b"",
-    )
+    out = render_docx({"title": "", "blocks": _styled_blocks(state)}, lambda key: b"")
     document = docx.Document(io.BytesIO(out))
     table, again = document.tables
     assert table.style.name == again.style.name == "Header gray"
