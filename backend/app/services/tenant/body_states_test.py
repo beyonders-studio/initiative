@@ -89,14 +89,16 @@ async def test_what_a_spreadsheet_session_holds_is_checked_before_it_is_content(
     assert await SPREADSHEET.render(state) == WORKBOOK
 
     monkeypatch.setattr(
-        editor_engine, "sheet_normalize", lambda content: {"refused": "REFUSED"}
+        editor_engine,
+        "_answer",
+        lambda request: {"normalized": '{"refused": "REFUSED"}'},
     )
     assert await SPREADSHEET.render(state) is None
 
-    def no_answer(content: object) -> dict:
+    def no_answer(request: object) -> dict:
         raise editor_engine.EditorError("timeout")
 
-    monkeypatch.setattr(editor_engine, "sheet_normalize", no_answer)
+    monkeypatch.setattr(editor_engine, "_answer", no_answer)
     with pytest.raises(editor_engine.EditorError):
         await SPREADSHEET.render(state)
 

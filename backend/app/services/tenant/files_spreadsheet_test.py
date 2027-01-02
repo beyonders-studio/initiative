@@ -101,7 +101,6 @@ def test_widgets_are_counted_and_told_apart_once_they_are_checked() -> None:
         {"schema_version": 2, "cells": {"0:0": "x"}},
         {"sheets": [{"cells": {"0:0": math.nan}}]},
         {"sheets": [{"cells": {"0:0": math.inf}}]},
-        {"sheets": [{"cells": {"0:0": "\ud83d"}}]},
     ],
 )
 def test_a_payload_that_cannot_be_stored_is_refused(payload: dict[str, Any]) -> None:

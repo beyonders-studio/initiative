@@ -18,7 +18,6 @@ only what changed. How depends on the editor whose state it is:
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import secrets
@@ -321,12 +320,11 @@ class _Spreadsheet:
     async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         from app.services.tenant.files_spreadsheet import check_widgets
 
-        content = await editor_engine.render(state, sheet=True)
-        if content is None:
-            return None
         # A session's state is its clients' to write, so what it reads as is
-        # held to the rules a saved workbook is before it is stored.
-        answer = await asyncio.to_thread(editor_engine.sheet_normalize, content)
+        # held to the rules a saved workbook is, and answered as one.
+        answer = await editor_engine.render(state, sheet=True)
+        if answer is None:
+            return None
         if "refused" in answer:
             logger.warning("A spreadsheet's live state is not a workbook")
             return None

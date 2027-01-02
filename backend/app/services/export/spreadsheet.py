@@ -101,7 +101,6 @@ from app.services.sheet_worker import (
     FILTER_COMPARISONS,
     FILTER_TEXTS,
 )
-from app.services.tenant.files_spreadsheet import name_tables
 
 # Frontend sizes are CSS pixels; Excel wants points (rows) and its own
 # character-width unit (columns, ~7px per unit at the default font).
@@ -498,18 +497,8 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     stamp and the file's theme.
     """
     sheets = [
-        {
-            **sheet,
-            "tables": {
-                key: dict(table)
-                for key, table in _layer(sheet, "tables").items()
-                if isinstance(table, dict)
-            },
-        }
-        for sheet in sheets_of(content)
+        {**sheet, "tables": _layer(sheet, "tables")} for sheet in sheets_of(content)
     ]
-    # One saved before tables had names gets those the grid gives them.
-    name_tables(sheets)
     shown: list[dict] | None = None
     if any(
         _has_formulas(sheet)

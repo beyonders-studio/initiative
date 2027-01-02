@@ -18,13 +18,12 @@ document's table exported, and one read from Confluence.
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any
 
 from app.core.cell_styles import CELL_STYLE_NAMES
 from app.core.errors import CodedError
-from app.core.messages import FileMessages, QueryMessages
+from app.core.messages import QueryMessages
 from app.schemas.color import stored_color
 from app.schemas.tenant.brand import is_font_name
 from app.services import editor_engine
@@ -45,7 +44,6 @@ MAX_SHEETS = 64
 
 MIN_FONT_SIZE = 6
 MAX_FONT_SIZE = 96
-MAX_TABLE_NAME = 255
 
 _ALIGN_VALUES = frozenset({"left", "center", "right"})
 _VALIGN_VALUES = frozenset({"top", "middle", "bottom"})
@@ -75,16 +73,7 @@ def normalize_spreadsheet_content(payload: Any) -> dict[str, Any]:
     for a caller off the event loop.
     """
     try:
-        try:
-            answer = editor_engine.sheet_normalize(payload)
-        except editor_engine.EditorError:
-            # Python writes a NaN or an infinity, which no JSON reader takes.
-            # Looked for only now, so a workbook is written out once.
-            json.dumps(payload, allow_nan=False)
-            raise
-    except ValueError as exc:
-        # One of those, or half a character, which the database refuses too.
-        raise FileContentError(FileMessages.SPREADSHEET_INVALID_PAYLOAD) from exc
+        answer = editor_engine.sheet_normalize(payload)
     except editor_engine.EditorError as exc:
         logger.warning("The editor could not check a spreadsheet", exc_info=True)
         raise UncheckedSpreadsheetError from exc
@@ -193,27 +182,3 @@ def _style_color(value: Any, *, alpha: bool = False) -> str | None:
         return stored_color(value, alpha=alpha, theme=True)
     except ValueError:
         return None
-
-
-def name_tables(sheets: list[dict[str, Any]]) -> None:
-    """Give each table a name no other in the workbook has, compared
-    lower-cased, as the browser does (``nameTables``)."""
-    tables = [table for sheet in sheets for table in sheet.get("tables", {}).values()]
-    taken: set[str] = set()
-    for table in tables:
-        if not (name := table.get("name")):
-            continue
-        free, number = name, 2
-        while free.lower() in taken:
-            free = f"{name[: MAX_TABLE_NAME - 6]}_{number}"
-            number += 1
-        taken.add(free.lower())
-        table["name"] = free
-    number = 1
-    for table in tables:
-        if "name" in table:
-            continue
-        while f"table{number}" in taken:
-            number += 1
-        taken.add(f"table{number}")
-        table["name"] = f"Table{number}"
