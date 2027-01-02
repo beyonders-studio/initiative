@@ -432,7 +432,7 @@ async def _execute(session: AsyncSession, job: DataJob, *, guild_id: int) -> dic
         # enqueueing request already passed the guild auth-policy gate.)
         await establish_guild_access(user_session, user, guild_id, on_behalf=True)
         importer = import_engine.get_importer(job.source, routed_tools(user_session))
-        envelope = importer.validate(raw)
+        envelope = await asyncio.to_thread(importer.validate, raw)
         initiative = await import_engine.load_target_initiative(
             user_session,
             guild_id=guild_id,

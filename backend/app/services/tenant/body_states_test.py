@@ -1,29 +1,40 @@
 import json
+from typing import Any
 
+import pytest
 from pycrdt import Doc, Map
 
+from app.services import editor_engine
 from app.services.tenant.body_states import LEXICAL, SPREADSHEET, WHITEBOARD
-from app.services.tenant.files_spreadsheet import normalize_spreadsheet_content
 from app.testing import lexical_body
 
-WORKBOOK = normalize_spreadsheet_content(
-    {
-        "schema_version": 3,
-        "kind": "spreadsheet",
-        "sheets": [
-            {
-                "id": "s1",
-                "name": "Budget",
-                "cells": {"0:0": "Rent", "0:1": 1200, "1:1": 3.5, "2:0": True},
-                "columns": {"0": {"width": 160}},
-                "rows": {"0": {"height": 30}},
-                "cellStyles": {"0:0": {"style": {"bold": True, "fill": "#ffeeaa"}}},
-                "frozen": {"rows": 1, "cols": 0},
-            },
-            {"id": "s2", "name": "Notes", "hidden": True, "cells": {"0:0": "x"}},
-        ],
-    }
-)
+WORKBOOK: dict[str, Any] = {
+    "schema_version": 3,
+    "kind": "spreadsheet",
+    "sheets": [
+        {
+            "id": "s1",
+            "name": "Budget",
+            "dimensions": {"rows": 100, "cols": 26},
+            "cells": {"0:0": "Rent", "0:1": 1200, "1:1": 3.5, "2:0": True},
+            "columns": {"0": {"width": 160}},
+            "rows": {"0": {"height": 30}},
+            "cellStyles": {"0:0": {"style": {"bold": True, "fill": "#ffeeaa"}}},
+            "frozen": {"rows": 1, "cols": 0},
+        },
+        {
+            "id": "s2",
+            "name": "Notes",
+            "hidden": True,
+            "dimensions": {"rows": 100, "cols": 26},
+            "cells": {"0:0": "x"},
+            "columns": {},
+            "rows": {},
+            "cellStyles": {},
+            "frozen": {"rows": 0, "cols": 0},
+        },
+    ],
+}
 
 
 def _merged(*updates: bytes) -> bytes:
@@ -61,6 +72,33 @@ async def test_a_spreadsheet_reads_back_and_leaves_a_cell_somebody_else_edited()
     assert rendered is not None
     cells = rendered["sheets"][0]["cells"]
     assert cells["0:0"] == "Mortgage" and cells["5:5"] == "theirs"
+
+
+async def test_what_a_spreadsheet_session_holds_is_checked_before_it_is_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A session's state is written by its clients: a widget no dashboard takes
+    is left out, a workbook the rules refuse is no content at all, and where
+    the editor gives no answer the save fails, for the room to try again."""
+    doc = Doc()
+    doc.apply_update(await SPREADSHEET.bootstrap(WORKBOOK))
+    block = {"cell": "0:0", "rows": 2, "cols": 2, "widget": {"type": "no-such-widget"}}
+    doc.get("sheets", type=Map)["s1"]["widgets"] = Map({"w1": block})
+    state = bytes(doc.get_update())
+
+    assert await SPREADSHEET.render(state) == WORKBOOK
+
+    monkeypatch.setattr(
+        editor_engine, "sheet_normalize", lambda content: {"refused": "REFUSED"}
+    )
+    assert await SPREADSHEET.render(state) is None
+
+    def no_answer(content: object) -> dict:
+        raise editor_engine.EditorError("timeout")
+
+    monkeypatch.setattr(editor_engine, "sheet_normalize", no_answer)
+    with pytest.raises(editor_engine.EditorError):
+        await SPREADSHEET.render(state)
 
 
 async def test_a_spreadsheet_from_before_ids_is_read_converted_and_settled() -> None:

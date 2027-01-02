@@ -18,6 +18,7 @@ only what changed. How depends on the editor whose state it is:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -306,23 +307,8 @@ class _Spreadsheet:
     server runs it, as it does a document's. Writes change only the entries
     that differ, and leave anybody editing the rest alone."""
 
-    @staticmethod
-    def _normalized(content: Any) -> dict:
-        from app.services.tenant.files_spreadsheet import (
-            normalize_spreadsheet_content,
-        )
-
-        return normalize_spreadsheet_content(content)
-
     async def bootstrap(self, content: Any) -> bytes:
-        from app.services.tenant.files import FileContentError
-
-        try:
-            workbook = self._normalized(content)
-        except FileContentError:
-            logger.warning("A spreadsheet's stored content is not a workbook")
-            workbook = self._normalized(None)
-        return await editor_engine.bootstrap(workbook, sheet=True)
+        return await editor_engine.bootstrap(content, sheet=True)
 
     def holds_body(self, state: bytes) -> bool:
         # One in the layout from before ids holds a body the room converts.
@@ -333,16 +319,18 @@ class _Spreadsheet:
         )
 
     async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
-        from app.services.tenant.files import FileContentError
+        from app.services.tenant.files_spreadsheet import check_widgets
 
         content = await editor_engine.render(state, sheet=True)
         if content is None:
             return None
-        try:
-            return self._normalized(content)
-        except FileContentError:
+        # A session's state is its clients' to write, so what it reads as is
+        # held to the rules a saved workbook is before it is stored.
+        answer = await asyncio.to_thread(editor_engine.sheet_normalize, content)
+        if "refused" in answer:
             logger.warning("A spreadsheet's live state is not a workbook")
             return None
+        return check_widgets(answer["content"])
 
     async def apply(
         self, state: bytes, content: dict, *, replaces_suggestions: bool = False

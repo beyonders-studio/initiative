@@ -95,7 +95,8 @@ class EnvelopeImporter(Protocol):
     def validate(self, envelope: dict[str, Any]) -> BaseModel:
         """Pydantic-parse + schema_version-gate the raw envelope. Raises
         ImportEngineError(IMPORT_INVALID_ENVELOPE /
-        IMPORT_SCHEMA_VERSION_UNSUPPORTED)."""
+        IMPORT_SCHEMA_VERSION_UNSUPPORTED). Blocks while the editor checks a
+        spreadsheet, so it is called off the event loop."""
         ...
 
     def count(self, validated: BaseModel) -> int:

@@ -55,6 +55,7 @@ from app.core.messages import (
     InitiativeMessages,
     KindMessages,
     PluginMessages,
+    QueryMessages,
     SharingMessages,
     ToolPluginMessages,
 )
@@ -242,6 +243,7 @@ def _mount_duplicate(
                 422: [
                     CommonMessages.RESERVED_SIGIL_IN_NAME,
                     KindMessages.GRANTEE_LACKS_ACCESS,
+                    *([QueryMessages.SHEET_UNREADABLE] if tool is Tool.file else []),
                     SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
                     ToolPluginMessages.FIELD_INVALID,
                 ],

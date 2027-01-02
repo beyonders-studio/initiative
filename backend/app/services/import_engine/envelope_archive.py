@@ -175,7 +175,7 @@ async def _import_archive(
     if expected_type is not None and envelope["type"] != expected_type:
         raise ImportEngineError(ImportEngineMessages.IMPORT_WRONG_TOOL)
     importer = import_engine.get_importer(envelope["type"])
-    importer.validate(envelope)
+    await asyncio.to_thread(importer.validate, envelope)
     # Authorized before anything is written: the same gate the import itself
     # runs again below.
     await import_engine.load_target_initiative(

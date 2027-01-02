@@ -68,6 +68,7 @@ from app.core.messages import (
     KindMessages,
     PluginMessages,
     PropertyMessages,
+    QueryMessages,
     ResumableMessages,
     SharingMessages,
 )
@@ -321,6 +322,7 @@ async def serialize_file_page(
                 CommonMessages.PERSON_CANNOT_READ,
                 KindMessages.GRANTEE_LACKS_ACCESS,
                 PluginMessages.REFERENCE_UNKNOWN,
+                QueryMessages.SHEET_UNREADABLE,
                 SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
             ],
             507: [
@@ -365,7 +367,8 @@ async def create_file(
         detail=FileMessages.NAME_ALREADY_EXISTS,
     )
 
-    normalized_content = files_service.normalize_file_content(
+    normalized_content = await asyncio.to_thread(
+        files_service.normalize_file_content,
         file_in.content,
         file_type=file_in.file_type,
     )
@@ -1155,6 +1158,7 @@ async def read_file(
             422: [
                 CommonMessages.RESERVED_SIGIL_IN_NAME,
                 PluginMessages.REFERENCE_UNKNOWN,
+                QueryMessages.SHEET_UNREADABLE,
             ],
             507: [
                 AttachmentMessages.POOL_STORAGE_FULL,

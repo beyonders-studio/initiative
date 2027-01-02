@@ -4,11 +4,13 @@ blob under ``assets/``, not an envelope) and are rejected here."""
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from pydantic import BaseModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.errors import CodedError
 from app.core.file_types import EDITOR_TYPES, FileType
 from app.core.messages import ImportEngineMessages
 from app.core.search import SearchEntityType
@@ -39,10 +41,7 @@ from app.services.import_engine.mentions import place_mentions
 from app.services.import_engine.people import PeopleMap
 from app.services.import_engine.references import note_or_settle
 from app.services.tenant import folders as folders_service
-from app.services.tenant.files import (
-    FileContentError,
-    normalize_file_content,
-)
+from app.services.tenant.files import normalize_file_content
 
 _IMPORTABLE_TYPES = {file_type.value for file_type in EDITOR_TYPES}
 
@@ -81,7 +80,7 @@ class FileImporter(NamesPeopleInPassing):
         guild_id = routed_guild_id(session)
         warnings: list[str] = []
 
-        content = _decode_content(env, warnings, guild_id)
+        content = await asyncio.to_thread(_decode_content, env, warnings, guild_id)
         member_handles = await load_initiative_member_handles(
             session, initiative_id=target_initiative.id
         )
@@ -154,8 +153,8 @@ def _typed_content(env: FileEnvelope) -> dict[str, Any]:
         return normalize_file_content(
             env.content or {}, file_type=FileType(env.file_type)
         )
-    except FileContentError as exc:
-        raise ImportEngineError(exc.code) from exc
+    except CodedError as exc:
+        raise ImportEngineError(exc.code, exc.status_code) from exc
 
 
 def _decode_content(
