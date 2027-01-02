@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MentionComposer } from "@/components/markdown/MentionComposer";
@@ -47,16 +47,21 @@ export const CommentInput = ({
   const resolvedSubmitLabel = submitLabel ?? t("postComment");
   const uploadImage = usePastedImages();
 
-  // Handle form submit
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const [uploading, setUploading] = useState(false);
+
+  const submit = () => {
     const trimmed = value.trim();
-    if (!trimmed) return;
-    onSubmit(trimmed);
+    if (trimmed && !isSubmitting && !uploading) onSubmit(trimmed);
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-2">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      className="space-y-2"
+    >
       <MentionComposer
         value={value}
         onChange={(next) => {
@@ -66,13 +71,11 @@ export const CommentInput = ({
         initiativeId={initiativeId}
         subject={subject}
         onUploadImage={uploadImage}
+        onUploading={setUploading}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            const trimmed = value.trim();
-            if (trimmed && !isSubmitting) {
-              onSubmit(trimmed);
-            }
+            submit();
             return;
           }
           // The mention picker claims Escape first; a second press dismisses
@@ -82,11 +85,13 @@ export const CommentInput = ({
             onCancel();
           }
         }}
+        aria-label={resolvedPlaceholder}
         placeholder={resolvedPlaceholder}
-        rows={compact ? 2 : 4}
         disabled={isSubmitting}
         autoFocus={autoFocus}
         compact={compact}
+        // A comment's headings are kept to the size of its words.
+        className="[&_h1]:text-base [&_h2]:text-base [&_h3]:text-sm"
       />
 
       {error && <p className="text-destructive text-sm">{error}</p>}
@@ -105,7 +110,7 @@ export const CommentInput = ({
         )}
         <Button
           type="submit"
-          disabled={isSubmitting || value.trim().length === 0}
+          disabled={isSubmitting || uploading || value.trim().length === 0}
           size={compact ? "sm" : "default"}
         >
           {isSubmitting ? t("posting") : resolvedSubmitLabel}

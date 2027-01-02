@@ -266,25 +266,7 @@
   "archiveError": "Couldn't archive that. Please try again.",
   "unarchiveError": "Couldn't unarchive that. Please try again.",
   "markdownEditor": {
-    "toolbar": "Formatting",
-    "write": "Write",
-    "preview": "Preview",
-    "nothingToPreview": "Nothing to preview yet.",
-    "heading": "Heading",
-    "bold": "Bold",
-    "italic": "Italic",
-    "strikethrough": "Strikethrough",
-    "link": "Link",
-    "quote": "Quote",
-    "code": "Code",
-    "bulletedList": "Bulleted list",
-    "numberedList": "Numbered list",
-    "taskList": "Task list",
-    "more": "More formatting",
-    "image": "Image",
-    "uploadImage": "Upload a picture",
     "imageFromFiles": "From Files",
-    "uploadingImage": "Uploading {{name}}…",
     "imageUploadFailed": "Couldn't add that picture."
   },
   "errorPage": {
@@ -354,6 +336,7 @@
     "cleared": "{{field}} cleared"
   },
   "descriptionField": {
+    "edit": "Edit {{label}}",
     "none": "No description yet.",
     "draftKept": "Your unsaved draft of this description is kept on this device until you can edit it again.",
     "unsavedTitle": "Discard unsaved changes?",

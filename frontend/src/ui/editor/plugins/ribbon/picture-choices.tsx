@@ -4,8 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import type { ShowModal } from "@/ui/editor/editor-hooks/use-modal";
 import { ImagesExtension, type InsertImagePayload } from "@/ui/editor/extensions/images-extension";
-import { host } from "@/ui/host";
-import { usePhotoCapture } from "@/ui/image-picker";
+import { usePictureSources } from "@/ui/picture-sources";
 import type { RibbonChoice } from "@/ui/ribbon";
 import { RibbonIcon } from "@/ui/ribbon-icons";
 
@@ -32,25 +31,11 @@ export const usePictureChoices = (
   const { t } = useTranslation("editor");
   const { showModal } = useToolbarContext();
   const stores = useExtensionDependency(ImagesExtension).config.useUpload() !== null;
-  const { capture } = usePhotoCapture((file) => onFiles([file]));
-  const browse = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*";
-    input.multiple = multiple;
-    input.onchange = () => onFiles([...(input.files ?? [])]);
-    input.click();
-  };
-  const source = (id: "camera" | "library" | "computer", run: () => void): RibbonChoice => ({
-    id,
-    label: t(`pictureFrom.${id}`),
-    note: id === "computer" ? t("pictureFrom.computerNote") : undefined,
-    icon: <RibbonIcon name={id} />,
-    run,
-  });
-  const device = host.camera
-    ? (["camera", "library"] as const).map((id) => source(id, () => void capture(id)))
-    : [source("computer", browse)];
+  const device = usePictureSources(onFiles, multiple).map((source) => ({
+    ...source,
+    note: source.id === "computer" ? t("pictureFrom.computerNote") : undefined,
+    icon: <RibbonIcon name={source.id} />,
+  }));
   return [
     ...(stores ? device : []),
     ...from.map(({ run, ...choice }) => ({ ...choice, run: () => run(showModal, onPicture) })),

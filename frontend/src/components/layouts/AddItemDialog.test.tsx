@@ -20,6 +20,7 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { typeRich } from "@/__tests__/helpers/richText";
 import {
   type FormResponseWrite,
   PropertyType,
@@ -308,14 +309,13 @@ describe("adding a task", () => {
     ));
     const user = userEvent.setup();
 
-    // Written, it opens on its preview; the box behind it holds the text.
+    // Written, it is read until it is edited.
     await screen.findByRole("combobox", { name: "Type" });
-    const description = document.getElementById("task-description");
-    expect(description).toHaveValue("What happened?");
+    expect(screen.getByText("What happened?")).toBeInTheDocument();
     await pickType(user, "Feature");
-    expect(description).toHaveValue("");
+    expect(screen.queryByText("What happened?")).not.toBeInTheDocument();
     await pickType(user, "Bug");
-    expect(description).toHaveValue("What happened?");
+    expect(screen.getByText("What happened?")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create task" }));
 
     await waitFor(() =>
@@ -335,10 +335,10 @@ describe("adding a task", () => {
     const user = userEvent.setup();
 
     const description = await screen.findByRole("textbox", { name: "Description" });
-    await user.type(description, "Mine");
+    await typeRich(description, "Mine");
     await pickType(user, "Bug");
 
-    expect(description).toHaveValue("Mine");
+    expect(description).toHaveTextContent("Mine");
   });
 
   it("keeps a priority the person picked when the type changes", async () => {
@@ -525,7 +525,7 @@ describe("naming somebody in a task's title", () => {
 
     const title = await screen.findByPlaceholderText(/task title/i);
     await user.type(title, "Review the draft @sa");
-    await user.click(await screen.findByRole("button", { name: /Sam Vimes/ }));
+    await user.click(await screen.findByRole("option", { name: /Sam Vimes/ }));
 
     expect(title).toHaveValue("Review the draft @sam ");
     expect(asked.some((params) => params.get("tool") === "project")).toBe(true);
@@ -578,7 +578,7 @@ describe("naming somebody in a task's title", () => {
       expect(document.querySelectorAll("[data-required-missing]")).toHaveLength(2)
     );
     await user.type(title, "Review @sa");
-    await user.click(await screen.findByRole("button", { name: /Sam Vimes/ }));
+    await user.click(await screen.findByRole("option", { name: /Sam Vimes/ }));
     await waitFor(() =>
       expect(document.querySelector('[data-required-missing="assignees"]')).toBeNull()
     );
@@ -604,10 +604,10 @@ describe("naming somebody in a task's title", () => {
 
     const title = await screen.findByPlaceholderText(/task title/i);
     await user.type(title, "Review @sa");
-    await screen.findByRole("button", { name: /Sam Vimes/ });
+    await screen.findByRole("option", { name: /Sam Vimes/ });
     await user.keyboard("{Enter}");
 
-    expect(title).toHaveValue("Review @sam ");
+    await waitFor(() => expect(title).toHaveValue("Review @sam "));
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -627,11 +627,11 @@ describe("naming somebody in a task's title", () => {
     const user = userEvent.setup();
 
     await user.type(await screen.findByPlaceholderText(/task title/i), "Review @sa");
-    await screen.findByRole("button", { name: /Sam Vimes/ });
+    await screen.findByRole("option", { name: /Sam Vimes/ });
     await user.keyboard("{Escape}");
 
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /Sam Vimes/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole("option", { name: /Sam Vimes/ })).not.toBeInTheDocument()
     );
     expect(onOpenChange).not.toHaveBeenCalled();
   });
@@ -645,7 +645,7 @@ describe("naming somebody in a task's title", () => {
     const user = userEvent.setup();
 
     await user.type(await screen.findByPlaceholderText(/task title/i), "Review @sa");
-    expect(screen.queryByRole("button", { name: /Sam Vimes/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Sam Vimes/ })).not.toBeInTheDocument();
     expect(asked).toHaveLength(0);
   });
 });

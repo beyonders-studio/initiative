@@ -29,6 +29,7 @@ import { colorTint } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 import { BookmarkButton } from "./BookmarkButton";
+import { ItemFolder } from "./folders/ItemFolder";
 import { PinButton } from "./PinButton";
 import { SubscribeButton } from "./SubscribeButton";
 import { ToolBreadcrumb, type ToolBreadcrumbSegment } from "./ToolBreadcrumb";
@@ -71,7 +72,9 @@ export interface ToolPageHeaderProps {
   modeSwitch?: ReactNode;
   /** Beside the title: a status. */
   titleExtras?: ReactNode;
-  /** Under the title: the tool's own properties (`ToolProperties`), which
+  /** The folder it is in, for a tool that has them: its path, under the title. */
+  folderId?: number | null;
+  /** Under that: the tool's own properties (`ToolProperties`), which
    *  are facts about it, as a document's sit under its title. */
   properties?: ReactNode;
   /** Under those: the description, a byline. */
@@ -92,6 +95,7 @@ export const ToolPageHeader = ({
   starId,
   modeSwitch,
   titleExtras,
+  folderId,
   properties,
   children,
   chest,
@@ -165,6 +169,9 @@ export const ToolPageHeader = ({
             ) : null}
             {titleExtras}
           </div>
+          {builtIn ? (
+            <ItemFolder tool={builtIn} initiativeId={initiativeId} folderId={folderId} />
+          ) : null}
           {properties}
           {children}
         </div>

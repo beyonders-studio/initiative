@@ -112,6 +112,7 @@ export function DashboardPage() {
           <ToolPageHeader
             tool={Tool.dashboard}
             initiativeId={dashboard.initiative_id}
+            folderId={dashboard.folder_id}
             starId={dashboard.id}
             settingsTo={
               canEdit ? toolSettingsRoute(Tool.dashboard, initiativeId, dashboard.id) : undefined

@@ -1,47 +1,32 @@
 import { Link } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
-import { useFolders } from "@/hooks/useFolders";
+import { useFolderNames } from "@/hooks/useFolders";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { folderPath, folderPathText } from "@/lib/folders";
 import { folderRoute } from "@/lib/tools";
 
-import { MoveToFolderButton } from "./MoveToFolderButton";
+import { FolderPath } from "./FolderPath";
 
-/** The folder a tool's row is in, a way to it, and the way to move the row to
- *  another for whoever may. */
+/** The folders a thing is in, under its name on its own page, as a way to the
+ *  one that holds it. Nothing for one in none. */
 export const ItemFolder = ({
   tool,
-  id,
   initiativeId,
   folderId,
-  canEdit,
 }: {
   tool: Tool;
-  id: number;
-  initiativeId: number;
-  folderId: number | null;
-  canEdit: boolean;
+  initiativeId: number | null | undefined;
+  folderId: number | null | undefined;
 }) => {
-  const { t } = useTranslation("common");
   const gp = useCommunityPath();
-  const { data: folders } = useFolders(tool, folderId === null ? null : initiativeId);
-  const path = folderPath(folders ?? [], folderId);
-
+  const names = useFolderNames(tool, initiativeId ?? null, folderId);
+  if (!initiativeId || folderId == null || names.length === 0) return null;
   return (
-    <>
-      {path.length > 0 ? (
-        <Link
-          to={gp(folderRoute(initiativeId, path[path.length - 1].id))}
-          className="min-w-0 truncate hover:underline"
-        >
-          {folderPathText(path.map(({ name }) => name))}
-        </Link>
-      ) : (
-        <span className="text-muted-foreground">{t("folders.unfiled")}</span>
-      )}
-      {canEdit ? <MoveToFolderButton tool={tool} initiativeId={initiativeId} ids={[id]} /> : null}
-    </>
+    <Link
+      to={gp(folderRoute(initiativeId, folderId))}
+      className="flex w-fit max-w-full hover:underline"
+    >
+      <FolderPath names={names} />
+    </Link>
   );
 };

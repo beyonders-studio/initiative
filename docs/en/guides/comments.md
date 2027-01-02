@@ -22,14 +22,16 @@ Your comment shows straight away for everyone who can see the thing. People who 
 
 ## Format a comment
 
-Comments take Markdown, and the formatting bar above the box writes it for you: **Heading**, **Bold**, **Italic**, **Strikethrough**, **Link**, **Quote**, **Code**, **Bulleted list**, **Numbered list** and **Task list**. On a narrow screen some of these are under **More formatting**.
+A comment looks as it will once it's posted while you write it. The bar above the box has the text styles (**Normal text**, **Heading 1** to **Heading 6**, **Quote** and **Code block**), **Bold**, **Italic**, **Strikethrough**, **Inline code**, links, **Bulleted list**, **Numbered list**, **Checklist** and **Insert Table**. On a narrow screen some of these are behind a button at its end.
 
-**Preview** shows how it'll look, and **Write** goes back to typing.
+Markdown works as you type too: `**` around a word makes it bold, and `- ` starts a list. Paste Markdown and it arrives formatted. To write the Markdown itself, press **Edit as Markdown** at the end of the bar, and again to go back. The bar and its keys work there too, and write the marks for you. So do `@`, `#` and `[[`; **Mention picker** in the bar stops them opening the picker on this device.
+
+**Insert Table** asks how big a table you want. ++tab++ moves to the next cell, and adds a row from the last one; ++enter++ moves down, and out of the table from the last row. With your cursor in a table, the same button is **Table actions**: add, delete, move and sort its rows and columns.
 
 ## Mention someone or link to something in a comment
 
-- Type `@` and a name to mention a person, or select **Mention a member**. They get a notification.
-- Type `#` and a name to link anything in the initiative, or select **Link anything in this initiative**.
+- Type `@` and a name to mention a person, or pick **Mention someone** from the Initiative logo in the bar. They get a notification.
+- Type `#` and a name to link anything in the initiative, or pick **Link an item** from the same menu.
 - Type `[[` to link to a tool, or make a new one from the name you typed.
 
 [Mentions & links](mentions-and-links.md) has the details.
@@ -39,7 +41,7 @@ Comments take Markdown, and the formatting bar above the box writes it for you: 
 A screenshot says it faster than three paragraphs.
 
 - Paste a picture into the box, or drag one onto it.
-- Or select **Image** and choose **Upload a picture**, or **From Files** for one somebody already uploaded. On the phone app, **Image** offers **Take a photo** and **Choose from library**.
+- Or select **Image** and choose **My computer**, or **From Files** for one somebody already uploaded. On the phone app, **Image** offers **Take a photo** and **Photo library**.
 
 Take the picture back out of your comment before posting and it's gone from storage too.
 

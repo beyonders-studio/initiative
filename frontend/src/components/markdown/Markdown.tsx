@@ -228,7 +228,7 @@ interface Surface {
   /** How a picture the text keeps is drawn. `null` keeps none: every picture
    *  becomes a link carrying its name. */
   picture: ComponentType<ImageProps> | null;
-  /** A single newline is a line break, as somebody typing in a textarea means it. */
+  /** A single newline is a line break, as somebody typing it means it. */
   lineBreaks: boolean;
   /** Headings carry ids, so a `#heading` link scrolls to them. */
   headingIds: boolean;
@@ -247,6 +247,9 @@ const DOCUMENT = {
 
 const SURFACES = {
   document: DOCUMENT,
+  /** An item's description: a document written in the app's editor, where a
+   *  line ends where the writer ended it. */
+  description: { ...DOCUMENT, lineBreaks: true },
   /** Release notes: a document whose pictures are screenshots that ship with
    *  the release, drawn in the app's theme. */
   release: { ...DOCUMENT, picture: ReleaseImage, paragraph: ReleaseParagraph },

@@ -68,13 +68,3 @@ export const useMoveToFolder = ({
     ),
   };
 };
-
-export const MoveToFolderButton = (props: MoveToFolderOptions) => {
-  const moving = useMoveToFolder(props);
-  return moving ? (
-    <>
-      {moving.button}
-      {moving.dialog}
-    </>
-  ) : null;
-};

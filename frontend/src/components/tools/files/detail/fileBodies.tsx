@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import type { SerializedEditorState } from "lexical";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { type ComponentType, lazy, useCallback, useEffect, useMemo, useState } from "react";
@@ -6,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { importSpreadsheetFile } from "@/api/generated/files/files";
 import type { FileRead, FileType, ItemMode } from "@/api/generated/initiativeAPI.schemas";
-import { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
 import type { SmartLinkContent } from "@/components/tools/files/SmartLinkFileViewer";
 import type { SpreadsheetContent } from "@/components/tools/files/SpreadsheetFileEditor";
 import type { ImportedSheets } from "@/components/tools/files/spreadsheet/useSpreadsheetSheets";
@@ -21,11 +20,9 @@ import type { BodyKind, CellTints } from "@/components/tools/history/bodies";
 import { CellHistoryDialog, type CellRef } from "@/components/tools/history/CellHistory";
 import type { UseCollaborationResult } from "@/hooks/useCollaboration";
 import { useCommunities, useSelfInCommunity } from "@/hooks/useCommunities";
-import { useCommunityPath } from "@/lib/communityUrl";
 import { normalizeEditorState } from "@/lib/editorState";
 import { supportsEntityMentions } from "@/lib/mentions";
 import { referenceRef } from "@/lib/smartChips";
-import { toolDetailRoute } from "@/lib/tools";
 import { getUserDisplayName } from "@/lib/userDisplay";
 import { Button } from "@/ui/button";
 import { type EditorFileType, isStoredFileType } from "@/ui/lib/fileTypes";
@@ -156,18 +153,6 @@ const NativeBody = ({
   onChange,
   menus,
 }: FileBodyProps) => {
-  const navigate = useNavigate();
-  const gp = useCommunityPath();
-
-  const handleWikilinkNavigate = useCallback(
-    (targetFileId: number) => {
-      void navigate({
-        to: gp(toolDetailRoute(Tool.file, file.initiative_id, targetFileId)),
-      });
-    },
-    [navigate, gp, file.initiative_id]
-  );
-
   return (
     <Editor
       editorSerializedState={saved as SerializedEditorState}
@@ -187,7 +172,6 @@ const NativeBody = ({
       initiativeId={file.initiative_id}
       subject={referenceRef(SearchEntityType.file, file.id)}
       supportsEntityMentions={supportsEntityMentions(file.file_type)}
-      onWikilinkNavigate={handleWikilinkNavigate}
       suggestable={{
         subjectType: SearchEntityType.file,
         subjectId: file.id,

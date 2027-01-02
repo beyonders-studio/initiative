@@ -7,6 +7,11 @@ import {
 } from "@/components/editor/nodes/reference-embed-node";
 import { storedEntityType } from "@/lib/smartChips";
 
+import { writtenReference } from "./markdown-reference-transformers";
+
+/** An embed in Markdown, `ref` being `task:12`: the link with a `!`. */
+export const writtenEmbed = (ref: string, name: string) => `!${writtenReference(ref, name)}`;
+
 /**
  * `![[ ]]` in markdown: the embed with the reference it names ahead of a `|`
  * and the name it had after — `![[task:12|Roll call]]`. The name is what a
@@ -18,9 +23,7 @@ export const EMBED: ElementTransformer = {
   export: (node) => {
     if (!$isReferenceEmbedNode(node)) return null;
     if (node.getQuery()) return node.getTextContent();
-    // The name sits between `|` and `]]`, so neither can be in it.
-    const name = node.getTextContent().replace(/[|\]]/g, "");
-    return `![[${node.getEntityType()}:${node.getEntityId()}|${name}]]`;
+    return writtenEmbed(`${node.getEntityType()}:${node.getEntityId()}`, node.getTextContent());
   },
   regExp: /^!\[\[([a-z_][a-z0-9_]*(?:\.[a-z0-9]+)?):(\d+)(?:\|([^\]]*))?\]\]\s?$/,
   replace: (parentNode, _children, match) => {

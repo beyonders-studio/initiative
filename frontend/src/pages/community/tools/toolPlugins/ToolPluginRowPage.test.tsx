@@ -476,7 +476,10 @@ describe("a tool plug-in's row and its items", () => {
     expect(await screen.findByText("Classics")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add Book" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    // The comment box's own is the only one.
+    for (const box of screen.queryAllByRole("combobox")) {
+      expect(box).toHaveAccessibleName(/^Text style/);
+    }
   });
 
   it("shows a reader an item's fields, each in its kind's look, and why", async () => {

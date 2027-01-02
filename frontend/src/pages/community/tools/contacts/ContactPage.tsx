@@ -448,6 +448,7 @@ export function ContactPage() {
         <ToolPageHeader
           tool={Tool.contact}
           initiativeId={contact.initiative_id}
+          folderId={contact.folder_id}
           starId={contact.id}
           settingsTo={
             canEdit ? toolSettingsRoute(Tool.contact, initiativeId, contact.id) : undefined

@@ -266,25 +266,7 @@
   "archiveError": "Impossible d'archiver cet élément. Veuillez réessayer.",
   "unarchiveError": "Impossible de désarchiver cet élément. Veuillez réessayer.",
   "markdownEditor": {
-    "toolbar": "Mise en forme",
-    "write": "Écrire",
-    "preview": "Aperçu",
-    "nothingToPreview": "Rien à prévisualiser pour l’instant.",
-    "heading": "Titre",
-    "bold": "Gras",
-    "italic": "Italique",
-    "strikethrough": "Barré",
-    "link": "Lien",
-    "quote": "Citation",
-    "code": "Code",
-    "bulletedList": "Liste à puces",
-    "numberedList": "Liste numérotée",
-    "taskList": "Liste de tâches",
-    "more": "Plus de mise en forme",
-    "image": "Image",
-    "uploadImage": "Téléverser une image",
     "imageFromFiles": "Depuis Fichiers",
-    "uploadingImage": "Envoi de {{name}}…",
     "imageUploadFailed": "Impossible d'ajouter cette image."
   },
   "errorPage": {
@@ -354,6 +336,7 @@
     "cleared": "{{field}} : valeur effacée"
   },
   "descriptionField": {
+    "edit": "Modifier {{label}}",
     "none": "Pas encore de description.",
     "draftKept": "Votre brouillon non enregistré de cette description est conservé sur cet appareil jusqu'à ce que vous puissiez la modifier à nouveau.",
     "unsavedTitle": "Abandonner les modifications non enregistrées ?",

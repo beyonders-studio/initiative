@@ -56,6 +56,7 @@ import {
 } from "@/ui/editor/plugins/picker/table-picker-plugin";
 import { DocumentRibbon } from "@/ui/editor/plugins/ribbon/document-ribbon";
 import type { Brand } from "@/ui/editor/plugins/ribbon/header-footer-groups";
+import type { HostInsertMenu } from "@/ui/editor/plugins/ribbon/insert-groups";
 import type { HostPicture } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { TabFocusPlugin } from "@/ui/editor/plugins/tab-focus-plugin";
 import { TableActionMenuPlugin } from "@/ui/editor/plugins/table-action-menu-plugin";
@@ -172,6 +173,7 @@ export function Plugins({
   plugins,
   pickerOptions = [],
   insertActions = [],
+  insertMenu,
   pictureActions = [],
   linkActions = [],
   aiActions = [],
@@ -209,6 +211,8 @@ export function Plugins({
   /** What the host adds to a notice's Insert menu and a document's Insert
    *  tab, after the core's. */
   insertActions?: readonly HostAction[];
+  /** What holds them on a phone. */
+  insertMenu?: HostInsertMenu;
   /** Where else a document's picture can come from than this device. */
   pictureActions?: readonly HostPicture[];
   /** What a document's link can go to, ahead of an address typed. */
@@ -340,7 +344,12 @@ export function Plugins({
         fileName={fileName}
         sheet={sheet}
         surface={editorRoot}
-        inserts={{ inserts: insertActions, pictures: pictureActions, links: linkActions }}
+        inserts={{
+          inserts: insertActions,
+          insertMenu,
+          pictures: pictureActions,
+          links: linkActions,
+        }}
         aiActions={aiActions}
         setIsLinkEditMode={setIsLinkEditMode}
         page={menus}

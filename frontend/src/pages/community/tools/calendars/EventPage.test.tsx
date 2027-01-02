@@ -22,6 +22,7 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { typeRich } from "@/__tests__/helpers/richText";
 import {
   type CalendarEventRead,
   type FormResponseWrite,
@@ -61,11 +62,8 @@ const serve = (
 
 /** The description opens on its preview: turn to its field and write. */
 const writeDescription = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
-  const field = await screen.findByRole("group", { name: /^description$/i });
-  await user.click(within(field).getByRole("tab", { name: /^write$/i }));
-  const editor = await screen.findByRole("textbox", { name: /^description$/i });
-  await user.clear(editor);
-  await user.type(editor, text);
+  await user.click(await screen.findByRole("button", { name: /^edit description$/i }));
+  await typeRich(await screen.findByRole("textbox", { name: /^description$/i }), text, true);
 };
 
 const open = (search: Record<string, unknown> = {}) =>

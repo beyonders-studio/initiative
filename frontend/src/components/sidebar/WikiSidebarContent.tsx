@@ -19,6 +19,7 @@ import {
 import { HiddenFilesRequest } from "@/components/access/RequestAccess";
 import { SendButton } from "@/components/access/SendTo";
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
+import { ItemFolder } from "@/components/tools/folders/ItemFolder";
 import { SubscribeButton } from "@/components/tools/SubscribeButton";
 import { ToolChest } from "@/components/tools/ToolChest";
 import { ToolProperties } from "@/components/tools/ToolProperties";
@@ -169,10 +170,15 @@ export const WikiSidebarContent = ({
         </div>
       </SidebarHeader>
 
-      {/* The wiki's own properties, then its status and tags, under its name,
+      {/* The wiki's folder and properties, then its status and tags, under its name,
           as every tool's are. */}
       {wikiQuery.data ? (
-        <div className="border-b px-3 py-2 empty:hidden">
+        <div className="space-y-2 border-b px-3 py-2 empty:hidden">
+          <ItemFolder
+            tool={Tool.wiki}
+            initiativeId={wikiQuery.data.initiative_id}
+            folderId={wikiQuery.data.folder_id}
+          />
           <ToolProperties tool={ContentKind.wiki} entity={wikiQuery.data} />
         </div>
       ) : null}

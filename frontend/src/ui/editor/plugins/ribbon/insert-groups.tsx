@@ -6,7 +6,7 @@ import {
   $isRangeSelection,
   type LexicalCommand,
 } from "lexical";
-import { type JSX, useState } from "react";
+import { type JSX, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Checkbox } from "@/ui/checkbox";
@@ -18,7 +18,6 @@ import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-ext
 import { $takesFootnote, INSERT_FOOTNOTE_COMMAND } from "@/ui/editor/extensions/footnote-extension";
 import { INSERT_IMAGE_COMMAND } from "@/ui/editor/extensions/images-extension";
 import { INSERT_SHAPE_COMMAND } from "@/ui/editor/extensions/shapes-extension";
-import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
 import { dateFormats, writeDate } from "@/ui/editor/field-date";
 import { CALLOUT_VARIANTS } from "@/ui/editor/nodes/callout-node";
 import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
@@ -35,7 +34,7 @@ import {
 } from "@/ui/editor/plugins/ribbon/header-footer-groups";
 import { type HostPicture, usePictureChoices } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { CommentButton } from "@/ui/editor/plugins/ribbon/review-groups";
-import { TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
+import { StatusMenu } from "@/ui/editor/plugins/ribbon/status-menu";
 import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import {
   type HostAction,
@@ -49,13 +48,13 @@ import {
   RibbonButton,
   RibbonChoices,
   type RibbonGroup,
-  type RibbonLook,
   RibbonMenu,
   RibbonPanel,
   RibbonSubmenu,
   useRibbon,
 } from "@/ui/ribbon";
 import { RibbonIcon, type RibbonIconName } from "@/ui/ribbon-icons";
+import { TableSizeGrid } from "@/ui/table-menu";
 
 const TableMenu = () => {
   const { t } = useTranslation("editor");
@@ -126,9 +125,7 @@ const Insert = ({
   icon,
   label,
   command,
-  look,
 }: {
-  look?: RibbonLook;
   icon: RibbonIconName;
   label: string;
   command: LexicalCommand<void>;
@@ -136,7 +133,6 @@ const Insert = ({
   const { activeEditor } = useToolbarContext();
   return (
     <RibbonButton
-      look={look}
       icon={<RibbonIcon name={icon} />}
       label={label}
       onClick={() => activeEditor.dispatchCommand(command, undefined)}
@@ -173,17 +169,36 @@ const HostInserts = ({ actions }: { actions: readonly HostAction[] }) =>
     )
   );
 
+/** All of it in the host's menu, on a phone's one row. */
+const LiveMenu = ({ actions, menu }: { actions: readonly HostAction[]; menu: HostInsertMenu }) => {
+  const inserts = useHostActions(actions);
+  return (
+    <RibbonMenu look="icon" icon={menu.icon} label={menu.label}>
+      {inserts.map((action) =>
+        action.choices ? (
+          <RibbonSubmenu key={action.id} icon={action.icon} label={action.label}>
+            <RibbonChoices choices={action.choices} />
+          </RibbonSubmenu>
+        ) : (
+          <RibbonChoices key={action.id} choices={[action]} />
+        )
+      )}
+    </RibbonMenu>
+  );
+};
+
 /** What stays up to date in the document, two rows of it, so all of it shows
  *  beside the other groups. */
-const LiveInserts = ({ actions }: { actions: readonly HostAction[] }) => {
-  const { t } = useTranslation("editor");
+const LiveInserts = ({
+  actions,
+  menu,
+}: {
+  actions: readonly HostAction[];
+  menu?: HostInsertMenu;
+}) => {
   const { compact } = useRibbon();
-  const commands = (
-    <>
-      <Insert look="small" icon="status" label={t("status")} command={INSERT_STATUS_COMMAND} />
-      <HostInserts actions={actions} />
-    </>
-  );
+  if (compact && menu) return <LiveMenu actions={actions} menu={menu} />;
+  const commands = <HostInserts actions={actions} />;
   return compact ? (
     commands
   ) : (
@@ -298,7 +313,6 @@ const BlocksMenu = ({
           ))}
         </div>
       </RibbonSubmenu>
-      <DropdownMenuSeparator />
       <RibbonChoices
         choices={[
           {
@@ -321,14 +335,23 @@ const BlocksMenu = ({
           picked("divider", DividerPickerPlugin(t)),
         ]}
       />
+      <StatusMenu />
       <DateMenu />
     </RibbonMenu>
   );
 };
 
+/** The host's own menu, which holds what it puts in where there is no room for
+ *  a button each. */
+export interface HostInsertMenu {
+  label: string;
+  icon: ReactNode;
+}
+
 /** What the host offers to put in a document. */
 export interface HostInsertActions {
   inserts: readonly HostAction[];
+  insertMenu?: HostInsertMenu;
   /** Where else a picture can come from. */
   pictures: readonly HostPicture[];
   /** What a link can go to, ahead of an address typed. */
@@ -338,7 +361,7 @@ export interface HostInsertActions {
 /** `slim` for suggesting, which carries words: the symbols alone, and a
  *  comment. `comments` where the document takes comments on its words. */
 export function useInsertGroups(
-  { inserts, pictures, links }: HostInsertActions,
+  { inserts, insertMenu, pictures, links }: HostInsertActions,
   setIsLinkEditMode: (value: boolean) => void,
   slim: boolean,
   headerFooter: HeaderFooterCommandsProps,
@@ -366,7 +389,7 @@ export function useInsertGroups(
         <VideoMenu />
       </>
     ),
-    group("live", <LiveInserts actions={inserts} />),
+    group("live", <LiveInserts actions={inserts} menu={insertMenu} />),
     group("headerFooter", <HeaderFooterCommands {...headerFooter} />),
     group(
       "text",

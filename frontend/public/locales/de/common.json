@@ -266,25 +266,7 @@
   "archiveError": "Das konnte nicht archiviert werden. Bitte versuche es erneut.",
   "unarchiveError": "Das konnte nicht aus dem Archiv geholt werden. Bitte versuche es erneut.",
   "markdownEditor": {
-    "toolbar": "Formatierung",
-    "write": "Schreiben",
-    "preview": "Vorschau",
-    "nothingToPreview": "Noch nichts zur Vorschau.",
-    "heading": "Überschrift",
-    "bold": "Fett",
-    "italic": "Kursiv",
-    "strikethrough": "Durchgestrichen",
-    "link": "Link",
-    "quote": "Zitat",
-    "code": "Code",
-    "bulletedList": "Aufzählung",
-    "numberedList": "Nummerierte Liste",
-    "taskList": "Aufgabenliste",
-    "more": "Weitere Formatierung",
-    "image": "Bild",
-    "uploadImage": "Bild hochladen",
     "imageFromFiles": "Aus Dateien",
-    "uploadingImage": "{{name}} wird hochgeladen…",
     "imageUploadFailed": "Das Bild konnte nicht hinzugefügt werden."
   },
   "errorPage": {
@@ -354,6 +336,7 @@
     "cleared": "{{field}}: Wert entfernt"
   },
   "descriptionField": {
+    "edit": "{{label}} bearbeiten",
     "none": "Noch keine Beschreibung.",
     "draftKept": "Ihr nicht gespeicherter Entwurf dieser Beschreibung bleibt auf diesem Gerät, bis Sie sie wieder bearbeiten können.",
     "unsavedTitle": "Nicht gespeicherte Änderungen verwerfen?",

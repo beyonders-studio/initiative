@@ -6,6 +6,7 @@
 import { $createLinkNode, TOGGLE_LINK_COMMAND } from "@lexical/link";
 import type { TFunction } from "i18next";
 import { $createTextNode, $getSelection, $insertNodes, $isRangeSelection } from "lexical";
+import { useTranslation } from "react-i18next";
 
 import { SmartChipKind, SmartChipTone } from "@/api/generated/initiativeAPI.schemas";
 import { $createEntityMentionNode } from "@/components/editor/nodes/entity-mention-node";
@@ -17,6 +18,8 @@ import { LazyEmbedDialog } from "@/components/editor/plugins/lazy-embed-dialog";
 import { SmartChipInsertDialog } from "@/components/editor/plugins/smart-chip-insert-dialog";
 import { SMART_CHIP_MENU } from "@/components/editor/plugins/smart-chip-menu";
 import { widgetInsertAction } from "@/components/editor/plugins/widget-plugin";
+import { LogoOutlineIcon } from "@/components/icons/LogoIcon";
+import { askForMention, useMentionPickers } from "@/components/mentions/pickers";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useServerUrl } from "@/hooks/useCopyLink";
 import { useRecents } from "@/hooks/usePersonalItems";
@@ -25,6 +28,7 @@ import { recentRoute } from "@/lib/recentRoute";
 import { chipAspect, referenceRef, SMART_CHIP_KINDS } from "@/lib/smartChips";
 import { CHIP_TONE_CLASSES } from "@/ui/editor/editor-ui/chip-tones";
 import type { InsertImagePayload } from "@/ui/editor/extensions/images-extension";
+import type { HostInsertMenu } from "@/ui/editor/plugins/ribbon/insert-groups";
 import type { HostPicture } from "@/ui/editor/plugins/ribbon/picture-choices";
 import type { HostAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { cn } from "@/ui/lib/utils";
@@ -36,6 +40,24 @@ const SAMPLE_TONES: Partial<Record<SmartChipKind, SmartChipTone>> = {
   [SmartChipKind["task:due"]]: SmartChipTone.warn,
   [SmartChipKind["task:priority"]]: SmartChipTone.danger,
   [SmartChipKind["task:checklist"]]: SmartChipTone.good,
+};
+
+/** A link to a person or a thing by name, which the picker finds. */
+export const useSmartLinkAction = (): HostAction => {
+  const { t } = useTranslation("comments");
+  const pickers = useMentionPickers();
+  return {
+    id: "smart-link",
+    label: t("insertSmartLink"),
+    icon: <RibbonIcon name="link" />,
+    run: () => undefined,
+    choices: pickers.map(({ id, trigger, label, Icon }) => ({
+      id,
+      label,
+      icon: <Icon aria-hidden />,
+      run: (editor) => askForMention(editor, trigger),
+    })),
+  };
 };
 
 /** A chip, an embed and a widget: what shows something of this initiative. */
@@ -92,6 +114,12 @@ export const insertActions = (
   // A dashboard widget, set up with the dashboard's own picker and settings.
   widgetInsertAction(t),
 ];
+
+/** What holds those on a phone. */
+export const useInsertMenu = (): HostInsertMenu => {
+  const { t } = useTranslation("comments");
+  return { label: t("insertFromInitiative"), icon: <LogoOutlineIcon /> };
+};
 
 /** Where a picture can come from besides this device: the initiative's Files,
  *  for a page in one, and the web. */

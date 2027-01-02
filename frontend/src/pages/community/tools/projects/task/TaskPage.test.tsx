@@ -31,6 +31,7 @@ import { readerCan } from "@/__tests__/factories/can";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { pressRich, typeRich } from "@/__tests__/helpers/richText";
 import type { DetailLayoutRead } from "@/api/generated/initiativeAPI.schemas";
 import {
   type ProjectRead,
@@ -218,14 +219,15 @@ const expectSaved = async (field: RegExp) => {
   await waitFor(() => expect(within(frame).getByRole("status")).toHaveTextContent(/saved/i));
 };
 
-/** The description opens on its preview; this turns to its field. */
-const openDescription = async () =>
-  userEvent.click(
-    within(await fieldNamed(/^description$/i)).getByRole("tab", { name: /^write$/i })
-  );
+const editButton = () => screen.findByRole("button", { name: /^edit description$/i });
 
-/** Text the page shows, not what the description's hidden field holds. */
-const shown = (text: string) => screen.findByText(text, { selector: ":not(textarea)" });
+/** The description is read until it is edited; this is its text once it is. */
+const openDescription = async () => {
+  await userEvent.click(await editButton());
+  return screen.findByRole("textbox", { name: /^description$/i });
+};
+
+const shown = (text: string) => screen.findByText(text);
 
 const saveButton = () => screen.queryByRole("button", { name: /^save$/i });
 
@@ -349,7 +351,7 @@ describe("TaskPage", () => {
 
       await choose(/^type$/i, /idea/i);
       const asking = await screen.findByRole("dialog", { name: "What the Idea page asks for" });
-      await userEvent.type(within(asking).getByRole("textbox"), "Two wires, one bell");
+      await typeRich(await within(asking).findByRole("textbox"), "Two wires, one bell");
       await userEvent.click(within(asking).getByRole("button", { name: "Continue" }));
 
       await waitFor(() =>
@@ -490,20 +492,12 @@ describe("TaskPage", () => {
     expect(sent[0]).toMatchObject({ title: "Wire the doorbell and the chime" });
   });
 
-  it("opens the description on its preview, keeps what is typed, and saves it over what it read", async () => {
+  it("opens the description to read, keeps what is typed, and saves it over what it read", async () => {
     const first = renderTaskPage({ description: "Old words", userId: 41 });
-    const description = await fieldNamed(/^description$/i);
-    expect(within(description).getByRole("tab", { name: /^preview$/i })).toHaveAttribute(
-      "aria-selected",
-      "true"
-    );
     expect(await shown("Old words")).toBeInTheDocument();
     expect(saveButton()).not.toBeInTheDocument();
 
-    await openDescription();
-    const editor = await screen.findByRole("textbox", { name: /^description$/i });
-    await userEvent.clear(editor);
-    await userEvent.type(editor, "New words");
+    await typeRich(await openDescription(), "New words", true);
     expect(first.sent).toHaveLength(0);
     first.unmount();
 
@@ -522,22 +516,20 @@ describe("TaskPage", () => {
     // Coming back finds the draft where it was left.
     const { sent } = renderTaskPage({ description: "Old words", userId: 41 });
     expect(await shown("New words")).toBeInTheDocument();
-    await openDescription();
-    const restored = screen.getByRole("textbox", { name: /^description$/i });
-    expect(restored).toHaveValue("New words");
+    const restored = await openDescription();
+    expect(restored).toHaveTextContent("New words");
 
-    await userEvent.type(restored, "{Control>}{Enter}{/Control}");
+    await pressRich(restored, "Enter", { ctrlKey: true });
 
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ description: "New words", description_base: "Old words" });
     await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
-    expect(restored).toHaveValue("New words");
+    expect(await shown("New words")).toBeInTheDocument();
   });
 
   it("keeps a draft but offers nothing that writes once the task is read-only", async () => {
     const first = renderTaskPage({ description: "Old words", userId: 43 });
-    await openDescription();
-    await userEvent.type(await screen.findByRole("textbox", { name: /^description$/i }), " more");
+    await typeRich(await openDescription(), " more");
     first.unmount();
 
     const reader = renderTaskPage({ description: "Old words", userId: 43, canEdit: false });
@@ -552,8 +544,7 @@ describe("TaskPage", () => {
 
     // Editing again finds it where it was left.
     renderTaskPage({ description: "Old words", userId: 43 });
-    await openDescription();
-    expect(screen.getByRole("textbox", { name: /^description$/i })).toHaveValue("Old words more");
+    expect(await shown("Old words more")).toBeInTheDocument();
   });
 
   it("keeps what is typed while the description saves, as a draft over the saved text", async () => {
@@ -566,16 +557,15 @@ describe("TaskPage", () => {
       refuse: (body) => (sent.length === 1 ? held : undefined),
     });
 
-    await openDescription();
-    const editor = await screen.findByRole("textbox", { name: /^description$/i });
-    await userEvent.type(editor, " one");
+    const editor = await openDescription();
+    await typeRich(editor, " one");
     await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    await userEvent.type(editor, " two");
+    await typeRich(editor, " two");
     release();
 
     await expectSaved(/^description$/i);
-    expect(screen.getByRole("textbox", { name: /^description$/i })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: /^description$/i })).toHaveTextContent(
       "Old words one two"
     );
 
@@ -594,8 +584,7 @@ describe("TaskPage", () => {
       refuse: () => (failing ? new HttpResponse(null, { status: 500 }) : undefined),
     });
 
-    await openDescription();
-    await userEvent.type(await screen.findByRole("textbox", { name: /^description$/i }), " more");
+    await typeRich(await openDescription(), " more");
     await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
     const description = await fieldNamed(/^description$/i);
     expect(await within(description).findByRole("alert")).toHaveTextContent(/couldn't save/i);
@@ -605,10 +594,10 @@ describe("TaskPage", () => {
 
     await waitFor(() => expect(sent).toHaveLength(2));
     await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
-    expect(screen.getByRole("textbox", { name: /^description$/i })).toHaveValue("Old words more");
+    expect(await shown("Old words more")).toBeInTheDocument();
   });
 
-  it("starts another task's page afresh, on its description's preview", async () => {
+  it("starts another task's page afresh, with its description to read", async () => {
     const { router, queryClient } = renderTaskPage({ description: "Old words" });
     const other = {
       ...buildTask({ id: TASK_ID + 1, project_id: PROJECT_ID }),
@@ -624,8 +613,7 @@ describe("TaskPage", () => {
     queryClient.setQueryDefaults(otherKey, { gcTime: Number.POSITIVE_INFINITY });
     queryClient.setQueryData(otherKey, other);
 
-    await openDescription();
-    expect(await screen.findByRole("textbox", { name: /^description$/i })).toHaveValue("Old words");
+    expect(await openDescription()).toHaveTextContent("Old words");
 
     await act(() =>
       router.navigate({
@@ -649,11 +637,7 @@ describe("TaskPage", () => {
     // Somebody else saves theirs first.
     task.description = "Their words";
 
-    await openDescription();
-    await userEvent.type(
-      await screen.findByRole("textbox", { name: /^description$/i }),
-      " and mine"
-    );
+    await typeRich(await openDescription(), " and mine");
     await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
 
     const conflict = await screen.findByRole("alert");

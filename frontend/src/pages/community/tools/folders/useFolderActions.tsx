@@ -3,7 +3,6 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { FolderRead, Tool } from "@/api/generated/initiativeAPI.schemas";
-import { FolderPickerDialog } from "@/components/tools/folders/MoveToFolderDialog";
 import { useCreateFolder, useDeleteFolder, useUpdateFolder } from "@/hooks/useFolders";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
@@ -12,6 +11,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+
+import { FolderPickerDialog } from "./MoveToFolderDialog";
 
 type Asking =
   | { what: "new"; parentId: number | null }

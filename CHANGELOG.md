@@ -61,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Comments and descriptions look finished as you write.** Bold, lists, checklists, quotes, code, tables, pictures and mentions show as they'll read, with no **Preview** to switch to; **Edit as Markdown** in the bar shows the Markdown instead, with the same buttons and keys. Press a task's or event's description to edit it, and tick its boxes without opening it.
+- **One picker for mentions.** `@`, `#` and `[[` open the same list in documents, wiki pages, posts, comments and descriptions. In documents it now shows people's handles and statuses and the folder a thing is in, and it writes the Markdown when you're in the Markdown source. In a comment's bar, `@` and `#` are under the Initiative logo. A document's **Insert** tab has them under **Smart link**, where **Status** was, and **Status** is now in **Blocks**, where you type in the pill and pick its color in the menu. A status's colors now come from your theme. On a phone, everything that tab adds from Initiative is under the logo too.
 - **Built-in themes read on dark pages.** Every accent and link in the built-in themes shows on light and dark pages alike, and links in documents are lighter on dark ones. **Classic**, **Modern**, **Friendly** and **Typewriter** are now **Scholar**, **Beacon**, **Carnival** and **Dispatch**. A file already on one keeps its name and colors.
 - **Invite links in one press.** **Generate invite** makes a link for one person, good for seven days. Its limits and initiatives moved to **Advanced invite**.
 - **Units follow your time zone.** Documents and PDFs use inches and US Letter in the United States, and centimeters and A4 elsewhere. Pick **Metric** or **Imperial** under **My Settings** › **Preferences** › **Units** to always use one; if you had **Metric units** on, you keep metric.
@@ -76,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **PostgreSQL 17, 18 and 19.** **Server operators:** Initiative is now tested on these three, and PostgreSQL 16 is no longer supported. If you run 16, move to 17 or newer.
 - **PostgreSQL 18 in Docker.** **Server operators:** the example compose file now runs PostgreSQL 18, which won't start on a database 17 wrote. Keep your current file to stay on 17, or [move your database over](https://docs.initiativepm.app/en/running-a-server/backups-and-updates/#upgrading-postgresql) with one command, which takes a copy first.
 - **Alpine package needs Alpine 3.25.** **Server operators:** the native Alpine package is now built for Alpine 3.25, and its daily backup covers PostgreSQL 19. On 3.24, upgrade Alpine before you install it.
+- **Folders under the name.** A project, file, dashboard, wiki, contact or form shows the folder it's in under its name on its own page, and nothing when it's in none. To move it, drag it in the list, or select it there and pick **Move to folder**.
 
 ### Fixed
 

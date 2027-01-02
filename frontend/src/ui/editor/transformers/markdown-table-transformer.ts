@@ -31,12 +31,12 @@ import {
   type LexicalNode,
 } from "lexical";
 
-import type { CellAlign } from "@/ui/cell-format";
 import { $getCellStyle, $setCellStyle } from "@/ui/editor/extensions/table-cell-format-extension";
 // import { EMOJI } from "@/ui/editor/transformers/markdown-emoji-transformer"
 import { HR } from "@/ui/editor/transformers/markdown-hr-transformer";
 import { IMAGE } from "@/ui/editor/transformers/markdown-image-transformer";
 import { STATUS } from "@/ui/editor/transformers/markdown-status-transformer";
+import { cellsIn, escapeCell, readDivider, writeDivider } from "@/ui/markdown/table";
 
 // import { TWEET } from "@/ui/editor/transformers/markdown-tweet-transformer"
 
@@ -60,10 +60,7 @@ const parseRow = (textContent: string): ParsedCell[] | null => {
     return null;
   }
   const cells: ParsedCell[] = [];
-  // A pipe inside a cell is written `\|` — a link's alias, or the character
-  // itself — so only a bare one ends the cell.
-  for (const raw of match[1].split(/(?<!\\)\|/)) {
-    const segment = raw.replace(/\\\|/g, "|");
+  for (const segment of cellsIn(match[1])) {
     // Nothing at all between two pipes is a span, not an empty cell — an
     // empty cell is written with a space in it.
     if (segment === "" && cells.length > 0) {
@@ -87,7 +84,6 @@ const ALIGNED: Partial<Record<ElementFormatType, string>> = {
   end: "right",
   justify: "justify",
 };
-const MARKS: Record<string, string> = { center: ":---:", right: "---:" };
 
 /** The line under a table's header: a column takes the alignment every
  *  paragraph with words in its cells below the header has, its own or else
@@ -106,18 +102,13 @@ function $divider(map: TableMapType, width: number): string {
       }
     });
   });
-  const marks = found.map((aligns) => (aligns.size === 1 && MARKS[[...aligns][0]]) || "---");
-  return `| ${marks.join(" | ")} |`;
+  return writeDivider(
+    found.map((aligns) => {
+      const [align] = aligns;
+      return aligns.size === 1 && (align === "center" || align === "right") ? align : undefined;
+    })
+  );
 }
-
-/** Each column's alignment a divider line marks: `:---:` centered, `---:`
- *  right; left is every cell's own. */
-const parseDivider = (line: string): (CellAlign | undefined)[] =>
-  line
-    .split("|")
-    .slice(1, -1)
-    .map((mark) => mark.trim())
-    .map((mark) => (mark.endsWith(":") ? (mark.startsWith(":") ? "center" : "right") : undefined));
 
 /** Append parsed rows to a table, reaching `^^` cells up into the row above
  * and padding a short row out to the table's width. A new cell takes the
@@ -207,9 +198,9 @@ export const createTableTransformer = (inline: readonly Transformer[]): ElementT
           if (entry.cell.__headerState === TableCellHeaderStates.ROW) {
             isHeaderRow = true;
           }
-          const text = $convertToMarkdownString(cellTransformers, entry.cell)
-            .replace(/\n/g, "\\n")
-            .replace(/\|/g, "\\|");
+          const text = escapeCell(
+            $convertToMarkdownString(cellTransformers, entry.cell).replace(/\n/g, "\\n")
+          );
           parts.push(`| ${text} ${pipes}`);
         }
         output.push(`${parts.join("")}|`);
@@ -244,7 +235,7 @@ export const createTableTransformer = (inline: readonly Transformer[]): ElementT
         });
 
         // And each column's alignment, which the rows below take from them.
-        const aligns = parseDivider(match[0]);
+        const aligns = readDivider(match[0]);
         const [map] = $computeTableMapSkipCellCheck(table, null, null);
         map[map.length - 1]?.forEach(({ cell, startColumn }, column) => {
           const align = aligns[column];

@@ -1,35 +1,110 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
-import { $getNodeByKey, type NodeKey } from "lexical";
+import { $addUpdateTag, $getNodeByKey, type NodeKey, SKIP_DOM_SELECTION_TAG } from "lexical";
 import { Check, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { CHIP_TONE_CLASSES } from "@/ui/editor/editor-ui/chip-tones";
 import { $isStatusNode, STATUS_COLORS, type StatusColor } from "@/ui/editor/nodes/status-node";
-import { Input } from "@/ui/input";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-
-/** Each colour's hue. The pill is a wash of it with the word in it, the same
- * way a smart chip for a task's status is coloured. */
-const HUES: Record<Exclude<StatusColor, "neutral">, string> = {
-  blue: "#3b82f6",
-  green: "#16a34a",
-  yellow: "#ca8a04",
-  red: "#dc2626",
-  purple: "#9333ea",
-};
 
 /** The same pill a smart chip is, so the two sit together in one table. */
 const PILL =
   "mx-[0.15em] inline-flex items-center rounded-[0.25em] px-[0.4em] py-[0.15em] align-baseline font-medium text-[0.85em] uppercase tracking-wide";
 
+/** The theme's own preset of each colour, a wash of it with the word in it, as
+ *  a smart chip for a task's status is drawn. */
 function pillStyle(color: StatusColor) {
-  return color === "neutral"
-    ? undefined
-    : { backgroundColor: `${HUES[color]}26`, color: HUES[color] };
+  if (color === "neutral") return undefined;
+  const preset = `var(--preset-${color})`;
+  return { backgroundColor: `color-mix(in oklab, ${preset} 15%, transparent)`, color: preset };
+}
+
+interface StatusFieldsProps {
+  word: string;
+  color: StatusColor;
+  onWord: (word: string) => void;
+  onColor: (color: StatusColor) => void;
+  onEnter: () => void;
+  /** What goes beside the pill. */
+  children?: ReactNode;
+}
+
+/** A status to write: the pill itself, typed in, and its colours under it. */
+export function StatusFields({
+  word,
+  color,
+  onWord,
+  onColor,
+  onEnter,
+  children,
+}: StatusFieldsProps) {
+  const { t } = useTranslation("editor");
+  const placeholder = t("statusPlaceholder");
+  return (
+    <div className="space-y-3">
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <span
+          className={cn(
+            PILL,
+            // As large as a phone needs not to zoom in on it.
+            "mx-0 inline-grid min-w-0 max-w-64 text-base focus-within:ring-1 focus-within:ring-ring sm:text-sm",
+            color === "neutral" && CHIP_TONE_CLASSES.neutral
+          )}
+          style={pillStyle(color)}
+        >
+          {/* The word again, unseen, which the pill is as wide as. */}
+          <span
+            aria-hidden
+            className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre pr-0.5"
+          >
+            {word || placeholder}
+          </span>
+          <input
+            // biome-ignore lint/a11y/noAutofocus: opened to type the word
+            autoFocus
+            size={1}
+            value={word}
+            placeholder={placeholder}
+            aria-label={t("statusText")}
+            autoComplete="off"
+            className="col-start-1 row-start-1 w-full min-w-0 bg-transparent uppercase tracking-wide outline-none placeholder:text-current placeholder:opacity-70"
+            onChange={(event) => onWord(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              onEnter();
+            }}
+          />
+        </span>
+        {children}
+      </div>
+      <div className="flex gap-2">
+        {STATUS_COLORS.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-label={t(`statusColors.${option}`)}
+            title={t(`statusColors.${option}`)}
+            aria-pressed={option === color}
+            // The word keeps the caret, and a phone its keyboard.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onColor(option)}
+            className={cn(
+              "flex size-7 items-center justify-center rounded border border-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              option === "neutral" && CHIP_TONE_CLASSES.neutral
+            )}
+            style={pillStyle(option)}
+          >
+            {option === color ? <Check aria-hidden className="size-4" /> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 interface StatusPillProps {
@@ -57,8 +132,10 @@ export function StatusPill({ nodeKey, text, color }: StatusPillProps) {
     setDraftColor(color);
   }
 
-  const update = (nextText: string, nextColor: StatusColor) => {
+  const update = (nextText: string, nextColor: StatusColor, writing = false) => {
     editor.update(() => {
+      // The word being typed keeps the caret, which the page would take.
+      if (writing) $addUpdateTag(SKIP_DOM_SELECTION_TAG);
       const node = $getNodeByKey(nodeKey);
       if (!$isStatusNode(node)) return;
       if (nextText.trim() === "") {
@@ -80,7 +157,7 @@ export function StatusPill({ nodeKey, text, color }: StatusPillProps) {
     setDraftColor(option);
     // Shown at once where there is a word to show it on.
     if (draft.trim() !== "") {
-      update(draft, option);
+      update(draft, option, true);
     }
   };
 
@@ -115,35 +192,13 @@ export function StatusPill({ nodeKey, text, color }: StatusPillProps) {
         // the editor the moment it opened.
         onFocusOutside={(event) => event.preventDefault()}
       >
-        <Input
-          autoFocus
-          value={draft}
-          placeholder={t("statusPlaceholder")}
-          aria-label={t("statusText")}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              close(false);
-            }
-          }}
+        <StatusFields
+          word={draft}
+          color={draftColor}
+          onWord={setDraft}
+          onColor={pick}
+          onEnter={() => close(false)}
         />
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_COLORS.map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-label={t(`statusColors.${option}`)}
-              aria-pressed={option === draftColor}
-              onClick={() => pick(option)}
-              className={cn(PILL, "mx-0", option === "neutral" && CHIP_TONE_CLASSES.neutral)}
-              style={pillStyle(option)}
-            >
-              {option === draftColor ? <Check className="size-3" /> : null}
-              {t(`statusColors.${option}`)}
-            </button>
-          ))}
-        </div>
         <Button
           variant="ghost"
           size="sm"

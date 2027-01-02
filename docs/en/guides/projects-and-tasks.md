@@ -120,7 +120,7 @@ A task can hold:
 | Field | What it's for |
 |---|---|
 | **Title** | A short name. Always required. |
-| **Description** | The detail, with formatting and a **Preview**. `@`, `#` and `[[ ]]` work here ([Mentions & links](mentions-and-links.md)), and a screenshot you paste or drag in lands where your cursor is. |
+| **Description** | The detail, with formatting. Press it, or **Edit** under it, to write, and tick its checklist boxes without opening it. `@`, `#` and `[[ ]]` work here ([Mentions & links](mentions-and-links.md)), and a screenshot you paste or drag in lands where your cursor is. |
 | **Type** | What kind of task it is. See [task types](project-setup.md#task-types). |
 | **Status** | Where it's got to. |
 | **Priority** | **Low**, **Medium**, **High** or **Urgent**. |

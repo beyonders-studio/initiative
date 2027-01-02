@@ -7,11 +7,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
-import {
-  TOOLBAR_SELECT,
-  useCodeLanguageActions,
-} from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { useCodeLanguageActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
+import { TOOLBAR_SELECT } from "@/ui/text-style-select";
 
 /** Which language the code block the caret sits in is written in. */
 export function useCurrentCodeLanguage() {

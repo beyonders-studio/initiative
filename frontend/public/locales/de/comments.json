@@ -20,13 +20,16 @@
   "platformAuthor": "Plattform",
   "empty": "Noch keine Kommentare. Sei der Erste, der etwas beiträgt.",
   "formattingSyntax": "Formatierung",
-  "insertEntityMention": "Auf alles in dieser Initiative verweisen",
-  "insertUserMention": "Ein Mitglied erwähnen",
+  "insertEntityMention": "Element verlinken",
+  "insertFromInitiative": "Aus Initiative einfügen",
+  "insertSmartLink": "Smart-Link",
+  "insertUserMention": "Jemanden erwähnen",
   "loadOlder": "Ältere Kommentare laden",
   "loading": "Kommentare werden geladen...",
   "markdownHint": "Markdown wird unterstützt: **fett**, *kursiv*, `Code`, Listen und Links.",
   "mentionAnything": "auf alles in dieser Initiative verweisen",
   "mentionNarrow": "mit einem Typ eingrenzen, etwa #task:",
+  "mentionPicker": "Auswahl für Erwähnungen",
   "mentionSyntax": "Erwähnungs-Syntax",
   "mentionUser": "ein Mitglied erwähnen",
   "noMatches": "Nichts mit diesem Namen",
@@ -44,5 +47,11 @@
     "legal": "Aus rechtlichen Gründen entfernt",
     "byAuthor": "Von der verfassenden Person gelöscht"
   },
-  "locked": "Ein Moderator hat die Kommentare hier gesperrt."
+  "locked": "Ein Moderator hat die Kommentare hier gesperrt.",
+  "references": {
+    "noMatches": "Nichts in dieser Initiative passt zu „{{query}}“.",
+    "scopeHint": "Hier lässt sich nur nennen, was zu dieser Initiative gehört.",
+    "searchOrCreate": "Tippe, um zu suchen, oder lege an, was noch fehlt",
+    "searching": "Suche läuft …"
+  }
 }

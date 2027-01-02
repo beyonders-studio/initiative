@@ -20,13 +20,16 @@
   "platformAuthor": "Platform",
   "empty": "No comments yet. Be the first to contribute.",
   "formattingSyntax": "Formatting",
-  "insertEntityMention": "Link anything in this initiative",
-  "insertUserMention": "Mention a member",
+  "insertEntityMention": "Link an item",
+  "insertFromInitiative": "Add from Initiative",
+  "insertSmartLink": "Smart link",
+  "insertUserMention": "Mention someone",
   "loadOlder": "Load older comments",
   "loading": "Loading comments...",
   "markdownHint": "Markdown is supported: **bold**, *italic*, `code`, lists, and links.",
   "mentionAnything": "link anything in this initiative",
   "mentionNarrow": "add a type to narrow, like #task:",
+  "mentionPicker": "Mention picker",
   "mentionSyntax": "Mention syntax",
   "mentionUser": "mention a member",
   "noMatches": "Nothing by that name",
@@ -44,5 +47,11 @@
     "legal": "Removed for legal reasons",
     "byAuthor": "Deleted by its author"
   },
-  "locked": "A moderator locked comments here."
+  "locked": "A moderator locked comments here.",
+  "references": {
+    "noMatches": "Nothing in this initiative matches “{{query}}”.",
+    "scopeHint": "Only things in this initiative can be named here.",
+    "searchOrCreate": "Type to search, or make what is not there yet",
+    "searching": "Searching…"
+  }
 }

@@ -218,10 +218,6 @@
   },
   "references": {
     "gone": "Supprimé",
-    "noMatches": "Rien dans cette initiative ne correspond à « {{query}} ».",
-    "scopeHint": "Seule l’initiative de ce document peut être nommée ici.",
-    "searchOrCreate": "Tapez pour chercher, ou créez ce qui n’existe pas encore",
-    "searching": "Recherche…",
     "unavailable": "Ceci ne vous est plus accessible"
   },
   "smartChips": {
@@ -745,5 +741,17 @@
     "locked": "Cet élément est verrouillé. Déverrouillez-le pour le modifier.",
     "unlock": "Déverrouiller"
   },
-  "cropPicture": "Rogner"
+  "cropPicture": "Rogner",
+  "richText": {
+    "linkAddress": "Adresse du lien",
+    "badAddress": "Saisissez une adresse web ou une adresse e-mail.",
+    "addLink": "Ajouter un lien",
+    "saveLink": "Enregistrer le lien",
+    "removeLink": "Supprimer le lien",
+    "code": "Code en ligne",
+    "editMarkdown": "Modifier en Markdown",
+    "uploadingPicture": "Envoi de {{name}}…",
+    "tooLong_one": "{{count}} caractère en trop.",
+    "tooLong_other": "{{count}} caractères en trop."
+  }
 }

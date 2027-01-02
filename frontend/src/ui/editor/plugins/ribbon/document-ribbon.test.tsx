@@ -182,6 +182,24 @@ describe("the document's tabs", () => {
   });
 });
 
+describe("Blocks' Status", () => {
+  it("puts in the word typed in the pill, in the color pressed", async () => {
+    const user = userEvent.setup();
+    renderPage(() => <Editor editorSerializedState={BOLD} plugins={() => <CaretInFirstWord />} />);
+    await openTab(user, "Insert");
+    await user.click(screen.getByRole("button", { name: "Blocks" }));
+    await choose(user, await screen.findByRole("menuitem", { name: "Status" }));
+
+    await user.type(await screen.findByRole("textbox", { name: "Status text" }), "Done");
+    await user.click(screen.getByRole("button", { name: "Green" }));
+    await user.click(screen.getByRole("button", { name: "Insert" }));
+
+    expect(await screen.findByRole("button", { name: "Change status" })).toHaveTextContent("Done");
+    // Nothing left to fill in.
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Status text" })).toBeNull());
+  });
+});
+
 describe("Bulleted list's bullets", () => {
   layOutVirtualList((element) => element.getAttribute("role") === "listbox", {
     height: 256,
