@@ -68,6 +68,10 @@ describe("formulas that name a table", () => {
     expect(at(0, "=SUM(Sales[Net Amount])", ada)).toBe(70);
     expect(at(0, "=SUBTOTAL(109,Sales[Net Amount])", { 0: { values: ["Cy"] } })).toBe(0);
     expect(at(0, "=SUBTOTAL(109,Sales[Net Amount])")).toBe(70);
+    // The cells beside the table are in the rows it hides.
+    const beside = { "0:3": "=SUBTOTAL(9,F2:F4)", "1:5": 1, "2:5": 2, "3:5": 4 };
+    const workbook = { sheets: [sheet(beside, ada)], activeSheetId: "s1" };
+    expect(createEvaluator(workbook).evaluate(0, 3).value).toBe(5);
   });
 });
 

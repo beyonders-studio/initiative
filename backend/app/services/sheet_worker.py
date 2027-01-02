@@ -1100,8 +1100,8 @@ def _filters(
 def _data_bars(
     parser: _Cells, theme: _Theme, rows: int, cols: int
 ) -> Iterator[dict[str, Any]]:
-    """The bars drawn across a sheet's cells, in the ``rows`` and ``cols`` its
-    content reaches. An end set by a formula or a share of the values is the
+    """The bars drawn across a sheet's cells, blank ones too, in the ``rows``
+    and ``cols`` a sheet can have here. An end set by a formula or a share of the values is the
     lowest or highest of them."""
     for block in parser.formatting:
         for rule in block.rules:
@@ -1386,7 +1386,7 @@ def _xlsx_sheet(
             bottom = max(bottom, top + panel["rows"] - 1)
             right = max(right, left + panel["cols"] - 1)
     bars: dict[str, Any] = {}
-    for bar in _data_bars(parser, theme, bottom + 1, right + 1):
+    for bar in _data_bars(parser, theme, rows, cols):
         budget -= 1
         if budget < 0:
             raise _TooLarge
@@ -1831,9 +1831,6 @@ def _numbers_value(cell: Any) -> Any:
             return cell.formatted_value
     if isinstance(value, timedelta):
         return cell.formatted_value
-    if isinstance(value, float):
-        # numbers-parser works a decimal out in binary, a digit off at the end.
-        value = float(f"{value:.15g}")
     return _value(value)
 
 
@@ -1893,6 +1890,22 @@ def _current_merge(nodes: Any) -> None:
         range_begin=first.AST_column.column, range_end=last.AST_column.column
     )
     first.AST_node_type = ASTNodeArrayArchive.COLON_TRACT_NODE
+
+
+@cache
+def _read_exact_numbers() -> None:
+    """Have numbers-parser read a stored decimal as the number nearest to it:
+    it works it out in binary, a digit off at the end."""
+    from numbers_parser import cell
+    from numbers_parser.constants import DECIMAL128_BIAS
+
+    def unpack(buffer: bytes) -> float:
+        bits = int.from_bytes(buffer[:16], "little")
+        digits, power = bits & ((1 << 113) - 1), (bits >> 113) & 0x3FFF
+        return float(f"{'-' if bits >> 127 else ''}{digits}e{power - DECIMAL128_BIAS}")
+
+    reader: Any = cell
+    reader._unpack_decimal128 = unpack
 
 
 @cache
@@ -1965,6 +1978,7 @@ def _numbers_tables(
 ) -> list[dict[str, Any]]:
     from numbers_parser import Document
 
+    _read_exact_numbers()
     _read_old_cells()
     with warnings.catch_warnings():
         # A version it hasn't seen is still read.

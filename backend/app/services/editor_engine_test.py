@@ -496,10 +496,14 @@ def test_a_table_gives_the_rows_its_filters_hide_and_its_formulas_in_cells():
 
     assert editor_engine.sheet_values({"sheets": [sheet]}) == [
         {
-            "cells": {"4:0": {"value": 2, "plain": "=SUBTOTAL(9,$A$2:$A$3)"}},
+            "cells": {"4:0": {"value": 2}},
             "hidden": [1],
         }
     ]
+    assert editor_engine.sheet_without_tables({"sheets": [sheet]}, ["sales"]) == [
+        {"4:0": "=SUBTOTAL(9,$A$2:$A$3)"}
+    ]
+    assert editor_engine.sheet_without_tables({"sheets": [sheet]}, ["Sale"]) == [{}]
 
 
 def test_formulas_that_fill_the_memory_cost_one_answer():

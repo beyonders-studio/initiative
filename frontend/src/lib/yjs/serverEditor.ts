@@ -48,12 +48,13 @@ import { kitRecords } from "@/lib/kitRecords";
 import { TASK_COLUMNS } from "@/lib/layouts/tasks";
 import { chipDate, chipDisplay } from "@/lib/smartChips";
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
-import { type CellValue, parseKey } from "@/lib/spreadsheet/coords";
+import { parseKey } from "@/lib/spreadsheet/coords";
 import { filteredRows } from "@/lib/spreadsheet/filters";
 import { createEvaluator, evaluatorWorkbook } from "@/lib/spreadsheet/formula";
 import { startFormulaEngine } from "@/lib/spreadsheet/formula-engine";
+import { isFormula } from "@/lib/spreadsheet/formula-refs";
 import { readRange } from "@/lib/spreadsheet/range";
-import { withoutTable } from "@/lib/spreadsheet/table-refs";
+import { tableNameKey, withoutTable } from "@/lib/spreadsheet/table-refs";
 import { namedTables, tableBody } from "@/lib/spreadsheet/tables";
 import { renderContent, sheetsRoot, writeWorkbook } from "@/lib/spreadsheet/workbookDoc";
 import { normalizeQueryRows } from "@/lib/widgets/normalize";
@@ -513,8 +514,7 @@ function startFormulas(wasm: string): boolean {
  * What each formula cell of a spreadsheet's stored content shows, as the grid
  * shows it, and each cell its results fill: per sheet, in the content's order,
  * `cells`, `{value}` or `{error}` by `"r:c"` key, with `fills: [rows, cols]`
- * where it is more than its own cell, and `plain`, the formula with the cells
- * its tables' names stand for; and `hidden`, the rows its filters hide. Where
+ * where it is more than its own cell; and `hidden`, the rows its filters hide. Where
  * the grid's evaluator does not know a function, the value the app the workbook
  * came from last computed (`cached`) stands in. `only` names the one sheet
  * that is wanted; the others are left empty.
@@ -523,20 +523,9 @@ function sheetValues(content: string, only: number | null): string {
   const { sheets } = parseSpreadsheetContent(JSON.parse(content));
   const workbook = evaluatorWorkbook(sheets, sheets[0].id);
   const evaluator = createEvaluator(workbook);
-  const named = namedTables(workbook.sheets);
-  const plainOf = (sheet: string, key: string, formula: CellValue | undefined) => {
-    const at = parseKey(key);
-    if (!at || typeof formula !== "string") return undefined;
-    const plain = named.reduce(
-      (text, table) =>
-        withoutTable(text, table, { sheet, row: at[0], col: at[1] }, (cells) => cells),
-      formula
-    );
-    return plain === formula ? undefined : plain;
-  };
   try {
     return JSON.stringify(
-      sheets.map(({ id, cells, tables = {} }, index) => {
+      sheets.map(({ id, tables = {} }, index) => {
         if (only !== null && index !== only) return { cells: {}, hidden: [] };
         const valueAt = (row: number, col: number) => {
           const { error, value } = evaluator.evaluate(row, col, id);
@@ -546,7 +535,7 @@ function sheetValues(content: string, only: number | null): string {
           cells: Object.fromEntries(
             Array.from(evaluator.results(id), ([key, { value, error, fills }]) => [
               key,
-              { ...(error ? { error } : { value }), fills, plain: plainOf(id, key, cells[key]) },
+              { ...(error ? { error } : { value }), fills },
             ])
           ),
           hidden: Object.values(tables).flatMap((table) =>
@@ -558,6 +547,33 @@ function sheetValues(content: string, only: number | null): string {
   } finally {
     evaluator.close();
   }
+}
+
+/** The formulas of a spreadsheet's stored content that name one of `tables`,
+ *  each with the cells that name stands for: per sheet, in the content's order,
+ *  by `"r:c"` key. */
+function sheetWithoutTables(content: string, tables: string): string {
+  const { sheets } = parseSpreadsheetContent(JSON.parse(content));
+  const names = new Set((JSON.parse(tables) as string[]).map(tableNameKey));
+  const named = namedTables(evaluatorWorkbook(sheets, sheets[0].id).sheets).filter(({ name }) =>
+    names.has(tableNameKey(name))
+  );
+  return JSON.stringify(
+    sheets.map(({ id, cells }) =>
+      Object.fromEntries(
+        Object.entries(cells).flatMap(([key, formula]) => {
+          const at = parseKey(key);
+          if (!at || !isFormula(formula)) return [];
+          const plain = named.reduce(
+            (text, table) =>
+              withoutTable(text, table, { sheet: id, row: at[0], col: at[1] }, (cells) => cells),
+            formula
+          );
+          return plain === formula ? [] : [[key, plain]];
+        })
+      )
+    )
+  );
 }
 
 /** Dates written as the page writes them, at `now`, a moment as its reader's
@@ -714,6 +730,7 @@ function smartChips(json: string): string {
   sheetRange,
   sheetRender,
   sheetValues,
+  sheetWithoutTables,
   sheetWrite,
   smartChips,
   startFormulas,

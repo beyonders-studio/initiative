@@ -656,6 +656,34 @@ def test_cells_excel_takes_no_table_for_are_drawn_as_one(cells, extra) -> None:
     assert sheet["B3"].border.top.style == "double"
 
 
+def test_a_table_drawn_as_cells_keeps_its_filter_and_others_their_names() -> None:
+    """``Loot`` has a number for a heading; a name that only starts as its does
+    is another table's."""
+    left = {
+        **TABLE,
+        "rows": 4,
+        "totalRow": False,
+        "filterButtons": True,
+        "filters": {"0": {"values": ["Dagger"]}},
+    }
+    cells = {"0:0": "Item", "0:1": 2027, "1:0": "Dagger", "2:0": "Rope", "3:0": "Map"}
+    cells |= {"0:4": "Gold", "1:4": 5, "5:0": "=SUM(Loots[Gold])+ROWS(Loot[2027])"}
+    kept = {"cell": "0:4", "rows": 2, "cols": 1, "name": "Loots", "headerRow": True}
+
+    sheet = _rendered(
+        _workbook(_sheet("Loot", cells, tables={"t1": left, "t2": kept})), THEME
+    )
+
+    assert list(sheet.tables) == ["Loots"]
+    assert sheet["A6"].value == "=SUM(Loots[Gold])+ROWS($B$2:$B$4)"
+    assert sheet.auto_filter.ref == "A1:B4"
+    assert [sheet.row_dimensions[row].hidden for row in (2, 3, 4)] == [
+        False,
+        True,
+        True,
+    ]
+
+
 def test_excels_own_table_styles_come_in_as_the_nearest_here() -> None:
     workbook = Workbook()
     sheet = workbook.active

@@ -536,15 +536,23 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
         _excel_table_style(workbook, spec, theme)
     results = [each["cells"] for each in shown] if shown else [{} for _ in sheets]
     taken: set[str] = set()
-    left: set[str] = set()
+    left: list[str] = []
     for sheet, values in zip(sheets, results, strict=True):
         blocks = _merges(sheet)
         for table in sheet["tables"].values():
-            names = _column_names(sheet, values, blocks, table)
-            (left if names is None else taken).add(table["name"].casefold())
-    tables = _Tables(
-        {**TABLE_STYLES_BY_NAME, **own_styles}, frozenset(taken), frozenset(left)
-    )
+            if _column_names(sheet, values, blocks, table) is None:
+                left.append(table["name"])
+            else:
+                taken.add(table["name"].casefold())
+    if left:
+        # A formula that names a table Excel doesn't take gets its cells.
+        try:
+            plain = editor_engine.sheet_without_tables({"sheets": sheets}, left)
+        except editor_engine.EditorError:
+            plain = []
+        for sheet, formulas in zip(sheets, plain, strict=False):
+            sheet["cells"] = {**_layer(sheet, "cells"), **formulas}
+    tables = _Tables({**TABLE_STYLES_BY_NAME, **own_styles}, frozenset(taken))
     used_titles: set[str] = set()
     for index, sheet_content in enumerate(sheets):
         name = sheet_content.get("name")
@@ -740,15 +748,11 @@ class _Tables(NamedTuple):
     """A workbook's tables, as its formulas and its sheets need them."""
 
     styles: dict[str, TableStyleSpec]
-    #: The names, lower-cased, of those Excel takes, and of those it doesn't.
+    #: The names, lower-cased, of those Excel takes.
     taken: frozenset[str]
-    left: frozenset[str]
 
-    def spelled(
-        self, content: dict, results: dict, key: str, formula: str
-    ) -> tuple[str, bool]:
-        """A cell's formula as Excel's file format spells it, with a table it
-        doesn't take as the cells its name stands for."""
+    def spelled(self, content: dict, key: str, formula: str) -> tuple[str, bool]:
+        """A cell's formula as Excel's file format spells it."""
         own = ""
         if "[@" in formula or "[#" in formula:
             at = _cell_coords(key) or (-1, -1)
@@ -762,9 +766,6 @@ class _Tables(NamedTuple):
                 ),
                 "",
             )
-        lower = formula.casefold()
-        if own.casefold() in self.left or any(name in lower for name in self.left):
-            formula = _layer(results, key).get("plain") or formula
         return _excel_formula(formula, own, self.taken)
 
 
@@ -883,6 +884,8 @@ def _render_sheet(
     table_looks = _render_tables(
         sheet, content, theme, results, merges, (last_row, last_col), tables, hidden
     )
+    for row in hidden:
+        sheet.row_dimensions[row + 1].hidden = True
     for bar in _data_bars(content):
         low, high = bar.get("min"), bar.get("max")
         sheet.conditional_formatting.add(
@@ -923,7 +926,7 @@ def _render_sheet(
             cell.data_type = "s"
             cell.quotePrefix = True
         elif isinstance(value, str) and value.startswith("="):
-            cell.value, can_fill = tables.spelled(content, results, f"{r}:{c}", value)
+            cell.value, can_fill = tables.spelled(content, f"{r}:{c}", value)
             if fills := _layer(results, f"{r}:{c}").get("fills") or can_fill and (1, 1):
                 corner = f"{get_column_letter(c + fills[1])}{r + fills[0]}"
                 cell.value = ArrayFormula(f"{cell.coordinate}:{corner}", cell.value)
@@ -1022,6 +1025,16 @@ def _render_tables(
             row_stripes=entry.get("rowStripes") is True,
             column_stripes=entry.get("columnStripes") is True,
         )
+        auto = None
+        if shape.header_rows and entry.get("filterButtons"):
+            auto = AutoFilter(
+                ref=f"{get_column_letter(left + 1)}{top + 1}"
+                f":{get_column_letter(left + cols)}{top + rows - shape.total_row}",
+                filterColumn=[
+                    _filter_column(content, int(offset), (top + 1, left), kept)
+                    for offset, kept in _layer(entry, "filters").items()
+                ],
+            )
         if entry["name"].casefold() in tables.taken:
             corner = f"{get_column_letter(left + cols)}{top + rows}"
             table = Table(
@@ -1032,18 +1045,7 @@ def _render_tables(
                 totalsRowCount=1 if entry.get("totalRow") else None,
                 tableColumns=_table_columns(content, results, merges, entry, tables),
             )
-            if shape.header_rows and entry.get("filterButtons"):
-                first, last = top + 1, top + rows - shape.total_row
-                table.autoFilter = AutoFilter(
-                    ref=f"{get_column_letter(left + 1)}{top + 1}"
-                    f":{get_column_letter(left + cols)}{last}",
-                    filterColumn=[
-                        _filter_column(content, int(offset), (first, left), kept)
-                        for offset, kept in _layer(entry, "filters").items()
-                    ],
-                )
-                for row in hidden.intersection(range(first, last)):
-                    sheet.row_dimensions[row + 1].hidden = True
+            table.autoFilter = auto
             table.tableStyleInfo = TableStyleInfo(
                 name=_excel_table_style(sheet.parent, spec, theme) if spec else None,
                 showFirstColumn=entry.get("firstColumn") is True,
@@ -1074,6 +1076,9 @@ def _render_tables(
                 ):
                     drawn[here] = {"color": "#000000"}
             continue
+        # A sheet has room for one filter outside its tables.
+        if auto and not sheet.auto_filter.ref:
+            sheet.auto_filter = auto
         # Its blank cells too, where there is room for them all.
         height, width = rows, cols
         if height * width > room:
@@ -1098,7 +1103,10 @@ def _render_tables(
                     stripe=stripe,
                 )
             # A hidden row isn't counted toward the stripes.
-            is_shown = _layer(lines, str(top + row)).get("hidden") is not True
+            is_shown = (
+                top + row not in hidden
+                and _layer(lines, str(top + row)).get("hidden") is not True
+            )
             stripe += is_shown or row < shape.header_rows
     return drawn
 
@@ -1168,7 +1176,7 @@ def _table_columns(
         last = _layer(content, "cells").get(key) if entry.get("totalRow") else None
         if isinstance(last, str) and last.startswith("="):
             column.totalsRowFunction = "custom"
-            formula, _ = tables.spelled(content, results, key, last)
+            formula, _ = tables.spelled(content, key, last)
             column.totalsRowFormula = TableFormula(attr_text=formula.removeprefix("="))
         elif isinstance(last, str):
             column.totalsRowLabel = last.removeprefix("'")

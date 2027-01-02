@@ -14,6 +14,7 @@ from typing import Any
 import numbers_parser
 import pytest
 from openpyxl import Workbook, load_workbook
+from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Color, Font, PatternFill
 from openpyxl.styles.differential import DifferentialStyle
 from openpyxl.styles.table import TableStyle, TableStyleElement
@@ -551,7 +552,8 @@ def test_a_numbers_file_is_read_as_a_sheet_for_each_table(tmp_path) -> None:
     )
     (budget,) = document.sheets
     costs = budget.tables[0]
-    rows = [["Item", "Cost", "Share"], ["Tea", 3.5, 0.25], ["Milk", 1.5, 0.75]]
+    rows = [["Item", "Cost", "Share"], ["Tea", 4.35, 0.07]]
+    rows.append(["Milk", 1234567890123456, 0.75])
     for row, values in enumerate(rows):
         for col, value in enumerate(values):
             costs.write(row, col, value)
@@ -624,10 +626,10 @@ def test_a_numbers_file_is_read_as_a_sheet_for_each_table(tmp_path) -> None:
         "0:1": "Cost",
         "0:2": "Share",
         "1:0": "Tea",
-        "1:1": 3.5,
-        "1:2": 0.25,
+        "1:1": 4.35,
+        "1:2": 0.07,
         "2:0": "Milk",
-        "2:1": 1.5,
+        "2:1": 1234567890123456,
         "2:2": 0.75,
         "3:0": "Total",
         "3:1": "=SUM(B2:B3)",
@@ -1030,6 +1032,22 @@ def test_names_filters_bars_and_styles_come_back_from_an_export() -> None:
     assert read["cells"]["1:2"] == "=Sales[@[Net Amount]]/2"
     assert read["cached"]["4:1"] == 20
     assert not any(row.get("hidden") for row in read["rows"].values())
+
+
+def test_data_bars_cover_the_blank_cells_of_their_rule() -> None:
+    sheet = Workbook().active
+    sheet["B2"] = 5
+    bar = DataBarRule("min", None, "max", None, color="FF638EC6")
+    for cells in ("B2:B400", "D1:D1048576"):
+        sheet.conditional_formatting.add(cells, bar)
+    out = io.BytesIO()
+    sheet.parent.save(out)
+
+    (read,) = _sheets("b.xlsx", out.getvalue())
+
+    bars = [(bar["cell"], bar["rows"]) for bar in read["dataBars"].values()]
+    assert bars == [("1:1", 399), ("0:3", 100_000)]
+    assert read["dimensions"]["rows"] < 400
 
 
 def test_excels_slicer_is_a_filter_panel() -> None:

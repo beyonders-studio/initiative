@@ -5,7 +5,6 @@
  * those are (`formula.ts`).
  */
 import type { CellRange } from "./coords";
-import { rangesOverlap } from "./coords";
 import { filteredRows, type TableFilters } from "./filters";
 import { bracketEnd, extractReferences, quoteEnd } from "./formula-refs";
 import { formatSheetPrefix, type SheetId } from "./sheets";
@@ -80,7 +79,11 @@ export const overShownRows = (
       const hides = read && sheets.hides(read.sheet);
       if (
         !hides ||
-        !filtered.some(({ sheet, body }) => sheet === read.sheet && rangesOverlap(body, read.range))
+        // A filter hides whole rows, those of the cells beside its table too.
+        !filtered.some(
+          ({ sheet, body }) =>
+            sheet === read.sheet && body.r1 <= read.range.r2 && read.range.r1 <= body.r2
+        )
       ) {
         continue;
       }
