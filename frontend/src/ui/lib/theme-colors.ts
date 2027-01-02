@@ -69,7 +69,7 @@ export const parseThemeColor = (
   const [role, ...rest] = value.slice(PREFIX.length).split("-");
   const step = rest.join("-");
   const slot = host.themeSlots.find((each) => each.role === role);
-  if (!slot || (step && !Object.hasOwn(slot.steps, step))) return undefined;
+  if (!slot || (rest.length > 0 && !Object.hasOwn(slot.steps, step))) return undefined;
   return step ? { role: slot.role, step, share: slot.steps[step] } : { role: slot.role, share: 0 };
 };
 

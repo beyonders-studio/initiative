@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { barCss, drawnBars, sanitizeDataBars } from "./dataBars";
+import { sanitizeFilterPanels } from "./filterPanels";
 import { type ColumnFilter, filteredRows, sanitizeFilters } from "./filters";
 
 const body = { r1: 1, r2: 5, c1: 0, c2: 0 };
@@ -46,6 +47,34 @@ describe("a column's filter", () => {
         2
       )
     ).toEqual({ 0: { values: ["Tea"] } });
+  });
+
+  it("holds numbers alone where it holds numbers", () => {
+    const odd = [Number.NaN, 1, true, null, {}, Number.POSITIVE_INFINITY];
+    const conditions = odd.map((value) => ({ test: "less", value }));
+    expect(sanitizeFilters({ 0: { values: odd }, 1: { conditions } }, 2)).toEqual({
+      0: { values: [1, true] },
+      1: { conditions: [{ test: "less", value: 1 }] },
+    });
+  });
+});
+
+describe("filter panels", () => {
+  it("are for a column of a table with filter buttons, in the grid", () => {
+    const table = { cell: "0:0", rows: 3, cols: 2, headerRow: true, filterButtons: true };
+    const panel = { cell: "0:4", rows: 2, cols: 1, table: "t", column: 1 };
+    const tables = { t: table, plain: { ...table, filterButtons: false } };
+    const raw = {
+      a: { ...panel, title: "Kind", other: 1 },
+      b: { ...panel, title: " " },
+      c: { ...panel, column: 2 },
+      d: { ...panel, column: true },
+      e: { ...panel, table: "plain" },
+      f: { ...panel, table: "constructor" },
+      g: { ...panel, cell: "0:999", cols: 2 },
+    };
+    expect(sanitizeFilterPanels(raw, tables)).toEqual({ a: { ...panel, title: "Kind" }, b: panel });
+    expect(sanitizeFilterPanels([panel], tables)).toEqual({});
   });
 });
 

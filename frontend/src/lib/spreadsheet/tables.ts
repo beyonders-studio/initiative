@@ -2,10 +2,10 @@
  * A sheet's tables: blocks of cells with one style (`ui/table-style.ts`), a
  * name formulas know them by (`table-refs.ts`) and filters (`filters.ts`).
  *
- * Pure, as `styles.ts` is. Mirrors ``_normalize_tables`` in
- * ``backend/app/services/tenant/files_spreadsheet.py``.
+ * Pure, as `styles.ts` is.
  */
 import type { CellStyle } from "@/ui/cell-format";
+import { isLongerThan } from "@/ui/lib/cut";
 import {
   type OwnTableStyles,
   TABLE_SWITCHES,
@@ -14,18 +14,19 @@ import {
   tableStyleOf,
 } from "@/ui/table-style";
 
-import { MAX_COLS, MAX_ROWS } from "./bounds";
+import { placedBlock, withoutOverlap } from "./bounds";
 import {
+  byPlace,
   type CellRange,
   type CellValue,
+  isRecord,
   keyOf,
   parseKey,
   rangeContains,
-  rangesOverlap,
 } from "./coords";
 import { sanitizeFilters, type TableFilters } from "./filters";
 import { isFormula, translateFormula } from "./formula-refs";
-import type { SheetId } from "./sheets";
+import { isId, type SheetId } from "./sheets";
 import { type SortDirection, sortedOrder } from "./sort";
 import type { CellFmt, RowFmt } from "./styles";
 import {
@@ -54,14 +55,8 @@ export interface SheetTable extends TableSettings {
   cols: number;
 }
 
-/** At most this many tables per sheet, as the backend allows. */
+/** At most this many tables per sheet. */
 export const MAX_TABLES = 1_000;
-
-/** A table's id, unique in its sheet, as the backend allows. */
-const TABLE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The cells a table covers. */
 export const tableRange = ({ cell, rows, cols }: SheetTable): CellRange => {
@@ -76,15 +71,20 @@ export const tableAt = (range: CellRange, settings: TableSettings): SheetTable =
   cols: range.c2 - range.c1 + 1,
 });
 
-/** The longest name a style may have, as the backend allows. */
+/** The longest name a style may have. */
 const MAX_STYLE_NAME = 255;
 
 /** What a table ``cols`` wide says of itself. A part that is off is left out,
  *  and filters are for a table with a header to have their buttons on. */
-const sanitizeSettings = (raw: Record<string, unknown>, cols: number): TableSettings => {
+const sanitizeSettings = (
+  raw: Record<string, unknown>,
+  cols: number,
+  own?: OwnTableStyles
+): TableSettings => {
   const out: TableSettings = {};
-  if (typeof raw.style === "string" && raw.style && raw.style.length <= MAX_STYLE_NAME) {
-    out.style = raw.style;
+  const { style } = raw;
+  if (typeof style === "string" && style && !isLongerThan(style, MAX_STYLE_NAME)) {
+    if (!own || tableStyleOf(style, own)) out.style = style;
   }
   for (const key of TABLE_SWITCHES) if (raw[key] === true) out[key] = true;
   if (isTableName(raw.name)) out.name = raw.name;
@@ -95,29 +95,21 @@ const sanitizeSettings = (raw: Record<string, unknown>, cols: number): TableSett
 };
 
 /** A sheet's tables inside the grid: one that overlaps another before it, by
- *  row, column, size and id, is left out. */
-export const sanitizeTables = (raw: unknown): Record<string, SheetTable> => {
+ *  row, column, size and id, is left out. Given the workbook's ``own`` styles, a
+ *  table keeps its style only where it is one of them or of ours. */
+export const sanitizeTables = (raw: unknown, own?: OwnTableStyles): Record<string, SheetTable> => {
   if (!isRecord(raw)) return {};
-  const found: { id: string; range: CellRange; settings: TableSettings }[] = [];
+  const found: { id: string; range: CellRange; table: SheetTable }[] = [];
   for (const [id, entry] of Object.entries(raw)) {
-    if (!TABLE_ID_RE.test(id) || !isRecord(entry)) continue;
-    const at = typeof entry.cell === "string" ? parseKey(entry.cell) : null;
-    const { rows, cols } = entry as { rows: number; cols: number };
-    if (!at || !Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) continue;
-    if (at[0] + rows > MAX_ROWS || at[1] + cols > MAX_COLS) continue;
-    const range = { r1: at[0], c1: at[1], r2: at[0] + rows - 1, c2: at[1] + cols - 1 };
-    found.push({ id, range, settings: sanitizeSettings(entry, cols) });
+    if (!isId(id) || !isRecord(entry)) continue;
+    const block = placedBlock(entry);
+    if (!block) continue;
+    const table = { ...sanitizeSettings(entry, block.cols, own), ...block };
+    found.push({ id, range: tableRange(table), table });
   }
-  found.sort(
-    ({ id: a, range: p }, { id: b, range: q }) =>
-      p.r1 - q.r1 || p.c1 - q.c1 || p.r2 - q.r2 || p.c2 - q.c2 || (a < b ? -1 : 1)
-  );
-  const kept: typeof found = [];
-  for (const table of found) {
-    if (kept.length >= MAX_TABLES) break;
-    if (!kept.some(({ range }) => rangesOverlap(range, table.range))) kept.push(table);
-  }
-  return Object.fromEntries(kept.map(({ id, range, settings }) => [id, tableAt(range, settings)]));
+  found.sort((a, b) => byPlace(a.range, b.range) || (a.id < b.id ? -1 : 1));
+  const kept = withoutOverlap(found, MAX_TABLES);
+  return Object.fromEntries(kept.map(({ id, table }) => [id, table]));
 };
 
 /** Sheets with their tables' names made unlike each other's and unlike those
@@ -129,17 +121,28 @@ export const nameTables = <T extends { tables?: Record<string, SheetTable> }>(
 ): { sheets: T[]; renamed: Map<string, string> } => {
   const renamed = new Map<string, string>();
   const held = new Set<string>();
+  const reached = new Map<string, number>();
   const names = new Map<SheetTable, string>();
-  const all = sheets.flatMap((sheet) => Object.values(sheet.tables ?? {}));
+  // By place, as ids that are numbers come out of an object before any other.
+  const all = sheets.flatMap((sheet) =>
+    Object.values(sheet.tables ?? {}).sort((a, b) => byPlace(tableRange(a), tableRange(b)))
+  );
   for (const table of all) {
     if (!table.name) continue;
-    const name = freeTableName(table.name, taken);
+    const name = freeTableName(table.name, taken, reached);
     names.set(table, name);
     // Formulas go by the first table of a name.
     if (name !== table.name && !held.has(tableNameKey(table.name))) renamed.set(table.name, name);
     held.add(tableNameKey(table.name));
   }
-  for (const table of all) if (!table.name) names.set(table, newTableName(taken));
+  let made = 0;
+  for (const table of all) {
+    if (table.name) continue;
+    // From the last one on: a workbook can hold thousands without a name.
+    const name = newTableName(taken, made + 1);
+    made = Number(name.slice("Table".length));
+    names.set(table, name);
+  }
   return {
     sheets: sheets.map((sheet) =>
       sheet.tables

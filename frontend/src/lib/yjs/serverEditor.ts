@@ -485,12 +485,48 @@ function sheetWrite(state: string | null, json: string, clientId: number): strin
   return toHex(state === null ? encodeStateAsUpdate(doc) : encodeStateAsUpdate(doc, before));
 }
 
-/** The saved content a spreadsheet's Yjs state reads as, or `null` when it
- *  holds no workbook. */
+/** What a spreadsheet's Yjs state reads as, as `sheetNormalize` answers it, or
+ *  `null` when it holds no workbook. The state is its clients' to write, so it
+ *  is held to the rules a saved workbook is. */
 function sheetRender(state: string): string {
   const doc = new Doc();
   applyUpdate(doc, fromHex(state));
-  return JSON.stringify(sheetsRoot(doc).size > 0 ? renderContent(doc) : null);
+  if (sheetsRoot(doc).size === 0) return "null";
+  return sheetNormalize(JSON.stringify(renderContent(doc)));
+}
+
+/** What the API answers for content that is no workbook: the value of
+ *  `FileMessages.SPREADSHEET_INVALID_PAYLOAD` (`backend/app/core/messages.py`). */
+const NO_WORKBOOK = "FILE_SPREADSHEET_INVALID_PAYLOAD";
+
+/** `json` with a character no text can hold in place of each half of one (an
+ *  escaped surrogate without its other half), which the database refuses. */
+const withoutHalves = (json: string): string =>
+  /\\ud[89a-f]/i.test(json)
+    ? json.replace(
+        /\\(?:ud[89ab][0-9a-f]{2}\\ud[c-f][0-9a-f]{2}|ud[89a-f][0-9a-f]{2}|.)/gi,
+        (each) => (each.length === 6 ? "\\ufffd" : each)
+      )
+    : json;
+
+/** A spreadsheet's content as it is saved, `{content}`, or `{refused}` with the
+ *  error to answer where saving it would lose something
+ *  (`lib/spreadsheet/content.ts`). The caller still checks its widgets: what each
+ *  holds, that there are no more than a workbook has, and that no two sheets
+ *  have one of the same id. */
+function sheetNormalize(content: string): string {
+  const refuse = () => {
+    throw new SyntaxError(NO_WORKBOOK);
+  };
+  try {
+    return JSON.stringify({
+      content: parseSpreadsheetContent(JSON.parse(withoutHalves(content)), refuse),
+    });
+  } catch (error) {
+    // Python also writes `NaN` and `Infinity`, which are no JSON.
+    if (error instanceof SyntaxError) return JSON.stringify({ refused: NO_WORKBOOK });
+    throw error;
+  }
 }
 
 /** A range of a spreadsheet's stored content, as a dashboard statement reads
@@ -727,6 +763,7 @@ function smartChips(json: string): string {
   writeDates,
   fromMarkdown,
   render,
+  sheetNormalize,
   sheetRange,
   sheetRender,
   sheetValues,

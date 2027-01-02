@@ -10,6 +10,7 @@
  */
 import { type BorderEdge, type BorderSide, type CellStyle, sanitizeStyle } from "@/ui/cell-format";
 import { host } from "@/ui/host";
+import { isLongerThan } from "@/ui/lib/cut";
 
 /** A table's parts in the order they draw, later ones over earlier. */
 const TABLE_PARTS = [
@@ -88,22 +89,24 @@ export const tableStyleOf = (
   return { name, look: "own", role: "own", parts: own[name] };
 };
 
-/** At most this many of its own in a workbook, as the backend allows. */
+/** At most this many of its own in a workbook. */
 export const MAX_TABLE_STYLES = 200;
 const MAX_STYLE_NAME = 255;
 const MAX_STRIPE = 9;
 
 /** A workbook's own styles as they are drawn from. */
 export const sanitizeTableStyles = (raw: unknown): OwnTableStyles => {
-  const record = (value: unknown) =>
-    (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
-  const out: OwnTableStyles = {};
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  const record = (value: unknown) => (isRecord(value) ? value : {});
+  const out: [string, TableParts][] = [];
   for (const [name, given] of Object.entries(record(raw))) {
-    if (Object.keys(out).length >= MAX_TABLE_STYLES) break;
-    if (!name.trim() || name.length > MAX_STYLE_NAME) continue;
+    if (out.length >= MAX_TABLE_STYLES) break;
+    if (isLongerThan(name, MAX_STYLE_NAME) || !name.trim()) continue;
+    if (!isRecord(given)) continue;
     const parts: TableParts = {};
     for (const part of TABLE_PARTS) {
-      const look = record(record(given)[part]);
+      const look = record(given[part]);
       const { border: _, ...rest }: CellStyle = sanitizeStyle(look) ?? {};
       const lines = record(look.border);
       const border = Object.fromEntries(
@@ -120,9 +123,9 @@ export const sanitizeTableStyles = (raw: unknown): OwnTableStyles => {
       };
       if (Object.keys(kept).length > 0) parts[part] = kept;
     }
-    out[name] = parts;
+    out.push([name, parts]);
   }
-  return out;
+  return Object.fromEntries(out);
 };
 
 /** Which of two stripes, taking turns, a row or column is in, and how many

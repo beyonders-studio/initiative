@@ -10,9 +10,9 @@
  * read it back with {@link styleFromCss}, so a table copied from one to the
  * other keeps its look.
  *
- * Mirrors the backend normalizer in
- * ``backend/app/services/tenant/files_spreadsheet.py``: the caps and enums are
- * kept in step so a client never sends something the server would strip.
+ * A saved spreadsheet's are checked here, by the server too. For a document's
+ * table cells the server has the same rules in Python (``_normalize_style`` in
+ * ``backend/app/services/tenant/files_spreadsheet.py``): keep the two in step.
  */
 
 import type { CSSProperties } from "react";
@@ -21,6 +21,7 @@ import type { Theme } from "@/api/generated/initiativeAPI.schemas";
 import { fontFamily, fontName } from "@/ui/fonts";
 import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
 import { colorCss, colorHex, colorInk, isPresetColor } from "@/ui/lib/colors";
+import { isLongerThan } from "@/ui/lib/cut";
 import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 
 export type CellAlign = "left" | "center" | "right";
@@ -162,7 +163,7 @@ export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
   if (
     typeof font === "string" &&
     font.trim() &&
-    font.length <= MAX_FONT_NAME &&
+    !isLongerThan(font, MAX_FONT_NAME) &&
     // Nothing that would end the name where CSS quotes it.
     ![...font].some((ch) => ch < " " || ch === '"' || ch === "\\" || ch === "\u007f")
   )

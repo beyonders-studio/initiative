@@ -2,10 +2,9 @@
  * Pure formatting model for spreadsheet files (schema v2). A cell's look,
  * ``CellStyle``, is the kit's (``ui/cell-format``), shared with document tables.
  *
- * Mirrors the backend normalizer in
- * ``backend/app/services/tenant/files_spreadsheet.py`` — caps, enums, and
- * the "drop bad entries, never throw" discipline are kept in sync so a
- * client never sends something the server would silently strip.
+ * A malformed entry is dropped, never thrown on: a presentational glitch must
+ * not keep the cells from being saved. The server runs these same functions on
+ * every save (``content.ts``).
  *
  * No React / DOM / date-fns imports: everything here is a pure function
  * so it can be unit-tested in isolation and reused by the xlsx mapper.
@@ -19,7 +18,8 @@ import { type CellStyle, sanitizeStyle } from "@/ui/cell-format";
 import { numberFormat } from "@/ui/lib/intl";
 import { overTable } from "@/ui/table-style";
 
-import type { CellValue } from "./coords";
+import { MAX_COLS, MAX_ROWS } from "./bounds";
+import { type CellValue, isRecord, keyOf, parseKey } from "./coords";
 
 /** How negative numbers render. ``minus`` is the default (omitted). */
 export type NegativeStyle = "minus" | "red" | "parens" | "redParens";
@@ -73,17 +73,17 @@ export interface SpreadsheetFormatting {
   frozen: { rows: number; cols: number };
 }
 
-// Keep these in lockstep with the backend constants.
 export const MIN_COL_WIDTH = 24;
 export const MAX_COL_WIDTH = 2_000;
 export const MIN_ROW_HEIGHT = 16;
 export const MAX_ROW_HEIGHT = 1_000;
 export const MAX_DECIMALS = 10;
 export const MAX_FROZEN = 8;
+/** At most this many different looks are remembered as a sheet is checked. */
+const MAX_CHECKED = 1_000;
 
 const CURRENCY_RE = /^[A-Za-z]{3}$/;
 const INDEX_KEY_RE = /^\d+$/;
-const CELL_KEY_RE = /^(\d+):(\d+)$/;
 const NEGATIVE_STYLES: ReadonlySet<string> = new Set(["red", "parens", "redParens"]);
 const DATE_PATTERNS: ReadonlySet<string> = new Set(["iso", "us", "eu"]);
 const FORMAT_TYPES: ReadonlySet<string> = new Set([
@@ -103,9 +103,6 @@ const clampDecimals = (value: unknown, fallback: number): number => {
   if (typeof value !== "number" || !Number.isInteger(value)) return fallback;
   return Math.max(0, Math.min(value, MAX_DECIMALS));
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Sanitize a {@link NumberFormat} preset. Unknown ``type`` → dropped. */
 export const sanitizeFormat = (value: unknown): NumberFormat | undefined => {
@@ -182,41 +179,45 @@ export const sanitizeCellFmt = (value: unknown): CellFmt | undefined => {
 
 /**
  * Coerce an arbitrary ``content``-blob slice into the canonical
- * {@link SpreadsheetFormatting}. Accepts v1 (everything absent) or v2.
- * Bad keys/entries are dropped — never throws (the backend is the
- * authority on hard rejects; the client stays forgiving).
+ * {@link SpreadsheetFormatting}. Bad keys/entries are dropped, and so is
+ * what is for a row or column outside the grid, and no more is frozen than
+ * ``dimensions`` has. Never throws.
  */
-export const sanitizeFormatting = (raw: unknown): SpreadsheetFormatting => {
+export const sanitizeFormatting = (
+  raw: unknown,
+  dimensions = { rows: MAX_ROWS, cols: MAX_COLS }
+): SpreadsheetFormatting => {
   const src = isRecord(raw) ? raw : {};
-  const columns: Record<string, ColumnFmt> = {};
-  if (isRecord(src.columns)) {
-    for (const [key, entry] of Object.entries(src.columns)) {
-      if (!INDEX_KEY_RE.test(key)) continue;
-      const norm = sanitizeColumnFmt(entry);
-      if (norm) columns[String(Number(key))] = norm;
+  const byIndex = <T>(given: unknown, max: number, sanitize: (v: unknown) => T | undefined) => {
+    const out: Record<string, T> = {};
+    for (const [key, entry] of Object.entries(isRecord(given) ? given : {})) {
+      const norm = INDEX_KEY_RE.test(key) && Number(key) < max ? sanitize(entry) : undefined;
+      if (norm) out[String(Number(key))] = norm;
     }
-  }
-  const rows: Record<string, RowFmt> = {};
-  if (isRecord(src.rows)) {
-    for (const [key, entry] of Object.entries(src.rows)) {
-      if (!INDEX_KEY_RE.test(key)) continue;
-      const norm = sanitizeRowFmt(entry);
-      if (norm) rows[String(Number(key))] = norm;
-    }
-  }
+    return out;
+  };
+  const columns = byIndex(src.columns, MAX_COLS, sanitizeColumnFmt);
+  const rows = byIndex(src.rows, MAX_ROWS, sanitizeRowFmt);
   const cellStyles: Record<string, CellFmt> = {};
-  if (isRecord(src.cellStyles)) {
-    for (const [key, entry] of Object.entries(src.cellStyles)) {
-      const m = CELL_KEY_RE.exec(key);
-      if (!m) continue;
-      const norm = sanitizeCellFmt(entry);
-      if (norm) cellStyles[`${Number(m[1])}:${Number(m[2])}`] = norm;
-    }
+  // Cells share few looks, so each is checked once: a large sheet has hundreds
+  // of thousands of cells.
+  const checked = new Map<string, CellFmt | undefined>();
+  const check = (entry: unknown): CellFmt | undefined => {
+    const look = JSON.stringify(entry);
+    if (checked.has(look)) return checked.get(look);
+    const norm = sanitizeCellFmt(entry);
+    if (checked.size < MAX_CHECKED) checked.set(look, norm);
+    return norm;
+  };
+  for (const [key, entry] of Object.entries(isRecord(src.cellStyles) ? src.cellStyles : {})) {
+    const at = parseKey(key);
+    const norm = at && at[0] < MAX_ROWS && at[1] < MAX_COLS ? check(entry) : undefined;
+    if (at && norm) cellStyles[keyOf(at[0], at[1])] = norm;
   }
   const frozenSrc = isRecord(src.frozen) ? src.frozen : {};
   const frozen = {
-    rows: clampInt(frozenSrc.rows, 0, MAX_FROZEN) ?? 0,
-    cols: clampInt(frozenSrc.cols, 0, MAX_FROZEN) ?? 0,
+    rows: clampInt(frozenSrc.rows, 0, Math.min(MAX_FROZEN, dimensions.rows)) ?? 0,
+    cols: clampInt(frozenSrc.cols, 0, Math.min(MAX_FROZEN, dimensions.cols)) ?? 0,
   };
   return { columns, rows, cellStyles, frozen };
 };

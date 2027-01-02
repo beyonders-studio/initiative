@@ -7,8 +7,7 @@
  * cross-sheet formula spells: ``=Sheet2!A1``).
  *
  * Names therefore have to survive a round-trip through formula text, so
- * this module owns three related rules, all mirrored by the backend
- * normalizer in ``backend/app/services/tenant/files_spreadsheet.py``:
+ * this module owns three related rules:
  *
  *   - **sanitize** — strip the characters Excel forbids in a sheet name
  *     (they are the same ones the formula grammar uses as delimiters) and
@@ -20,6 +19,8 @@
  *
  * Pure functions only: no React, no Yjs, no DOM.
  */
+
+import { cutText } from "@/ui/lib/cut";
 
 export type SheetId = string;
 
@@ -53,6 +54,13 @@ export const MAX_SHEETS = 64;
  *  each minting a sheet. */
 export const DEFAULT_SHEET_ID: SheetId = "s1";
 
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Whether ``id`` can name a sheet, or what is placed on one: a widget, a
+ *  table, a filter panel or data bars. ``__proto__`` is one, so what is kept by
+ *  id is built with ``Object.fromEntries``. */
+export const isId = (id: unknown): id is string => typeof id === "string" && ID_RE.test(id);
+
 // Characters Excel rejects in a sheet name. ``'`` is legal inside a name
 // but not at either edge (it's the quote character), handled below.
 const FORBIDDEN_CHARS = /[[\]:*?/\\]/g;
@@ -68,6 +76,17 @@ const LOOKS_LIKE_CELL = /^\$?[A-Za-z]{1,3}\$?[1-9][0-9]*$/;
 const LOOKS_LIKE_RC = /^[Rr][0-9]*[Cc][0-9]*$/;
 const LOOKS_LIKE_BOOLEAN = /^(?:TRUE|FALSE)$/i;
 
+/** Without the spaces and quotes at its ends. A loop, as a pattern for the end
+ *  of a long run of them takes the square of its length. */
+const trimEdges = (text: string): string => {
+  const isEdge = (at: number) => text[at] === " " || text[at] === "'";
+  let start = 0;
+  let end = text.length;
+  while (start < end && isEdge(start)) start++;
+  while (end > start && isEdge(end - 1)) end--;
+  return text.slice(start, end);
+};
+
 /**
  * Coerce arbitrary text into a legal sheet name: drop the forbidden
  * characters, collapse whitespace runs to single spaces, trim (including
@@ -75,15 +94,10 @@ const LOOKS_LIKE_BOOLEAN = /^(?:TRUE|FALSE)$/i;
  * usable is left — callers substitute a default rather than accepting it.
  */
 export const sanitizeSheetName = (raw: string): string =>
-  raw
-    .replace(FORBIDDEN_CHARS, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^'+|'+$/g, "")
-    .trim()
-    .slice(0, MAX_SHEET_NAME_LENGTH)
-    // Slicing can re-expose a trailing space or quote.
-    .replace(/['\s]+$/, "");
+  // Cutting can re-expose a trailing space or quote.
+  trimEdges(
+    cutText(trimEdges(raw.replace(FORBIDDEN_CHARS, "").replace(/\s+/g, " ")), MAX_SHEET_NAME_LENGTH)
+  );
 
 /** Case-insensitive identity key — how a formula resolves a sheet name. */
 export const sheetNameKey = (name: string): string => name.trim().toLowerCase();
@@ -100,7 +114,7 @@ export const uniqueSheetName = (desired: string, taken: Iterable<string>): strin
   if (!used.has(sheetNameKey(base))) return base;
   for (let n = 2; ; n++) {
     const suffix = ` ${n}`;
-    const candidate = `${base.slice(0, MAX_SHEET_NAME_LENGTH - suffix.length).trim()}${suffix}`;
+    const candidate = `${cutText(base, MAX_SHEET_NAME_LENGTH - suffix.length).trim()}${suffix}`;
     if (!used.has(sheetNameKey(candidate))) return candidate;
   }
 };

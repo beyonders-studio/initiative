@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CellValue } from "./coords";
 import {
   grownTables,
+  nameTables,
   regionAround,
   sanitizeTables,
   sortedTable,
@@ -25,6 +26,31 @@ describe("sanitizeTables", () => {
         d: { ...table, cell: "9:9", rows: 0 },
       })
     ).toEqual({ a: table, c: { ...table, cell: "4:1", style: "no-such-style" } });
+  });
+});
+
+describe("nameTables", () => {
+  it("tells tables apart whatever the case of their names, and names the rest", () => {
+    const named = (...names: (string | undefined)[]) => ({
+      tables: Object.fromEntries(
+        names.map((name, at) => [names.length - at, { cell: `${at}:0`, rows: 1, cols: 1, name }])
+      ),
+    });
+    const { sheets } = nameTables([
+      named("Sales", undefined, "SALES"),
+      named("sales", "Table1", undefined),
+    ]);
+    // The ids count down the sheet, and come out of an object counting up.
+    expect(
+      sheets.map(({ tables }) =>
+        Object.values(tables)
+          .map(({ name }) => name)
+          .reverse()
+      )
+    ).toEqual([
+      ["Sales", "Table2", "SALES_2"],
+      ["sales_3", "Table1", "Table3"],
+    ]);
   });
 });
 
