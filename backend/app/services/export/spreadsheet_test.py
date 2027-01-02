@@ -609,6 +609,19 @@ def test_a_table_is_excels_own_and_comes_back_as_it_was() -> None:
     assert list(read["tables"].values()) == [TABLE]
 
 
+def test_a_table_saved_without_a_name_is_given_a_free_one() -> None:
+    unnamed = {key: value for key, value in TABLE.items() if key != "name"}
+    content = _workbook(
+        _sheet("Loot", LOOT, tables={"t1": unnamed}),
+        _sheet("More", LOOT, tables={"t2": {**TABLE, "name": "table1"}}),
+    )
+
+    data = render_xlsx(content, title="B", data={"theme": THEME})
+
+    book = load_workbook(io.BytesIO(data))
+    assert [name for sheet in book for name in sheet.tables] == ["Table2", "table1"]
+
+
 def test_a_table_keeps_a_number_for_its_total_and_its_theme_alone() -> None:
     """The workbook's theme comes back where only a table is in its colors. A
     cell filled white in the style's dark header has dark text."""

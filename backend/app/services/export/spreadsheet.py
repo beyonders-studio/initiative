@@ -42,6 +42,7 @@ from collections.abc import Iterator
 from copy import copy
 from datetime import datetime, timedelta
 from functools import partial
+from itertools import count
 from typing import Any, NamedTuple
 from xml.sax.saxutils import escape
 
@@ -497,8 +498,21 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     stamp and the file's theme.
     """
     sheets = [
-        {**sheet, "tables": _layer(sheet, "tables")} for sheet in sheets_of(content)
+        {**sheet, "tables": dict(_layer(sheet, "tables"))}
+        for sheet in sheets_of(content)
     ]
+    # One saved before tables had names is given a free one, as the grid does.
+    held = {
+        table["name"].casefold()
+        for sheet in sheets
+        for table in sheet["tables"].values()
+        if table.get("name")
+    }
+    free = (name for n in count(1) if (name := f"Table{n}").casefold() not in held)
+    for sheet in sheets:
+        for key, table in sheet["tables"].items():
+            if not table.get("name"):
+                sheet["tables"][key] = {**table, "name": next(free)}
     shown: list[dict] | None = None
     if any(
         _has_formulas(sheet)
