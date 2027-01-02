@@ -24,7 +24,7 @@ mirroring them here would mean maintaining every parameter in two places. They a
 checked where they are used: the filter DSL parser enforces its own limits, and
 every id is authorized against the viewer by RLS at fetch time.
 
-Normalization mirrors ``files_spreadsheet``: unrecognized *structure* is
+Unrecognized *structure* is
 dropped rather than preserved, so a stored definition always has canonical shape.
 """
 
