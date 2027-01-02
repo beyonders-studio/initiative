@@ -448,6 +448,7 @@ async def delete_plugin_tool_row(
             422: [
                 CommonMessages.RESERVED_SIGIL_IN_NAME,
                 KindMessages.GRANTEE_LACKS_ACCESS,
+                QueryMessages.SHEET_UNREADABLE,
                 SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
                 ToolPluginMessages.FIELD_INVALID,
                 ToolPluginMessages.PLACEMENT_INVALID,

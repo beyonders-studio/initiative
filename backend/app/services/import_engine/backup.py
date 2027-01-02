@@ -1435,7 +1435,7 @@ async def _apply_entry(
         envelope = raw
         if shift_days and isinstance(envelope, dict) and entry.tool in _TOOL_ORDER:
             envelope = shift_dates(Tool(entry.tool), envelope, shift_days)
-        validated = importer.validate(envelope)
+        validated = await asyncio.to_thread(importer.validate, envelope)
         async with session.begin_nested():
             await raise_flag(session, gucs.IMPORTING)
             detail = await importer.apply(

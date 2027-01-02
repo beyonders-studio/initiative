@@ -11,6 +11,7 @@ import pytest
 from httpx2 import AsyncClient, Response
 
 from app.models.platform.guild import CommunityRole
+from app.services import editor_engine
 from app.testing import Actor
 
 
@@ -467,6 +468,34 @@ async def test_create_spreadsheet_refuses_a_malformed_payload(
         response = await _create_sheet(client, author, content, name="Bad Sheet")
         assert response.status_code == 400, (case, response.text)
         assert response.json()["code"] == "FILE_SPREADSHEET_INVALID_PAYLOAD", case
+
+
+async def test_nothing_is_stored_while_the_editor_gives_no_answer(
+    client: AsyncClient, author: Actor, monkeypatch: pytest.MonkeyPatch
+):
+    """A create and a save are refused with a code that says to try again, and
+    the stored workbook stays as it was."""
+    url = author.g(
+        f"/files/{await _stored_id(client, author, _workbook(cells={'0:0': 1}))}"
+    )
+
+    def no_answer(content: Any) -> dict[str, Any]:
+        raise editor_engine.EditorError("timeout")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(editor_engine, "sheet_normalize", no_answer)
+        saved = await client.patch(
+            url, headers=author.headers, json={"content": _workbook(cells={"0:0": 2})}
+        )
+        created = await _create_sheet(client, author, name="Another")
+    for response in (saved, created):
+        assert response.status_code == 422, response.text
+        assert response.json()["code"] == "QUERY_SHEET_UNREADABLE"
+
+    stored = await client.get(url, headers=author.headers)
+    assert _sheet(stored.json()["content"])["cells"] == {"0:0": 1}
+    listed = await client.get(author.g("/files"), headers=author.headers)
+    assert [file["name"] for file in listed.json()["items"]] == ["Sheet"]
 
 
 async def test_import_returns_sheets_to_a_writer_without_writing_the_file(

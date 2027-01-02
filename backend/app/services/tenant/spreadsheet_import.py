@@ -39,6 +39,7 @@ from app.services.tenant.files_spreadsheet import (
     MAX_ROWS,
     MAX_SHEETS,
     FileContentError,
+    UncheckedSpreadsheetError,
     normalize_spreadsheet_content,
 )
 from app.services.worker_pool import Pool, PoolError
@@ -112,18 +113,22 @@ def parse_workbook(
 
     # One trip through the normalizer the create/patch paths use, so an
     # imported sheet is the same kind of object as any other.
-    content = normalize_spreadsheet_content(
-        {
-            "schema_version": 3,
-            "kind": "spreadsheet",
-            "tableStyles": {
-                name: parts
-                for name, parts in styles.items()
-                if name not in TABLE_STYLES_BY_NAME
-            },
-            "sheets": raw,
-        }
-    )
+    try:
+        content = normalize_spreadsheet_content(
+            {
+                "schema_version": 3,
+                "kind": "spreadsheet",
+                "tableStyles": {
+                    name: parts
+                    for name, parts in styles.items()
+                    if name not in TABLE_STYLES_BY_NAME
+                },
+                "sheets": raw,
+            }
+        )
+    except UncheckedSpreadsheetError as exc:
+        # As where the worker reading a workbook gives no answer.
+        raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE) from exc
     sheets = content["sheets"]
     renamed = _Renamed([sheet["name"] for sheet in raw], sheets)
     for sheet in sheets:

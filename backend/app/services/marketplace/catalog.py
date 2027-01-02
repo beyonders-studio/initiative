@@ -23,6 +23,7 @@ not have.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -537,12 +538,19 @@ async def upsert_listing(
     min_plugin_api = _min_plugin_api(manifest, public_id)
 
     try:
-        definition = normalize_listing_definition(
-            kind, manifest.get("definition"), public_id=public_id, tools=tools
+        # Off the event loop: the editor checks a spreadsheet's.
+        definition = await asyncio.to_thread(
+            normalize_listing_definition,
+            kind,
+            manifest.get("definition"),
+            public_id=public_id,
+            tools=tools,
         )
         if kind == "plugin" and is_tool_plugin(definition):
             check_dashboards(definition, uid)
-        example = normalize_listing_example(kind, manifest.get("example"), definition)
+        example = await asyncio.to_thread(
+            normalize_listing_example, kind, manifest.get("example"), definition
+        )
 
         # Required on every ingestion path: seeding, an operator upload, a
         # registry refresh. There is no path that publishes without one.
@@ -697,9 +705,9 @@ async def upsert_listing(
         version.read_whole = version_runs_here(version)
         session.add(version)
         await session.flush()
-    elif _stored_body(kind, version, public_id=public_id, tools=tools) != tuple(
-        body.values()
-    ):
+    elif await asyncio.to_thread(
+        _stored_body, kind, version, public_id=public_id, tools=tools
+    ) != tuple(body.values()):
         # A published version is immutable, for two reasons:
         #
         #   * instances *pin* a version, and the upgrade path has nothing to

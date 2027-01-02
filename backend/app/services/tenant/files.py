@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from copy import deepcopy
 from datetime import UTC, datetime
 from functools import partial
@@ -90,6 +91,11 @@ def normalize_file_content(
     - lexical: ensure a Lexical root with at least one paragraph child
     - excalidraw: ensure the Excalidraw scene shape {elements, appState, files}
     - a stored type: content is just a passthrough dict (usually empty)
+    - a spreadsheet: the canonical workbook, which the editor's own code works
+      out (``files_spreadsheet``)
+
+    Blocks for a spreadsheet, so a caller that may hold one runs this off the
+    event loop.
     """
     if is_stored(file_type):
         return payload if isinstance(payload, dict) else {}
@@ -196,7 +202,9 @@ async def copy_contents(
     and stored file are copied rather than shared, so each file's can be
     released on its own; an uploaded file's copy starts again at version 1.
     Makes no rows inside it."""
-    content = normalize_file_content(copy.content, file_type=copy.file_type)
+    content = await asyncio.to_thread(
+        normalize_file_content, copy.content, file_type=copy.file_type
+    )
     current = source.current_version
     file_url = current.file_url if current is not None else None
     copies = await attachments_service.copy_uploads(
@@ -350,6 +358,13 @@ async def update_file(
         updated = True
 
     content_updated = False
+    # Before a room is looked for and the row is locked: a spreadsheet's may
+    # wait for the editor.
+    content: dict[str, Any] = {}
+    if "content" in update_data:
+        content = await asyncio.to_thread(
+            normalize_file_content, update_data["content"], file_type=file.file_type
+        )
     room = (
         collaboration_manager.live_room(
             context.guild_id, SearchEntityType.file.value, file.id
@@ -370,11 +385,8 @@ async def update_file(
     if room is not None:
         # The writer read what the session holds now: the change goes into
         # it, reaches the open editors, and is saved with their edits.
-        live_content = normalize_file_content(
-            update_data["content"], file_type=file.file_type
-        )
         if not await room.write(
-            live_content,
+            content,
             version,
             user_id=context.user_id,
             replaces_suggestions=replaces_suggestions,
@@ -397,10 +409,7 @@ async def update_file(
                 detail=CommonMessages.CONTENT_CHANGED,
             )
         previous_content_urls = attachments_service.extract_upload_urls(file.content)
-        file.content = normalize_file_content(
-            update_data["content"],
-            file_type=file.file_type,
-        )
+        file.content = content
         new_content_urls = attachments_service.extract_upload_urls(file.content)
         removed_upload_urls.update(previous_content_urls - new_content_urls)
         # No room is live, so this edit is the newest thing about the
